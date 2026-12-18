@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 
 /**
@@ -57,6 +57,15 @@ function kindOf(path: string): Kind {
   }
 }
 
+/** True when `path` (a link) leads to a folder. */
+function leadsToFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 const codeOf = (error: unknown): string | undefined => (error as NodeJS.ErrnoException | undefined)?.code
 
@@ -86,9 +95,10 @@ export function moveDataFolder(deps: MoveDeps): MoveResult {
   }
   // `OLD` is missing.
   if (newKind === 'missing') return { kind: 'fresh' }
-  // P19: a plain file where the data folder should be; the app would start and fail later. (A link at `NEW` is the user's own setup.)
+  // P19: a plain file where the data folder should be; the app would start and fail later.
   if (newKind === 'other') return couldNot('~/.dozer is not a folder')
-  if (newKind !== 'dir') return { kind: 'done' }
+  // A link at `NEW` is the user's own setup (decision 2194): followed, and `done` only when it leads to a folder.
+  if (newKind === 'link') return leadsToFolder(newHome) ? { kind: 'done' } : couldNot('~/.dozer is not a folder')
   if (!interrupted(deps)) return { kind: 'done' }
   // A move that stopped after the rename (step 3): the data is at `NEW`, the link is missing.
   // P20: nothing is renamed back here, the data is already at `NEW`; the next start tries the link again.
@@ -303,8 +313,8 @@ export function copyLayout(oldAppData: string, newAppData: string, inject: { cp?
     renameSync(tmp, to)
     return 'copied'
   } catch {
-    // The layout is a convenience: a failed copy must not stop the app. The half-made `.copying` folder stays (nothing is deleted); `to` does not
-    // exist, so the next start copies again into it and renames it into place.
+    // The layout is a convenience: a failed copy must not stop the app. The half-made `.copying-<pid>` folder stays (nothing is deleted); `to` does not
+    // exist, so the next start copies again, into a new `.copying-<pid>` folder of its own, and renames that into place. The old leftover stays.
     return 'skipped'
   }
 }

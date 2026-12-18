@@ -58,7 +58,7 @@ export interface Account {
   id: AccountId
   /** User's label, e.g. the account name. Never hardcoded in the app (decision 61). */
   label: string
-  /** CLAUDE_CONFIG_DIR of every session of this account: login, transcripts, .claude.json. Claunes never links anything into it. */
+  /** CLAUDE_CONFIG_DIR of every session of this account: login, transcripts, .claude.json. Dozer never links anything into it. */
   configDir: string
   lastAccountEmail: string | null
   lastAuthState: AuthState
@@ -197,14 +197,14 @@ export interface Profile {
   chromeEnabled?: boolean
   /** Slice 155 (P1): the built-in browser of this profile. Hydrated, so always set; a stored file without it is read through browserModeOf (B2.4). */
   browserMode?: BrowserMode
-  /** Slice 186 (P8): false leaves the Claunes guide and the session link tools out of this profile's sessions. Absent = on. Set to false for a profile on a local model account. */
-  claunesTools?: boolean
+  /** Slice 186 (P8): false leaves the Dozer guide and the session link tools out of this profile's sessions. Absent = on. Set to false for a profile on a local model account. */
+  dozerTools?: boolean
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
 
 export type NewProfile = Pick<Profile, 'name' | 'color' | 'icon'> &
-  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'browserMode' | 'claunesTools' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
+  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'browserMode' | 'dozerTools' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
 
 export interface AccountStatus {
   state: AuthState
@@ -225,12 +225,12 @@ export interface AccountStatus {
 
 export type SessionStatus = 'working' | 'waiting' | 'idle' | 'error' | 'interrupted' | 'done'
 export type WaitingKind = 'permission' | 'question'
-export type SessionOrigin = 'claunes' | 'external' | 'import'
+export type SessionOrigin = 'dozer' | 'external' | 'import'
 export type TitleSource = 'first_message' | 'generated' | 'manual'
 
 /** Decision 90: the subscription refused requests (`rate_limit_event`, status 'rejected'). */
 export interface UsageLimit {
-  /** When Claunes saw the rejection. */
+  /** When Dozer saw the rejection. */
   at: IsoDate
   /** `rate_limit_info.resetsAt` (unix seconds) as ISO; null when the event had none. */
   resetsAt: IsoDate | null
@@ -295,9 +295,9 @@ export interface SessionSummary {
   runningTasks?: number
   /** Slice 128b (add-only): the agent that runs the session, set on every summary the session manager lists or emits for a Codex or Copilot account; absent means Claude. Not stored. A window that shows a session of another Mac has no account for it and reads this. */
   provider?: 'claude' | 'codex' | 'copilot' | 'local'
-  /** Slice 152c (add-only): present and true only for a Claunes Assistant chat (a chat that answers about Claunes). Stored. */
+  /** Slice 152c (add-only): present and true only for a Dozer Assistant chat (a chat that answers about Dozer). Stored. */
   assistant?: boolean
-  /** Slice 152c (add-only): present only for a session a Claunes Assistant chat started (set by slice 152d). Stored. */
+  /** Slice 152c (add-only): present only for a session a Dozer Assistant chat started (set by slice 152d). Stored. */
   startedByAssistantId?: SessionId
   /** Slice 175 (add-only): present only for a linked session: the session that started it in another space. Stored. */
   linkedFromSessionId?: SessionId
@@ -579,7 +579,7 @@ export type ContentBlock =
 
 /**
  * Decision 77 (add-only): a space is a project folder. Built from the distinct project paths of ALL sessions in the
- * database (Claunes sessions, archive imports, sessions from outside) plus the projects table.
+ * database (Dozer sessions, archive imports, sessions from outside) plus the projects table.
  */
 /** Slice 57: what a space's git has to show in its tab strip. */
 export interface SpaceChanges {
@@ -620,13 +620,13 @@ export interface Space {
   name: string
   /** Newest start or end of any session in the space (the stored last use when there are none); `''` when unknown. */
   lastActivityAt: IsoDate
-  /** The profile to preselect for "+": the one last used to start a session here, else the newest Claunes session's; null when unknown or that profile is deleted. */
+  /** The profile to preselect for "+": the one last used to start a session here, else the newest Dozer session's; null when unknown or that profile is deleted. */
   lastProfileId: ProfileId | null
   /** Decision 88: the profile pinned as this folder's default (beats `lastProfileId` in the New session dialog); null when none or that profile is deleted. */
   defaultProfileId: ProfileId | null
-  /** Live Claunes sessions (not done), newest activity first. */
+  /** Live Dozer sessions (not done), newest activity first. */
   active: SessionSummary[]
-  /** Decision 78: done Claunes sessions and history (imported or external, `origin !== 'claunes'`), newest first, at most 50. */
+  /** Decision 78: done Dozer sessions and history (imported or external, `origin !== 'dozer'`), newest first, at most 50. */
   done: SessionSummary[]
   /** How many done and history sessions the space has in total; more than `done.length` when the list was cut at 50. */
   historyCount: number
@@ -673,7 +673,7 @@ export interface ArchiveHit {
   turns: number
   /** FTS snippet with the match marked by `[[` and `]]`. */
   snippet: string
-  /** Decision 30: "mixed" for transcripts imported from before Claunes, where the account is unknown. */
+  /** Decision 30: "mixed" for transcripts imported from before Dozer, where the account is unknown. */
   attribution: 'exact' | 'mixed'
   resumable: boolean
 }
@@ -698,7 +698,7 @@ export interface ArchiveProgress {
   indexing?: number
 }
 
-/** Decision 104: app-wide settings, not per profile or account. Stored in `<CLAUNES_HOME>/app-settings.json`. */
+/** Decision 104: app-wide settings, not per profile or account. Stored in `<DOZER_HOME>/app-settings.json`. */
 export interface AppSettings {
   /** Usage band above the composer and its usage requests. Default true. */
   usageMeter: boolean
@@ -819,7 +819,7 @@ export type AccountUsageStatus =
  * e.g. "profiles:list". Events from main arrive on "event:<name>" and are subscribed through `on`.
  * Slices add methods to their own group; main validates every argument before use.
  */
-export interface ClaunesApi {
+export interface DozerApi {
   diagnostics: {
     get(): Promise<import('./diagnostics').Diagnostics>
   }
@@ -864,7 +864,7 @@ export interface ClaunesApi {
     localCompact(): Promise<boolean>
   }
   /**
-   * Slice 19b (decision 113): what is added to an ACCOUNT, for every profile on it, in new sessions. MCP servers are kept in Claunes' own file
+   * Slice 19b (decision 113): what is added to an ACCOUNT, for every profile on it, in new sessions. MCP servers are kept in Dozer' own file
    * (`accounts/<id>/mcp-servers.json`), facts only come back (`source: 'this account'`). No login method: Authenticate is a follow-up.
    * Slice 19c: marketplace plugins, installed by `claude plugin ...` under the account's config dir (one command at a time per account, only on a user
    * action). `plugins` and `marketplaces` read local files and make no CLI call. A failure rejects with the CLI's own error text.
@@ -891,7 +891,7 @@ export interface ClaunesApi {
   }
   sessions: {
     list(): Promise<SessionSummary[]>
-    /** Slice 127a (decisions 1491, 1498): the open Claunes sessions (not done), needs-me first, then working, then the rest by newest activity; at most `MAX_OPEN_ROWS`, `more` counts the cut ones. */
+    /** Slice 127a (decisions 1491, 1498): the open Dozer sessions (not done), needs-me first, then working, then the rest by newest activity; at most `MAX_OPEN_ROWS`, `more` counts the cut ones. */
     listOpen(): Promise<{ sessions: SessionSummary[]; more: number }>
     start(request: NewSessionRequest): Promise<SessionSummary>
     /** Slice 45: starts a plain chat on an account (no profile, no folder, no file tools). */
@@ -950,7 +950,7 @@ export interface ClaunesApi {
     listFolders(path: string | null): Promise<RemoteFolderList>
     /** Slice 122e (B5.2): like `pickFiles`, but every file travels as a data URL (at most 5 MiB) and no path is granted; for a window that shows a host. */
     pickFilesByValue(): Promise<PickedValueFiles>
-    /** Decisions 77, 78, 102, 103: every project folder with its active sessions, Done and history group, remembered profile; open spaces first, then newest activity. Hidden spaces are included, flagged. A space is a repo root or a folder Claunes started in (decision draft, slice 30). */
+    /** Decisions 77, 78, 102, 103: every project folder with its active sessions, Done and history group, remembered profile; open spaces first, then newest activity. Hidden spaces are included, flagged. A space is a repo root or a folder Dozer started in (decision draft, slice 30). */
     spaces(): Promise<Space[]>
     /** Decision 78: moves a space to "Hidden spaces". Nothing is deleted; starting a session there shows it again. */
     hideSpace(path: string): Promise<void>
@@ -959,7 +959,7 @@ export interface ClaunesApi {
     spaceDeleteStates(): Promise<Record<string, SpaceDeleteState>>
     /** Slice 90 (B6): uncommitted changes and commits not on any remote of the folder; never throws. */
     spaceGitCheck(path: string): Promise<SpaceGitCheck>
-    /** Slice 90 (B7): takes a hidden space out of Claunes. Nothing on disk changes. Rejects with the reason when it may not. */
+    /** Slice 90 (B7): takes a hidden space out of Dozer. Nothing on disk changes. Rejects with the reason when it may not. */
     removeSpace(path: string): Promise<void>
     /** Slice 90 (B8): moves the folder and the archive copies of its sessions to the macOS Trash and hides those sessions everywhere. */
     trashSpace(path: string): Promise<{ failedHistoryFiles: number }>
@@ -1024,7 +1024,7 @@ export interface ClaunesApi {
     /** Rejects `No update is ready.` unless the status is `ready`. Quits the app; the update installs and the app reopens. */
     restart(): Promise<void>
   }
-  /** Decisions 93-96: one interactive shell per live Claunes session, in its folder, on its account. */
+  /** Decisions 93-96: one interactive shell per live Dozer session, in its folder, on its account. */
   terminal: {
     attach(sessionId: SessionId): Promise<TerminalSnapshot>
     run(sessionId: SessionId, text: string): Promise<TerminalRunResult>
@@ -1149,10 +1149,15 @@ export interface ClaunesApi {
     /** The banner of the current version is not shown again. */
     dismissBanner(): Promise<void>
   }
-  on<E extends keyof ClaunesEvents>(event: E, handler: (payload: ClaunesEvents[E]) => void): () => void
+  /** Slice 190e (P9): the one notice after the data moved to ~/.dozer. `show` while `moved.json` says `noticeDismissed: false`. */
+  app: {
+    moveNotice(): Promise<{ show: boolean }>
+    dismissMoveNotice(): Promise<void>
+  }
+  on<E extends keyof DozerEvents>(event: E, handler: (payload: DozerEvents[E]) => void): () => void
 }
 
-export interface ClaunesEvents {
+export interface DozerEvents {
   'session:event': { sessionId: SessionId; event: ChatEvent }
   'session:summary': SessionSummary
   /** Decision 62. */

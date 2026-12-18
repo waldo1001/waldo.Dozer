@@ -7,4 +7,5 @@ coverage/
 dist-next/
 builds/
 # GitHub watch state, dossiers and disposable worktrees (skill github-watch)
+.dozer-watch/
 .claunes-watch/

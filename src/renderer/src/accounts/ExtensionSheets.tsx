@@ -224,7 +224,7 @@ export function InstallPluginSheet({ account, plugins, onClose, onChanged }: { a
           {PLUGIN_WARNING}
         </p>
         <p className="muted small">
-          For every profile on <strong>{account.label}</strong>, in new sessions. Claunes asks <code>claude</code> to do it with this account's folder; nothing runs until you press a button.
+          For every profile on <strong>{account.label}</strong>, in new sessions. Dozer asks <code>claude</code> to do it with this account's folder; nothing runs until you press a button.
         </p>
         <div className="field">
           <span className="label">Marketplaces of this account</span>
@@ -351,7 +351,7 @@ export function PluginOptionsSheet({ account, plugin, onClose }: { account: Acco
             <div className="field" key={f.key}>
               <span className="label">{f.title}</span>
               <span className="hint">{f.description}</span>
-              <span className="hint">This option is sensitive. The CLI keeps it in the keychain, which Claunes does not touch. Set it in a terminal:</span>
+              <span className="hint">This option is sensitive. The CLI keeps it in the keychain, which Dozer does not touch. Set it in a terminal:</span>
               <code className="ext-command">{configureHint(account.configDir, plugin.id)}</code>
             </div>
           ) : (

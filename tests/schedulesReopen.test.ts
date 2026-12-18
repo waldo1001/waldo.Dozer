@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 const reopenRun = vi.fn(async (_id: string): Promise<void> => undefined)
 vi.mock('../src/renderer/src/lib/api', () => ({ api: { schedules: { reopenRun: (id: string) => reopenRun(id) }, archive: { search: vi.fn(async () => []) }, on: () => () => undefined } }))
-const done = (id: string, extra: object = {}) => ({ id, status: 'done', origin: 'claunes', title: 'Watch · x', projectPath: '/p', profileId: 'p1', startedAt: '2026-11-18T10:00:00.000Z', endedAt: '2026-11-18T10:01:00.000Z', turns: 1, ...extra })
+const done = (id: string, extra: object = {}) => ({ id, status: 'done', origin: 'dozer', title: 'Watch · x', projectPath: '/p', profileId: 'p1', startedAt: '2026-11-18T10:00:00.000Z', endedAt: '2026-11-18T10:01:00.000Z', turns: 1, ...extra })
 let summaries: unknown[] = []
 vi.mock('../src/renderer/src/overview/OverviewProvider', () => ({ useOverview: () => ({ summaries, spaces: [], profiles: [], accounts: [] }) }))
 vi.mock('../src/renderer/src/shell/ShellProvider', () => ({ useShell: () => ({ select: () => undefined }) }))

@@ -2,7 +2,7 @@ import type { LocalModel, LocalModelsResult } from '../../shared/contracts'
 import { normalizeBaseUrl } from './endpoint'
 
 /**
- * Slice 186a (B3, P1, P20): the two calls Claunes makes of an Ollama server, and only to the address the user typed or stored:
+ * Slice 186a (B3, P1, P20): the two calls Dozer makes of an Ollama server, and only to the address the user typed or stored:
  * `GET <baseUrl>/api/tags` and `POST <baseUrl>/api/show`. 5 seconds each. A redirect is never followed (`redirect: 'error'`): the token must
  * not reach any other address, so a 3xx counts as no answer. The token goes in the `Authorization` header and nowhere else:
  * no message here, and no log line anywhere in `src/main/local`, holds it.

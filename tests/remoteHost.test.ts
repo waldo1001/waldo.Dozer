@@ -62,7 +62,7 @@ afterEach(async () => {
 })
 
 async function startHost(over: Partial<RemoteHostDeps> = {}) {
-  const dir = mkdtempSync('/tmp/claunes-rh-')
+  const dir = mkdtempSync('/tmp/dozer-rh-')
   folders.push(dir)
   const socketPath = join(dir, 'remote', 'host.sock')
   const dispatch = vi.fn(async (_channel: string, _args: unknown[]): Promise<unknown> => undefined)

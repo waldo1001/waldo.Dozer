@@ -51,7 +51,7 @@ export interface OverviewValue {
   spacesLoaded: boolean
   hideSpace(path: string): Promise<void>
   unhideSpace(path: string): Promise<void>
-  /** Slice 90: takes a hidden space out of Claunes (nothing on disk changes). Rejects with main's reason. */
+  /** Slice 90: takes a hidden space out of Dozer (nothing on disk changes). Rejects with main's reason. */
   removeSpace(path: string): Promise<void>
   /** Slice 90: moves a hidden space and its history to the Trash; its sessions leave the list at once. */
   trashSpace(path: string): Promise<{ failedHistoryFiles: number }>
@@ -59,13 +59,13 @@ export interface OverviewValue {
   setSpaceDefaultProfile(path: string, profileId: string | null): Promise<void>
   /** Slice 102: adds or removes a space from the favorites. */
   setSpaceFavorite(path: string, favorite: boolean): Promise<void>
-  /** Slice 45b (B11): `<CLAUNES_HOME>/chat-cwd` (real path), asked of main once; '' when that failed. `isChatPath` is the only test for "is a chat". */
+  /** Slice 45b (B11): `<DOZER_HOME>/chat-cwd` (real path), asked of main once; '' when that failed. `isChatPath` is the only test for "is a chat". */
   chatFolder: string
   /** Slice 45b (B12, B13): opens the New chat dialog; `accountId` is preselected when that account is live. */
   openNewChat(accountId?: AccountId): void
-  /** Slice 152e (E3): selects the open Claunes Assistant chat or starts one (a dialog asks for the account the first time); `firstMessage` is sent, or put in the message box while the chat is busy. Never rejects. */
+  /** Slice 152e (E3): selects the open Dozer Assistant chat or starts one (a dialog asks for the account the first time); `firstMessage` is sent, or put in the message box while the chat is busy. Never rejects. */
   openAssistant(firstMessage?: string): Promise<void>
-  /** True when main runs on the dev fake SDK (CLAUNES_FAKE_SDK=1). */
+  /** True when main runs on the dev fake SDK (DOZER_FAKE_SDK=1). */
   fakeSdk: boolean
   /** Slice 126b: false until the first `sessions.list()` arrived; a session route is judged missing only after that. */
   listLoaded: boolean

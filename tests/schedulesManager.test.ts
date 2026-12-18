@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { planNotification, DEFAULT_NOTIFICATION_PREFS } from '../src/main/overview/notifications'
 import { createScheduleHandlers } from '../src/main/schedules/tools'
 import { createScheduleStore, type ScheduleRecord, type ScheduleStore } from '../src/main/schedules/store'
@@ -15,11 +15,11 @@ import { resultSuccess } from './fakes/fakeSdk'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 let store: ScheduleStore
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-sched-mgr-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-sched-mgr-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
   store = createScheduleStore(cdb.db)
 })
 afterEach(() => {
@@ -49,7 +49,7 @@ const schedule = (over: Partial<ScheduleRecord> = {}): ScheduleRecord => ({
 })
 
 function setup() {
-  const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha' }), makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/claunes-test/accounts/b1/claude' })]
+  const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha' }), makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/dozer-test/accounts/b1/claude' })]
   const profiles = [makeProfile({ id: 'p1', name: 'Test-On-Alpha', accountId: 'a1' }), makeProfile({ id: 'pb', name: 'Test-On-Beta', accountId: 'b1' })]
   const holder: { manager?: SessionManager } = {}
   const grants: LinkGrants = makeLinkGrants(cdb)
@@ -105,12 +105,12 @@ describe('startScheduledRun (B6.1, B6.2)', () => {
     const h = setup()
     const previous = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/project', firstMessage: 'earlier' })
     const run = await startRun(h, previous.id)
-    expect(run).toMatchObject({ scheduleId: 'sch1', title: 'Watch · 18 Nov 2026 10:07', titleSource: 'manual', runNews: null, runSummary: null, profileId: 'p1', projectPath: '/tmp/project', permissionMode: 'acceptEdits', model: 'claude-haiku-4-5', origin: 'claunes' })
+    expect(run).toMatchObject({ scheduleId: 'sch1', title: 'Watch · 18 Nov 2026 10:07', titleSource: 'manual', runNews: null, runSummary: null, profileId: 'p1', projectPath: '/tmp/project', permissionMode: 'acceptEdits', model: 'claude-haiku-4-5', origin: 'dozer' })
     const first = userMessages(h, run.id)[0]!.text
     expect(first).toBe(
       [
-        '[Claunes] Scheduled run of "Watch" (Every 2 hours at :00), 18 Nov 2026 10:07',
-        `Previous run: claunes://session/${previous.id}`,
+        '[Dozer] Scheduled run of "Watch" (Every 2 hours at :00), 18 Nov 2026 10:07',
+        `Previous run: dozer://session/${previous.id}`,
         'When you are done, call report_run: news false when nothing changed since the previous run, otherwise news true with a one-line summary.',
         '',
         'check the build'

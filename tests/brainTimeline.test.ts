@@ -77,7 +77,7 @@ describe('toTimeline (slice 170)', () => {
     expect(m.groups.map((g) => g.id)).toEqual(['space:/r/a', 'other', 'chats'])
     expect(m.groups.map((g) => g.label)).toEqual(['a', 'Other spaces', 'Chats'])
   })
-  it('rows: only Claunes sessions that are not trashed', () => {
+  it('rows: only Dozer sessions that are not trashed', () => {
     const m = run([], [sess('s1'), sess('s2', { origin: 'import' as SessionSummary['origin'] }), sess('s3', { trashedAt: iso(9) })])
     expect(rows(m).map((r) => r.id)).toEqual(['s1'])
   })

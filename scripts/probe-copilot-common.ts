@@ -1,7 +1,7 @@
 /**
  * Shared helpers of the slice 69b probe (`scripts/probe-copilot.ts`). Not a probe itself; it is bundled into it.
  * The probe never touches the real `~/.copilot`, `~/.config/gh`, `~/Library/Caches/copilot` (slice 69, P13/P14), `~/.claude`,
- * `~/.claunes` or `~/.clauth`: every folder is checked first.
+ * `~/.dozer` or `~/.clauth`: every folder is checked first.
  */
 import { homedir } from 'node:os'
 import { join } from 'node:path'

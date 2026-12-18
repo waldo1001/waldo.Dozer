@@ -1,9 +1,9 @@
 ---
-name: claunes-slice
-description: Complete one development slice of waldo.Claunes.Agents autonomously (Sonnet) - read the slice spec, decisions and SDK facts, test first, implement, smoke-test the built app with Test-* profiles, update STATUS and README, land through a PR. Use when asked to "do slice NN", "take the next slice", "continue the slices" or "implement <slice name>".
+name: dozer-slice
+description: Complete one development slice of waldo.Dozer autonomously (Sonnet) - read the slice spec, decisions and SDK facts, test first, implement, smoke-test the built app with Test-* profiles, update STATUS and README, land through a PR. Use when asked to "do slice NN", "take the next slice", "continue the slices" or "implement <slice name>".
 ---
 
-# Claunes slice workflow
+# Dozer slice workflow
 
 You are completing exactly one slice from `docs/slices/`. Nothing else. Another session may be doing another slice
 at the same time in its own worktree; stay inside the files your slice owns.
@@ -32,7 +32,7 @@ Nothing is written to main: its ruleset takes only pull requests.
 ## 2. Red
 
 Write the tests listed in the spec under `tests/` before any implementation. Run `npm test`; they must fail for the
-right reason (missing module or wrong behaviour, not a syntax error). Tests use only temp dirs via `CLAUNES_HOME`,
+right reason (missing module or wrong behaviour, not a syntax error). Tests use only temp dirs via `DOZER_HOME`,
 fixture folders you create, and `tests/fakes/fakeSdk.ts`. No test reads `~/.claude` or starts a real `claude`.
 
 A test that relies on POSIX file modes, mkfifo, /bin/sh, a unix socket or a '/'-literal path passes on Windows or carries it.skipIf/describe.skipIf(process.platform === 'win32') with a comment saying why. Never add a line to tests/windows-known-failures.txt (decision 1302).
@@ -50,19 +50,19 @@ it. Do this at least once per slice; name the mutation in the commit message bod
 
 ## 5. Smoke
 
-Run the spec's smoke section against the built app with `CLAUNES_HOME` pointing at a scratch folder:
-`CLAUNES_HOME=$(mktemp -d) SMOKE_KEEP=1 scripts/smoke.sh <port>` (use the port you were assigned, or 9333). Then drive it through the DevTools protocol
+Run the spec's smoke section against the built app with `DOZER_HOME` pointing at a scratch folder:
+`DOZER_HOME=$(mktemp -d) SMOKE_KEEP=1 scripts/smoke.sh <port>` (use the port you were assigned, or 9333). Then drive it through the DevTools protocol
 (`scripts/read-window.mjs` reads text; for calls, connect to the page's WebSocket and `Runtime.evaluate` an
-`await window.claunes.<group>.<method>(...)` expression, with `awaitPromise: true`). Use only `Test-*` profile names.
+`await window.dozer.<group>.<method>(...)` expression, with `awaitPromise: true`). Use only `Test-*` profile names.
 The real `~/.claude` may be read through the default profile; never log in, log out, sync MCP servers into it, or
 change its settings during a smoke test. Kill the app afterwards and delete the scratch folder. Steps that need
-waldo's browser login go in the final message under "Manual steps for waldo". Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
+waldo's browser login go in the final message under "Manual steps for waldo". Set `DOZER_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
 
 On Windows (`node -p process.platform` is `win32`, slice 117) `scripts/smoke.sh` and `scripts/build-app-copy.sh` do not run. Build with
-`node scripts/build-windows.mjs` (`builds\<stamp>\win-unpacked`) and smoke with `CLAUNES_HOME=$(mktemp -d) node scripts/smoke-windows.mjs latest <port>`:
+`node scripts/build-windows.mjs` (`builds\<stamp>\win-unpacked`) and smoke with `DOZER_HOME=$(mktemp -d) node scripts/smoke-windows.mjs latest <port>`:
 it launches a minimised TEST COPY with a scratch `--user-data-dir`, prints the window text and stops its own child. It has no `SMOKE_KEEP`:
-for steps driven through the DevTools protocol, launch `builds\<stamp>\win-unpacked\Claunes Agents.exe` yourself with
-`--remote-debugging-port=<port> --user-data-dir=<scratch>\electron-user-data` and `CLAUNES_HOME=<scratch> CLAUNES_TEST_COPY=1 CLAUNES_FAKE_SDK=1 CLAUNES_FAKE_LOGIN=1`
+for steps driven through the DevTools protocol, launch `builds\<stamp>\win-unpacked\Dozer.exe` yourself with
+`--remote-debugging-port=<port> --user-data-dir=<scratch>\electron-user-data` and `DOZER_HOME=<scratch> DOZER_TEST_COPY=1 DOZER_FAKE_SDK=1 DOZER_FAKE_LOGIN=1`
 on the same command (the env `smoke-windows.mjs` sets), and stop only that pid. A spec smoke step that is Mac-only (keychain, `/Applications`,
 a unix socket) is not run on Windows: list it in the report as "not run on Windows" for the Mac CI or waldo.
 
@@ -79,8 +79,8 @@ released; `3` stdout `claimed by <who>` (the claim is someone else's, only the o
 
 ## 7. Review, then land through a pull request (decisions 43, 86, 1535-1539)
 
-A slice reaches `main` only after `claunes-reviewer` (Opus) returned `LAND` on the branch, and only through a pull request. As
-`claunes-coder` you stop after step 6 with the branch pushed and **no `STATUS.md` edit** (the line on `slice-claims` stays the claim), and do the
+A slice reaches `main` only after `dozer-reviewer` (Opus) returned `LAND` on the branch, and only through a pull request. As
+`dozer-coder` you stop after step 6 with the branch pushed and **no `STATUS.md` edit** (the line on `slice-claims` stays the claim), and do the
 landing below only when relaunched or messaged with "land"; that message carries the reviewer's verdict and findings. `FIX` findings come
 back to you as a relaunch; fix, commit, push the branch, stop again.
 

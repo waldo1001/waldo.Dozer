@@ -16,7 +16,7 @@ let project: string
 let configDir: string
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-chat-guards-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-chat-guards-')))
   chat = join(root, 'chat-cwd')
   project = join(root, 'proj')
   configDir = join(root, 'accounts', 'a1', 'claude')
@@ -68,7 +68,7 @@ describe('files service', () => {
       manager: { list: () => summaries, loadEvents: async () => [] },
       accounts: () => [],
       home: join(root, 'home'),
-      claunesHome: join(root, 'ch'),
+      dozerHome: join(root, 'ch'),
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: nodeFs,
       watch: () => ({ close: () => undefined }),

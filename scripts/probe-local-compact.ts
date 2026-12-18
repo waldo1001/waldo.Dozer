@@ -25,7 +25,7 @@
  *
  *   node_modules/.bin/rolldown scripts/probe-local-compact.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/local-compact.mjs
- *   S=$(mktemp -d /tmp/claunes-local-compact.XXXXXX)
+ *   S=$(mktemp -d /tmp/dozer-local-compact.XXXXXX)
  *   HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/local-compact.mjs "$S"      (from the repo root)
  *
  * `--matrix [--growth 2000 --turns 80] [--points 100000:60,150000:-]` (FIX round 1, waldo's decision on P-A1) instead runs one child per (window, pct)
@@ -48,7 +48,7 @@ if (process.platform === 'win32') throw new Error('probe-local-compact starts th
 const rootArg = process.argv[2]
 if (!rootArg) throw new Error('usage: HOME=<scratch>/home CLAUDE_CONFIG_DIR=<scratch>/account node local-compact.mjs <scratch>')
 const realHome = userInfo().homedir
-const realPaths = ['.claude', '.claunes', '.clauth', '.claude.json'].map((n) => join(realHome, n))
+const realPaths = ['.claude', '.dozer', '.clauth', '.claude.json'].map((n) => join(realHome, n))
 const where: Where = { scratchRoots: defaultWhere().scratchRoots, real: [...new Set([...realPaths, ...realPaths.map(realResolve)])] }
 const root = checkFixtureRoot(rootArg, where)
 for (const [name, expected] of [['HOME', join(root, 'home')], ['CLAUDE_CONFIG_DIR', join(root, 'account')]] as const) {

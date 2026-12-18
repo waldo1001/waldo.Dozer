@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { renderRunNotSent } from '../src/main/nested/notice'
 import { DEFAULT_NOTIFICATION_PREFS, planNotification } from '../src/main/overview/notifications'
 import { createScheduleHandlers } from '../src/main/schedules/tools'
@@ -18,11 +18,11 @@ import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessions
 // Slice 167a (B1.3, B1.4, B2, B3, B4, B5): a scheduled run starts nested sessions. Fake SDK, temp folders only.
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 let store: ScheduleStore
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-runs-nest-mgr-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-runs-nest-mgr-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
   store = createScheduleStore(cdb.db)
 })
 afterEach(() => {
@@ -115,7 +115,7 @@ describe('the start of a nested session by a run (B1.3, B1.4)', () => {
     const out = await handlersOf(h, run.id).start!({ title: 'Check A', prompt: 'say done' })
     await settle()
     const child = childrenOf(h, run.id)[0]!
-    expect(out).toEqual({ text: `Started nested session "Check A": claunes://session/${child.id}. Wait for it with wait_for_session before report_run.`, isError: false })
+    expect(out).toEqual({ text: `Started nested session "Check A": dozer://session/${child.id}. Wait for it with wait_for_session before report_run.`, isError: false })
     expect(h.requests(run.id).filter((r) => r.autoAllowed === undefined)).toHaveLength(0)
     expect(h.requests(run.id).at(-1)).toMatchObject({ autoAllowed: 'account' })
     expect(child).toMatchObject({ parentSessionId: run.id, permissionMode: 'acceptEdits', profileId: 'p1', projectPath: '/tmp/project' })

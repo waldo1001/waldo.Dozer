@@ -3,29 +3,29 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from 'node:path'
 import type { Account } from '../../shared/contracts'
 import { log } from '../platform/log'
-import { claunesHome } from '../platform/paths'
+import { dozerHome } from '../platform/paths'
 import type { CodexConnection } from './connection'
 
 /**
- * Slice 66, B6.2: a built-in fake of `codex app-server` for smoke runs (`CLAUNES_FAKE_CODEX=1`). It speaks the protocol of the check and
+ * Slice 66, B6.2: a built-in fake of `codex app-server` for smoke runs (`DOZER_FAKE_CODEX=1`). It speaks the protocol of the check and
  * the login in memory: no process, no browser, no port 1455 and no file. The logged-in set lives in memory, per account id, for the life
  * of the app. Loaded only when the variable is set.
  *
  * Slice 68a, B10.2: it also answers threads and turns. A turn replies `Fake Codex reply to: <first 60 characters>`; a message that contains
  * `approve-command` first asks a command approval for `echo fake`, `ask-question` asks one question with two options, `plan-please` streams a
- * plan item, `cut-off` leaves half a message and a running command open, `bg-command` starts a command that survives an interrupt until it is terminated, `count-live` runs a command whose output streams, `search-web` runs a web search whose query arrives at completion, `make-picture` makes a picture (it only reports the path; see slice 75a), `fail-picture` a picture that was not made, `slow` keeps the turn running for `CLAUNES_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
+ * plan item, `cut-off` leaves half a message and a running command open, `bg-command` starts a command that survives an interrupt until it is terminated, `count-live` runs a command whose output streams, `search-web` runs a web search whose query arrives at completion, `make-picture` makes a picture (it only reports the path; see slice 75a), `fail-picture` a picture that was not made, `slow` keeps the turn running for `DOZER_FAKE_CODEX_SLOW_MS` (default 4 s) so Stop and a message while it works can be tried.
  *
  * Slice 73a: it records what a session handed it (the `config` and `developerInstructions` of `thread/start` and `thread/resume`, the extra skill roots,
- * the skill inputs of a turn) in `<CLAUNES_HOME>/fake-codex/setup-<account id>.json` for the smoke, answers `skills/list` from the extra roots (every
+ * the skill inputs of a turn) in `<DOZER_HOME>/fake-codex/setup-<account id>.json` for the smoke, answers `skills/list` from the extra roots (every
  * `<root>/<name>/SKILL.md`, plus one Codex system skill), and a message with `mcp-call` asks one `mcpServer/elicitation/request` for the tool `fx_echo`.
  *
  * Slice 76a: it answers `account/rateLimits/read` with the Go shape of CODEX-FACTS L-3 (one 30-day window; -32600 while the account is logged out),
  * sends `thread/tokenUsage/updated` and `account/rateLimits/updated` when a turn completes (the used percent grows by 1 per turn), and answers
  * `mcpServerStatus/list` with the servers the thread was started with (names only, from what was handed over) plus the built-in `codex_apps`.
  *
- * Slice 68b, B8: it keeps the turns of each thread (the user message, what the fake said, the command) in `<CLAUNES_HOME>/fake-codex/<account id>.json`,
+ * Slice 68b, B8: it keeps the turns of each thread (the user message, what the fake said, the command) in `<DOZER_HOME>/fake-codex/<account id>.json`,
  * so `thread/resume` with `initialTurnsPage` answers them after the app was restarted. It reads and writes nothing in the account's Codex home
- * (decisions 62, 63, 69: Claunes writes nothing into a config dir); the file is not under `run/`, which is cleared at app start.
+ * (decisions 62, 63, 69: Dozer writes nothing into a config dir); the file is not under `run/`, which is cleared at app start.
  *
  * Slice 78a: a message with `call-read <link>` asks the client for the dynamic tool `read_session` of that link (`item/tool/call`, [not verified live]) and
  * says what came back (`Fake Codex got: <first 1,500 characters>`); `call-start` asks `start_session` (title `Fake nested`), `call-start-linked <space>` asks it with that space (title `Fake linked`, slice 175b) and `call-list-spaces` asks `list_spaces` and says the answer the same way. Slice 121b: `call-send <link> <text to the end of the line>` asks `send_to_session` and `call-list` asks `list_sessions`, answered the same way. The
@@ -40,15 +40,15 @@ interface FakeThreadTurn {
 }
 
 export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number; startMs?: number; env?: NodeJS.ProcessEnv } = {}): { connect(account: Account): CodexConnection } {
-  const loginMs = options.loginMs ?? Number(process.env['CLAUNES_FAKE_CODEX_LOGIN_MS'] ?? 1500)
-  const slowMs = options.slowMs ?? Number(process.env['CLAUNES_FAKE_CODEX_SLOW_MS'] ?? 4000)
-  /** `CLAUNES_FAKE_CODEX_START_MS`: how long `thread/start` takes, so a Stop during start-up can be tried (default 0). */
-  /** `CLAUNES_FAKE_CODEX_LIVE_MS`: the time between the lines of `count-live` (default 400 ms). */
-  const liveMs = Number(process.env['CLAUNES_FAKE_CODEX_LIVE_MS'] ?? 400)
-  const startMs = options.startMs ?? Number(process.env['CLAUNES_FAKE_CODEX_START_MS'] ?? 0)
+  const loginMs = options.loginMs ?? Number(process.env['DOZER_FAKE_CODEX_LOGIN_MS'] ?? 1500)
+  const slowMs = options.slowMs ?? Number(process.env['DOZER_FAKE_CODEX_SLOW_MS'] ?? 4000)
+  /** `DOZER_FAKE_CODEX_START_MS`: how long `thread/start` takes, so a Stop during start-up can be tried (default 0). */
+  /** `DOZER_FAKE_CODEX_LIVE_MS`: the time between the lines of `count-live` (default 400 ms). */
+  const liveMs = Number(process.env['DOZER_FAKE_CODEX_LIVE_MS'] ?? 400)
+  const startMs = options.startMs ?? Number(process.env['DOZER_FAKE_CODEX_START_MS'] ?? 0)
   const loggedIn = new Set<string>()
   const memory = new Map<string, Record<string, FakeThreadTurn[]>>()
-  const memoryFile = (account: Account): string => join(claunesHome(options.env), 'fake-codex', `${account.id}.json`)
+  const memoryFile = (account: Account): string => join(dozerHome(options.env), 'fake-codex', `${account.id}.json`)
   /** The recorded turns of an account, newest last. The file is read once per account and written after every change. */
   function threadsOf(account: Account): Record<string, FakeThreadTurn[]> {
     let threads = memory.get(account.id)
@@ -80,7 +80,7 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
   }
   function saveHanded(account: Account): void {
     try {
-      const file = join(claunesHome(options.env), 'fake-codex', `setup-${account.id}.json`)
+      const file = join(dozerHome(options.env), 'fake-codex', `setup-${account.id}.json`)
       mkdirSync(dirname(file), { recursive: true })
       writeFileSync(file, JSON.stringify(handedOf(account)))
     } catch {
@@ -242,7 +242,7 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       if (turn.cancelled) return
       const at = { threadId: turn.threadId, turnId: turn.id }
       if (text.includes('cut-off')) {
-        // Half a message and a running command, then the turn waits (`CLAUNES_FAKE_CODEX_SLOW_MS`): what Stop cuts short.
+        // Half a message and a running command, then the turn waits (`DOZER_FAKE_CODEX_SLOW_MS`): what Stop cuts short.
         const messageId = `${turn.id}-cut`
         emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item: { type: 'agentMessage', id: messageId, text: '', phase: null } } })
         for (const delta of ["I'll print each number ", 'in sequence, waiting one second between lines.']) emit({ method: 'item/agentMessage/delta', params: { ...at, itemId: messageId, delta } })
@@ -259,7 +259,7 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
         if (turn.cancelled) return
       }
       if (text.includes('count-live')) {
-        // A command that prints a line every `CLAUNES_FAKE_CODEX_LIVE_MS` (default 400 ms) for five lines: its output streams while it runs.
+        // A command that prints a line every `DOZER_FAKE_CODEX_LIVE_MS` (default 400 ms) for five lines: its output streams while it runs.
         const item = { type: 'commandExecution', id: `${turn.id}-count`, command: 'for i in 1 2 3 4 5; do echo line $i; sleep 1; done', cwd: '/', status: 'inProgress', commandActions: [], aggregatedOutput: null, exitCode: null, durationMs: null }
         emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item } })
         let output = ''
@@ -320,7 +320,7 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       const callSpaces = text.includes('call-list-spaces')
       const called = callRead !== null || callSend !== null || callList || callLinked !== null || callSpaces || text.includes('call-start')
       if (called) {
-        // Slice 78a (B2): a dynamic tool call of Claunes' link tools; the answer comes back as the text of the reply.
+        // Slice 78a (B2): a dynamic tool call of Dozer' link tools; the answer comes back as the text of the reply.
         const tool = callRead ? 'read_session' : callSend ? 'send_to_session' : callList ? 'list_sessions' : callSpaces ? 'list_spaces' : 'start_session'
         const args = callRead
           ? { link: callRead[1] }

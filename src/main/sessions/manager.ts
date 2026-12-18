@@ -8,7 +8,7 @@ import {
   type AccountId,
   type AttachmentNote,
   type ChatEvent,
-  type ClaunesEvents,
+  type DozerEvents,
   type CodexMode,
   type CopilotMode,
   type CommandList,
@@ -191,10 +191,10 @@ export interface SessionManagerDeps {
    */
   readAccountMcpServers?(accountId: AccountId): Record<string, unknown>
   setup: SetupSource
-  /** Decision 80: where the settings and MCP configs of a run are written, off the command line. Default: `<CLAUNES_HOME>/run`. */
+  /** Decision 80: where the settings and MCP configs of a run are written, off the command line. Default: `<DOZER_HOME>/run`. */
   runFiles?: RunFiles
   repository: SessionRepository
-  emit<E extends keyof ClaunesEvents>(event: E, payload: ClaunesEvents[E]): void
+  emit<E extends keyof DozerEvents>(event: E, payload: DozerEvents[E]): void
   loginShellPath?: () => Promise<string | undefined>
   /** bundledClaudePath() */
   claudePath: string
@@ -209,7 +209,7 @@ export interface SessionManagerDeps {
   usage?: UsageHooks
   /** Slice 29: the earlier conversation of a stored session. Without it, a stored session opens with today's notice only. */
   loadHistory?: (subject: HistorySubject, account: Account | undefined) => Promise<HistoryLoad>
-  /** Slice 45 (B2): the real path of the chat folder. Default: `chatFolder()`, i.e. `<CLAUNES_HOME>/chat-cwd`. Tests inject a temp folder. */
+  /** Slice 45 (B2): the real path of the chat folder. Default: `chatFolder()`, i.e. `<DOZER_HOME>/chat-cwd`. Tests inject a temp folder. */
   chatFolder?: () => string
   /** Slice 48: read-only links between sessions. Without it a launch is unchanged. */
   sessionLinks?: SessionLinksPort
@@ -221,7 +221,7 @@ export interface SessionManagerDeps {
   openCopilot?: (account: Account) => CopilotAccountClient
   /** Slice 68: the app version, sent to Codex as `clientInfo.version`. */
   appVersion?: string
-  /** Slice 77b: the archive folder a Codex replay reads when Codex cannot answer. Default: `<CLAUNES_HOME>/archive`. */
+  /** Slice 77b: the archive folder a Codex replay reads when Codex cannot answer. Default: `<DOZER_HOME>/archive`. */
   archiveRoot?: () => string
   /** Slice 88b (B6.6, P35): a handover re-points the schedules whose source session it continues. */
   schedules?: { repointSource(fromId: string, toId: string): void }
@@ -231,9 +231,9 @@ export interface SessionManagerDeps {
   stateHistory?: { observe(summary: SessionSummary): void }
   /** Slice 112 (B5.1): the built-in browser. Without it a launch is unchanged. */
   browser?: BrowserPort
-  /** Slice 152b (B9): the `claunes-help` server for project sessions. Without it a launch is unchanged. */
+  /** Slice 152b (B9): the `dozer-help` server for project sessions. Without it a launch is unchanged. */
   help?: HelpPort
-  /** Slice 152d (D1): the `claunes-assistant` server of an Assistant chat, and the spaces and profiles it may name. Without it the Assistant has no action tools. */
+  /** Slice 152d (D1): the `dozer-assistant` server of an Assistant chat, and the spaces and profiles it may name. Without it the Assistant has no action tools. */
   assistant?: AssistantPort
 }
 
@@ -246,8 +246,8 @@ export interface AssistantPort {
 }
 
 /** The two cards the Assistant's actions raise from the manager (D3.6, D8). */
-const START_SESSION_TOOL = 'mcp__claunes-assistant__start_session'
-const READ_SESSION_TOOL = 'mcp__claunes-links__read_session'
+const START_SESSION_TOOL = 'mcp__dozer-assistant__start_session'
+const READ_SESSION_TOOL = 'mcp__dozer-links__read_session'
 
 /** Slice 152d (D3): how a session the Assistant started is made (`startFromAssistant` only): the title the Assistant gave and who started it. */
 export interface AssistantStart {
@@ -403,11 +403,11 @@ const localModelList = (account: Account): ModelList => {
 }
 
 /**
- * Slice 186b (B6.3, P8): true when a session has no Claunes guide and no session link tools: a profile with `claunesTools: false`, a chat on a
+ * Slice 186b (B6.3, P8): true when a session has no Dozer guide and no session link tools: a profile with `dozerTools: false`, a chat on a
  * local account, a resume whose profile is gone on a local account. The Assistant keeps both. `launch` and `recordLinks` ask the same rule.
  */
-const claunesToolsOff = ({ chat, assistant, profile, account }: { chat: boolean; assistant: boolean; profile: Profile | undefined; account: Account | undefined }): boolean =>
-  !assistant && (chat ? isLocalAccount(account) : profile ? profile.claunesTools === false : isLocalAccount(account))
+const dozerToolsOff = ({ chat, assistant, profile, account }: { chat: boolean; assistant: boolean; profile: Profile | undefined; account: Account | undefined }): boolean =>
+  !assistant && (chat ? isLocalAccount(account) : profile ? profile.dozerTools === false : isLocalAccount(account))
 
 const isBusy = (status: SessionSummary['status']): boolean => status === 'working' || status === 'waiting'
 
@@ -433,8 +433,8 @@ function isFollowUpFrame(message: unknown): boolean {
 
 function assertOffered(mode: PermissionMode): void {
   if (!(PERMISSION_MODES as readonly string[]).includes(mode)) throw new Error(`Unknown permission mode ${mode}`)
-  // docs/SDK-FACTS.md: Claunes never offers bypassPermissions.
-  if (mode === 'bypassPermissions') throw new Error('The bypassPermissions mode is not offered by Claunes')
+  // docs/SDK-FACTS.md: Dozer never offers bypassPermissions.
+  if (mode === 'bypassPermissions') throw new Error('The bypassPermissions mode is not offered by Dozer')
 }
 
 /**
@@ -445,7 +445,7 @@ export function assertNotSourceDir(configDir: string): void {
   const source = resolve(paths.defaultClaudeDir())
   const dir = resolve(configDir)
   if (dir === source || dir.startsWith(source + sep)) {
-    throw new Error('Claunes does not run sessions on ~/.claude: it is the setup source for your profiles, not an account.')
+    throw new Error('Dozer does not run sessions on ~/.claude: it is the setup source for your profiles, not an account.')
   }
 }
 
@@ -551,7 +551,7 @@ export class SessionManager {
       projectPath: request.projectPath,
       title: nested ? nested.title : scheduled ? scheduled.title : started ? started.title : empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
       titleSource: nested || scheduled || started ? 'manual' : 'first_message', // P13: a nested session is named by its parent, the title generator is not used; slice 88b (P16): nor is a run's; slice 152d (D3.8): nor is one the Assistant started
-      origin: 'claunes',
+      origin: 'dozer',
       status: 'idle',
       waitingKind: null,
       unread: false,
@@ -637,7 +637,7 @@ export class SessionManager {
     const stored = request.resumeSessionId === undefined ? undefined : this.deps.repository.get(request.resumeSessionId)
     if (stored && !isChatPath(stored.projectPath, folder)) throw new Error('That session is not a chat.')
     const account = this.accountForChat(stored?.accountId ?? request.accountId)
-    // Slice 152c (C2): the Claunes Assistant is a chat with a marker; a resume of a stored Assistant row keeps it. It runs on a Claude account.
+    // Slice 152c (C2): the Dozer Assistant is a chat with a marker; a resume of a stored Assistant row keeps it. It runs on a Claude account.
     const assistant = opts?.assistant === true || stored?.assistant === true
     if (assistant && (isCodexAccount(account) || isCopilotAccount(account))) throw new Error('The Assistant runs on a Claude account.')
     // Slice 77b (B4.2): a Codex chat resumes with the thread of its row, as a session does; the gap of slice 68 (a resume started a new thread) is closed.
@@ -655,7 +655,7 @@ export class SessionManager {
       projectPath: folder,
       title: assistant ? ASSISTANT_TITLE : empty ? CHAT_TITLE : firstMessageTitle(request.firstMessage ?? '') || CHAT_TITLE,
       titleSource: assistant ? 'manual' : 'first_message', // 152c: the Assistant's name is fixed, no title is generated
-      origin: 'claunes',
+      origin: 'dozer',
       status: 'idle',
       waitingKind: null,
       unread: false,
@@ -764,7 +764,7 @@ export class SessionManager {
 
   async send(id: SessionId, text: string, attachments: SendAttachment[] = []): Promise<void> {
     const live = this.require(id)
-    // Slice 42, B7 (decision 275): /clear, /reset and /new start a new session id, which Claunes does not track. Nothing else runs.
+    // Slice 42, B7 (decision 275): /clear, /reset and /new start a new session id, which Dozer does not track. Nothing else runs.
     const refused = refusedCommand(text)
     if (refused) throw new Error(`${refused} does not work here yet. Start a new session with ⌘T.`)
     this.assertNotHandingOver(live)
@@ -961,8 +961,8 @@ export class SessionManager {
    * `This picture is no longer available.`; a session that is not Codex's says so first.
    */
   async pictureFile(id: SessionId, itemId: string, options: { archive?: boolean } = {}): Promise<{ path: string; home: string; ext: PictureInfo['ext']; bytes: number; root?: string; prefix?: 'copilot' }> {
-    // Slice 85a (B3.1): a Copilot session is answered first and the Codex code below is never reached: the picture is the file Claunes wrote itself under
-    // `<CLAUNES_HOME>/pictures/<account id>/<Copilot session id>/`, found by its id (decision 792's checks, with that folder as the root). It needs no runner:
+    // Slice 85a (B3.1): a Copilot session is answered first and the Codex code below is never reached: the picture is the file Dozer wrote itself under
+    // `<DOZER_HOME>/pictures/<account id>/<Copilot session id>/`, found by its id (decision 792's checks, with that folder as the root). It needs no runner:
     // an archive view and a session made before a restart read the same file, and the account may be gone.
     const copilot = this.sessions.get(id)?.summary ?? this.deps.repository.get(id)
     if (copilot && (this.isCopilotSummary(copilot) || copilot.copilotSessionId)) return this.copilotPictureFile(copilot, itemId)
@@ -1359,7 +1359,7 @@ export class SessionManager {
     const chat = this.isChat(summary)
     const noun = chat ? 'chat' : 'session'
     let blockedReason: string | null = null
-    if (summary.origin !== 'claunes') blockedReason = 'Only sessions started in Claunes can be continued on another account.'
+    if (summary.origin !== 'dozer') blockedReason = 'Only sessions started in Dozer can be continued on another account.'
     else if (summary.started === false) blockedReason = chat ? 'This chat has no conversation yet. Start a new chat on the other account instead.' : 'This session has no conversation yet. Start a new session on the other profile instead.'
     else if (isBusy(summary.status)) blockedReason = `Stop the ${noun} first: it is still working.`
     if (blockedReason) return { blockedReason, source: undefined }
@@ -1376,7 +1376,7 @@ export class SessionManager {
     const chat = this.isChat(summary)
     const noun = chat ? 'chat' : 'session'
     let blockedReason: string | null = null
-    if (summary.origin !== 'claunes') blockedReason = 'Only sessions started in Claunes can be continued on another account.'
+    if (summary.origin !== 'dozer') blockedReason = 'Only sessions started in Dozer can be continued on another account.'
     else if (summary.started === false) blockedReason = chat ? 'This chat has no conversation yet. Start a new chat on the other account instead.' : 'This session has no conversation yet. Start a new session on the other profile instead.'
     else if (isBusy(summary.status)) blockedReason = `Stop the ${noun} first: it is still working.`
     else if (!summary.copilotSessionId) blockedReason = COPILOT_NO_HANDOVER_SESSION
@@ -1582,7 +1582,7 @@ export class SessionManager {
         projectPath: source.projectPath,
         title: source.title,
         titleSource: source.titleSource === 'manual' ? 'manual' : 'generated',
-        origin: 'claunes',
+        origin: 'dozer',
         status: 'idle',
         waitingKind: null,
         unread: false,
@@ -1663,7 +1663,7 @@ export class SessionManager {
 
   /**
    * Slice 84a (B3.2 to B3.7, decisions 903, 916): continues a Copilot session or chat on another Copilot account as a NEW session. Copilot cannot
-   * move a session between accounts and Claunes writes nothing into a Copilot home, so the continuation's first message carries the earlier
+   * move a session between accounts and Dozer writes nothing into a Copilot home, so the continuation's first message carries the earlier
    * conversation as text (`copilotCarried`). Here: the checks, the stop of the source, one read of its events file to count and prove it can be
    * read, then the shared tail. Nothing new exists before the read succeeds.
    */
@@ -1745,7 +1745,7 @@ export class SessionManager {
     const byId = new Map<SessionId, SessionSummary>()
     for (const s of this.deps.repository.list()) if (s.parentSessionId === parentId) byId.set(s.id, s)
     for (const live of this.sessions.values()) if (live.summary.parentSessionId === parentId) byId.set(live.summary.id, live.summary)
-    return [...byId.values()].filter((s) => s.origin === 'claunes' && s.status !== 'done')
+    return [...byId.values()].filter((s) => s.origin === 'dozer' && s.status !== 'done')
   }
 
   /** Slice 175 (B4.1): the linked sessions `starterId` started that are not Done, in memory first and then in the repository. */
@@ -1753,7 +1753,7 @@ export class SessionManager {
     const byId = new Map<SessionId, SessionSummary>()
     for (const s of this.deps.repository.list()) if (s.linkedFromSessionId === starterId) byId.set(s.id, s)
     for (const live of this.sessions.values()) if (live.summary.linkedFromSessionId === starterId) byId.set(live.summary.id, live.summary)
-    return [...byId.values()].filter((s) => s.origin === 'claunes' && s.status !== 'done')
+    return [...byId.values()].filter((s) => s.origin === 'dozer' && s.status !== 'done')
   }
 
   /** Slice 167a (B2): the nested sessions of `parentId` that are working or waiting; a run's cap counts these only. */
@@ -1880,8 +1880,8 @@ export class SessionManager {
       }
       return {
         text: isRun
-          ? `Started nested session "${title}": claunes://session/${child.id}. Wait for it with wait_for_session before report_run.`
-          : `Started nested session "${title}": claunes://session/${child.id}. You get a message when this task ends. Watch it with read_session or wait_for_session.`,
+          ? `Started nested session "${title}": dozer://session/${child.id}. Wait for it with wait_for_session before report_run.`
+          : `Started nested session "${title}": dozer://session/${child.id}. You get a message when this task ends. Watch it with read_session or wait_for_session.`,
         isError: false
       }
     } catch (error) {
@@ -2016,7 +2016,7 @@ export class SessionManager {
     }
     if (id === senderId) return refuse('That link is this session itself.')
     const subject = this.linkSubject(id)
-    if (!subject || subject.summary.origin !== 'claunes') return refuse('That session no longer exists in Claunes.')
+    if (!subject || subject.summary.origin !== 'dozer') return refuse('That session no longer exists in Dozer.')
     if (this.isChat(subject.summary)) return refuse('That session is a plain chat. Messages go only to sessions in a folder.')
     if (subject.summary.status === 'done') return refuse('That session is marked done. Ask the user to reopen it.')
     return { id, subject }
@@ -2031,7 +2031,7 @@ export class SessionManager {
     const sender = this.sessions.get(senderId) ?? this.rehydrate(senderId)
     if (!sender) return refuse(`Could not send the message: Unknown session ${senderId}`)
     const parsed = typeof input.link === 'string' ? parseSessionLink(input.link) : null
-    if (parsed === null) return refuse('That is not a session link. A link looks like claunes://session/<id>.')
+    if (parsed === null) return refuse('That is not a session link. A link looks like dozer://session/<id>.')
     const first = this.messageReceiver(senderId, parsed)
     if ('text' in first) return first
     const message = typeof input.message === 'string' ? input.message.trim() : ''
@@ -2095,7 +2095,7 @@ export class SessionManager {
     if ('text' in again) return again
     const target = again.subject.summary
     const receiver = this.sessions.get(again.id) ?? this.rehydrate(again.id)
-    if (!receiver) return refuse('That session no longer exists in Claunes.')
+    if (!receiver) return refuse('That session no longer exists in Dozer.')
 
     // B5.10 (decision 1385): an allowed send lets the sender read the receiver; across accounts the sender is told, as slice 48 does for a typed link.
     try {
@@ -2251,14 +2251,14 @@ export class SessionManager {
       for (const live of this.sessions.values()) byId.set(live.summary.id, live.summary)
       const reader = byId.get(readerId)
       const open = [...byId.values()]
-        .filter((s) => s.origin === 'claunes' && s.status !== 'done' && s.id !== readerId && !this.isChat(s))
+        .filter((s) => s.origin === 'dozer' && s.status !== 'done' && s.id !== readerId && !this.isChat(s))
         .sort((a, b) => {
           const x = activityOf(a)
           const y = activityOf(b)
           return x < y ? 1 : x > y ? -1 : a.id < b.id ? -1 : 1
         })
       // 121a review, finding 2: a row without a subject is dropped before it is counted and cut. `linkSubject` may load a stored session, so only the
-      // rows that are shown are asked for it; every row behind them comes from the live sessions or the repository with origin claunes, which is all a subject needs.
+      // rows that are shown are asked for it; every row behind them comes from the live sessions or the repository with origin dozer, which is all a subject needs.
       const rows: ListRow[] = []
       let behind = 0
       for (const s of open) {
@@ -2273,7 +2273,7 @@ export class SessionManager {
       return { text: renderSessionList(rows, rows.length + behind), isError: false }
     } catch (error) {
       log('warn', 'sessions', 'listing the open sessions failed', { sessionId: readerId, error: String(error) })
-      return { text: 'No other open Claunes sessions.', isError: false }
+      return { text: 'No other open Dozer sessions.', isError: false }
     }
   }
 
@@ -2461,7 +2461,7 @@ export class SessionManager {
   private async launch(live: LiveSession, resume: boolean): Promise<void> {
     const { summary } = live
     const chat = this.isChat(summary)
-    const assistant = chat && summary.assistant === true // slice 152c (C3): the Claunes Assistant, a chat with a marker
+    const assistant = chat && summary.assistant === true // slice 152c (C3): the Dozer Assistant, a chat with a marker
     // A session without a profile is a chat or nothing: never the profile-gone path, which would start every built-in tool.
     if (!chat && summary.profileId === '') throw new Error('Chats are unavailable: the chat folder could not be made.')
     // The profile may be gone (deleted since the session ran): then a resume runs on the account alone (decision 63 / 14b). A chat has none.
@@ -2503,10 +2503,10 @@ export class SessionManager {
     if (profileGone) this.notice(live, 'info', PROFILE_DELETED_NOTICE)
     const queue = new PromptQueue()
     const abort = new AbortController()
-    // Slice 186b (B6.3, P8): a profile with `claunesTools: false`, and a chat on a local account, gets neither the Claunes guide nor the session link tools.
+    // Slice 186b (B6.3, P8): a profile with `dozerTools: false`, and a chat on a local account, gets neither the Dozer guide nor the session link tools.
     // The Assistant keeps both (it needs them). A resume whose profile is gone on a local account counts as off.
-    const claunesOff = claunesToolsOff({ chat, assistant, profile, account })
-    const links = claunesOff ? undefined : this.deps.sessionLinks
+    const dozerOff = dozerToolsOff({ chat, assistant, profile, account })
+    const links = dozerOff ? undefined : this.deps.sessionLinks
     // Slice 62 (B2, P3, P7): only a session in a folder that is not itself nested may start nested sessions.
     // Slice 88b (B4.2): create is for project sessions, nested children included (P18). Slice 167a (B1.1, decision 1913): a run gets start_session too (decision 1014 is replaced).
     const scheduled = Boolean(summary.scheduleId)
@@ -2531,7 +2531,7 @@ export class SessionManager {
     }
     // Slice 152b (B9): the guide tools for every Claude project session, nested ones included; not plain chats, not scheduled runs. No server when the guide has nothing.
     const help = this.deps.help
-    const helpOn = help !== undefined && !claunesOff && (!chat || assistant) && !scheduled // 152c: and the Assistant chat, with its own instructions
+    const helpOn = help !== undefined && !dozerOff && (!chat || assistant) && !scheduled // 152c: and the Assistant chat, with its own instructions
     const helpServer = helpOn ? help.serverFor({ assistant }) : undefined
     // Slice 152d (D1): the Assistant's own server with its six tools; each action raises its own card. Without the port the Assistant has the guide and the links only.
     const assistantServer = assistant ? this.deps.assistant?.serverFor(summary.id) : undefined
@@ -2569,7 +2569,7 @@ export class SessionManager {
         // Slice 152d (D1): the six tools of the Assistant's own server, by name; each handler raises its own card. Nothing else is let through.
         if (assistantServer && ASSISTANT_ACTION_TOOLS.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 152c (P15): the Assistant has the guide tools, the link tools and ToolSearch, nothing else: no connector, however it was granted.
-        if (assistant) return Promise.resolve(ASSISTANT_TOOLS.includes(toolName as (typeof ASSISTANT_TOOLS)[number]) ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The Claunes Assistant has no such tool.' })
+        if (assistant) return Promise.resolve(ASSISTANT_TOOLS.includes(toolName as (typeof ASSISTANT_TOOLS)[number]) ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The Dozer Assistant has no such tool.' })
         // Slice 112 (B5.3, P12): a browser action tool asks like a connector tool, with the session grant but no lasting one: no `alwaysOn`, and the account's list is not read.
         if (browserOn && registeredBrowserTools('action').map(browserToolName).includes(toolName)) {
           if (this.toolGrants.has(summary.id, toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
@@ -2868,7 +2868,7 @@ export class SessionManager {
     this.publish(live)
   }
 
-  private hasNoClaunesTools(summary: SessionSummary): boolean {
+  private hasNoDozerTools(summary: SessionSummary): boolean {
     const chat = this.isChat(summary)
     let profile: Profile | undefined
     if (!chat) {
@@ -2878,7 +2878,7 @@ export class SessionManager {
         profile = undefined // a deleted profile: the account alone decides
       }
     }
-    return claunesToolsOff({ chat, assistant: chat && summary.assistant === true, profile, account: summary.accountId ? this.deps.getAccount(summary.accountId) : undefined })
+    return dozerToolsOff({ chat, assistant: chat && summary.assistant === true, profile, account: summary.accountId ? this.deps.getAccount(summary.accountId) : undefined })
   }
 
   /**
@@ -2889,7 +2889,7 @@ export class SessionManager {
     const links = this.deps.sessionLinks
     if (!links) return
     // Slice 186b (B6.3): a session with no link server has no read tool either: no grant, no "can now read" notice.
-    if (this.hasNoClaunesTools(live.summary)) return
+    if (this.hasNoDozerTools(live.summary)) return
     try {
       for (const { target, isNew } of links.recordLinks({ ...live.summary }, text)) {
         if (!isNew || target.accountId === live.summary.accountId) continue
@@ -2904,7 +2904,7 @@ export class SessionManager {
 
   /**
    * Slice 48 (B14): what a linked session looks like to its reader. Loads a stored session into memory like opening it does: no
-   * process, and nothing of its summary changes. Undefined for an unknown session and for one that is not a Claunes session.
+   * process, and nothing of its summary changes. Undefined for an unknown session and for one that is not a Dozer session.
    */
   linkSubject(id: SessionId): LinkSubject | undefined {
     const open = this.sessions.get(id)
@@ -2930,11 +2930,11 @@ export class SessionManager {
     return this.isCopilotSummary(summary) ? 'Copilot' : this.isCodexSummary(summary) ? 'Codex' : 'Claude'
   }
 
-  /** The stored row of a Claunes session of a Codex account (not open in memory), else undefined. */
+  /** The stored row of a Dozer session of a Codex account (not open in memory), else undefined. */
   private storedCodex(id: SessionId): SessionSummary | undefined {
     if (this.sessions.has(id)) return undefined
     const stored = this.deps.repository.get(id)
-    return stored && stored.origin === 'claunes' && this.isCodexSummary(stored) ? stored : undefined
+    return stored && stored.origin === 'dozer' && this.isCodexSummary(stored) ? stored : undefined
   }
 
   /**
@@ -2961,11 +2961,11 @@ export class SessionManager {
     }
   }
 
-  /** The stored row of a Claunes session of a Copilot account (not open in memory), else undefined. */
+  /** The stored row of a Dozer session of a Copilot account (not open in memory), else undefined. */
   private storedCopilot(id: SessionId): SessionSummary | undefined {
     if (this.sessions.has(id)) return undefined
     const stored = this.deps.repository.get(id)
-    return stored && stored.origin === 'claunes' && this.isCopilotSummary(stored) ? stored : undefined
+    return stored && stored.origin === 'dozer' && this.isCopilotSummary(stored) ? stored : undefined
   }
 
   /** Slice 83a (B1.5): the conversation of a Copilot session for a link read: `copilotArchiveReplay` (files only); a failure is one warning notice. */
@@ -3093,7 +3093,7 @@ export class SessionManager {
     return Promise.resolve(live.tasks.list())
   }
 
-  /** Stops that task only; Claunes does not cascade to its children (P12). */
+  /** Stops that task only; Dozer does not cascade to its children (P12). */
   async panelStopTask(id: SessionId, taskId: string): Promise<void> {
     const target = this.require(id)
     if (this.isCodexLive(target) || this.isCopilotLive(target)) return // slice 68 (B9.5), slice 74a (B9.4)
@@ -3200,7 +3200,7 @@ export class SessionManager {
     return oldest?.toolName === 'AskUserQuestion' ? 'question' : 'permission'
   }
 
-  // ---- the Claunes Assistant's actions (slice 152d, decisions 1698-1732) ----
+  // ---- the Dozer Assistant's actions (slice 152d, decisions 1698-1732) ----
 
   /** In an Assistant chat's memory: the sessions it was allowed to read by a card, by reader id. Dropped when the chat is Done; gone with a quit. */
   private readonly assistantReads = new Map<SessionId, Set<SessionId>>()
@@ -3211,12 +3211,12 @@ export class SessionManager {
   }
 
   /**
-   * D8: the card of an Assistant chat that reads a session it has no grant for. Allow holds until the chat is Done. A target that is not a Claunes
+   * D8: the card of an Assistant chat that reads a session it has no grant for. Allow holds until the chat is Done. A target that is not a Dozer
    * session asks nothing (the service answers that it is gone). `signal` is the tool call's.
    */
   async askReadAccess(readerId: SessionId, targetId: SessionId, signal?: AbortSignal): Promise<boolean> {
     const subject = this.linkSubject(targetId)
-    if (!subject || subject.summary.origin !== 'claunes') return false
+    if (!subject || subject.summary.origin !== 'dozer') return false
     const title = subject.summary.title.replace(/\s*[\r\n]+\s*/g, ' ')
     const answer = await this.askCard(
       readerId,
@@ -3239,7 +3239,7 @@ export class SessionManager {
     const byId = new Map<SessionId, SessionSummary>()
     for (const s of this.deps.repository.list()) if (s.startedByAssistantId === assistantId) byId.set(s.id, s)
     for (const live of this.sessions.values()) if (live.summary.startedByAssistantId === assistantId) byId.set(live.summary.id, live.summary)
-    return [...byId.values()].filter((s) => s.origin === 'claunes' && s.status !== 'done')
+    return [...byId.values()].filter((s) => s.origin === 'dozer' && s.status !== 'done')
   }
 
   /**
@@ -3249,7 +3249,7 @@ export class SessionManager {
   async startFromAssistant(assistantId: SessionId, input: { space: string; profile?: string; title: string; prompt: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
     const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
     const assistant = this.sessions.get(assistantId) ?? this.rehydrate(assistantId)
-    if (!assistant || assistant.summary.assistant !== true) return refuse('Only the Claunes Assistant can use this tool.')
+    if (!assistant || assistant.summary.assistant !== true) return refuse('Only the Dozer Assistant can use this tool.')
     const title = typeof input.title === 'string' ? input.title.trim() : ''
     if (title === '' || title.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
     const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
@@ -3305,13 +3305,13 @@ export class SessionManager {
   /** Raw answers of Codex cards, by request id: the broker's own result cannot tell `allow_once` from `allow_session`. */
   private readonly codexAnswers = new Map<string, PermissionAnswer>()
 
-  /** Slice 111 (B2): connector tools granted with "Allow for this session", by session id and exact tool name. In memory only, until Claunes quits. */
+  /** Slice 111 (B2): connector tools granted with "Allow for this session", by session id and exact tool name. In memory only, until Dozer quits. */
   private readonly toolGrants = new SessionToolGrants()
 
-  /** Slice 100 (B1): parents whose start card was answered "Allow for this session". In memory only, until Claunes quits (decisions 21, 1164). */
+  /** Slice 100 (B1): parents whose start card was answered "Allow for this session". In memory only, until Dozer quits (decisions 21, 1164). */
   private readonly nestGrants = new Set<SessionId>()
 
-  /** Slice 121 (B5.7, decision 1386): `${senderId}>${receiverId}` pairs whose send card was answered "Allow for this session". Memory only, until Claunes quits. */
+  /** Slice 121 (B5.7, decision 1386): `${senderId}>${receiverId}` pairs whose send card was answered "Allow for this session". Memory only, until Dozer quits. */
   private readonly sendGrants = new Set<string>()
 
   /** Slice 121 (B5.8, decision 1385): messages sent without a card, per pair. */
@@ -3471,7 +3471,7 @@ export class SessionManager {
           case 'list_sessions':
             return service.list(readerId)
           default:
-            return Promise.resolve({ text: `Claunes has no tool ${tool}.`, isError: true })
+            return Promise.resolve({ text: `Dozer has no tool ${tool}.`, isError: true })
         }
       }
     }
@@ -3563,7 +3563,7 @@ export class SessionManager {
       setup: () => this.copilotSetupFor(live, account), // slice 82b (B1.6)
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 81a (B4.1)
       onTokenDelta: (delta) => this.addTokens(live, this.counterOf(live).add(delta)), // slice 97 (B1.3)
-      picturesRoot: paths.copilotPictures(accountId), // slice 85a (B4.3): where Claunes writes the pictures Copilot makes
+      picturesRoot: paths.copilotPictures(accountId), // slice 85a (B4.3): where Dozer writes the pictures Copilot makes
       links: this.codexLinks(live) // slice 83a (B2.1): the link tools; nothing in the builder is Codex specific
     })
     return live.copilot
@@ -3811,7 +3811,7 @@ export class SessionManager {
     this.settleMessages(live)
   }
 
-  private safeEmit<E extends keyof ClaunesEvents>(event: E, payload: ClaunesEvents[E]): void {
+  private safeEmit<E extends keyof DozerEvents>(event: E, payload: DozerEvents[E]): void {
     try {
       this.deps.emit(event, payload)
     } catch (error) {
@@ -3831,7 +3831,7 @@ export class SessionManager {
    */
   private rehydrate(id: SessionId): LiveSession | undefined {
     const stored = this.deps.repository.get(id)
-    if (!stored || stored.origin !== 'claunes') return undefined
+    if (!stored || stored.origin !== 'dozer') return undefined
     const live: LiveSession = {
       summary: { ...stored },
       events: [],

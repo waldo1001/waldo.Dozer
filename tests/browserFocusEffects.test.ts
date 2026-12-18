@@ -18,10 +18,10 @@ describe('snapshotScript with a point (F1)', () => {
     const reading = snapshotScript(null, { x: 5, y: 6 }, false)
     expect(() => new Function('return ' + marking)).not.toThrow()
     expect(() => new Function('return ' + reading)).not.toThrow()
-    expect(marking).toContain("Symbol.for('claunes.point')")
+    expect(marking).toContain("Symbol.for('dozer.point')")
     expect(marking).toContain('elementFromPoint')
-    expect(marking).toContain("Symbol.for('claunes.ids')")
-    expect(reading).toContain("Symbol.for('claunes.ids')")
+    expect(marking).toContain("Symbol.for('dozer.ids')")
+    expect(reading).toContain("Symbol.for('dozer.ids')")
     expect(() => new Function('return ' + snapshotScript(null))).not.toThrow()
     expect(() => snapshotScript(null, { x: Number.NaN, y: 1 }, true)).toThrow()
   })
@@ -92,7 +92,7 @@ describe('effectLines for invalid fields (F5, F6)', () => {
 
 describe('withEffects hands the point to the snapshot (F7)', () => {
   const evaluates = (view: { sent: Array<{ method: string; params: Record<string, unknown> }> }): string[] =>
-    view.sent.filter((s) => s.method === 'Runtime.evaluate' && String(s.params['expression']).includes('claunes-snapshot')).map((s) => String(s.params['expression']))
+    view.sent.filter((s) => s.method === 'Runtime.evaluate' && String(s.params['expression']).includes('dozer-snapshot')).map((s) => String(s.params['expression']))
   const quiet = { sleep: async () => undefined }
 
   it('click by x/y marks before the action and only reads after it', async () => {

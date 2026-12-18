@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { redact } from '../src/main/archive/index/redact'
 import { CHAT_TOOLS } from '../src/main/sessions/chat'
 import type { HandoverDeps, SessionManager } from '../src/main/sessions/manager'
@@ -18,23 +18,23 @@ import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessions
 // Slice 121a (B2, B4-B9): the manager half of messages between sessions. Fake SDK, temp folders, Test-* names only.
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-session-messages-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-session-messages-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()
   rmSync(dir, { recursive: true, force: true })
 })
 
-const SEND = 'mcp__claunes-links__send_to_session'
+const SEND = 'mcp__dozer-links__send_to_session'
 const DENY_TEXT = 'The user did not allow this message.'
 
 function setup(accountOverrides: { a1?: Partial<Account>; b1?: Partial<Account> } = {}) {
   const accounts = [
     makeAccount({ id: 'a1', label: 'Test-Alpha', ...accountOverrides.a1 }),
-    makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/claunes-test/accounts/b1/claude', ...accountOverrides.b1 })
+    makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/dozer-test/accounts/b1/claude', ...accountOverrides.b1 })
   ]
   const profiles = [makeProfile({ id: 'p1', name: 'Test-On-Alpha', accountId: 'a1' }), makeProfile({ id: 'pb', name: 'Test-On-Beta', accountId: 'b1' })]
   const holder: { manager?: SessionManager } = {}
@@ -145,9 +145,9 @@ describe('the refusals (B4)', () => {
     const refuse = (text: string) => ({ text, isError: true })
 
     expect(await h.manager.sendToSession('nope', { link: sessionLinkOf(idle.id), message: 'hi' })).toEqual(refuse('Could not send the message: Unknown session nope'))
-    expect(await call('not a link')).toEqual(refuse('That is not a session link. A link looks like claunes://session/<id>.'))
+    expect(await call('not a link')).toEqual(refuse('That is not a session link. A link looks like dozer://session/<id>.'))
     expect(await call(sessionLinkOf(sender.id))).toEqual(refuse('That link is this session itself.'))
-    expect(await call(sessionLinkOf('12345678-1111-4222-8333-444455556666'))).toEqual(refuse('That session no longer exists in Claunes.'))
+    expect(await call(sessionLinkOf('12345678-1111-4222-8333-444455556666'))).toEqual(refuse('That session no longer exists in Dozer.'))
     expect(await call(sessionLinkOf(chat.id))).toEqual(refuse('That session is a plain chat. Messages go only to sessions in a folder.'))
     expect(await call(sessionLinkOf(done.id))).toEqual(refuse('That session is marked done. Ask the user to reopen it.'))
     for (const message of ['', '   \n ', 'x'.repeat(20_001), null, 5]) {
@@ -593,7 +593,7 @@ describe('list_sessions (B9)', () => {
     const out = await h.manager.listSessions(reader.id)
     expect(out.isError).toBe(false)
     const lines = out.text.split('\n')
-    expect(lines[0]).toBe('Open Claunes sessions (3). Listing them gives no access to read them.')
+    expect(lines[0]).toBe('Open Dozer sessions (3). Listing them gives no access to read them.')
     const rows = lines.slice(1)
     expect(rows).toEqual([
       `- "Reader child" ${sessionLinkOf(child.id)} | working | Test-Alpha (Claude) | /tmp/project | nested under this session`,
@@ -620,7 +620,7 @@ describe('list_sessions (B9)', () => {
     spy.mockRestore()
     expect(out.isError).toBe(false)
     const lines = out.text.split('\n')
-    expect(lines[0]).toBe('Open Claunes sessions (9). Listing them gives no access to read them.')
+    expect(lines[0]).toBe('Open Dozer sessions (9). Listing them gives no access to read them.')
     expect(lines).toHaveLength(10)
     expect(out.text).not.toContain('more not shown')
     expect(out.text).not.toContain(sessionLinkOf(lost))
@@ -629,6 +629,6 @@ describe('list_sessions (B9)', () => {
   it('with nothing else open the text is the empty one', async () => {
     const h = setup()
     const only = await startSession(h, 'Only one')
-    expect(await h.manager.listSessions(only.id)).toEqual({ text: 'No other open Claunes sessions.', isError: false })
+    expect(await h.manager.listSessions(only.id)).toEqual({ text: 'No other open Dozer sessions.', isError: false })
   })
 })

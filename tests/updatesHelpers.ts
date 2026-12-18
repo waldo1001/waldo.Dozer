@@ -13,7 +13,7 @@ export function useScratch(): () => string {
   })
   return () => {
     // Resolved: /var/folders is a symbolic link on macOS, and the updater refuses a target below a symbolic link.
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-updates-')))
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-updates-')))
     dirs.push(dir)
     return dir
   }

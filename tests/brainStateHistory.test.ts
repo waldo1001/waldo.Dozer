@@ -3,15 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { RETENTION_MS, createStateHistory, stateOf } from '../src/main/brain/stateHistory'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import type { SessionStateChange, SessionSummary } from '../src/shared/contracts'
 
 // Slice 169a (A1): the 24-hour history of session states.
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-statehist-'))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-statehist-'))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   try {
@@ -24,7 +24,7 @@ afterEach(() => {
 
 const limit = { at: '2026-12-14T09:00:00.000Z', resetsAt: null, rateLimitType: 'five_hour', overageDisabledReason: null }
 const sum = (over: Partial<SessionSummary> = {}): SessionSummary => ({
-  id: 's1', profileId: 'p1', projectPath: '/work/a', title: 'T', titleSource: 'first_message', origin: 'claunes', status: 'idle', waitingKind: null,
+  id: 's1', profileId: 'p1', projectPath: '/work/a', title: 'T', titleSource: 'first_message', origin: 'dozer', status: 'idle', waitingKind: null,
   unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-12-14T09:00:00.000Z', endedAt: null, turns: 0, ...over
 })
 const NOW = new Date('2026-12-14T13:00:00.000Z')

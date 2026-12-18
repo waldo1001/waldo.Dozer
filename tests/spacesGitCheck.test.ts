@@ -8,7 +8,7 @@ import { spaceGitCheck } from '../src/main/spaces/gitCheck'
 
 let dir: string
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-gitcheck-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-gitcheck-'))
 })
 afterEach(() => rmGitTree(dir))
 

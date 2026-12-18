@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ClaunesEvents } from '../src/shared/contracts'
+import type { DozerEvents } from '../src/shared/contracts'
 import { USAGE_CALL_TIMEOUT_MS, USAGE_MIN_INTERVAL_MS, UsageMeter } from '../src/main/usage/meter'
 import { usageResponse, type FakeRateLimits } from './fakes/fakeSdk'
 
@@ -15,7 +15,7 @@ const limits = (over: Partial<FakeRateLimits> = {}): FakeRateLimits => ({
 })
 const okRun = (response: unknown = usageResponse(limits())) => ({ usage: vi.fn(async () => response) })
 
-type Payload = ClaunesEvents['usage:changed']
+type Payload = DozerEvents['usage:changed']
 function setup(deps: { enabled?: boolean } = {}) {
   const emits: Payload[] = []
   const meter = new UsageMeter({ enabled: deps.enabled ?? true, emit: (p) => emits.push(p), emitStatus: () => undefined, now: () => Date.now() })

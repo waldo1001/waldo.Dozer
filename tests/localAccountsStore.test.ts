@@ -7,14 +7,14 @@ import type { LocalEndpoint } from '../src/shared/contracts'
 import { log } from '../src/main/platform/log'
 import { isLocalAccount, providerOf, runsClaudeCode, LOCAL_TAG } from '../src/shared/provider'
 
-// Slice 186a, B1 and B2: a local account in the store. Temp CLAUNES_HOME only.
+// Slice 186a, B1 and B2: a local account in the store. Temp DOZER_HOME only.
 vi.mock('../src/main/platform/log', () => ({ log: vi.fn() }))
 let home: string
 let env: NodeJS.ProcessEnv
 let file: string
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-local-store-')))
-  env = { CLAUNES_HOME: home }
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-local-store-')))
+  env = { DOZER_HOME: home }
   file = join(home, 'profiles.json')
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))
@@ -109,7 +109,7 @@ describe('updateAccount on a local account', () => {
 })
 
 describe('the log never holds the token', () => {
-  it('no log call of the store carries it, and no file under CLAUNES_HOME but profiles.json does', () => {
+  it('no log call of the store carries it, and no file under DOZER_HOME but profiles.json does', () => {
     const s = store()
     const a = s.createAccount({ label: 'Test-Local', provider: 'local', local: { ...local, token: 'tok-never-logged-999' } })
     s.updateAccount(a.id, { local: { token: 'tok-never-logged-888' }, lastLocalCheck: 'unreachable' })

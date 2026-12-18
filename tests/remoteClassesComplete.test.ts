@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { API_GROUPS } from '../src/shared/ipc'
 import { CHANNEL_LISTS, EVENT_LISTS, classOf, eventClassOf } from '../src/shared/remoteClasses'
 
-// typescript 7 (pinned) ships no compiler API (only `version`), so the contract is read as text: `ClaunesApi` groups at two spaces,
-// methods at four, `ClaunesEvents` keys at two (the file's layout, which the typecheck keeps honest).
+// typescript 7 (pinned) ships no compiler API (only `version`), so the contract is read as text: `DozerApi` groups at two spaces,
+// methods at four, `DozerEvents` keys at two (the file's layout, which the typecheck keeps honest).
 const text = readFileSync(join(__dirname, '../src/shared/contracts.ts'), 'utf8')
 
 function block(start: string): string[] {
@@ -19,7 +19,7 @@ function block(start: string): string[] {
 function apiChannels(): string[] {
   const out: string[] = []
   let group: string | null = null
-  for (const line of block('export interface ClaunesApi {')) {
+  for (const line of block('export interface DozerApi {')) {
     const open = /^ {2}(\w+): \{$/.exec(line)
     if (open) group = open[1]!
     else if (line === '  }') group = null
@@ -32,7 +32,7 @@ function apiChannels(): string[] {
 }
 
 function eventNames(): string[] {
-  return block('export interface ClaunesEvents {').flatMap((line) => {
+  return block('export interface DozerEvents {').flatMap((line) => {
     const key = /^ {2}'([^']+)':/.exec(line)
     return key ? [key[1]!] : []
   })
@@ -46,7 +46,7 @@ describe('every method and event has a class on purpose (122c, B4)', () => {
     expect(eventNames()).toContain('session:summary')
   })
 
-  it('every <group>:<method> of ClaunesApi has a class without throwing', () => {
+  it('every <group>:<method> of DozerApi has a class without throwing', () => {
     for (const channel of apiChannels()) expect(() => classOf(channel), channel).not.toThrow()
   })
 
@@ -55,7 +55,7 @@ describe('every method and event has a class on purpose (122c, B4)', () => {
     for (const group of groups) expect(API_GROUPS as readonly string[], group).toContain(group)
   })
 
-  it('every key of ClaunesEvents is in one of the three event lists', () => {
+  it('every key of DozerEvents is in one of the three event lists', () => {
     const listed = [...EVENT_LISTS.local, ...EVENT_LISTS.off, ...EVENT_LISTS.forwarded]
     for (const event of eventNames()) expect(listed, event).toContain(event)
   })

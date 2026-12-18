@@ -39,7 +39,7 @@ export interface CodexReplayInput {
   /** The live account of the session, or undefined when it is gone: the archive copy is used then. */
   account: Account | undefined
   connect?: (account: Account) => CodexConnection
-  /** `<CLAUNES_HOME>/archive`. */
+  /** `<DOZER_HOME>/archive`. */
   archiveRoot: string
   /** The app version, sent as `clientInfo.version`. */
   version?: string

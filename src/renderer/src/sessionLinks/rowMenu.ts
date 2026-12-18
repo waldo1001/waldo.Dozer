@@ -7,9 +7,9 @@ export interface RowMenuState {
   y: number
 }
 
-/** B20: the menu for a right-click on a row, or null for a row that cannot be linked (a history row, `origin !== 'claunes'`), which keeps the default. */
+/** B20: the menu for a right-click on a row, or null for a row that cannot be linked (a history row, `origin !== 'dozer'`), which keeps the default. */
 export function menuAt(event: { preventDefault(): void; clientX: number; clientY: number }, session: Pick<SessionSummary, 'id' | 'origin'>): RowMenuState | null {
-  if (session.origin !== 'claunes') return null
+  if (session.origin !== 'dozer') return null
   event.preventDefault()
   return { sessionId: session.id, x: event.clientX, y: event.clientY }
 }

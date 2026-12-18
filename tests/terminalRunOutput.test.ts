@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ClaunesEvents, SessionSummary } from '../src/shared/contracts'
+import type { DozerEvents, SessionSummary } from '../src/shared/contracts'
 import * as logModule from '../src/main/platform/log'
 import { createTerminalService } from '../src/main/terminal/service'
 import { createFakeSpawn, makeAccount, makeSummary } from './fakes/fakePty'
@@ -17,7 +17,7 @@ const tick = async (): Promise<void> => {
 }
 
 function setup() {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-runout-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-runout-'))
   const project = join(dir, 'proj')
   mkdirSync(project)
   const configDir = join(dir, 'accounts', 'a1', 'claude')
@@ -35,7 +35,7 @@ function setup() {
     initDir: join(dir, 'terminal', 'init'),
     emit: (event, payload) => events.push({ event, payload })
   })
-  const outputs = (): ClaunesEvents['terminal:runOutput'][] => events.filter((e) => e.event === 'terminal:runOutput').map((e) => e.payload as ClaunesEvents['terminal:runOutput'])
+  const outputs = (): DozerEvents['terminal:runOutput'][] => events.filter((e) => e.event === 'terminal:runOutput').map((e) => e.payload as DozerEvents['terminal:runOutput'])
   /** A shell that is ready: first prompt seen, a command written. */
   async function runCommand(text: string) {
     const run = service.run('s1', text)
@@ -100,7 +100,7 @@ describe('Run output capture (slice 94a, B1)', () => {
     const snapshot = restarted
     const index = events.findIndex((e) => e.event === 'terminal:runOutput')
     expect(index).toBeGreaterThanOrEqual(0)
-    expect((events[index]!.payload as ClaunesEvents['terminal:runOutput']).end).toBe('shellEnded')
+    expect((events[index]!.payload as DozerEvents['terminal:runOutput']).end).toBe('shellEnded')
     await tick()
     fake.ptys[1]?.prompt()
     await snapshot

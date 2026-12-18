@@ -18,8 +18,8 @@ import { openDatabase } from '../src/main/db/database'
 
 const [configDir, home] = process.argv.slice(2).map((p) => (p ? resolve(p) : ''))
 if (!configDir || !home) throw new Error('usage: measure-archive-index <scratch-config-dir> <scratch-home>')
-if (configDir.startsWith(join(homedir(), '.claude')) || home.startsWith(join(homedir(), '.claunes'))) throw new Error('refusing to run against the real folders')
-process.env['CLAUNES_HOME'] = home
+if (configDir.startsWith(join(homedir(), '.claude')) || home.startsWith(join(homedir(), '.dozer'))) throw new Error('refusing to run against the real folders')
+process.env['DOZER_HOME'] = home
 rmSync(home, { recursive: true, force: true })
 mkdirSync(home, { recursive: true })
 
@@ -46,7 +46,7 @@ async function main(): Promise<void> {
   console.log(`archive: ${archived.length} files (${gz} gz), ${mb(archiveBytes)}, copy+gzip ${copySeconds.toFixed(1)} s`)
 
   // 2. index the archive, with the event loop watched
-  const cdb = openDatabase(join(home, 'claunes.db'))
+  const cdb = openDatabase(join(home, 'dozer.db'))
   const slices: number[] = []
   const index = createArchiveIndex({ db: () => cdb, archiveRoot: archive, index: { onSlice: (ms) => slices.push(ms), sliceMs: process.env['SLICE_MS'] ? Number(process.env['SLICE_MS']) : undefined } })
   const lag = monitorEventLoopDelay({ resolution: 5 })
@@ -65,7 +65,7 @@ async function main(): Promise<void> {
   lag.disable()
   clearInterval(ticker)
   cdb.db.pragma('wal_checkpoint(TRUNCATE)')
-  const dbBytes = statSync(join(home, 'claunes.db')).size
+  const dbBytes = statSync(join(home, 'dozer.db')).size
   const rows = (cdb.db.prepare('SELECT COUNT(*) AS n FROM session_fts').get() as { n: number }).n
   const sessions = (cdb.db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n
   const ftsText = (cdb.db.prepare('SELECT SUM(LENGTH(text)) AS n FROM session_fts').get() as { n: number }).n

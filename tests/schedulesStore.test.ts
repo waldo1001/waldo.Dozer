@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { migration013 } from '../src/main/db/migrations/013_schedules'
 import { makeSessionsRepo } from '../src/main/db/repositories'
@@ -10,11 +10,11 @@ import { createScheduleStore, type ScheduleRecord, type ScheduleStore } from '..
 import type { SessionSummary } from '../src/shared/contracts'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 let store: ScheduleStore
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-schedules-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-schedules-'))
   cdb = openDatabase(join(dir, 'c.db'))
   store = createScheduleStore(cdb.db)
 })
@@ -144,7 +144,7 @@ describe('sessions with a schedule', () => {
     projectPath: '/work/a',
     title: 'Watch',
     titleSource: 'manual',
-    origin: 'claunes',
+    origin: 'dozer',
     status: 'idle',
     waitingKind: null,
     unread: false,

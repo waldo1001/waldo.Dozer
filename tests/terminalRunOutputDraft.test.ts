@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ClaunesApi, ClaunesEvents, TerminalRunOutput } from '../src/shared/contracts'
+import type { DozerApi, DozerEvents, TerminalRunOutput } from '../src/shared/contracts'
 import { createDraftStore } from '../src/renderer/src/chat/drafts'
 import {
   RUN_READY_NOTICE,
@@ -70,7 +70,7 @@ describe('run output draft (slice 94b)', () => {
 
   it('T8 installRunOutputDrafts writes the key of the event and unsubscribes', () => {
     const store = createDraftStore()
-    let handler: ((p: ClaunesEvents['terminal:runOutput']) => void) | undefined
+    let handler: ((p: DozerEvents['terminal:runOutput']) => void) | undefined
     const off = vi.fn()
     const api = {
       on: vi.fn((event: string, h: (p: never) => void) => {
@@ -78,7 +78,7 @@ describe('run output draft (slice 94b)', () => {
         handler = h as typeof handler
         return off
       })
-    } as unknown as Pick<ClaunesApi, 'on'>
+    } as unknown as Pick<DozerApi, 'on'>
     const unsubscribe = installRunOutputDrafts(api, store)
     handler?.({ ...base, sessionId: 's2' })
     expect(store.get('s2').text).toBe(runOutputDraftText({ ...base, sessionId: 's2' }))

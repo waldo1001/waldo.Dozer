@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { LoginCommandsError, loginCommandBlock, toLoginResult } from '../src/main/mcp/loginCommands'
 
 // Slice 154a (B1): the block that registers a server exactly as the session gets it, then logs in.
-const DIR = '/h/.claunes/accounts/a1/claude'
+const DIR = '/h/.dozer/accounts/a1/claude'
 const NAME = 'businesscentralifacto'
 const BC = {
   type: 'http',
@@ -21,9 +21,9 @@ describe('loginCommandBlock (slice 154a, B1)', () => {
     expect(block.text).toBe(
       [
         `CLAUDE_CONFIG_DIR=${DIR} claude mcp remove ${NAME} --scope user 2>/dev/null`,
-        `CLAUDE_CONFIG_DIR=${DIR} claude mcp add-json ${NAME} - --scope user <<'CLAUNES_MCP_JSON'`,
+        `CLAUDE_CONFIG_DIR=${DIR} claude mcp add-json ${NAME} - --scope user <<'DOZER_MCP_JSON'`,
         JSON.stringify(BC),
-        'CLAUNES_MCP_JSON',
+        'DOZER_MCP_JSON',
         `CLAUDE_CONFIG_DIR=${DIR} claude mcp login ${NAME}`,
         ''
       ].join('\n')
@@ -38,7 +38,7 @@ describe('loginCommandBlock (slice 154a, B1)', () => {
   it('a config dir with a space is quoted on all three command lines, a name with a space the same way', () => {
     const lines = loginCommandBlock('/a b/c', 'my srv', BC, 'darwin').text.split('\n')
     expect(lines[0]).toBe("CLAUDE_CONFIG_DIR='/a b/c' claude mcp remove 'my srv' --scope user 2>/dev/null")
-    expect(lines[1]).toBe("CLAUDE_CONFIG_DIR='/a b/c' claude mcp add-json 'my srv' - --scope user <<'CLAUNES_MCP_JSON'")
+    expect(lines[1]).toBe("CLAUDE_CONFIG_DIR='/a b/c' claude mcp add-json 'my srv' - --scope user <<'DOZER_MCP_JSON'")
     expect(lines[4]).toBe("CLAUDE_CONFIG_DIR='/a b/c' claude mcp login 'my srv'")
   })
 
@@ -70,13 +70,13 @@ describe('loginCommandBlock (slice 154a, B1)', () => {
 
   it('toLoginResult: a LoginCommandsError keeps its message, any other error is generic and never quotes itself', () => {
     expect(toLoginResult(new LoginCommandsError('Only an http or sse server has a login.'))).toEqual({ ok: false, error: 'Only an http or sse server has a login.' })
-    expect(toLoginResult(new Error('has a SECRET value'))).toEqual({ ok: false, error: 'Claunes could not build the login commands.' })
-    expect(toLoginResult('boom')).toEqual({ ok: false, error: 'Claunes could not build the login commands.' })
+    expect(toLoginResult(new Error('has a SECRET value'))).toEqual({ ok: false, error: 'Dozer could not build the login commands.' })
+    expect(toLoginResult('boom')).toEqual({ ok: false, error: 'Dozer could not build the login commands.' })
   })
 
   // A POSIX shell and a script on PATH: not on Windows (the Mac block is for darwin and linux).
   it.skipIf(process.platform === 'win32')('run by /bin/zsh against a fake claude: add-json reads exactly the JSON from stdin, no argv holds a header value', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-login-block-'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-login-block-'))
     try {
       const fake = join(dir, 'claude')
       writeFileSync(

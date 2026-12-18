@@ -19,11 +19,17 @@ describe('windowsUpdateRefusal (slice 130 B1)', () => {
     expect(ask('C:\\Program Files\\Claunes Agents\\Claunes Agents.exe')).toBeNull()
     expect(ask('D:\\Tools\\Claunes\\Claunes Agents.exe', { entries: entries().map((e) => e.toUpperCase()) })).toBeNull()
   })
+  it('a folder with Dozer.exe is as good as one with the old exe (slice 190e)', () => {
+    const dozer = entries().map((e) => (e === 'Claunes Agents.exe' ? 'Dozer.exe' : e)) // old name
+    expect(WINDOWS_APP_ENTRIES).toContain('Dozer.exe')
+    expect(WINDOWS_APP_ENTRIES).toContain('Claunes Agents.exe') // old name
+    expect(ask('D:\\Tools\\Dozer\\Dozer.exe', { entries: dozer })).toBeNull()
+  })
   it('refuses by reason, in order', () => {
     expect(ask('D:\\x\\a.exe', { isPackaged: false })).toEqual({ reason: 'unpackaged' })
-    expect(ask('D:\\x\\a.exe', { env: { CLAUNES_TEST_COPY: '1' } })).toEqual({ reason: 'test' })
+    expect(ask('D:\\x\\a.exe', { env: { DOZER_TEST_COPY: '1' } })).toEqual({ reason: 'test' })
     expect(ask('D:\\x\\a.exe', { arch: 'arm64' })).toEqual({ reason: 'arch', detail: 'arm64' })
-    expect(ask('D:\\x\\a.exe', { isPackaged: false, env: { CLAUNES_TEST_COPY: '1' } })).toEqual({ reason: 'unpackaged' })
+    expect(ask('D:\\x\\a.exe', { isPackaged: false, env: { DOZER_TEST_COPY: '1' } })).toEqual({ reason: 'unpackaged' })
   })
   it('refuses a build folder', () => {
     expect(ask('C:\\w\\builds\\20261201-101010\\win-unpacked\\Claunes Agents.exe')).toEqual({ reason: 'build' })
@@ -39,9 +45,9 @@ describe('windowsUpdateRefusal (slice 130 B1)', () => {
   it('names the first foreign entry', () => {
     expect(ask('D:\\Tools\\Claunes\\Claunes Agents.exe', { entries: [...entries(), 'zeta.txt', 'notes.txt'] })).toEqual({ reason: 'foreign', detail: 'notes.txt' })
   })
-  it('WINDOWS_APP_ENTRIES holds the 19 names', () => {
+  it('WINDOWS_APP_ENTRIES holds the 20 names', () => {
     expect(WINDOWS_APP_ENTRIES).toEqual([
-      'Claunes Agents.exe', 'LICENSE.electron.txt', 'LICENSES.chromium.html', 'chrome_100_percent.pak', 'chrome_200_percent.pak', 'd3dcompiler_47.dll',
+      'Claunes Agents.exe', 'Dozer.exe', 'LICENSE.electron.txt', 'LICENSES.chromium.html', 'chrome_100_percent.pak', 'chrome_200_percent.pak', 'd3dcompiler_47.dll',
       'dxcompiler.dll', 'electron_wer.dll', 'ffmpeg.dll', 'icudtl.dat', 'locales', 'resources', 'resources.pak', 'snapshot_blob.bin', 'v8_context_snapshot.bin',
       'version', 'vk_swiftshader.dll', 'vk_swiftshader_icd.json', 'vulkan-1.dll'
     ])

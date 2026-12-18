@@ -88,9 +88,9 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   // Slice 186c: a local model account runs only its one model: no Default entry in the menu, and the row of another Mac's session carries the tag Local.
   const localModel = inline ? summary.provider === 'local' : isLocalAccount(account)
   const inlineTag = inline ? inlineProviderTag(summary) : null
-  // Decisions 93, 94: only a live Claunes session has a shell (main refuses the others, B2.2). A chat has none (P24).
-  const hasTerminal = summary.origin === 'claunes' && summary.status !== 'done' && !isChat
-  const hasPanel = summary.origin === 'claunes' && summary.status !== 'done'
+  // Decisions 93, 94: only a live Dozer session has a shell (main refuses the others, B2.2). A chat has none (P24).
+  const hasTerminal = summary.origin === 'dozer' && summary.status !== 'done' && !isChat
+  const hasPanel = summary.origin === 'dozer' && summary.status !== 'done'
   const panel = usePanel(viewRef, hasPanel, shortcutsActive)
   // Slice 112b (B7.1, B7.8): the Browser tab is offered to Claude sessions whose profile has it on and to Claude chats; its dot and the auto-open follow `browser:activity`.
   const tabs = panelTabsFor({ chat: isChat, claude: !codex && !copilot, terminal: hasTerminal, browserEnabled: inline === undefined && profile?.browserMode !== 'no' })

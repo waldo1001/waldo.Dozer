@@ -32,7 +32,7 @@ describe('NestedMessage (slice 62b, B26)', () => {
     expect(html).toContain('nested-message')
     expect(html).toContain('From nested session')
     expect(html).toContain('Fix tests')
-    expect(html).toContain(`href="claunes://session/${ID}"`)
+    expect(html).toContain(`href="dozer://session/${ID}"`)
     expect(html).toContain('The task you gave it finished.')
   })
 
@@ -57,8 +57,8 @@ describe('NestedMessage (slice 62b, B26)', () => {
   it('M4 the header line is not shown in the body', () => {
     const html = renderToStaticMarkup(createElement(NestedMessage, { from: child, text: text(child, 'only the body') }))
     expect(html).toContain('only the body')
-    expect(html).not.toContain('[Claunes]')
-    expect(html).not.toContain('claunes://session/' + ID + ' ')
+    expect(html).not.toContain('[Dozer]')
+    expect(html).not.toContain('dozer://session/' + ID + ' ')
   })
 
   it('M5 the parent direction reads From parent session; a text without a header is shown whole', () => {

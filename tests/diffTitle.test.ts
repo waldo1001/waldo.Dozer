@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { titleOf } from '../src/renderer/src/diff/DiffApp'
 
-// DiffApp imports the renderer api, which reads window.claunesBridge at load time; the test runs in node.
+// DiffApp imports the renderer api, which reads window.dozerBridge at load time; the test runs in node.
 vi.mock('../src/renderer/src/lib/api', () => ({ api: { on: () => () => undefined } }))
 
 describe('titleOf fallback (slice 129)', () => {

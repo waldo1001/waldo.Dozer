@@ -14,12 +14,12 @@ function byActivity(a: SessionSummary, b: SessionSummary): number {
 }
 
 /**
- * Slice 127a (decisions 1491, 1498): what a host's Remote group shows. Claunes sessions that are not done: first those that need the
+ * Slice 127a (decisions 1491, 1498): what a host's Remote group shows. Dozer sessions that are not done: first those that need the
  * user (in the order of `needsMeList`, so the same as NEEDS ME), then the working ones, then the rest, the last two groups newest
  * activity first. At most `MAX_OPEN_ROWS`; `more` is how many were cut. Pure; the input is not changed.
  */
 export function openSessions(all: readonly SessionSummary[]): { sessions: SessionSummary[]; more: number } {
-  const open = all.filter((s) => s.origin === 'claunes' && s.status !== 'done')
+  const open = all.filter((s) => s.origin === 'dozer' && s.status !== 'done')
   const needing = needsMeList(open)
   const taken = new Set(needing.map((s) => s.id))
   const working = open.filter((s) => !taken.has(s.id) && s.status === 'working').sort(byActivity)

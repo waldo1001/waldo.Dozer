@@ -17,7 +17,7 @@ describe('src/main/index.ts (slice 114a)', () => {
   })
 
   it('the failure path shows the dialog, writes stderr and exits 78', () => {
-    expect(branch).toContain('Claunes Agents could not start')
+    expect(branch).toContain('Dozer could not start')
     expect(branch).toContain('could not make ')
     expect(branch).toContain('. Nothing was started.')
     expect(branch).toContain('dialog.showErrorBox(')
@@ -26,8 +26,10 @@ describe('src/main/index.ts (slice 114a)', () => {
   })
 
   it('the folder list is the home, then userData', () => {
-    const a = branch.indexOf('paths.home(process.env)')
+    // Slice 190e: the layout copy before it also names userData, so look at the list itself.
+    const list = branch.slice(branch.indexOf('ensurePrivateFolders('))
+    const a = list.indexOf('paths.home(process.env)')
     expect(a).toBeGreaterThan(-1)
-    expect(branch.indexOf("app.getPath('userData')")).toBeGreaterThan(a)
+    expect(list.indexOf("app.getPath('userData')")).toBeGreaterThan(a)
   })
 })

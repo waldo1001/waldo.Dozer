@@ -10,9 +10,9 @@ let home: string
 let file: string
 let store: ProfileStore
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-acc-nest-')))
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-acc-nest-')))
   file = join(home, 'profiles.json')
-  store = new ProfileStore(file, { env: { CLAUNES_HOME: home } })
+  store = new ProfileStore(file, { env: { DOZER_HOME: home } })
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
@@ -23,7 +23,7 @@ const api = () =>
     isBusy: () => false,
     trash: async () => undefined,
     mcpServers: () => [],
-    env: { CLAUNES_HOME: home }
+    env: { DOZER_HOME: home }
   })
 
 describe('accounts.setNestWithoutAsking (B2)', () => {
@@ -33,10 +33,10 @@ describe('accounts.setNestWithoutAsking (B2)', () => {
     expect(created.nestWithoutAsking).toBeUndefined()
     const on = await accounts.setNestWithoutAsking(created.id, true)
     expect(on.nestWithoutAsking).toBe(true)
-    expect(new ProfileStore(file, { env: { CLAUNES_HOME: home } }).getAccount(created.id)?.nestWithoutAsking).toBe(true)
+    expect(new ProfileStore(file, { env: { DOZER_HOME: home } }).getAccount(created.id)?.nestWithoutAsking).toBe(true)
     const off = await accounts.setNestWithoutAsking(created.id, false)
     expect(off.nestWithoutAsking).toBe(false)
-    expect(new ProfileStore(file, { env: { CLAUNES_HOME: home } }).getAccount(created.id)?.nestWithoutAsking).toBe(false)
+    expect(new ProfileStore(file, { env: { DOZER_HOME: home } }).getAccount(created.id)?.nestWithoutAsking).toBe(false)
   })
 
   it('a value that is not a boolean throws Invalid value; an unknown id throws that the account no longer exists', async () => {

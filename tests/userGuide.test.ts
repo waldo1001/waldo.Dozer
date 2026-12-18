@@ -33,7 +33,7 @@ describe('docs/user', () => {
       expect(text.length).toBeGreaterThanOrEqual(400)
       expect(text.length).toBeLessThanOrEqual(12000)
       expect(text).not.toMatch(/\b(slice|decision)s?\s+\d/i)
-      expect(text).not.toMatch(/CLAUNES_/)
+      expect(text).not.toMatch(/DOZER_/)
       expect(text).not.toMatch(/fake SDK/i)
       expect(text).not.toMatch(/test copy/i)
       expect(text).not.toMatch(/\bsrc\//)

@@ -13,12 +13,12 @@ const { ProfileError } = await import('../src/main/profiles/store')
 let home: string
 let file: string
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-browser-profile-')))
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-browser-profile-')))
   file = join(home, 'profiles.json')
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
-const store = () => new ProfileStore(file, { env: { CLAUNES_HOME: home } })
+const store = () => new ProfileStore(file, { env: { DOZER_HOME: home } })
 const base = { name: 'Test-Browser', color: '#336699', icon: 'B' }
 const stored = (over: Record<string, unknown>) => ({
   color: '#336699',

@@ -8,8 +8,8 @@ import type { CustomTheme } from '../src/shared/customThemes'
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 const home = vi.hoisted(() => {
   const fs = process.getBuiltinModule('node:fs')
-  const dir = fs.mkdtempSync(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').tmpdir(), 'claunes-settings-ipc-'))
-  process.env['CLAUNES_HOME'] = dir
+  const dir = fs.mkdtempSync(process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').tmpdir(), 'dozer-settings-ipc-'))
+  process.env['DOZER_HOME'] = dir
   return dir as string
 })
 vi.mock('electron', () => ({
@@ -24,7 +24,7 @@ import { registerSettings } from '../src/main/ipc/settings'
 import { DEFAULT_APP_SETTINGS, appSettingsFile, loadAppSettings, saveAppSettings } from '../src/main/appSettings/store'
 import { parseSettingsChanges } from '../src/main/appSettings/validate'
 
-const scratch = () => mkdtempSync(join(tmpdir(), 'claunes-appsettings-'))
+const scratch = () => mkdtempSync(join(tmpdir(), 'dozer-appsettings-'))
 
 describe('loadAppSettings', () => {
   it('30. defaults for a missing, broken or wrongly typed file', () => {
@@ -42,8 +42,8 @@ describe('loadAppSettings', () => {
     expect(loadAppSettings(file)).toEqual({ usageMeter: false, theme: 'system', themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] })
   })
 
-  it('the file lives in CLAUNES_HOME', () => {
-    expect(appSettingsFile({ CLAUNES_HOME: '/tmp/scratch-home' })).toBe(join('/tmp/scratch-home', 'app-settings.json'))
+  it('the file lives in DOZER_HOME', () => {
+    expect(appSettingsFile({ DOZER_HOME: '/tmp/scratch-home' })).toBe(join('/tmp/scratch-home', 'app-settings.json'))
   })
 })
 

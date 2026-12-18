@@ -57,7 +57,7 @@ describe('PasskeyHintBar (T11)', () => {
   })
 
   it('has the text of the spec', () => {
-    expect(PASSKEY_HINT_BAR_TEXT).toBe('This sign-in asks for a passkey. Claunes cannot use passkeys for this site. Choose "Sign in another way".')
+    expect(PASSKEY_HINT_BAR_TEXT).toBe('This sign-in asks for a passkey. Dozer cannot use passkeys for this site. Choose "Sign in another way".')
   })
 })
 

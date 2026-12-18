@@ -1,9 +1,9 @@
-# waldo.Claunes.Agents: notes for future sessions
+# waldo.Dozer: notes for future sessions
 
 Electron + React + TypeScript app using the official Claude Agent SDK, one window for several Claude accounts.
 Read `DECISIONS.md` first: a decision not covered there goes to waldo, never guessed. Verified SDK and CLI facts live in
 `docs/SDK-FACTS.md`; the work is cut into slices in `docs/slices/` (README has waves, ownership and the rules); the
-`claunes-slice` skill is the workflow for completing one.
+`dozer-slice` skill is the workflow for completing one.
 
 Layout: `src/main` holds all logic and process work (`db`, `profiles`, `auth`, `mcp`, `sessions`, `archive`,
 `overview`, `platform`, `ipc`), `src/preload` the generic bridge (frozen), `src/renderer` the React UI, `src/shared`
@@ -16,48 +16,49 @@ behaviour against `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts` or code
 
 ## Safety rules (non-negotiable)
 
-- Automated tests use only temp dirs (`CLAUNES_HOME`), fixtures and the fake SDK. Manual runs use a scratch
-  `CLAUNES_HOME` and `Test-*` profiles. The real `~/.claude` is the read-only setup SOURCE (decision 65), not a profile or an account: no
+- Automated tests use only temp dirs (`DOZER_HOME`), fixtures and the fake SDK. Manual runs use a scratch
+  `DOZER_HOME` and `Test-*` profiles. The real `~/.claude` is the read-only setup SOURCE (decision 65), not a profile or an account: no
   sessions, no logins and no `claude auth status` on it, and never log in, log out or change its settings during a check.
-  Claunes never has an account for it, so no code path can target it; keep it that way.
-- Claunes writes nothing into a config dir (decisions 62, 63, 69): only `claude` itself writes there (login, transcripts,
+  Dozer never has an account for it, so no code path can target it; keep it that way.
+- Dozer writes nothing into a config dir (decisions 62, 63, 69): only `claude` itself writes there (login, transcripts,
   `.claude.json`). Nothing is linked into an account dir. Never read, log or copy tokens. Never touch `~/.clauth`.
 - No hard deletes. Trash only for config dirs, never for the archive. Archive code only copies. The one exception: the run files
-  of decision 80 (`<CLAUNES_HOME>/run/<sessionId>/`, settings and MCP configs with secrets) are not data and are deleted when their
+  of decision 80 (`<DOZER_HOME>/run/<sessionId>/`, settings and MCP configs with secrets) are not data and are deleted when their
   process ends and at app start. A second one (decision 1292, slice 112): the staged files of the built-in browser's downloads
   (`<userData>/browser-downloads/<uuid>/`) are app temp data, deleted on Refuse, cancel, page close and at app start; a download reaches a
-  project folder only on Save. A third one (decision 2034): the GitHub watch's temporary checkouts (`<repo>/.claunes-watch/wt/<item>/` with their clone in `.claunes-watch/git/<item>/`) and their scratch
+  project folder only on Save. A third one (decision 2034): the GitHub watch's temporary checkouts (`<repo>/.dozer-watch/wt/<item>/` with their clone in `.dozer-watch/git/<item>/`) and their scratch
   folders under `/private/tmp/ghwatch-<uid>/` are copies of what GitHub holds plus test output, removed by `scripts/github-watch.mjs wt rm`.
+- The data folder moved (slices 190c to 190e, decisions 2137-2153): `~/.claunes` is renamed to `~/.dozer` once, at the first start of a Dozer without `DOZER_HOME`, and `~/.claunes` stays behind as a link to it; that rename carries the account config dirs (it writes nothing into them) and is the only move of data Dozer does. Nothing ever deletes the link or the old app data folder. The old variables (`CLAUNES_HOME`, `CLAUNES_TEST_COPY`, `CLAUNES_FAKE_SDK`, `CLAUNES_AGENTS_SESSION`) never open real data: without `DOZER_HOME` such a launch exits with 78. The real `~/.dozer` and `~/.claunes` are protected like `~/.claude` and `~/.clauth` (`homeGuard`); a test copy reads old data only from `DOZER_TEST_OLD_HOME`, a scratch folder beside `DOZER_HOME`.
 - No secret in process arguments (decision 80): the SDK turns `mcpServers` and a `settings` object into `claude` command-line
   arguments. Pass them only through `sessionSetupOptions` (files, 0600), never inline; `argvExposure()` models the mapping.
-- No telemetry or network calls of the app's own. The one exception (slice 50, decision 406): the update check and download run the user's own `gh` against this repo's releases, only in the packaged copy in `/Applications`; tests, probes and smokes use a fake `gh` (`CLAUNES_UPDATE_*`), never the real one. A second exception (slice 112): the built-in browser loads the http and https pages a session's model or the user navigates to, in a sandboxed view without the preload, on a jar of its own; tests, probes and smokes load only pages of their own server on 127.0.0.1. A third exception (slice 122): with Remote access on, the app listens on a unix socket in its own data folder (<CLAUNES_HOME>/remote/host.sock, 0600, never a TCP port), and a client reaches a host only through the user's own ssh, never reading a key; tests, probes and smokes use scripts/fake-ssh.sh and a socket in scratch, and a test copy and a real copy never attach to each other. A fourth exception (slice 186): for a Local model account the app calls GET /api/tags and POST /api/show on the address stored on that account (or typed in Add account), with a 5 second timeout, and nothing else; tests, probes and smokes use only a fake server on 127.0.0.1.
-- The built-in browser's jars (website cookies) live under Electron's userData (Partitions/claunes-browser-*), never in a config dir and never under ~/.claude; nothing reads, logs or copies them, and a test copy's scratch --user-data-dir gives it scratch jars.
+- No telemetry or network calls of the app's own. The one exception (slice 50, decision 406): the update check and download run the user's own `gh` against this repo's releases, only in the packaged copy in `/Applications`; tests, probes and smokes use a fake `gh` (`DOZER_UPDATE_*`), never the real one. A second exception (slice 112): the built-in browser loads the http and https pages a session's model or the user navigates to, in a sandboxed view without the preload, on a jar of its own; tests, probes and smokes load only pages of their own server on 127.0.0.1. A third exception (slice 122): with Remote access on, the app listens on a unix socket in its own data folder (<DOZER_HOME>/remote/host.sock, 0600, never a TCP port), and a client reaches a host only through the user's own ssh, never reading a key; tests, probes and smokes use scripts/fake-ssh.sh and a socket in scratch, and a test copy and a real copy never attach to each other. A fourth exception (slice 186): for a Local model account the app calls GET /api/tags and POST /api/show on the address stored on that account (or typed in Add account), with a 5 second timeout, and nothing else; tests, probes and smokes use only a fake server on 127.0.0.1.
+- The built-in browser's jars (website cookies) live under Electron's userData (Partitions/dozer-browser-*), never in a config dir and never under ~/.claude; nothing reads, logs or copies them, and a test copy's scratch --user-data-dir gives it scratch jars.
 - Build every session env with `buildSessionEnv()`: the SDK's `env` replaces the environment, and the builder scrubs
   every credential that outranks the login.
 - Parallel sessions: stay inside your slice's files; shared files only as the slices README allows.
 - The real ~/.codex belongs to the ChatGPT app (decision 624): no sessions, no login, no logout and no file read on it. Codex runs only on a home that buildCodexEnv() accepted, and tests and probes use a scratch CODEX_HOME. Verified Codex facts live in docs/CODEX-FACTS.md.
 - The real ~/.copilot and the keychain item copilot-cli belong to GitHub's own Copilot CLI (slice 69): no sessions, no login, no logout and no file read on them, and no fallback to your gh login. Copilot runs only on a home that buildCopilotEnv() accepted, with its login stored in plain text in that home; tests and probes use a scratch COPILOT_HOME. Verified Copilot facts live in docs/COPILOT-FACTS.md.
 
-## Working on Claunes from inside Claunes
+## Working on Dozer from inside Dozer
 
 waldo runs a Claude Code session inside this app, on this repo, to keep building it. That session lives in the app it changes.
 
-- If `CLAUNES_AGENTS_SESSION=1` is set, you are running inside the app you are changing. Every session Claunes starts
-  (real and fake SDK) gets it, plus `CLAUNES_AGENTS_APP`, the absolute path of the running `.app` bundle.
-- Never quit, restart or kill the app at `CLAUNES_AGENTS_APP`, or any process of it. Quitting ends every session in it,
+- If `DOZER_SESSION=1` is set, you are running inside the app you are changing. Every session Dozer starts
+  (real and fake SDK) gets it, plus `DOZER_APP`, the absolute path of the running `.app` bundle.
+- Never quit, restart or kill the app at `DOZER_APP`, or any process of it. Quitting ends every session in it,
   including yours.
-- Never write into `dist-next/` or into the folder of `CLAUNES_AGENTS_APP`: rebuilding into the folder of a running copy
+- Never write into `dist-next/` or into the folder of `DOZER_APP`: rebuilding into the folder of a running copy
   pulls files from under it. `scripts/release.sh` and `npm run app` write `dist/`, so they are not for the running app either.
 - Build a new copy with `scripts/build-app-copy.sh` (add `--adhoc` when no Developer ID is needed). It writes to a new
   folder `builds/<YYYYMMDD-HHMMSS>/`, refuses to write beside a running copy, keeps the newest 3 builds and moves older ones
-  to the Trash. Tell waldo the `open` command it prints, to run from Terminal, Finder or Dock, not from a Claunes tab. He switches by quitting and reopening; your session resumes.
-- On Windows (slice 117) `CLAUNES_AGENTS_APP` is the folder of `Claunes Agents.exe`, and `scripts/build-windows.mjs` is the Windows `build-app-copy.sh` (`builds\<stamp>\win-unpacked`, newest 3 kept, older ones to the Recycle Bin).
+  to the Trash. Tell waldo the `open` command it prints, to run from Terminal, Finder or Dock, not from a Dozer tab. He switches by quitting and reopening; your session resumes.
+- On Windows (slice 117) `DOZER_APP` is the folder of `Dozer.exe`, and `scripts/build-windows.mjs` is the Windows `build-app-copy.sh` (`builds\<stamp>\win-unpacked`, newest 3 kept, older ones to the Recycle Bin).
 - Terminal tab shells (slice 24) are children of the app: quitting it ends them, and they run on the session's account dir with credentials scrubbed.
 - `scripts/deploy.sh` installs a release into `/Applications`; from inside a session it stages and tells waldo to quit and reopen; it never quits or kills the app.
-- Every test launch of the app sets `CLAUNES_HOME` and `--user-data-dir` to a scratch folder and `CLAUNES_TEST_COPY=1`
+- Every test launch of the app sets `DOZER_HOME` and `--user-data-dir` to a scratch folder and `DOZER_TEST_COPY=1`
   (`scripts/smoke.sh` does all three), hides its window, and stops only its own pid. A test copy says "TEST COPY" in its
-  window title and shows a yellow banner "Test copy — not your real app"; if you see no banner, it is not a test copy. Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`. A test copy or an agent-session launch without a safe `CLAUNES_HOME` refuses to start (exit code 78, slice 40).
-- Roles (decision 86): the `claunes-spec` skill (Opus, in waldo's session, decision 119) grills waldo with `AskUserQuestion` and writes a slice spec to `docs/slices/TEMPLATE.md`, its number from `slice-queue.mjs reserve` (decision 118); `claunes-coder` (Sonnet)
-  codes it in a worktree under `../waldo.Claunes.Agents-wt/<name>` per the `claunes-slice` skill (Red, Green, Mutate, smoke)
-  and stops for review; the session starts `claunes-reviewer` (Opus) right after the coder reports, without asking (waldo); it returns LAND, FIX or BLOCK; only then the coder lands on main. `/dev-loop [parallel N] [dry]` (skill `dev-loop`, decisions 108-111) runs that cycle over every approved slice part in the queue `node scripts/slice-queue.mjs next` computes. Never run `pgrep -l` or `ps` output into a reply: the real app's session command lines hold secrets.
+  window title and shows a yellow banner "Test copy — not your real app"; if you see no banner, it is not a test copy. Set `DOZER_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`. A test copy or an agent-session launch without a safe `DOZER_HOME` refuses to start (exit code 78, slice 40).
+- Roles (decision 86): the `dozer-spec` skill (Opus, in waldo's session, decision 119) grills waldo with `AskUserQuestion` and writes a slice spec to `docs/slices/TEMPLATE.md`, its number from `slice-queue.mjs reserve` (decision 118); `dozer-coder` (Sonnet)
+  codes it in a worktree under `../waldo.Dozer-wt/<name>` per the `dozer-slice` skill (Red, Green, Mutate, smoke)
+  and stops for review; the session starts `dozer-reviewer` (Opus) right after the coder reports, without asking (waldo); it returns LAND, FIX or BLOCK; only then the coder lands on main. `/dev-loop [parallel N] [dry]` (skill `dev-loop`, decisions 108-111) runs that cycle over every approved slice part in the queue `node scripts/slice-queue.mjs next` computes. Never run `pgrep -l` or `ps` output into a reply: the real app's session command lines hold secrets.
 - GitHub watch (decisions 2012-2037): the schedule `GitHub watch` runs the `github-watch` skill over new and updated issues and PRs, verifies each (V1 real problem, V2 right solution) and posts only what waldo approves. The watch never fetches or runs the code of a pull request: a PR is verified from CI and by reading. To reproduce an issue it runs main in a watch checkout, only through `node scripts/github-watch.mjs wt ...`, which puts it in a macOS sandbox (no real home, no `gh` login, no keychain, tests without outside network): never run it another way, and never `cd` into a watch checkout. Collaborators cannot merge to main themselves: their coders land with `gh pr merge --auto` and wait for waldo's approval.

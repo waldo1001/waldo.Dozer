@@ -23,7 +23,7 @@ const record = (source, detail) => {
   console.log(`event ${line}`)
 }
 
-const PAGE = `<!doctype html><meta charset="utf-8"><title>Claunes nav-input probe</title>
+const PAGE = `<!doctype html><meta charset="utf-8"><title>Dozer nav-input probe</title>
 <body style="font:14px system-ui;margin:16px;background:#fff7d6">
 <div style="font-size:26px;font-weight:700;line-height:1.25">Press the mouse side buttons, then swipe left and right with two and three fingers, then roll the thumb wheel</div>
 <p id="left" style="font-size:20px">Time left: </p><pre id="log" style="font-size:11px"></pre>
@@ -88,7 +88,7 @@ async function main() {
     height: 400,
     center: true,
     show: true,
-    title: 'Claunes nav-input probe',
+    title: 'Dozer nav-input probe',
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
   })
   win.center()

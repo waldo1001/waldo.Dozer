@@ -1,14 +1,14 @@
-import type { ClaunesApi } from '../../../shared/contracts'
-import { createApi, type ClaunesBridge } from '../../../shared/ipc'
+import type { DozerApi } from '../../../shared/contracts'
+import { createApi, type DozerBridge } from '../../../shared/ipc'
 
 declare global {
   interface Window {
-    claunesBridge: ClaunesBridge
+    dozerBridge: DozerBridge
     /** Same object as `api`; kept on window so smoke checks can call it through the debugging protocol. */
-    claunes: ClaunesApi
+    dozer: DozerApi
   }
 }
 
 /** The typed main-process API. Components import this, never the bridge directly. */
-export const api: ClaunesApi = createApi(window.claunesBridge)
-window.claunes = api
+export const api: DozerApi = createApi(window.dozerBridge)
+window.dozer = api

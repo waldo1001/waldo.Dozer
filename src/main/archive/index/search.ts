@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import type { ArchiveHit, ArchiveSearchQuery } from '../../../shared/contracts'
-import type { ClaunesDb } from '../../db/database'
+import type { DozerDb } from '../../db/database'
 
 const DEFAULT_LIMIT = 50
 /** Rows of the ranked match list that are looked at to find `limit` distinct sessions. */
@@ -45,7 +45,7 @@ function isPlainFile(path: string): boolean {
  * Full-text search over the archive. One hit per session (its best match), ordered by rank and then by start time,
  * newest first. `resumable` means a plain source file still exists at the session's `source_path`.
  */
-export function search(cdb: ClaunesDb, query: ArchiveSearchQuery): ArchiveHit[] {
+export function search(cdb: DozerDb, query: ArchiveSearchQuery): ArchiveHit[] {
   const match = buildMatch(query.text ?? '')
   const listing = match === ''
   // Without text the query lists sessions (newest first), but only when a folder or ids narrow it: the sidebar's "Show all in Archive".

@@ -36,7 +36,7 @@ import { getUsageMeter } from '../usage/instance'
 import { askUsageOnce } from '../usage/usageRun'
 import { defaultRunFiles } from '../setups/runFiles'
 import { interruptStaleSessions, SqliteSessionRepository } from './sqliteRepository'
-import type { Account, AccountId, ClaunesEvents, SessionSummary } from '../../shared/contracts'
+import type { Account, AccountId, DozerEvents, SessionSummary } from '../../shared/contracts'
 
 /** Decision 62: the profile store provides profiles and accounts; MCP configs are read at session start (decision 63). */
 const getProfile = getStoredProfile
@@ -48,9 +48,9 @@ let sdkOverride: SdkClient | undefined
 let codexConnector: ((account: Account) => CodexConnection) | undefined
 let copilotOpener: ((account: Account) => CopilotAccountClient) | undefined
 const summaryListeners = new Set<(summary: SessionSummary) => void>()
-const taskListeners = new Set<(payload: ClaunesEvents['session:tasks']) => void>()
+const taskListeners = new Set<(payload: DozerEvents['session:tasks']) => void>()
 
-/** Slice 08: the dev fake SDK (CLAUNES_FAKE_SDK=1) replaces the real one before the first session starts. */
+/** Slice 08: the dev fake SDK (DOZER_FAKE_SDK=1) replaces the real one before the first session starts. */
 export function useSdkClient(client: SdkClient): void {
   sdkOverride = client
 }
@@ -76,7 +76,7 @@ export function onSessionSummary(listener: (summary: SessionSummary) => void): (
 }
 
 /** Slice 46: main-process observers of every published task list (keep the Mac awake). Returns an unsubscribe. */
-export function onSessionTasks(listener: (payload: ClaunesEvents['session:tasks']) => void): () => void {
+export function onSessionTasks(listener: (payload: DozerEvents['session:tasks']) => void): () => void {
   taskListeners.add(listener)
   return () => taskListeners.delete(listener)
 }
@@ -145,7 +145,7 @@ export function sessionManager(): SessionManager {
         } else if (event === 'session:tasks') {
           for (const listener of taskListeners) {
             try {
-              listener(payload as ClaunesEvents['session:tasks'])
+              listener(payload as DozerEvents['session:tasks'])
             } catch (error) {
               log('warn', 'keepAwake', 'task listener failed', { error: String(error) })
             }
@@ -182,9 +182,9 @@ export function sessionManager(): SessionManager {
       }),
       // Slice 112 (B5.1): the built-in browser; its pages are made on the first tool call, not here.
       browser: browserPort(),
-      // Slice 152b (B9): the claunes-help server for project sessions; the guide is read on its first launch.
+      // Slice 152b (B9): the dozer-help server for project sessions; the guide is read on its first launch.
       help: helpPort(),
-      // Slice 152d (D1): the claunes-assistant server of the Assistant chat; built on its first launch.
+      // Slice 152d (D1): the dozer-assistant server of the Assistant chat; built on its first launch.
       assistant: assistantPort(),
       // Slice 88b (B6.6, P35): a handover moves the schedules its source made.
       schedules: { repointSource: (fromId, toId) => scheduleRuntime().store.repointSource(fromId, toId) },

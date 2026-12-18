@@ -19,7 +19,7 @@ let home2: string
 let home4: string
 let archive: string
 beforeEach(() => {
-  base = mkdtempSync(join(tmpdir(), 'claunes-84a-'))
+  base = mkdtempSync(join(tmpdir(), 'dozer-84a-'))
   home1 = join(base, 'c1', 'copilot')
   home2 = join(base, 'c2', 'copilot')
   home4 = join(base, 'c4', 'copilot')
@@ -250,7 +250,7 @@ describe('B4: the first message of the continuation', () => {
     const sent = h.fake.sessions[1]!.sent[0]!
     expect(sent['displayPrompt']).toBe('go on')
     const prompt = String(sent['prompt'])
-    expect(prompt.startsWith('<claunes-handover>')).toBe(true)
+    expect(prompt.startsWith('<dozer-handover>')).toBe(true)
     expect(prompt).toContain('find the PELICAN')
     expect(prompt).toContain('PELICAN found')
     expect(prompt.endsWith('\n\ngo on')).toBe(true)
@@ -349,7 +349,7 @@ describe('review round 1: one carry per continuation, and a chain carries the la
 describe('B4.5: the runner passes displayPrompt', () => {
   it('runner.send(prompt, [], displayPrompt) sends displayPrompt; without it the object has no such key', async () => {
     const fake = createFakeCopilotSessions()
-    const summary = { id: 's1', profileId: 'p1', accountId: 'c1', projectPath: join(base, 'project'), title: 't', titleSource: 'first_message', origin: 'claunes', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '', endedAt: null, turns: 0, effort: null, copilotMode: 'ask' } as SessionSummary
+    const summary = { id: 's1', profileId: 'p1', accountId: 'c1', projectPath: join(base, 'project'), title: 't', titleSource: 'first_message', origin: 'dozer', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '', endedAt: null, turns: 0, effort: null, copilotMode: 'ask' } as SessionSummary
     const results: unknown[] = []
     const host: CopilotHost = {
       summary: () => summary,
@@ -380,7 +380,7 @@ describe('B4.5: the runner passes displayPrompt', () => {
 describe('B7.1: the dev fake answers a carried first message', () => {
   it('replies with the size of the whole prompt and the start of the user text; the stored user text is the display text; a plain send is unchanged', async () => {
     const account = { id: 'c2', label: 'Test-Copilot-B', configDir: home2, provider: 'copilot' } as Account
-    const client = createDevFakeCopilot({ env: { CLAUNES_HOME: base } }).open(account) as unknown as { createSession(config: Record<string, unknown>): Promise<{ send(m: unknown): Promise<string>; on(h: (e: { type: string; data?: Record<string, unknown> }) => void): () => void }> }
+    const client = createDevFakeCopilot({ env: { DOZER_HOME: base } }).open(account) as unknown as { createSession(config: Record<string, unknown>): Promise<{ send(m: unknown): Promise<string>; on(h: (e: { type: string; data?: Record<string, unknown> }) => void): () => void }> }
     const session = await client.createSession({ workingDirectory: base })
     const seen: Array<{ type: string; data?: Record<string, unknown> }> = []
     session.on((event) => seen.push(event))

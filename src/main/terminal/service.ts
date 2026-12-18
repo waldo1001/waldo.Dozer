@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import { basename } from 'node:path'
-import type { Account, AccountId, ClaunesEvents, ProfileId, SessionId, SessionSummary, TerminalRunResult, TerminalSnapshot } from '../../shared/contracts'
+import type { Account, AccountId, DozerEvents, ProfileId, SessionId, SessionSummary, TerminalRunResult, TerminalSnapshot } from '../../shared/contracts'
 import { isLocalAccount, providerOf } from '../../shared/provider'
 import { isTestCopy } from '../../shared/testCopy'
 import { log } from '../platform/log'
@@ -21,9 +21,9 @@ export interface TerminalServiceDeps {
   getAccount: (id: AccountId) => Account | undefined
   loginShellPath: () => Promise<string | undefined>
   base: NodeJS.ProcessEnv
-  /** `<CLAUNES_HOME>/terminal/init` */
+  /** `<DOZER_HOME>/terminal/init` */
   initDir: string
-  emit: <E extends 'terminal:data' | 'terminal:exit' | 'terminal:runOutput'>(event: E, payload: ClaunesEvents[E]) => void
+  emit: <E extends 'terminal:data' | 'terminal:exit' | 'terminal:runOutput'>(event: E, payload: DozerEvents[E]) => void
   now?: () => number
   setTimer?: typeof setTimeout
   clearTimer?: typeof clearTimeout
@@ -57,7 +57,7 @@ interface ShellEntry {
   pty: PtyLike
   shellName: ShellName
   output: OutputTracker
-  /** Slice 116 (B4, P4): Windows only; true from a sent Enter until the next Claunes prompt marker. */
+  /** Slice 116 (B4, P4): Windows only; true from a sent Enter until the next Dozer prompt marker. */
   awaitingPrompt: boolean
   state: 'starting' | 'running' | 'exited'
   exitCode: number | null
@@ -115,7 +115,7 @@ export function createTerminalService(deps: TerminalServiceDeps): TerminalServic
     const summary = deps.sessions().find((s) => s.id === id)
     if (!summary) throw new Error('Unknown session')
     if (deps.isChat?.(summary.projectPath)) throw new Error('A chat has no terminal.')
-    if (summary.origin !== 'claunes' || summary.status === 'done') throw new Error('This session has no terminal: it is done or not a Claunes session.')
+    if (summary.origin !== 'dozer' || summary.status === 'done') throw new Error('This session has no terminal: it is done or not a Dozer session.')
     const accountId = summary.accountId ?? deps.profileAccountId(summary.profileId)
     const account = accountId ? deps.getAccount(accountId) : undefined
     if (!account || account.deletedAt) throw new Error('This session has no account. Attach an account to its profile first.')

@@ -13,7 +13,7 @@ let outsideB: string
 let vault: string
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-files-grants-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-files-grants-')))
   project = join(root, 'proj')
   mkdirSync(project, { recursive: true })
   mkdirSync(join(root, 'outside'))
@@ -41,7 +41,7 @@ function service(events: ChatEvent[]) {
     manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents },
     accounts: () => [],
     home: join(root, 'home'),
-    claunesHome: join(root, 'ch'),
+    dozerHome: join(root, 'ch'),
     shell: { openPath: async () => '', showItemInFolder: () => undefined },
     fs: nodeFs,
     watch: () => ({ close: () => undefined }),
@@ -75,7 +75,7 @@ describe('grants from the loaded log (P23)', () => {
       manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => [mention('token at', vault)] },
       accounts: () => [{ configDir: join(root, 'vault') }],
       home: join(root, 'home'),
-      claunesHome: join(root, 'ch'),
+      dozerHome: join(root, 'ch'),
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: nodeFs,
       watch: () => ({ close: () => undefined }),
@@ -90,7 +90,7 @@ describe('grants from the loaded log (P23)', () => {
       manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => events },
       accounts: () => [],
       home: join(root, 'home'),
-      claunesHome: join(root, 'ch'),
+      dozerHome: join(root, 'ch'),
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: nodeFs,
       watch: () => ({ close: () => undefined }),

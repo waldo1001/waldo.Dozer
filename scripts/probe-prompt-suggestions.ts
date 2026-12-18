@@ -2,11 +2,11 @@
  * Slice 150a probe (rule 12, decision 1664): does the SDK send a `prompt_suggestion` message with `promptSuggestions: true`, after which
  * turn, how long after the `result`, and in which session state? Settles the live half of docs/SDK-FACTS.md "Prompt suggestions".
  *
- * MANUAL, WALDO ONLY (M1): needs one logged-in TEST account in a SCRATCH Claunes home (never `~/.claude`, never the real `~/.claunes`):
+ * MANUAL, WALDO ONLY (M1): needs one logged-in TEST account in a SCRATCH Dozer home (never `~/.claude`, never the real `~/.dozer`):
  * pass its config dir (`<scratch>/accounts/<id>/claude`) and a scratch work dir. Costs two tiny turns on model `haiku` by default and up
  * to a 20 second wait. It runs with the REAL HOME, PATH and `security` (that account's login may live in the keychain), so it REFUSES
- * to start when `CLAUNES_AGENTS_SESSION=1` or `CLAUDECODE` is set (see `refuseInSession`): run it from a normal Terminal window, not
- * from a Claunes tab or a Claude Code session. Both paths are checked by `refuseReal` (clear of `~/.claude`, `~/.claunes`, `~/.clauth`).
+ * to start when `DOZER_SESSION=1` or `CLAUDECODE` is set (see `refuseInSession`): run it from a normal Terminal window, not
+ * from a Dozer tab or a Claude Code session. Both paths are checked by `refuseReal` (clear of `~/.claude`, `~/.dozer`, `~/.clauth`).
  *
  *   node_modules/.bin/rolldown scripts/probe-prompt-suggestions.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/prompt-suggestions.mjs

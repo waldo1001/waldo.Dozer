@@ -2,25 +2,25 @@ import { describe, expect, it } from 'vitest'
 import { TEST_COPY_BANNER, TEST_COPY_TITLE, isTestCopy, testCopyFromSearch, windowTitle } from '../src/shared/testCopy'
 
 describe('isTestCopy', () => {
-  it('is true for CLAUNES_TEST_COPY=1 or CLAUNES_FAKE_SDK=1', () => {
-    expect(isTestCopy({ CLAUNES_TEST_COPY: '1' })).toBe(true)
-    expect(isTestCopy({ CLAUNES_FAKE_SDK: '1' })).toBe(true)
-    expect(isTestCopy({ CLAUNES_TEST_COPY: '1', CLAUNES_FAKE_SDK: '1' })).toBe(true)
+  it('is true for DOZER_TEST_COPY=1 or DOZER_FAKE_SDK=1', () => {
+    expect(isTestCopy({ DOZER_TEST_COPY: '1' })).toBe(true)
+    expect(isTestCopy({ DOZER_FAKE_SDK: '1' })).toBe(true)
+    expect(isTestCopy({ DOZER_TEST_COPY: '1', DOZER_FAKE_SDK: '1' })).toBe(true)
   })
   it('is false for a normal launch, and for values other than exactly 1', () => {
     expect(isTestCopy({})).toBe(false)
-    expect(isTestCopy({ HOME: '/h', CLAUNES_HOME: '/x' })).toBe(false)
-    expect(isTestCopy({ CLAUNES_TEST_COPY: '0' })).toBe(false)
-    expect(isTestCopy({ CLAUNES_TEST_COPY: '', CLAUNES_FAKE_SDK: 'true' })).toBe(false)
-    expect(isTestCopy({ CLAUNES_TEST_COPY: undefined })).toBe(false)
+    expect(isTestCopy({ HOME: '/h', DOZER_HOME: '/x' })).toBe(false)
+    expect(isTestCopy({ DOZER_TEST_COPY: '0' })).toBe(false)
+    expect(isTestCopy({ DOZER_TEST_COPY: '', DOZER_FAKE_SDK: 'true' })).toBe(false)
+    expect(isTestCopy({ DOZER_TEST_COPY: undefined })).toBe(false)
   })
 })
 
 describe('windowTitle', () => {
   it('is plain for the real app and says TEST COPY for a test copy', () => {
-    expect(windowTitle(false)).toBe('Claunes Agents')
-    expect(windowTitle(true)).toBe('Claunes Agents — TEST COPY')
-    expect(TEST_COPY_TITLE).toBe('Claunes Agents — TEST COPY')
+    expect(windowTitle(false)).toBe('Dozer')
+    expect(windowTitle(true)).toBe('Dozer — TEST COPY')
+    expect(TEST_COPY_TITLE).toBe('Dozer — TEST COPY')
   })
 })
 

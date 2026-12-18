@@ -2,7 +2,7 @@ import { filesService, spaceFolderActions } from '../files/instance'
 import type { SpaceFolderActions } from '../files/spaceFolder'
 import type { FilesService } from '../files/service'
 import { parseId } from '../sessions/validate'
-import type { ClaunesApi, FileWriteBase } from '../../shared/contracts'
+import type { DozerApi, FileWriteBase } from '../../shared/contracts'
 import { registerGroup, registerMethod } from './registry'
 
 /** A path from the renderer: a non-empty string without NUL, resolved and checked by the service. */
@@ -36,7 +36,7 @@ function parseWriteBase(value: unknown): FileWriteBase {
 }
 
 /** The renderer is untrusted input: every argument is validated here, the service never sees a raw value. */
-export function filesHandlers(service: () => FilesService, spaceFolder: () => SpaceFolderActions = spaceFolderActions): ClaunesApi['files'] {
+export function filesHandlers(service: () => FilesService, spaceFolder: () => SpaceFolderActions = spaceFolderActions): DozerApi['files'] {
   return {
     list: async (sessionId, dir) => service().list(parseId(sessionId, 'id'), parsePath(dir)),
     read: async (sessionId, path) => service().read(parseId(sessionId, 'id'), parsePath(path)),
@@ -50,7 +50,7 @@ export function filesHandlers(service: () => FilesService, spaceFolder: () => Sp
   }
 }
 
-export function panelEnvironmentHandler(service: () => FilesService): ClaunesApi['panel']['environment'] {
+export function panelEnvironmentHandler(service: () => FilesService): DozerApi['panel']['environment'] {
   return async (id) => service().environment(parseId(id, 'id'))
 }
 

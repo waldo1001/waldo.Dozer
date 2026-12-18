@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AccountUsageStatus, ClaunesEvents } from '../src/shared/contracts'
+import type { AccountUsageStatus, DozerEvents } from '../src/shared/contracts'
 import { USAGE_MIN_INTERVAL_MS, UsageMeter } from '../src/main/usage/meter'
 import type { UsageCallOutcome } from '../src/main/usage/usageRun'
 import { usageResponse, type FakeRateLimits } from './fakes/fakeSdk'
@@ -21,7 +21,7 @@ const value = (response: unknown = usageResponse(limits())): UsageCallOutcome =>
 const okRun = () => ({ usage: vi.fn(async () => usageResponse(limits())) })
 
 function setup(over: { enabled?: boolean; ask?: (id: string) => Promise<UsageCallOutcome>; loggedIn?: boolean; noAsk?: boolean } = {}) {
-  const changed: ClaunesEvents['usage:changed'][] = []
+  const changed: DozerEvents['usage:changed'][] = []
   const statuses: AccountUsageStatus[] = []
   const ask = vi.fn(over.ask ?? (async () => value()))
   const meter = new UsageMeter({

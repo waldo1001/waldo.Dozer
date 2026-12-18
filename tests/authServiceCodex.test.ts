@@ -27,8 +27,8 @@ describe('createAuthService with a Codex account', () => {
   afterEach(() => vi.useRealTimers())
 
   const setup = (withCodex = true) => {
-    const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
-    const codexAccount = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
+    const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
+    const codexAccount = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
     const cli = new FakeCli()
     const { codex } = stubCodex()
     const emitOutput = vi.fn()

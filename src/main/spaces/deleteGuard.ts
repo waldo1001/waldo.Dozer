@@ -6,9 +6,9 @@ export const TRASH_REFUSED = 'This folder cannot be moved to the Trash.'
 
 export interface TrashGuardDeps {
   home: string
-  /** `claunesHome()`, `~/.claude`, `~/.codex`, `~/.copilot`, `~/.clauth`, the chat folder: the folder, what lies inside it and what contains it are refused. */
+  /** `dozerHome()`, `~/.claude`, `~/.codex`, `~/.copilot`, `~/.clauth`, the chat folder: the folder, what lies inside it and what contains it are refused. */
   protectedDirs: string[]
-  /** The app bundle (`CLAUNES_AGENTS_APP`) and `process.execPath`: the path itself and what contains it are refused. */
+  /** The app bundle (`DOZER_APP`) and `process.execPath`: the path itself and what contains it are refused. */
   appPaths: string[]
   realpath?: (p: string) => string
   lstat?: (p: string) => { isDirectory(): boolean } | null

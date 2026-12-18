@@ -18,7 +18,7 @@ export interface PointerColors {
 }
 
 /** B5.4: run before a screenshot, so the model never sees the pointer. */
-export const REMOVE_POINTER = "window[Symbol.for('claunes.pointer')]?.remove(); delete window[Symbol.for('claunes.pointer')]"
+export const REMOVE_POINTER = "window[Symbol.for('dozer.pointer')]?.remove(); delete window[Symbol.for('dozer.pointer')]"
 
 /** B5.3: `x` and `y` are numbers `click` checked; the colours go in through `JSON.stringify`. */
 export function pointerScript(x: number, y: number, colors: PointerColors): string {
@@ -27,7 +27,7 @@ export function pointerScript(x: number, y: number, colors: PointerColors): stri
   const outline = ${JSON.stringify(colors.outline)}
   const x = ${Number(x)}
   const y = ${Number(y)}
-  const key = Symbol.for('claunes.pointer')
+  const key = Symbol.for('dozer.pointer')
   const svgNs = 'http://www.w3.org/2000/svg'
   let p = window[key]
   if (p && p.host.isConnected === false) p = undefined

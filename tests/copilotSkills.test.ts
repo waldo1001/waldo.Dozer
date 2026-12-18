@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { builtinNames, copilotSkillRows, DANGEROUS_COPILOT_COMMANDS, isDangerousCommand, looseSlashName, slashOf } from '../src/main/sessions/copilot/skills'
 
 // Slice 82b, B4.1, B4.3, B4.4 (P10, P12, P17): the skills Copilot reports as rows, the built-in names, and the slash token.
-const root = '/tmp/claunes-test/source/skills'
+const root = '/tmp/dozer-test/source/skills'
 
 describe('B4.1: copilotSkillRows', () => {
   it('orders Your skills, Project skills and Copilot skills, leaves out disabled and not user-invocable skills, and lets commandName win', () => {

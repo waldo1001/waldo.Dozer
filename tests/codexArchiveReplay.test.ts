@@ -32,7 +32,7 @@ const NAME = `rollout-2026-11-16T10-00-00-${THREAD}.jsonl`
 
 let base = ''
 beforeAll(() => {
-  base = mkdtempSync(join(tmpdir(), 'claunes-77b-'))
+  base = mkdtempSync(join(tmpdir(), 'dozer-77b-'))
 })
 afterAll(() => rmSync(base, { recursive: true, force: true }))
 let counter = 0
@@ -195,9 +195,9 @@ describe('codexReplay: the archive copy', () => {
 
 describe('the dev fake Codex answers thread/read (the smoke)', () => {
   it('gives the turns the fake ran, an error for a thread it never saw, and writes nothing into the Codex home', async () => {
-    const claunes = fresh()
+    const dozer = fresh()
     const home = fresh()
-    const env = { CLAUNES_HOME: claunes }
+    const env = { DOZER_HOME: dozer }
     const account: Account = { ...codexAccount, id: 'x8', configDir: home }
     const fake = createDevFakeCodex({ loginMs: 1, slowMs: 1, env })
     const connection = fake.connect(account)
@@ -218,10 +218,10 @@ describe('the dev fake Codex answers thread/read (the smoke)', () => {
 })
 
 describe('archiveReplay routes a Codex session before the Claude path (the 77a review)', () => {
-  it('a Claunes session with a thread id and an indexed rollout goes to the Codex route, not through the Claude line filter', async () => {
+  it('a Dozer session with a thread id and an indexed rollout goes to the Codex route, not through the Claude line filter', async () => {
     const thread = '0199aaaa-bbbb-7ccc-8ddd-eeeeffff0078'
-    const id = 'claunes-codex-session'
-    makeSessionsRepo(db.cdb()).upsert(summaryOf({ id, origin: 'claunes', codexThreadId: thread, accountId: 'x7' }))
+    const id = 'dozer-codex-session'
+    makeSessionsRepo(db.cdb()).upsert(summaryOf({ id, origin: 'dozer', codexThreadId: thread, accountId: 'x7' }))
     const file = join(db.dir(), 'idx', `rollout-2026-11-16T10-00-00-${thread}.jsonl`)
     put(file, rolloutText('indexed question', 'indexed answer'))
     await indexFile(db.cdb(), { archivePath: file, sourcePath: `/h/sessions/${thread}.jsonl`, version: 1, profileId: 'x7', accountId: 'x7', attribution: 'exact', sourceMtime: '2026-11-16T10:00:10.000Z', layout: 'codex' })
@@ -235,7 +235,7 @@ describe('archiveReplay routes a Codex session before the Claude path (the 77a r
   })
 
   it('a session without a thread id still goes through the Claude replay', async () => {
-    const { codexThreadId: _unused, ...withoutThread } = summaryOf({ id: 'plain-claude-session', origin: 'claunes', accountId: 'a1' })
+    const { codexThreadId: _unused, ...withoutThread } = summaryOf({ id: 'plain-claude-session', origin: 'dozer', accountId: 'a1' })
     makeSessionsRepo(db.cdb()).upsert(withoutThread)
     await expect(archiveReplay(db.cdb(), 'plain-claude-session', async () => [])).rejects.toThrow('This session is not in the archive index (yet).')
   })
@@ -248,13 +248,13 @@ describe('resume from the archive keeps the thread', () => {
     const h = codexHarness({ script: { threadId: 'thr-ext', history: HISTORY } })
     h.repository.upsert(external({ id: 'codex-thr-ext', codexThreadId: 'thr-ext' }))
     const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'carry on', resumeSessionId: 'codex-thr-ext', accountId: 'x1' })
-    expect(s).toMatchObject({ id: 'codex-thr-ext', origin: 'claunes', codexThreadId: 'thr-ext', accountId: 'x1' })
+    expect(s).toMatchObject({ id: 'codex-thr-ext', origin: 'dozer', codexThreadId: 'thr-ext', accountId: 'x1' })
     await until(() => h.current(s.id).status === 'idle', 'the end of the turn')
     const threads = h.fakes[0]!.threads
     expect(threads.threadStarts).toEqual([])
     expect(threads.threadResumes[0]).toMatchObject({ threadId: 'thr-ext' })
     expect(threads.turnStarts[0]).toMatchObject({ threadId: 'thr-ext' })
-    expect(h.repository.get('codex-thr-ext')).toMatchObject({ origin: 'claunes', codexThreadId: 'thr-ext' }) // one row: nothing is split
+    expect(h.repository.get('codex-thr-ext')).toMatchObject({ origin: 'dozer', codexThreadId: 'thr-ext' }) // one row: nothing is split
     expect(h.repository.list().map((r) => r.id)).toEqual(['codex-thr-ext'])
     const events = await h.manager.loadEvents(s.id)
     expect(textsOf(events).slice(0, 2)).toEqual(['user: what is a quokka', 'assistant: a small marsupial']) // the earlier conversation shows first
@@ -278,7 +278,7 @@ describe('resume from the archive keeps the thread', () => {
     h.repository.upsert(bare)
     await expect(h.manager.startChat({ accountId: 'x1', firstMessage: 'hi', resumeSessionId: 'codex-bare-chat' })).rejects.toThrow('This Codex conversation has no thread to resume.')
     const s = await h.manager.startChat({ accountId: 'x1', firstMessage: 'carry on', resumeSessionId: 'codex-thr-chat' })
-    expect(s).toMatchObject({ id: 'codex-thr-chat', origin: 'claunes', codexThreadId: 'thr-chat' })
+    expect(s).toMatchObject({ id: 'codex-thr-chat', origin: 'dozer', codexThreadId: 'thr-chat' })
     await until(() => h.current(s.id).status === 'idle', 'the end of the chat turn')
     expect(h.fakes[0]!.threads.threadStarts).toEqual([])
     expect(h.fakes[0]!.threads.turnStarts[0]).toMatchObject({ threadId: 'thr-chat' })
@@ -362,10 +362,10 @@ describe('pictures of an archive view', () => {
     await expect(h.manager.attachPicture(id, 'img-1')).rejects.toThrow()
   })
 
-  it('a claunes-origin Codex row whose picture is gone from both roots is refused without starting a second Codex process, also when the memory dropped the session', async () => {
+  it('a dozer-origin Codex row whose picture is gone from both roots is refused without starting a second Codex process, also when the memory dropped the session', async () => {
     const { h, id } = setup((home) => join(home, 'generated_images', THREAD, 'fox.png'))
-    h.repository.upsert(summaryOf({ id, origin: 'claunes', projectPath: '/tmp/project' }))
-    await h.manager.codexArchiveReplay(summaryOf({ id, origin: 'claunes' }))
+    h.repository.upsert(summaryOf({ id, origin: 'dozer', projectPath: '/tmp/project' }))
+    await h.manager.codexArchiveReplay(summaryOf({ id, origin: 'dozer' }))
     const started = h.fakes.length // the replay's own short process
     for (const dropped of [false, true]) {
       if (dropped) forgetArchivePictures(id)
@@ -405,7 +405,7 @@ describe('pictures of an archive view', () => {
 
   it('archiveCopyPath maps a saved path into the archive copy only when it lies below a generated_images folder without dots', () => {
     const home = '/arch/x1/codex'
-    expect(archiveCopyPath(home, '/Users/me/.claunes/accounts/x1/codex/generated_images/t1/a.png')).toBe(join('/arch/x1/codex/generated_images/t1/a.png'))
+    expect(archiveCopyPath(home, '/Users/me/.dozer/accounts/x1/codex/generated_images/t1/a.png')).toBe(join('/arch/x1/codex/generated_images/t1/a.png'))
     expect(archiveCopyPath(home, '/x/generated_images/../a.png')).toBeNull()
     expect(archiveCopyPath(home, '/x/other/a.png')).toBeNull()
     expect(archiveCopyPath(home, '/x/generated_images/')).toBeNull()

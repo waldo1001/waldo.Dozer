@@ -51,13 +51,13 @@ describe('indexFile', () => {
 
     const live = 'bbbbbbbb-0000-4000-8000-000000000002'
     makeSessionsRepo(t.cdb()).upsert({
-      id: live, profileId: 'p1', projectPath: '/work/live', title: 'My own title', titleSource: 'manual', origin: 'claunes', status: 'working',
+      id: live, profileId: 'p1', projectPath: '/work/live', title: 'My own title', titleSource: 'manual', origin: 'dozer', status: 'working',
       waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-03-02T00:00:00.000Z', endedAt: null, turns: 7
     })
     const lf = join(t.dir(), 'b', `${live}.jsonl`)
     writeLines(lf, [userLine('gazelle gazelle', { sessionId: live })])
     await indexFile(t.cdb(), target(lf, { sourcePath: `/cfg/projects/x/${live}.jsonl` }))
-    expect(makeSessionsRepo(t.cdb()).get(live)).toMatchObject({ origin: 'claunes', status: 'working', title: 'My own title', turns: 7 })
+    expect(makeSessionsRepo(t.cdb()).get(live)).toMatchObject({ origin: 'dozer', status: 'working', title: 'My own title', turns: 7 })
     expect(hits('gazelle')[0]!.sessionId).toBe(live)
     expect(hits('own title')[0]!.sessionId).toBe(live)
   })

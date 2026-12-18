@@ -8,7 +8,7 @@ import { CopyUrlItem, copyUrlLabel, linkMenuAt, LinkMenuView, linkToCopy } from 
 import { sessionLinkAnchor } from '../src/renderer/src/sessionLinks/openSessionLink'
 
 const ID = '0a1b2c3d-0000-4000-8000-000000000001'
-const LINK = `claunes://session/${ID}`
+const LINK = `dozer://session/${ID}`
 const src = (path: string): string => readFileSync(join(__dirname, '../src/renderer/src', path), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 
 describe('linkToCopy (slice 192, P1)', () => {

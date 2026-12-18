@@ -9,7 +9,7 @@ export const COPY_LOGIN_PANEL_TEXT =
 export const COPY_LOGIN_ACCOUNT_TEXT =
   'This server asks for a login. Click Copy login commands, paste them in a terminal (Terminal app or the Terminal tab), and finish the login in the browser. New sessions on this account then use it; in a running session click Reconnect under Connectors.'
 export const COPY_LOGIN_SECRETS = "The copied commands contain this server's headers, secrets included. They stay on the clipboard until you copy something else."
-export const COPY_LOGIN_IPC_FAILED = 'Claunes could not copy the login commands.'
+export const COPY_LOGIN_IPC_FAILED = 'Dozer could not copy the login commands.'
 
 export type CopyLoginState = 'idle' | 'copied' | 'failed'
 

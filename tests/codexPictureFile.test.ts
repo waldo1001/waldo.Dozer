@@ -26,7 +26,7 @@ const webpLossless = (w: number, h: number): Buffer => {
 let home: string
 let outside: string
 beforeEach(() => {
-  const root = mkdtempSync(join(tmpdir(), 'claunes-picture-'))
+  const root = mkdtempSync(join(tmpdir(), 'dozer-picture-'))
   home = join(root, 'codex-home')
   outside = join(root, 'elsewhere')
   mkdirSync(join(home, 'generated_images', 't'), { recursive: true })
@@ -176,15 +176,15 @@ describe('savePictureCopy', () => {
     expect(await savePictureCopy(inside(), 'png', { env: {}, codexHome: home, showSaveDialog: d.showSaveDialog })).toEqual({ saved: false, path: null })
   })
 
-  it('CLAUNES_FAKE_SDK=1 with CLAUNES_FAKE_PICTURE_SAVE stands in for the dialog (smoke only)', async () => {
+  it('DOZER_FAKE_SDK=1 with DOZER_FAKE_PICTURE_SAVE stands in for the dialog (smoke only)', async () => {
     writeFileSync(inside(), pngOf(16, 16))
     const target = join(outside, 'smoke.png')
     const d = dialog('/nowhere')
-    const result = await savePictureCopy(inside(), 'png', { env: { CLAUNES_FAKE_SDK: '1', CLAUNES_FAKE_PICTURE_SAVE: target }, codexHome: home, showSaveDialog: d.showSaveDialog })
+    const result = await savePictureCopy(inside(), 'png', { env: { DOZER_FAKE_SDK: '1', DOZER_FAKE_PICTURE_SAVE: target }, codexHome: home, showSaveDialog: d.showSaveDialog })
     expect(result).toEqual({ saved: true, path: target })
     expect(existsSync(target)).toBe(true)
     expect(d.seen).toHaveLength(0)
-    const without = await savePictureCopy(inside(), 'png', { env: { CLAUNES_FAKE_PICTURE_SAVE: join(outside, 'no.png') }, codexHome: home, showSaveDialog: dialog(undefined).showSaveDialog })
+    const without = await savePictureCopy(inside(), 'png', { env: { DOZER_FAKE_PICTURE_SAVE: join(outside, 'no.png') }, codexHome: home, showSaveDialog: dialog(undefined).showSaveDialog })
     expect(without.saved).toBe(false)
   })
 })

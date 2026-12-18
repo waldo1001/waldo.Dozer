@@ -275,7 +275,7 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
 
   function hostRefusedText(c: Conn, frame: Extract<RemoteFrame, { t: 'refused' }>): string {
     const host = c.host.name
-    if (frame.reason === 'versions differ') return `This ${deps.device ?? 'Mac'} runs Claunes ${deps.appVersion}, ${host} runs ${frame.appVersion}. Update both to the same version.`
+    if (frame.reason === 'versions differ') return `This ${deps.device ?? 'Mac'} runs Dozer ${deps.appVersion}, ${host} runs ${frame.appVersion}. Update both to the same version.`
     if (frame.reason === 'too many clients') return `${host} already has 4 computers attached.`
     return deps.testCopy ? `${host} is not a test copy.` : `${host} is a test copy.`
   }

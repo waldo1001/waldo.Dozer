@@ -35,7 +35,7 @@ export interface CopilotAuth {
   logout(account: Account): Promise<void>
 }
 
-/** The one text for an answer Claunes cannot read; the login's fresh-runtime fallback compares against it. */
+/** The one text for an answer Dozer cannot read; the login's fresh-runtime fallback compares against it. */
 const NO_USABLE_ANSWER = 'Copilot gave no usable account answer.'
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -276,7 +276,7 @@ export function createCopilotAuth(deps: CopilotAuthDeps): CopilotAuth {
           throw new Finished(cancelled())
         }
         const reason = messageOf(outcome.error)
-        // Only a client that Claunes itself stopped counts as closed; the SDK exports no closed-connection error to recognise (no message guessing).
+        // Only a client that Dozer itself stopped counts as closed; the SDK exports no closed-connection error to recognise (no message guessing).
         throw new Finished(failure(stopping !== undefined ? 'Copilot stopped during the login.' : `Copilot login failed: ${tail(reason)}`))
       }
 
@@ -304,7 +304,7 @@ export function createCopilotAuth(deps: CopilotAuthDeps): CopilotAuth {
               break
             }
             case 'device-code': {
-              if (method !== 'device-code') return await unsupported('Copilot asked for something Claunes does not support (device-code).')
+              if (method !== 'device-code') return await unsupported('Copilot asked for something Dozer does not support (device-code).')
               if (step.verificationUri !== COPILOT_DEVICE_URL) return await unsupported('Copilot gave an unexpected sign-in address.')
               onOutput(`Device code: ${step.userCode}\n${step.verificationUri}\n`)
               await openPage(step.verificationUri)
@@ -351,12 +351,12 @@ export function createCopilotAuth(deps: CopilotAuthDeps): CopilotAuth {
                   if (!(error instanceof Finished)) throw error
                   log('warn', 'auth', 'copilot logout after account selection failed', { accountId: account.id })
                 }
-                return failure('Copilot asks to pick an account, which Claunes does not support yet. Log out of the other GitHub account in your browser and try again.')
+                return failure('Copilot asks to pick an account, which Dozer does not support yet. Log out of the other GitHub account in your browser and try again.')
               }
               return failure('Copilot did not store the login.')
             }
             default:
-              return await unsupported(`Copilot asked for something Claunes does not support (${step.kind}).`)
+              return await unsupported(`Copilot asked for something Dozer does not support (${step.kind}).`)
           }
         }
       } catch (error) {

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { migrate } from '../src/main/db/migrate'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { makeSessionsRepo } from '../src/main/db/repositories'
@@ -13,9 +13,9 @@ import { SqliteSessionRepository } from '../src/main/sessions/sqliteRepository'
 import { summary } from './overviewHelpers'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-acct-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-acct-'))
 })
 afterEach(() => {
   cdb?.close()
@@ -42,7 +42,7 @@ describe('sessions.account_id (slice 14b, decision 62)', () => {
 
   it('migrates a database of the previous version in place and keeps its rows (14a backfills account_id from profile_id: a migrated profile and its account share an id)', () => {
     cdb = openDatabase(join(dir, 'c.db'), [migration001, migration002])
-    cdb.db.prepare("INSERT INTO sessions (id, profile_id, project_path, origin, status, started_at) VALUES ('old', 'p1', '/w', 'claunes', 'idle', '2026-11-05T10:00:00.000Z')").run()
+    cdb.db.prepare("INSERT INTO sessions (id, profile_id, project_path, origin, status, started_at) VALUES ('old', 'p1', '/w', 'dozer', 'idle', '2026-11-05T10:00:00.000Z')").run()
     migrate(cdb.db, ALL_MIGRATIONS)
     const row = cdb.db.prepare("SELECT id, profile_id, account_id FROM sessions WHERE id = 'old'").get()
     expect(row).toEqual({ id: 'old', profile_id: 'p1', account_id: 'p1' })

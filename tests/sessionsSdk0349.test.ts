@@ -19,7 +19,7 @@ describe('prompt suggestions on SDK 0.3.349 (slice 184b, rule 7)', () => {
     expect(run.options.promptSuggestions).toBe(true)
     expect(run.options.env?.[ENV]).toBe('true')
     // the account's config dir stays in the same env (the var is added, not a replacement)
-    expect(run.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
+    expect(run.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a1/claude')
   })
 
   it('T2 a scheduled run gets neither the option nor the env var', async () => {

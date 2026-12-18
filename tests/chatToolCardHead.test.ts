@@ -3,7 +3,7 @@ import { toolCardHead } from '../src/renderer/src/chat/toolCardHead'
 
 describe('toolCardHead', () => {
   it('Skill with skill and args', () => {
-    expect(toolCardHead('Skill', { skill: 'claunes-spec', args: 'do it' })).toEqual({ kind: 'skill', name: 'Skill claunes-spec', summary: 'do it' })
+    expect(toolCardHead('Skill', { skill: 'dozer-spec', args: 'do it' })).toEqual({ kind: 'skill', name: 'Skill dozer-spec', summary: 'do it' })
   })
 
   it('Skill without args has an empty summary', () => {

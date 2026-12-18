@@ -41,15 +41,15 @@ const newestFirst = (a: SessionSummary, b: SessionSummary): number => {
 }
 
 /**
- * Spaces (decisions 77, 78, 102, 112): one per distinct project path that qualifies, open spaces (at least one live Claunes
- * session) first, then newest activity, then name, then path. Live Claunes sessions are `active`; done ones and everything
- * from outside Claunes form the bounded `done` group. The remembered profile is the stored one, else the newest Claunes
+ * Spaces (decisions 77, 78, 102, 112): one per distinct project path that qualifies, open spaces (at least one live Dozer
+ * session) first, then newest activity, then name, then path. Live Dozer sessions are `active`; done ones and everything
+ * from outside Dozer form the bounded `done` group. The remembered profile is the stored one, else the newest Dozer
  * session's, and null once that profile is deleted or unknown. The pinned profile (decision 88) is the stored one only, with
  * the same liveness filter; it never falls back to anything.
  *
  * Slice 45 (B9, decision 337): `options.isChat` names the chat folder; a path it accepts is skipped in both loops, so it is never a space.
  *
- * Decision draft of slice 30: a space is a repo root or a folder Claunes started in; Claude worktrees roll up into the parent.
+ * Decision draft of slice 30: a space is a repo root or a folder Dozer started in; Claude worktrees roll up into the parent.
  * `options.classify` decides what a folder is (absent: every path is a repo, so only grouping is tested).
  */
 export function buildSpaces(
@@ -91,8 +91,8 @@ export function buildSpaces(
     if (!byPath.has(key)) byPath.set(key, [])
   }
 
-  // B1: rule 2 first (a Claunes session or a row written by recordStart), then the classifier.
-  const isRule2 = (path: string): boolean => (byPath.get(path) ?? []).some((s) => s.origin === 'claunes') || (projectByPath.get(path)?.lastUsedAt ?? '') !== ''
+  // B1: rule 2 first (a Dozer session or a row written by recordStart), then the classifier.
+  const isRule2 = (path: string): boolean => (byPath.get(path) ?? []).some((s) => s.origin === 'dozer') || (projectByPath.get(path)?.lastUsedAt ?? '') !== ''
   const kept = new Set<string>()
   const worktrees: { path: string; parent: string }[] = []
   for (const [path, all] of byPath) {
@@ -123,12 +123,12 @@ export function buildSpaces(
     const own = byPath.get(path) ?? []
     const ordered = [...own, ...worktreePaths.flatMap((w) => byPath.get(w) ?? [])].sort(newestFirst)
     // Slice 62 (B21, P15): a Done session with an open nested session stays in the open list until its last child is Done.
-    const withOpenChild = new Set(ordered.flatMap((s) => (s.origin === 'claunes' && s.status !== 'done' && s.parentSessionId ? [s.parentSessionId] : [])))
-    const isOpen = (s: SessionSummary): boolean => s.origin === 'claunes' && (s.status !== 'done' || withOpenChild.has(s.id))
+    const withOpenChild = new Set(ordered.flatMap((s) => (s.origin === 'dozer' && s.status !== 'done' && s.parentSessionId ? [s.parentSessionId] : [])))
+    const isOpen = (s: SessionSummary): boolean => s.origin === 'dozer' && (s.status !== 'done' || withOpenChild.has(s.id))
     const active = ordered.filter(isOpen)
     const finished = ordered.filter((s) => !isOpen(s))
     const stored = project?.lastProfileId ?? null
-    const candidate = stored ?? ordered.find((s) => s.origin === 'claunes' && s.profileId !== '')?.profileId ?? null
+    const candidate = stored ?? ordered.find((s) => s.origin === 'dozer' && s.profileId !== '')?.profileId ?? null
     const pin = project?.defaultProfileId ?? null
     const lastActivityAt = ordered[0] ? activityOf(ordered[0]) : (project?.lastUsedAt ?? '')
     spaces.push({

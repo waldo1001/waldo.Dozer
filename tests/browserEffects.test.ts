@@ -10,13 +10,13 @@ const empty: Snapshot = { dialogs: [], target: null, focus: null, invalid: [] }
 const focusOf = (id: number, value: string | null): NonNullable<Snapshot['focus']> => ({ id, label: '', checked: null, value })
 const dialog = (text: string, buttons: Snapshot['dialogs'][number]['buttons'] = []): Snapshot['dialogs'][number] => ({ key: `|dialog|${text}`, text, buttons })
 const snap = (over: Partial<Snapshot> = {}): Snapshot => ({ ...empty, ...over })
-const MARK = "Symbol.for('claunes.read')"
+const MARK = "Symbol.for('dozer.read')"
 
 /** Scripts the snapshot evaluates of a view, in order; the last one repeats. Everything else is answered as unscripted. */
 function scriptSnapshots(view: { answers: Map<string, unknown>; sent: Array<{ method: string; params: Record<string, unknown> }> }, snapshots: Array<Snapshot | null>): { calls: () => number } {
   let i = 0
   view.answers.set('Runtime.evaluate', (params: Record<string, unknown>) => {
-    if (!String(params['expression']).includes('claunes-snapshot')) return { result: {} }
+    if (!String(params['expression']).includes('dozer-snapshot')) return { result: {} }
     const value = snapshots[Math.min(i, snapshots.length - 1)]
     i += 1
     return value === null ? { result: {} } : { result: { value } }
@@ -25,7 +25,7 @@ function scriptSnapshots(view: { answers: Map<string, unknown>; sent: Array<{ me
 }
 
 const snapshotEvaluates = (view: { sent: Array<{ method: string; params: Record<string, unknown> }> }) =>
-  view.sent.filter((s) => s.method === 'Runtime.evaluate' && String(s.params['expression']).includes('claunes-snapshot'))
+  view.sent.filter((s) => s.method === 'Runtime.evaluate' && String(s.params['expression']).includes('dozer-snapshot'))
 
 describe('snapshotScript (T8)', () => {
   it('compiles with and without an element number and reads the registry', () => {
@@ -47,7 +47,7 @@ const field = (type: string | undefined, value: string): FakeNode =>
   Object.assign(new FakeNode('input', type === undefined ? {} : { type }, '', { value }), { isConnected: true })
 function runSnapshot(element: number | null, active: FakeNode | null, elements: FakeNode[] = []): Snapshot {
   const doc = Object.assign(makeDoc(...elements, ...(active && !elements.includes(active) ? [active] : [])), { activeElement: active })
-  const win = { [Symbol.for('claunes.read')]: { elements, labels: [], frames: [], grids: [] } }
+  const win = { [Symbol.for('dozer.read')]: { elements, labels: [], frames: [], grids: [] } }
   return new Function('document', 'window', 'return ' + snapshotScript(element))(doc, win) as Snapshot
 }
 

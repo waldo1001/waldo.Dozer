@@ -6,11 +6,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { windowsHelperScript } from '../src/main/updates/helperWindows'
 import { WINDOWS_APP_ENTRIES } from '../src/main/updates/windowsAppFolder'
 
-// Runs only on the Windows CI job. Temp folders under os.tmpdir() only: never the real %LOCALAPPDATA%\Programs, the real Claunes home
-// or a real process. The target is any folder name (slice 130): `<tmp>appsAny Name`; the old folder holds only names of the app's own entries. The script's test switches are the only way it is steered here: CLAUNES_TEST_COPY=1 with a LOCALAPPDATA under
-// the temp folder, CLAUNES_TEST_RENAME_SECONDS=2 and CLAUNES_TEST_RECYCLE_DIR (a Move into a folder of the test instead of the
+// Runs only on the Windows CI job. Temp folders under os.tmpdir() only: never the real %LOCALAPPDATA%\Programs, the real Dozer home
+// or a real process. The target is any folder name (slice 130): `<tmp>appsAny Name`; the old folder holds only names of the app's own entries. The script's test switches are the only way it is steered here: DOZER_TEST_COPY=1 with a LOCALAPPDATA under
+// the temp folder, DOZER_TEST_RENAME_SECONDS=2 and DOZER_TEST_RECYCLE_DIR (a Move into a folder of the test instead of the
 // Recycle Bin). Exactly ONE case uses the real Recycle Bin (the success install), and it also proves that a real run (no
-// CLAUNES_TEST_COPY) ignores CLAUNES_TEST_RECYCLE_DIR.
+// DOZER_TEST_COPY) ignores DOZER_TEST_RECYCLE_DIR.
 const SYSTEM_ROOT = process.env['SystemRoot'] ?? 'C:\\Windows'
 const POWERSHELL = join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
 const VERSION = '7.7.7'
@@ -34,7 +34,7 @@ function buildTinyExe(exe: string): void {
 
 beforeAll(() => {
   if (process.platform !== 'win32') return
-  toolRoot = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-helper-tool-')))
+  toolRoot = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-helper-tool-')))
   tinyExe = join(toolRoot, 'tiny.exe')
   buildTinyExe(tinyExe)
 }, 120_000)
@@ -69,7 +69,7 @@ async function finishedPid(): Promise<number> {
 
 /** An installed target (a text file as the exe), a staged folder holding the tiny exe, and an empty test "Recycle Bin" folder. */
 async function setup(): Promise<Setup> {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-helper-')))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-helper-')))
   roots.push(root)
   const apps = join(root, 'apps')
   const home = join(root, 'home')
@@ -90,7 +90,7 @@ interface RunOptions {
   target?: string
   version?: string
   staged?: string
-  /** false: a real run, no CLAUNES_TEST_COPY (the real Recycle Bin; the test switches are set but must be ignored). */
+  /** false: a real run, no DOZER_TEST_COPY (the real Recycle Bin; the test switches are set but must be ignored). */
   testMode?: boolean
   env?: Record<string, string>
   /** true: the script is built with reopen 1 (the default is 0). */
@@ -104,9 +104,9 @@ function run(s: Setup, options: RunOptions = {}) {
     USERPROFILE: s.root,
     TEMP: tmpdir(),
     PATH: `${SYSTEM_ROOT}\\System32;${SYSTEM_ROOT}`,
-    CLAUNES_TEST_RENAME_SECONDS: '2',
-    CLAUNES_TEST_RECYCLE_DIR: s.recycle,
-    ...(options.testMode === false ? {} : { CLAUNES_TEST_COPY: '1' }),
+    DOZER_TEST_RENAME_SECONDS: '2',
+    DOZER_TEST_RECYCLE_DIR: s.recycle,
+    ...(options.testMode === false ? {} : { DOZER_TEST_COPY: '1' }),
     ...options.env
   }
   const out = spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env, encoding: 'utf8', timeout: 110_000, windowsHide: true })
@@ -120,7 +120,7 @@ const programs = (s: Setup) => readdirSync(s.apps).sort()
 const oldExeIntact = (s: Setup) => readFileSync(join(s.target, 'Claunes Agents.exe'), 'utf8') === 'old version'
 
 describe.skipIf(process.platform !== 'win32')('the Windows update helper script, run for real in temp folders', () => {
-  it('installs through the real Recycle Bin (the one real case); the test switches are ignored without CLAUNES_TEST_COPY', async () => {
+  it('installs through the real Recycle Bin (the one real case); the test switches are ignored without DOZER_TEST_COPY', async () => {
     const s = await setup()
     const r = run(s, { testMode: false })
     expect(r.status, r.stderr + r.log).toBe(0)
@@ -128,7 +128,7 @@ describe.skipIf(process.platform !== 'win32')('the Windows update helper script,
     expect(existsSync(join(s.target, 'new.txt'))).toBe(true)
     expect(existsSync(join(s.target, 'LICENSE.electron.txt'))).toBe(false)
     expect(programs(s)).toEqual(['Any Name'])
-    // CLAUNES_TEST_RECYCLE_DIR was set but a real run ignores it: nothing was moved there.
+    // DOZER_TEST_RECYCLE_DIR was set but a real run ignores it: nothing was moved there.
     expect(readdirSync(s.recycle)).toEqual([])
     expect(r.log).toContain('installed (done)')
   }, 120_000)
@@ -176,7 +176,7 @@ describe.skipIf(process.platform !== 'win32')('the Windows update helper script,
   it('a target outside the temp folder refuses (exit 4) in test mode', async () => {
     // This only proves exit 4: the missing folder hits the existence check of B8 first. The script-text test covers the temp guard itself.
     const s = await setup()
-    const r = run(s, { target: 'C:\\claunes-test-not-a-temp-folder\\Any Name' })
+    const r = run(s, { target: 'C:\\dozer-test-not-a-temp-folder\\Any Name' })
     expect(r.status).toBe(4)
     expect(r.result).toMatchObject({ outcome: 'refused', step: 'target' })
     expect(oldExeIntact(s)).toBe(true)
@@ -245,7 +245,7 @@ describe.skipIf(process.platform !== 'win32')('the Windows update helper script,
 
   it('refuses (exit 4) in test mode when the test Recycle folder is not under the temp folder', async () => {
     const s = await setup()
-    const r = run(s, { env: { CLAUNES_TEST_RECYCLE_DIR: 'C:\\claunes-test-not-a-temp-folder\\bin' } })
+    const r = run(s, { env: { DOZER_TEST_RECYCLE_DIR: 'C:\\dozer-test-not-a-temp-folder\\bin' } })
     expect(r.status).toBe(4)
     expect(oldExeIntact(s)).toBe(true)
   }, 120_000)

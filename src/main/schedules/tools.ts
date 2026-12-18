@@ -8,11 +8,11 @@ import { formatSlot } from './format'
 import type { ScheduleRecord, ScheduleStore } from './store'
 import { validateSchedule } from './validate'
 
-/** Slice 88b (B4, B5, B5b, B5c, decisions 993-1027): the three schedule tools of the `claunes-links` server and the logic behind them. */
+/** Slice 88b (B4, B5, B5b, B5c, decisions 993-1027): the three schedule tools of the `dozer-links` server and the logic behind them. */
 
-export const SCHEDULE_TOOL = 'mcp__claunes-links__schedule_prompt'
-export const UPDATE_SCHEDULE_TOOL = 'mcp__claunes-links__update_schedule'
-export const REPORT_RUN_TOOL = 'mcp__claunes-links__report_run'
+export const SCHEDULE_TOOL = 'mcp__dozer-links__schedule_prompt'
+export const UPDATE_SCHEDULE_TOOL = 'mcp__dozer-links__update_schedule'
+export const REPORT_RUN_TOOL = 'mcp__dozer-links__report_run'
 
 export interface ScheduleHandlers {
   schedule(readerId: string, input: unknown, signal?: AbortSignal): Promise<LinkResult>
@@ -32,7 +32,7 @@ export function scheduleToolNames(flags: ScheduleFlags): string[] {
 }
 
 const SCHEDULE_DESCRIPTION =
-  "Create a schedule: while Claunes runs, each slot of the cron timing (5 fields, local time, at most every 30 minutes) starts a new session on this profile, in this folder, with the prompt. Mode (default, acceptEdits, auto, dontAsk) and model default to this session's. The user approves it first."
+  "Create a schedule: while Dozer runs, each slot of the cron timing (5 fields, local time, at most every 30 minutes) starts a new session on this profile, in this folder, with the prompt. Mode (default, acceptEdits, auto, dontAsk) and model default to this session's. The user approves it first."
 const UPDATE_DESCRIPTION =
   'Change a schedule this session created, or the schedule of this run: name, prompt, cron or paused. id is optional in a run. The user approves it first.'
 const REPORT_DESCRIPTION =
@@ -51,7 +51,7 @@ export function scheduleTools(readerId: string, flags: ScheduleFlags, handlers: 
         SCHEDULE_DESCRIPTION,
         { name: z.string(), prompt: z.string(), cron: z.string(), mode: z.string().optional(), model: z.string().optional() },
         async (args, extra) => asContent(await handlers.schedule(readerId, args, signalOf(extra))),
-        { searchHint: 'claunes schedule recurring prompt cron' }
+        { searchHint: 'dozer schedule recurring prompt cron' }
       ) as unknown as SdkMcpToolDefinition
     )
   }
@@ -62,14 +62,14 @@ export function scheduleTools(readerId: string, flags: ScheduleFlags, handlers: 
         UPDATE_DESCRIPTION,
         { id: z.string().optional(), name: z.string().optional(), prompt: z.string().optional(), cron: z.string().optional(), paused: z.boolean().optional() },
         async (args, extra) => asContent(await handlers.update(readerId, args, signalOf(extra))),
-        { searchHint: 'claunes schedule change pause resume' }
+        { searchHint: 'dozer schedule change pause resume' }
       ) as unknown as SdkMcpToolDefinition
     )
   }
   if (flags.report) {
     out.push(
       tool('report_run', REPORT_DESCRIPTION, { news: z.boolean(), summary: z.string().optional() }, async (args) => asContent(await handlers.report(readerId, args)), {
-        searchHint: 'claunes scheduled run report news'
+        searchHint: 'dozer scheduled run report news'
       }) as unknown as SdkMcpToolDefinition
     )
   }
@@ -118,7 +118,7 @@ export interface UpdateRule {
 }
 
 /**
- * Slice 152d (D6): the body of `update_schedule`, with the rule of who may change which schedule as a parameter. The `claunes-links` tool passes
+ * Slice 152d (D6): the body of `update_schedule`, with the rule of who may change which schedule as a parameter. The `dozer-links` tool passes
  * `mine`; the Assistant's tool passes any schedule that is not deleted.
  */
 export async function updateSchedule(deps: UpdateScheduleDeps, readerId: string, rawInput: unknown, signal: AbortSignal | undefined, rule: UpdateRule): Promise<LinkResult> {
@@ -203,7 +203,7 @@ export function createScheduleHandlers(deps: ScheduleToolDeps): ScheduleHandlers
         { name: v.name, cron: v.cron, prompt: v.prompt, mode: v.permissionMode, model: v.model },
         {
           signal,
-          decisionReason: `Creates the schedule "${v.name}": ${describeCron(v.cron)} (next run ${when(next)}), in ${v.permissionMode} mode on ${v.model ?? 'the default model'}. Each run is a new session on this profile, in this folder, while Claunes is running.`
+          decisionReason: `Creates the schedule "${v.name}": ${describeCron(v.cron)} (next run ${when(next)}), in ${v.permissionMode} mode on ${v.model ?? 'the default model'}. Each run is a new session on this profile, in this folder, while Dozer is running.`
         }
       )
       if (answer.behavior !== 'allow') return refuse(`The user did not allow this schedule.${noteOf(answer.message)}`)

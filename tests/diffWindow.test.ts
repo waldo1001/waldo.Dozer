@@ -137,7 +137,7 @@ afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true })
 })
 function space(): string {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-diffwin-')))
+  const d = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-diffwin-')))
   dirs.push(d)
   return d
 }

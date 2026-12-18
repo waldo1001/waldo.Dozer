@@ -12,7 +12,7 @@ afterEach(() => {
 })
 
 function scratch(): string {
-  const d = mkdtempSync(join(tmpdir(), 'claunes-bump-'))
+  const d = mkdtempSync(join(tmpdir(), 'dozer-bump-'))
   dirs.push(d)
   return d
 }
@@ -27,7 +27,7 @@ function run(args: string[], extraEnv: Record<string, string> = {}) {
 }
 
 const CHANGELOG = [
-  '# What is new in Claunes Agents',
+  '# What is new in Dozer',
   '',
   '## Unreleased',
   '',
@@ -81,7 +81,7 @@ describe.skipIf(process.platform === 'win32')('scripts/bump-version.sh', () => {
 
   it('writes VERSION, package.json and package-lock.json together', () => {
     const d = repo()
-    const r = run(['1.3.0', '--root', d], { CLAUNES_CHANGELOG_DATE: '2026-01-02' })
+    const r = run(['1.3.0', '--root', d], { DOZER_CHANGELOG_DATE: '2026-01-02' })
     expect(r.status).toBe(0)
     expect(read(d, 'VERSION')).toBe('1.3.0\n')
     expect(JSON.parse(read(d, 'package.json')).version).toBe('1.3.0')
@@ -94,7 +94,7 @@ describe.skipIf(process.platform === 'win32')('scripts/bump-version.sh', () => {
 
   it('turns Unreleased into the new version section', () => {
     const d = repo()
-    const r = run(['9.9.9', '--root', d], { CLAUNES_CHANGELOG_DATE: '2026-01-02' })
+    const r = run(['9.9.9', '--root', d], { DOZER_CHANGELOG_DATE: '2026-01-02' })
     expect(r.status).toBe(0)
     expect(read(d, 'CHANGELOG.md')).toContain('## Unreleased\n\n## 9.9.9 (2026-01-02)\n\n- A visible change.')
     expect(r.stdout).toContain('CHANGELOG.md       Unreleased -> 9.9.9')
@@ -102,7 +102,7 @@ describe.skipIf(process.platform === 'win32')('scripts/bump-version.sh', () => {
 
   it('refuses an empty Unreleased with exit 1 and leaves VERSION alone', () => {
     const d = repo(CHANGELOG.replace('- A visible change.\n', ''))
-    const r = run(['9.9.9', '--root', d], { CLAUNES_CHANGELOG_DATE: '2026-01-02' })
+    const r = run(['9.9.9', '--root', d], { DOZER_CHANGELOG_DATE: '2026-01-02' })
     expect(r.status).toBe(1)
     expect(r.stderr).toContain('refusing: CHANGELOG.md has nothing under "## Unreleased". Add what is new for the user first.')
     expect(read(d, 'VERSION')).toBe('1.2.3\n')

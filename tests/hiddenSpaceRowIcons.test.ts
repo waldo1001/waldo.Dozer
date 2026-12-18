@@ -46,7 +46,7 @@ describe('HiddenSpaceRow icon buttons (slice 93a, B2)', () => {
   })
   it('gives the idle tooltips and no disabled', () => {
     const html = render(OK)
-    expect(button(html, 'Remove')).toContain('title="Remove from Claunes (folder stays)"')
+    expect(button(html, 'Remove')).toContain('title="Remove from Dozer (folder stays)"')
     expect(button(html, 'Remove')).not.toContain('disabled')
     expect(button(html, 'Move to Trash')).toContain('title="Move to Trash"')
     expect(button(html, 'Move to Trash')).not.toContain('disabled')
@@ -61,7 +61,7 @@ describe('HiddenSpaceRow icon buttons (slice 93a, B2)', () => {
   it('disables Remove and Trash with the label as title while the state is not loaded', () => {
     const html = render(null)
     expect(button(html, 'Remove')).toContain('disabled=""')
-    expect(button(html, 'Remove')).toContain('title="Remove from Claunes (folder stays)"')
+    expect(button(html, 'Remove')).toContain('title="Remove from Dozer (folder stays)"')
     expect(button(html, 'Move to Trash')).toContain('disabled=""')
     expect(button(html, 'Move to Trash')).toContain('title="Move to Trash"')
   })

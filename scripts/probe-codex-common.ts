@@ -1,6 +1,6 @@
 /**
  * Shared helpers of the slice 65b probe (`scripts/probe-codex.ts`). Not a probe itself; it is bundled into it.
- * The probe never touches the real `~/.codex` (decision 65, P2), `~/.claude`, `~/.claunes` or `~/.clauth`: every folder is checked first.
+ * The probe never touches the real `~/.codex` (decision 65, P2), `~/.claude`, `~/.dozer` or `~/.clauth`: every folder is checked first.
  */
 import { homedir } from 'node:os'
 import { join } from 'node:path'

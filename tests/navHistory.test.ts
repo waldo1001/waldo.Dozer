@@ -28,7 +28,7 @@ function summary(over: Partial<SessionSummary> & { id: string }): SessionSummary
     projectPath: '/a',
     title: 'Test-Title',
     titleSource: 'first_message',
-    origin: 'claunes',
+    origin: 'dozer',
     status: 'idle',
     waitingKind: null,
     unread: false,

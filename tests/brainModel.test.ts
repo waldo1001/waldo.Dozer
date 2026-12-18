@@ -174,7 +174,7 @@ describe('texts (B7)', () => {
     expect(tokensLabel(null)).toBe('tokens: not reported')
     expect(tokensLabel(undefined)).toBe('tokens: not reported')
   })
-  it('needsYouCount counts waiting, error and out of usage sessions of Claunes, not done ones', () => {
+  it('needsYouCount counts waiting, error and out of usage sessions of Dozer, not done ones', () => {
     const limit = { at: 'x', resetsAt: null, rateLimitType: null, overageDisabledReason: null }
     expect(needsYouCount([sess('s1', { status: 'waiting' }), sess('s2', { status: 'error' }), sess('s3', { status: 'idle', usageLimit: limit }), sess('s4', { status: 'working' }), sess('s5', { status: 'interrupted' }), sess('s6', { status: 'waiting', origin: 'external' }), sess('s7', { status: 'done', usageLimit: limit })])).toBe(3)
   })

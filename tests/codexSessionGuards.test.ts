@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { migration011 } from '../src/main/db/migrations/011_codex_session'
 import { makeSessionsRepo } from '../src/main/db/repositories'
@@ -19,8 +19,8 @@ import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessions
 import { summary as baseSummary } from './overviewHelpers'
 
 // Slice 68a, B1, B6, B9: a Codex account in the session manager, and what a Codex session must never reach. Fakes and temp folders only.
-const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
-const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
+const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
+const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
 const profiles = [makeProfile({ id: 'px', name: 'Test-On-Codex', accountId: 'x1' }), makeProfile({ id: 'pc', name: 'Test-On-Claude', accountId: 'c1' })]
 
 async function until(condition: () => boolean, what: string): Promise<void> {
@@ -366,9 +366,9 @@ describe('B9: Claude-only features never run for a Codex session', () => {
 
 describe('decision 697: assertCodexScrubbed and the one CLAUDE_CONFIG_DIR it accepts', () => {
   it('accepts exactly the /dev/null value and still refuses any other CLAUDE_CONFIG_DIR', () => {
-    const ok = { CODEX_HOME: '/c', CLAUDE_CONFIG_DIR: '/dev/null/claunes-codex-terminal' }
+    const ok = { CODEX_HOME: '/c', CLAUDE_CONFIG_DIR: '/dev/null/dozer-codex-terminal' }
     expect(assertCodexScrubbed(ok)).toBe(ok)
-    for (const value of ['/home/x/.claude', '/dev/null/claunes-codex-terminal2', '/dev/null', '', '/dev/null/claunes-codex-terminal/']) {
+    for (const value of ['/home/x/.claude', '/dev/null/dozer-codex-terminal2', '/dev/null', '', '/dev/null/dozer-codex-terminal/']) {
       expect(() => assertCodexScrubbed({ CODEX_HOME: '/c', CLAUDE_CONFIG_DIR: value })).toThrow('Refusing to start Codex with CLAUDE_CONFIG_DIR in its environment')
     }
     expect(() => assertCodexScrubbed({ CODEX_HOME: '/c', CLAUDE_CONFIG_DIR_OTHER: 'x' })).toThrow()
@@ -379,40 +379,40 @@ describe('B9.2: the terminal of a Codex account', () => {
   it('has CODEX_HOME of the account and no Claude config dir', () => {
     const env = buildShellEnv({
       base: { PATH: '/usr/bin', HOME: '/home/x', CLAUDE_CONFIG_DIR: '/home/x/.claude', OPENAI_API_KEY: 'sk-leak', CODEX_API_KEY: 'leak' },
-      configDir: '/tmp/claunes-test/accounts/x1/codex',
+      configDir: '/tmp/dozer-test/accounts/x1/codex',
       provider: 'codex',
       loginShellPath: '/opt/bin:/usr/bin',
-      initDir: '/tmp/claunes-test/terminal/init',
+      initDir: '/tmp/dozer-test/terminal/init',
       shellName: 'zsh'
     })
-    expect(env['CODEX_HOME']).toBe('/tmp/claunes-test/accounts/x1/codex')
+    expect(env['CODEX_HOME']).toBe('/tmp/dozer-test/accounts/x1/codex')
     expect(env['PATH']).toBe('/opt/bin:/usr/bin')
     expect(env['TERM']).toBe('xterm-256color')
-    expect(env['ZDOTDIR']).toBe('/tmp/claunes-test/terminal/init/zsh')
+    expect(env['ZDOTDIR']).toBe('/tmp/dozer-test/terminal/init/zsh')
         // Decision 697: CLAUDE_CONFIG_DIR is the dir no claude can use, never the host's own value.
-    expect(env['CLAUDE_CONFIG_DIR']).toBe('/dev/null/claunes-codex-terminal')
-    expect(env['CLAUNES_CODEX_NO_CLAUDE_DIR']).toBe('/dev/null/claunes-codex-terminal')
-    for (const name of ['CLAUNES_CONFIG_DIR', 'OPENAI_API_KEY', 'CODEX_API_KEY']) expect(Object.keys(env)).not.toContain(name)
+    expect(env['CLAUDE_CONFIG_DIR']).toBe('/dev/null/dozer-codex-terminal')
+    expect(env['DOZER_CODEX_NO_CLAUDE_DIR']).toBe('/dev/null/dozer-codex-terminal')
+    for (const name of ['DOZER_CONFIG_DIR', 'OPENAI_API_KEY', 'CODEX_API_KEY']) expect(Object.keys(env)).not.toContain(name)
   })
 
   it('a Claude account keeps its config dir', () => {
-    const env = buildShellEnv({ base: { PATH: '/usr/bin' }, configDir: '/tmp/claunes-test/accounts/c1/claude', initDir: '/tmp/i', shellName: 'bash' })
-    expect(env['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/c1/claude')
+    const env = buildShellEnv({ base: { PATH: '/usr/bin' }, configDir: '/tmp/dozer-test/accounts/c1/claude', initDir: '/tmp/i', shellName: 'bash' })
+    expect(env['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/c1/claude')
     expect(Object.keys(env)).not.toContain('CODEX_HOME')
   })
 })
 
 describe('B6.1: migration 011 and the repository', () => {
   let dir: string
-  let cdb: ClaunesDb
+  let cdb: DozerDb
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'claunes-codex-session-'))
+    dir = mkdtempSync(join(tmpdir(), 'dozer-codex-session-'))
   })
   afterEach(() => {
     cdb?.close()
     rmSync(dir, { recursive: true, force: true })
   })
-  const columns = (c: ClaunesDb): string[] => (c.db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).map((x) => x.name)
+  const columns = (c: DozerDb): string[] => (c.db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).map((x) => x.name)
 
   it('is registered as version 11, adds the three columns to an old database and runs twice', () => {
     expect(ALL_MIGRATIONS.find((m) => m.version === 11)).toMatchObject({ version: 11, name: 'codex_session' })
@@ -420,7 +420,7 @@ describe('B6.1: migration 011 and the repository', () => {
     const old = openDatabase(file, ALL_MIGRATIONS.filter((m) => m.version < 11))
     expect(columns(old)).not.toContain('codex_thread_id')
     old.db
-      .prepare("INSERT INTO sessions (id, project_path, title, title_source, origin, status, permission_mode, started_at) VALUES ('old', '/work/a', 't', 'first_message', 'claunes', 'idle', 'default', '2026-11-05T10:00:00.000Z')")
+      .prepare("INSERT INTO sessions (id, project_path, title, title_source, origin, status, permission_mode, started_at) VALUES ('old', '/work/a', 't', 'first_message', 'dozer', 'idle', 'default', '2026-11-05T10:00:00.000Z')")
       .run()
     old.close()
     cdb = openDatabase(file)
@@ -435,7 +435,7 @@ describe('B6.1: migration 011 and the repository', () => {
   })
 
   it('a summary with the three fields round-trips; without them the fields stay absent', () => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     const repo = makeSessionsRepo(cdb)
     repo.upsert(baseSummary({ id: 'k1', codexThreadId: 'thr-1', codexMode: 'plan', effort: 'high' }))
     repo.upsert(baseSummary({ id: 'k2' }))

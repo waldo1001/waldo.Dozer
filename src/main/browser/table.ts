@@ -24,7 +24,7 @@ export function tableScript(n: number, columns: string[] | null): string {
   // The grid selector of slice 139 (GRID_SELECTOR in src/main/browser/readPage.ts, B1.7): its registry numbers the grids, so its definition of a grid wins and a layout table is not one.
   const SCOPE = 'table:not([role="presentation"]):not([role="none"]), [role="grid"], [role="treegrid"]'
   const clean = (value) => String(value == null ? '' : value).replace(/\\s+/g, ' ').trim().slice(0, CELL_MAX)
-  const reg = window[Symbol.for('claunes.read')]
+  const reg = window[Symbol.for('dozer.read')]
   const grid = reg && reg.grids && reg.grids[N - 1]
   if (!grid) return { kind: 'none' }
   if (!grid.isConnected) return { kind: 'gone' }

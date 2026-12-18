@@ -2,20 +2,20 @@
  * Slice 17a probe P-5: the exact order and fields of the task events of a background Bash, a subagent and a subagent inside a
  * subagent; the map from a task to its transcript; the join to the tool card (docs/slices/17-right-panel.md, "P-5 in detail").
  *
- * MANUAL, WALDO ONLY: needs one logged-in TEST account in a SCRATCH Claunes home (never `~/.claude`, never the real `~/.claunes`): create
- * it in a test copy (`scripts/smoke.sh` style, `CLAUNES_HOME=<scratch>`), log in, pass its config dir (`<scratch>/accounts/<id>/claude`).
+ * MANUAL, WALDO ONLY: needs one logged-in TEST account in a SCRATCH Dozer home (never `~/.claude`, never the real `~/.dozer`): create
+ * it in a test copy (`scripts/smoke.sh` style, `DOZER_HOME=<scratch>`), log in, pass its config dir (`<scratch>/accounts/<id>/claude`).
  * Costs four small turns on model `haiku` by default. It runs with the REAL HOME, PATH and `security` (that account's login may live in
- * the keychain), so it REFUSES to start when `CLAUNES_AGENTS_SESSION=1` (a Claunes session, an agent, or a terminal tab of the app) or when `CLAUDECODE` is set (Claude Code sets it
+ * the keychain), so it REFUSES to start when `DOZER_SESSION=1` (a Dozer session, an agent, or a terminal tab of the app) or when `CLAUDECODE` is set (Claude Code sets it
  * for the commands its Bash tool runs, so a plain `claude` session in a terminal is refused too; the tab's
  * shell env comes from `buildShellEnv` -> `buildSessionEnv`, which sets that marker: `src/main/terminal/shellEnv.ts`, `src/main/profiles/env.ts:67`;
  * `tests/terminalRendererDevFake.test.ts:32` even echoes it from a tab). Waldo runs it from a normal Terminal window. Both paths must be strictly
- * inside the temp dir or `/tmp` and clear of `~/.claude`, `~/.claunes`, `~/.clauth` and `~/.claude.json`. Usage: `<configDir> <work> [model]`.
+ * inside the temp dir or `/tmp` and clear of `~/.claude`, `~/.dozer`, `~/.clauth` and `~/.claude.json`. Usage: `<configDir> <work> [model]`.
  *
  *   node_modules/.bin/rolldown scripts/probe-panel-tasks.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/panel-tasks.mjs
  *   node out/probe/panel-tasks.mjs <configDir> <work> [model]      (run from the repo root; `out/` is gitignored)
  *
- * Refuses, before any SDK call, a config dir or work dir that is, is inside or contains `~/.claude`, `~/.claunes` or `~/.clauth`.
+ * Refuses, before any SDK call, a config dir or work dir that is, is inside or contains `~/.claude`, `~/.dozer` or `~/.clauth`.
  * One session, four turns: (1) a background `sleep 2` in Bash; (2) the `inner` subagent; (3) `outer`, which uses `inner`;
  * (4) `outer` running a background `sleep 2`. `canUseTool` allows only `Agent` and a Bash command starting with `sleep `, denies
  * everything else and prints the denied names. Neither `forwardSubagentText` nor `agentProgressSummaries` is set.

@@ -3,6 +3,7 @@ import { listMcpServers } from '../mcp/servers'
 import { getProfileStore } from '../profiles/instance'
 import { moveToTrash } from '../profiles/trash'
 import { isAccountBusy } from '../sessions/busy'
+import { currentLegacy } from '../platform/startMove'
 import { getAuthService } from './auth'
 import { registerGroup } from './registry'
 
@@ -23,7 +24,8 @@ export function registerAccounts(): void {
       auth: runningAuth,
       isBusy: isAccountBusy,
       trash: moveToTrash,
-      mcpServers: () => listMcpServers()
+      mcpServers: () => listMcpServers(),
+      legacy: currentLegacy()
     })
   )
 }

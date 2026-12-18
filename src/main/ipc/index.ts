@@ -3,6 +3,7 @@
  * Keep the imports in group order so parallel slices merge without conflicts.
  */
 import { registerAccounts } from './accounts'
+import { registerApp } from './app'
 import { registerArchive } from './archive'
 import { registerBrain } from './brain'
 import { registerBrowser } from './browser'
@@ -40,4 +41,5 @@ export function registerAllIpc(): void {
   registerBrowser()
   registerRemote()
   registerHelp()
+  registerApp()
 }

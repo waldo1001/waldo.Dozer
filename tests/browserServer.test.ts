@@ -8,9 +8,9 @@ import { createBrowserKit } from './fakes/fakeBrowserHost'
 const FRAMES =
   " read_page numbers the elements of the page and of its frames: click, type and scroll take such a number and bring the element into view themselves. After an action that redraws the page, use wait_for instead of repeated screenshots."
 const SESSION =
-  "This session has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins of this profile. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click." + FRAMES
+  "This session has its own browser inside Dozer: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins of this profile. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click." + FRAMES
 const CHAT =
-  "This chat has its own browser inside Claunes: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins kept for the chats of this account. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click." + FRAMES + " Downloads are not available in a chat."
+  "This chat has its own browser inside Dozer: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins kept for the chats of this account. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click." + FRAMES + " Downloads are not available in a chat."
 const CHROME = " The mcp__claude-in-chrome__* tools drive the user's own Chrome instead; use them only when the user asks for Chrome."
 
 describe('browserInstructions (T29)', () => {
@@ -45,7 +45,7 @@ describe('T8: the size in the instructions', () => {
 })
 
 describe('browserServer (T30)', () => {
-  it('is named claunes-browser and has the fourteen handlers and registers fourteen tools', () => {
+  it('is named dozer-browser and has the fourteen handlers and registers fourteen tools', () => {
     const { pages } = createBrowserKit()
     const config = browserServer(pages, 's1', { chat: false, chrome: false })
     expect(config.name).toBe(BROWSER_SERVER)

@@ -72,7 +72,7 @@ describe('commands without a process (B3 rules 2-6, B4)', () => {
     expect(o.persistSession).toBe(false)
     expect(o.cwd).toBe('/tmp/a')
     expect(o.permissionMode).toBe('default')
-    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
+    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a1/claude')
     expect(h.runs[0]!.closed).toBe(true)
     expect(h.manager.list()[0]!.started).toBe(false) // the session itself never ran
   })

@@ -54,14 +54,14 @@ async function assertInside(path: string, root: string): Promise<void> {
 }
 
 /**
- * Decision 90, B11: copies the transcript files into `<targetConfigDir>/projects/...`. The one place Claunes adds files to a
+ * Decision 90, B11: copies the transcript files into `<targetConfigDir>/projects/...`. The one place Dozer adds files to a
  * config dir, narrowly: only new files, never an overwrite, never a delete, nothing outside `projects/`. `sourceDir` is
  * `~/.claude` (decision 65): it is never a target. Everything is checked before the first byte is written.
  */
 export async function copyHandoverFiles(source: HandoverSource, targetConfigDir: string, sourceDir: string): Promise<HandoverCopyResult> {
   const target = resolve(targetConfigDir)
   const home = resolve(sourceDir)
-  if (target === home || target.startsWith(home + sep)) throw new Error('Claunes does not copy into ~/.claude: it is the setup source for your profiles, not an account.')
+  if (target === home || target.startsWith(home + sep)) throw new Error('Dozer does not copy into ~/.claude: it is the setup source for your profiles, not an account.')
   const targetProjects = join(target, 'projects')
   for (const file of source.files) {
     const reason = unsafeReason(file.relPath, targetProjects)

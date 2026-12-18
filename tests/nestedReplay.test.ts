@@ -47,7 +47,7 @@ describe('renderRead (B23)', () => {
     const text = read([event(`${header}\nThe task you gave it finished.`, { direction: 'child', sessionId: ID, title: 'Fix tests' })])
     expect(text).toContain('[0] From nested session "Fix tests": The task you gave it finished.')
     expect(text).not.toContain('You:')
-    expect(text).not.toContain('[Claunes] From')
+    expect(text).not.toContain('[Dozer] From')
   })
 
   it('shows From parent session for the other direction and still masks a token', () => {

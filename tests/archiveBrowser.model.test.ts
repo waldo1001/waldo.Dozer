@@ -57,8 +57,8 @@ describe('resumeState (decisions 52, 62)', () => {
   it('is disabled for the history of ~/.claude, with the terminal reason', () => {
     expect(resumeState(hit({ profileId: CLAUDE_HOME_ROOT, accountId: CLAUDE_HOME_ROOT }), profiles, accounts, [])).toEqual({ kind: 'disabled', reason: 'Resume it in the terminal or Claude Desktop' })
   })
-  it('offers to open a session Claunes already knows instead of starting a second one', () => {
-    const known = { id: 's1', origin: 'claunes' } as SessionSummary
+  it('offers to open a session Dozer already knows instead of starting a second one', () => {
+    const known = { id: 's1', origin: 'dozer' } as SessionSummary
     expect(resumeState(hit(), profiles, accounts, [known])).toEqual({ kind: 'open', sessionId: 's1' })
     expect(resumeState(hit(), profiles, accounts, [{ id: 's1', origin: 'import' } as SessionSummary]).kind).toBe('enabled')
   })

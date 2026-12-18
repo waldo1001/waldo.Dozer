@@ -17,7 +17,7 @@ export function favoriteMenuLabel(favorite: boolean): 'Add to favorites' | 'Remo
 }
 
 /** Slice 145 (P4): where the fold of the Favorites group is remembered (renderer localStorage, nothing else). */
-export const FAVORITES_FOLD_KEY = 'claunes.sidebar.favoritesFolded'
+export const FAVORITES_FOLD_KEY = 'dozer.sidebar.favoritesFolded'
 
 /**
  * Slice 145 (P2, P3): folded, only the favorites in view stay: an open session on this Mac, a chat of another Mac (`alsoOpen`), or the space

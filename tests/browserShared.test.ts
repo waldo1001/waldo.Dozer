@@ -64,10 +64,10 @@ describe('formatBytes (T3)', () => {
 
 describe('constants', () => {
   it('names the server, the tools and the page', () => {
-    expect(BROWSER_SERVER).toBe('claunes-browser')
+    expect(BROWSER_SERVER).toBe('dozer-browser')
     expect([...BROWSER_READ_TOOLS]).toEqual(['screenshot', 'read_page', 'read_console', 'wait_for', 'read_table'])
     expect([...BROWSER_ACTION_TOOLS]).toEqual(['navigate', 'go_back', 'go_forward', 'reload', 'click', 'type', 'press_key', 'scroll', 'run_javascript'])
-    expect(browserToolName('click')).toBe('mcp__claunes-browser__click')
+    expect(browserToolName('click')).toBe('mcp__dozer-browser__click')
     expect([PAGE_WIDTH, PAGE_DEFAULT_HEIGHT, DOWNLOAD_MAX_BYTES]).toEqual([1280, 800, 524_288_000])
   })
 })

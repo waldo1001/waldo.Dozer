@@ -51,7 +51,7 @@ export interface GenerateTitleDeps {
   projectPath: string
   loginShellPath?: () => Promise<string | undefined>
   timeoutMs?: number
-  /** Decision 80: where the settings file of the run is written. Default: `<CLAUNES_HOME>/run`. */
+  /** Decision 80: where the settings file of the run is written. Default: `<DOZER_HOME>/run`. */
   runFiles?: RunFiles
 }
 

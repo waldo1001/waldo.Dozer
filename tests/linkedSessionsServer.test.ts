@@ -29,7 +29,7 @@ describe('the instructions (B5.1, T10)', () => {
     const text = linkInstructions({ nest: true, message: true })
     expect(text).toContain('never SendMessage or ListAgents')
     expect(text).toContain('AskUserQuestion')
-    expect(text.startsWith("A link like claunes://session/<id> in the user's message names another Claunes session; use these claunes-links tools for it, never SendMessage or ListAgents.")).toBe(true)
+    expect(text.startsWith("A link like dozer://session/<id> in the user's message names another Dozer session; use these dozer-links tools for it, never SendMessage or ListAgents.")).toBe(true)
     expect(text).toContain('with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first.')
   })
 
@@ -56,7 +56,7 @@ describe('the tools (B2.1, B5.2 to B5.5, T10, T11)', () => {
     const { service } = fakeService()
     const tools = registered(service, { nest: true, message: true })
     expect(tools.start_session!.description).toBe(
-      'Start a Claunes session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
+      'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
     )
     expect(tools.list_spaces!.description).toBe('List the user\'s spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here.')
     expect(tools.list_profiles!.description).toBe('List the Claude profiles a linked session can use, with their account.')
@@ -90,15 +90,15 @@ describe('the tools (B2.1, B5.2 to B5.5, T10, T11)', () => {
   it('the search hints are the B5.5 texts (T11)', () => {
     const { service } = fakeService()
     const hint = (name: string): unknown => registered(service, { nest: true, message: true })[name]!._meta?.['anthropic/searchHint']
-    expect(hint('start_session')).toBe('claunes nested linked session start space')
-    expect(hint('send_to_session')).toBe('claunes message link session send claunes://')
-    expect(hint('list_sessions')).toBe('claunes list find open sessions link')
-    expect(hint('list_spaces')).toBe('claunes list spaces folders linked session')
-    expect(hint('list_profiles')).toBe('claunes list profiles linked session')
+    expect(hint('start_session')).toBe('dozer nested linked session start space')
+    expect(hint('send_to_session')).toBe('dozer message link session send dozer://')
+    expect(hint('list_sessions')).toBe('dozer list find open sessions link')
+    expect(hint('list_spaces')).toBe('dozer list spaces folders linked session')
+    expect(hint('list_profiles')).toBe('dozer list profiles linked session')
   })
 
   it('SPACE_TOOLS names the two tools', () => {
-    expect(SPACE_TOOLS).toEqual(['mcp__claunes-links__list_spaces', 'mcp__claunes-links__list_profiles'])
+    expect(SPACE_TOOLS).toEqual(['mcp__dozer-links__list_spaces', 'mcp__dozer-links__list_profiles'])
   })
 })
 

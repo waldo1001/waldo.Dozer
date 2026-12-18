@@ -12,7 +12,7 @@ let dir: string
 let protectedFile: string | undefined
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-history-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-history-'))
 })
 afterEach(async () => {
   await new Promise((resolve) => setTimeout(resolve, 50)) // let a stream that was cut short close its file first: Windows cannot delete an open file

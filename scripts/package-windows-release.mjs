@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Slice 118a (B2): builds waldo.Claunes.Agents-<X>-win.zip (+ .sha256) from the Windows build. Windows only.
+// Slice 118a (B2): builds waldo.Dozer-<X>-win.zip (+ .sha256) from the Windows build. Windows only.
 //   node scripts/package-windows-release.mjs <tag>                                   full: check tag, build, then steps 4-7
 //   node scripts/package-windows-release.mjs --from <win-unpacked folder | latest> --out <dir>   steps 4-7 only
-// Exit codes: 2 wrong platform, usage or tag; 3 build failed, no build found or no `Claunes Agents.exe` in the folder; 4 version mismatch;
+// Exit codes: 2 wrong platform, usage or tag; 3 build failed, no build found or no `Dozer.exe` in the folder; 4 version mismatch;
 // 5 tar.exe could not write the zip or a stale stage/check folder could not be recycled; 6 tar.exe could not read the zip back.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -34,7 +34,7 @@ if (from === undefined && !tag) {
 
 const fileVersion = readFileSync(join(root, 'VERSION'), 'utf8').trim()
 // The test seam is honoured only together with --from.
-const version = from !== undefined && process.env.CLAUNES_RELEASE_TEST_VERSION ? process.env.CLAUNES_RELEASE_TEST_VERSION : fileVersion
+const version = from !== undefined && process.env.DOZER_RELEASE_TEST_VERSION ? process.env.DOZER_RELEASE_TEST_VERSION : fileVersion
 
 function run(file, args, opts = {}) {
   return spawnSync(file, args, { cwd: root, encoding: 'utf8', ...opts })
@@ -68,7 +68,7 @@ if (from === undefined) {
 const out = resolve(outArg ?? join(root, 'dist-windows'))
 mkdirSync(out, { recursive: true })
 
-const exe = join(unpacked, 'Claunes Agents.exe')
+const exe = join(unpacked, 'Dozer.exe')
 if (!existsSync(exe)) stop(`${exe} not found`, 3)
 
 // 4. version probe
@@ -98,14 +98,14 @@ const tar = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
 const zipName = windowsZipName(version)
 const zip = join(out, zipName)
 mkdirSync(stage, { recursive: true })
-cpSync(unpacked, join(stage, 'Claunes Agents'), { recursive: true })
+cpSync(unpacked, join(stage, 'Dozer'), { recursive: true })
 const made = run(tar, tarCreateArgs(zip, stage), { stdio: 'inherit' })
 if (made.status !== 0 || !existsSync(zip)) stop('tar.exe could not write the zip', 5)
 
 // 6. re-read
 mkdirSync(check, { recursive: true })
 const read = run(tar, ['-xf', zip, '-C', check], { stdio: 'inherit' })
-if (read.status !== 0 || !existsSync(join(check, 'Claunes Agents', 'Claunes Agents.exe'))) stop('tar.exe could not read the zip back', 6)
+if (read.status !== 0 || !existsSync(join(check, 'Dozer', 'Dozer.exe'))) stop('tar.exe could not read the zip back', 6)
 const listing = run(tar, ['-tf', zip])
 console.log(`zip entries (first 5):\n${(listing.stdout ?? '').split(/\r?\n/).slice(0, 5).join('\n')}`)
 console.log(`zip size: ${statSync(zip).size}`)

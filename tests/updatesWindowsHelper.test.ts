@@ -14,7 +14,7 @@ const input = {
   target: 'C:\\Users\\a\\AppData\\Local\\Programs\\Claunes Agents',
   version: '1.2.3',
   reopen: true,
-  home: 'C:\\Users\\a\\.claunes',
+  home: 'C:\\Users\\a\\.dozer',
   appEntries: [...WINDOWS_APP_ENTRIES]
 }
 
@@ -35,9 +35,9 @@ describe('windowsHelperScript', () => {
   })
 
   it("doubles ' and U+2018 U+2019 U+201A U+201B in a path", () => {
-    const home = "C:\\Users\\o'brien\u2018a\u2019b\u201Ac\u201Bd\\.claunes"
+    const home = "C:\\Users\\o'brien\u2018a\u2019b\u201Ac\u201Bd\\.dozer"
     const s = windowsHelperScript({ ...input, home })
-    expect(s).toContain("'C:\\Users\\o''brien\u2018\u2018a\u2019\u2019b\u201A\u201Ac\u201B\u201Bd\\.claunes'")
+    expect(s).toContain("'C:\\Users\\o''brien\u2018\u2018a\u2019\u2019b\u201A\u201Ac\u201B\u201Bd\\.dozer'")
     expect(psQuote("a'b\u2019")).toBe("'a''b\u2019\u2019'")
   })
 
@@ -125,20 +125,20 @@ describe('windowsHelperScript', () => {
     }
   })
 
-  it('honours the test overrides only when CLAUNES_TEST_COPY is 1', () => {
+  it('honours the test overrides only when DOZER_TEST_COPY is 1', () => {
     const s = windowsHelperScript(input)
     const lines = s.split('\n')
-    expect(lines.filter((l) => l.includes('CLAUNES_TEST_COPY'))).toHaveLength(1)
-    const overrides = lines.filter((l) => /CLAUNES_TEST_(RENAME_SECONDS|RECYCLE_DIR|ELEVATE_FILE)/.test(l))
+    expect(lines.filter((l) => l.includes('DOZER_TEST_COPY'))).toHaveLength(1)
+    const overrides = lines.filter((l) => /DOZER_TEST_(RENAME_SECONDS|RECYCLE_DIR|ELEVATE_FILE)/.test(l))
     expect(overrides.length).toBeGreaterThan(2)
     for (const l of overrides) expect(l).toContain('$testMode')
     // Test mode: the target, the test Recycle folder and the elevate file must lie under the temp folder, otherwise the script refuses.
     expect(s).toMatch(/\$testMode[\s\S]*GetTempPath/)
     const tmpLine = lines.find((l) => l.includes('GetTempPath'))!
-    for (const name of ['CLAUNES_TEST_RECYCLE_DIR', 'CLAUNES_TEST_ELEVATE_FILE', '$target']) expect(tmpLine).toContain(name)
+    for (const name of ['DOZER_TEST_RECYCLE_DIR', 'DOZER_TEST_ELEVATE_FILE', '$target']) expect(tmpLine).toContain(name)
     // The only variables the script reads from its environment.
     const names = [...s.matchAll(/\$env:([A-Za-z_]+)/g)].map((m) => m[1]).filter((v, i, a) => a.indexOf(v) === i).sort()
-    expect(names).toEqual(['CLAUNES_TEST_COPY', 'CLAUNES_TEST_ELEVATE_FILE', 'CLAUNES_TEST_RECYCLE_DIR', 'CLAUNES_TEST_RENAME_SECONDS', 'SystemRoot'])
+    expect(names).toEqual(['DOZER_TEST_COPY', 'DOZER_TEST_ELEVATE_FILE', 'DOZER_TEST_RECYCLE_DIR', 'DOZER_TEST_RENAME_SECONDS', 'SystemRoot'])
   })
 
   it('names the siblings from the target leaf, quotes the app entries and holds no LOCALAPPDATA (B8, B9, B9a)', () => {
@@ -235,7 +235,7 @@ describe('spawnWindowsHelper', () => {
     spawn.mockReturnValue(child)
     return child
   }
-  const env = { SystemRoot: 'C:\\Windows', LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local', USERPROFILE: 'C:\\Users\\a', TEMP: 'C:\\Temp', TMP: 'C:\\Tmp', PATH: 'C:\\evil', GH_TOKEN: 'secret', ANTHROPIC_API_KEY: 'secret', CLAUNES_TEST_COPY: '1', CLAUNES_TEST_RENAME_SECONDS: '2' }
+  const env = { SystemRoot: 'C:\\Windows', LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local', USERPROFILE: 'C:\\Users\\a', TEMP: 'C:\\Temp', TMP: 'C:\\Tmp', PATH: 'C:\\evil', GH_TOKEN: 'secret', ANTHROPIC_API_KEY: 'secret', DOZER_TEST_COPY: '1', DOZER_TEST_RENAME_SECONDS: '2' }
   const { env: _unused, ...rest } = { env, ...input }
   void _unused
 
@@ -293,7 +293,7 @@ describe('spawnWindowsHelper', () => {
 })
 
 describe('windowsHelperScript for Dozer (slice 190b)', () => {
-  const dozer = { ...input, app: 'Dozer' as const, version: '1.0.0', staged: 'C:\\Users\\a\\.claunes\\updates\\1.0.0\\Dozer' }
+  const dozer = { ...input, app: 'Dozer' as const, version: '1.0.0', staged: 'C:\\Users\\a\\.dozer\\updates\\1.0.0\\Dozer' }
 
   it('names Dozer.exe in step 2 and in Reopen, and the staged folder Dozer; the target folder is unchanged', () => {
     const s = windowsHelperScript(dozer)
@@ -310,7 +310,8 @@ describe('windowsHelperScript for Dozer (slice 190b)', () => {
   it('the old app still names Claunes Agents.exe and not Dozer', () => {
     const s = windowsHelperScript(input)
     expect(s).toContain("Join-Path $staged 'Claunes Agents.exe'")
-    expect(s).not.toContain('Dozer')
+    // Slice 190e: `Dozer.exe` joined the entries of a folder that may be replaced (`$appEntries`); nowhere else does the old script name it.
+    expect(s.split('\n').filter((line) => !line.startsWith('$appEntries')).join('\n')).not.toContain('Dozer')
   })
 
   it('refuses an app that is neither of the two names', () => {

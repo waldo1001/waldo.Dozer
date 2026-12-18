@@ -81,31 +81,31 @@ describe.skipIf(process.platform === 'win32')('deleteAccount and deleteProfile t
 
   it('deleting an account with an old configDir trashes NEW/accounts/<id>', async () => {
     // The store is built as the old app made it: the account's configDir names the old home.
-    const oldEnv = { CLAUNES_HOME: oldHome }
+    const oldEnv = { DOZER_HOME: oldHome }
     store = new ProfileStore(join(newHome, 'profiles.json'), { env: oldEnv, sourceDir: join(root, 'fake-dot-claude') })
     const a = store.createAccount({ label: 'Test-Acc' })
     expect(a.configDir.startsWith(oldHome + sep)).toBe(true)
     writeFileSync(join(a.configDir, '.claude.json'), '{}')
-    await deleteAccount(a.id, deps({ CLAUNES_HOME: newHome }))
+    await deleteAccount(a.id, deps({ DOZER_HOME: newHome }))
     expect(trashed).toEqual([join(newHome, 'accounts', a.id)])
     expect(existsSync(join(newHome, 'accounts', a.id))).toBe(true) // the injected trash moves nothing
     expect(store.getAccount(a.id)).toBeUndefined()
   })
 
   it('without the legacy option an old configDir is outside the new folder, as before', async () => {
-    store = new ProfileStore(join(newHome, 'profiles.json'), { env: { CLAUNES_HOME: oldHome }, sourceDir: join(root, 'fake-dot-claude') })
+    store = new ProfileStore(join(newHome, 'profiles.json'), { env: { DOZER_HOME: oldHome }, sourceDir: join(root, 'fake-dot-claude') })
     const a = store.createAccount({ label: 'Test-Acc' })
-    await expect(deleteAccount(a.id, { store, isBusy: () => false, trash, env: { CLAUNES_HOME: newHome } })).rejects.toThrow(/outside/)
+    await expect(deleteAccount(a.id, { store, isBusy: () => false, trash, env: { DOZER_HOME: newHome } })).rejects.toThrow(/outside/)
     expect(trashed).toEqual([])
   })
 
   it('deleting a profile keeps the account folder that an old configDir names', async () => {
-    store = new ProfileStore(join(newHome, 'profiles.json'), { env: { CLAUNES_HOME: oldHome }, sourceDir: join(root, 'fake-dot-claude') })
+    store = new ProfileStore(join(newHome, 'profiles.json'), { env: { DOZER_HOME: oldHome }, sourceDir: join(root, 'fake-dot-claude') })
     const a = store.createAccount({ label: 'Test-Acc' })
     const p = store.create({ name: 'Test-P', color: '#336699', icon: 'P', accountId: a.id })
     mkdirSync(join(newHome, 'profiles', p.id), { recursive: true })
     writeFileSync(join(newHome, 'profiles', p.id, 'setup.json'), '{}')
-    await deleteProfile(p.id, deps({ CLAUNES_HOME: newHome }))
+    await deleteProfile(p.id, deps({ DOZER_HOME: newHome }))
     expect(trashed).toEqual([join(newHome, 'profiles', p.id)])
     expect(readdirSync(join(newHome, 'accounts', a.id))).toContain('claude')
   })

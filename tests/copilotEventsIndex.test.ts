@@ -98,11 +98,11 @@ describe('EVENTS_FILE and locate for a Copilot copy', () => {
 })
 
 describe('indexFile of an events.jsonl', () => {
-  it('a copy whose session id is the copilotSessionId of a Claunes session indexes into it and leaves its row unchanged', async () => {
-    const id = 'claunes-copilot-1'
+  it('a copy whose session id is the copilotSessionId of a Dozer session indexes into it and leaves its row unchanged', async () => {
+    const id = 'dozer-copilot-1'
     const sessions = makeSessionsRepo(t.cdb())
     const row = {
-      id, profileId: 'p-copilot', accountId: 'p1', projectPath: '/work/mine', title: 'My Copilot title', titleSource: 'manual' as const, origin: 'claunes' as const, status: 'working' as const,
+      id, profileId: 'p-copilot', accountId: 'p1', projectPath: '/work/mine', title: 'My Copilot title', titleSource: 'manual' as const, origin: 'dozer' as const, status: 'working' as const,
       waitingKind: null, unread: false, needsMeSince: null, model: 'gpt-mine', permissionMode: 'default' as const, startedAt: '2026-11-16T09:00:00.000Z', endedAt: null, turns: 4, copilotSessionId: 'sA'
     }
     sessions.upsert(row)
@@ -141,7 +141,7 @@ describe('indexFile of an events.jsonl', () => {
 })
 
 describe('a Copilot home through the copier and the index', () => {
-  it('copies the files, indexes events.jsonl, finds its word, mirrors the copies under the Claunes session id, and never indexes workspace.yaml', async () => {
+  it('copies the files, indexes events.jsonl, finds its word, mirrors the copies under the Dozer session id, and never indexes workspace.yaml', async () => {
     const base = join(t.dir(), 'wired')
     const home = join(base, 'copilot')
     const src = join(home, 'session-state', 'sW', 'events.jsonl')
@@ -150,7 +150,7 @@ describe('a Copilot home through the copier and the index', () => {
     write(join(home, 'session-state', 'sW', 'session.db'), 'SQLite')
     write(join(home, 'config.json'), 'SECRET')
     makeSessionsRepo(t.cdb()).upsert({
-      id: 'claunes-copilot-2', profileId: 'p', accountId: 'p9', projectPath: '/w', title: 't', titleSource: 'manual', origin: 'claunes', status: 'done', waitingKind: null, unread: false,
+      id: 'dozer-copilot-2', profileId: 'p', accountId: 'p9', projectPath: '/w', title: 't', titleSource: 'manual', origin: 'dozer', status: 'done', waitingKind: null, unread: false,
       needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-11-16T09:00:00.000Z', endedAt: null, turns: 1, copilotSessionId: 'sW'
     })
     const archive = join(base, 'archive')
@@ -160,11 +160,11 @@ describe('a Copilot home through the copier and the index', () => {
     })
     await handle.background
     await index.idle()
-    expect(search(t.cdb(), { text: 'bilby' }).map((h) => [h.sessionId, h.accountId])).toEqual([['claunes-copilot-2', 'p9']])
+    expect(search(t.cdb(), { text: 'bilby' }).map((h) => [h.sessionId, h.accountId])).toEqual([['dozer-copilot-2', 'p9']])
     const mirrored = makeArchiveFilesRepo(t.cdb()).bySource(src)
     expect(mirrored).toHaveLength(1)
-    expect(mirrored[0]).toMatchObject({ sessionId: 'claunes-copilot-2', accountId: 'p9' })
-    expect(makeArchiveFilesRepo(t.cdb()).bySource(join(home, 'session-state', 'sW', 'workspace.yaml'))[0]).toMatchObject({ sessionId: 'claunes-copilot-2' })
+    expect(mirrored[0]).toMatchObject({ sessionId: 'dozer-copilot-2', accountId: 'p9' })
+    expect(makeArchiveFilesRepo(t.cdb()).bySource(join(home, 'session-state', 'sW', 'workspace.yaml'))[0]).toMatchObject({ sessionId: 'dozer-copilot-2' })
     expect(t.cdb().db.prepare('SELECT COUNT(*) AS n FROM index_state WHERE source_path LIKE ?').get('%workspace.yaml') as { n: number }).toEqual({ n: 0 })
     await handle.stop()
     await index.stop()

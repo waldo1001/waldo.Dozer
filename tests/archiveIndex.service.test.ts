@@ -20,15 +20,15 @@ function transcript(id: string, word: string): string {
 
 describe('archiveRoots and ~/.claude', () => {
   const accounts = () => [{ id: 'test-i', configDir: '/h/accounts/test-i/claude' }]
-  it('includes ~/.claude (as claude-home) when CLAUNES_HOME is not set', () => {
+  it('includes ~/.claude (as claude-home) when DOZER_HOME is not set', () => {
     expect(archiveRoots({}, accounts, '/Users/x/.claude')).toEqual([
       { profileId: 'test-i', configDir: '/h/accounts/test-i/claude' },
       { profileId: 'claude-home', configDir: join('/Users/x/.claude') }
     ])
   })
-  it('leaves ~/.claude out when CLAUNES_HOME is set, so a scratch home never imports the real folder', () => {
-    expect(archiveRoots({ CLAUNES_HOME: '/tmp/scratch' }, accounts, '/Users/x/.claude')).toEqual([{ profileId: 'test-i', configDir: '/h/accounts/test-i/claude' }])
-    expect(archiveRoots({ CLAUNES_HOME: '/tmp/scratch', [FIXTURE_ROOT_ENV]: '/tmp/f' }, accounts, '/Users/x/.claude')).toEqual([
+  it('leaves ~/.claude out when DOZER_HOME is set, so a scratch home never imports the real folder', () => {
+    expect(archiveRoots({ DOZER_HOME: '/tmp/scratch' }, accounts, '/Users/x/.claude')).toEqual([{ profileId: 'test-i', configDir: '/h/accounts/test-i/claude' }])
+    expect(archiveRoots({ DOZER_HOME: '/tmp/scratch', [FIXTURE_ROOT_ENV]: '/tmp/f' }, accounts, '/Users/x/.claude')).toEqual([
       { profileId: 'test-i', configDir: '/h/accounts/test-i/claude' },
       { profileId: 'fixture', configDir: '/tmp/f' }
     ])
@@ -71,13 +71,13 @@ describe('archive index and accounts (decision 62)', () => {
     await index.stop()
   })
 
-  it('a session Claunes started keeps the row the manager wrote (profile and account); the indexer adds only derived data', async () => {
+  it('a session Dozer started keeps the row the manager wrote (profile and account); the indexer adds only derived data', async () => {
     const base = join(t.dir(), 'accounts-live')
     const cfg = join(base, 'acc-live', 'claude')
     const id = '10000013-0000-4000-8000-000000000013'
     write(join(proj(cfg), `${id}.jsonl`), transcript(id, 'bilby'))
     makeSessionsRepo(t.cdb()).upsert({
-      id, profileId: 'profile-xyz', accountId: 'acc-live', projectPath: '/work/demo', title: 'mine', titleSource: 'first_message', origin: 'claunes', status: 'done', waitingKind: null, unread: false,
+      id, profileId: 'profile-xyz', accountId: 'acc-live', projectPath: '/work/demo', title: 'mine', titleSource: 'first_message', origin: 'dozer', status: 'done', waitingKind: null, unread: false,
       needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-03-01T10:00:00.000Z', endedAt: null, turns: 0
     })
     const archive = join(base, 'archive')

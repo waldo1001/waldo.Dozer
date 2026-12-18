@@ -5,8 +5,8 @@ import { jarOwnerOf, jarPartition, plainChromeUserAgent } from '../src/main/brow
 
 describe('jarPartition (T4)', () => {
   it('a profile and an account get their own persistent partitions', () => {
-    expect(jarPartition({ kind: 'profile', id: 'p-1_A' })).toBe('persist:claunes-browser-profile-p-1_A')
-    expect(jarPartition({ kind: 'account', id: 'a1' })).toBe('persist:claunes-browser-account-a1')
+    expect(jarPartition({ kind: 'profile', id: 'p-1_A' })).toBe('persist:dozer-browser-profile-p-1_A')
+    expect(jarPartition({ kind: 'account', id: 'a1' })).toBe('persist:dozer-browser-account-a1')
   })
   it('an id that could climb or break out of the name throws', () => {
     for (const id of ['../x', 'a/b', '', 'a b', 'x'.repeat(65), 'a:b']) {
@@ -15,7 +15,7 @@ describe('jarPartition (T4)', () => {
     }
   })
   it('64 characters are fine', () => {
-    expect(jarPartition({ kind: 'profile', id: 'x'.repeat(64) })).toBe(`persist:claunes-browser-profile-${'x'.repeat(64)}`)
+    expect(jarPartition({ kind: 'profile', id: 'x'.repeat(64) })).toBe(`persist:dozer-browser-profile-${'x'.repeat(64)}`)
   })
 })
 
@@ -24,11 +24,11 @@ const PLAIN = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.3
 
 describe('plainChromeUserAgent (T5)', () => {
   it('removes the Electron token and the app token', () => {
-    expect(plainChromeUserAgent(`${DEFAULT} claunes-agents/0.15.3`, 'claunes-agents')).toBe(PLAIN)
-    expect(plainChromeUserAgent(DEFAULT.replace('Safari/537.36', 'claunes-agents/0.15.3 Safari/537.36'), 'claunes-agents')).toBe(PLAIN)
+    expect(plainChromeUserAgent(`${DEFAULT} dozer/0.15.3`, 'dozer')).toBe(PLAIN)
+    expect(plainChromeUserAgent(DEFAULT.replace('Safari/537.36', 'dozer/0.15.3 Safari/537.36'), 'dozer')).toBe(PLAIN)
   })
   it('leaves a user agent without them as it is', () => {
-    expect(plainChromeUserAgent(PLAIN, 'claunes-agents')).toBe(PLAIN)
+    expect(plainChromeUserAgent(PLAIN, 'dozer')).toBe(PLAIN)
   })
   it('escapes the app name', () => {
     expect(plainChromeUserAgent(`${DEFAULT} a.b+c/1.0`, 'a.b+c')).toBe(PLAIN)

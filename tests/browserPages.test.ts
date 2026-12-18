@@ -23,10 +23,10 @@ describe('ensure (T6, T7, T8)', () => {
     await pages.ensure('s1')
     await pages.ensure('s2')
     await pages.ensure('s3')
-    expect(host.views.map((v) => v.partition)).toEqual(['persist:claunes-browser-profile-p1', 'persist:claunes-browser-profile-p2', 'persist:claunes-browser-profile-p1'])
+    expect(host.views.map((v) => v.partition)).toEqual(['persist:dozer-browser-profile-p1', 'persist:dozer-browser-profile-p2', 'persist:dozer-browser-profile-p1'])
     expect(host.views).toHaveLength(3)
     await pages.ensure('chat')
-    expect(host.views[3]!.partition).toBe('persist:claunes-browser-account-a1')
+    expect(host.views[3]!.partition).toBe('persist:dozer-browser-account-a1')
   })
 
   it('T8: a session without an owner is refused and makes no view', async () => {
@@ -235,7 +235,7 @@ describe('the address guard (T10, T11)', () => {
 
 describe('close (T12)', () => {
   it('cancels a waiting download, closes the view, forgets the page and the next ensure starts a blank one', async () => {
-    const { pages, host, viewOf } = createBrowserKit({ downloadDirs: { s1: '/tmp/claunes-browser-test-never-made/downloads' }, fs: { exists: () => false, mkdir: () => undefined } })
+    const { pages, host, viewOf } = createBrowserKit({ downloadDirs: { s1: '/tmp/dozer-browser-test-never-made/downloads' }, fs: { exists: () => false, mkdir: () => undefined } })
     const view = await viewOf('s1')
     const item = new FakeDownload()
     view.onDownload(item, view)
@@ -464,9 +464,9 @@ describe('act (T50 to T54, B10.3)', () => {
 
   it('the page records its jar partition', async () => {
     const { pages } = await twoPagesOfOneJar()
-    expect((await pages.ensure('s1')).jar).toBe('persist:claunes-browser-profile-p1')
-    expect((await pages.ensure('s2')).jar).toBe('persist:claunes-browser-profile-p2')
-    expect((await pages.ensure('chat')).jar).toBe('persist:claunes-browser-account-a1')
+    expect((await pages.ensure('s1')).jar).toBe('persist:dozer-browser-profile-p1')
+    expect((await pages.ensure('s2')).jar).toBe('persist:dozer-browser-profile-p2')
+    expect((await pages.ensure('chat')).jar).toBe('persist:dozer-browser-account-a1')
   })
 })
 
@@ -482,7 +482,7 @@ function windowKit() {
     ownerOf: () => ({ kind: 'profile', id: 'p1' }),
     downloadDirOf: () => null,
     isViewed: () => false,
-    stagingRoot: '/tmp/claunes-browser-test-window',
+    stagingRoot: '/tmp/dozer-browser-test-window',
     publish: () => undefined,
     window: {
       open: (id, onClosed) => {

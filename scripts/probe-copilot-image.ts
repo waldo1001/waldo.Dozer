@@ -1,6 +1,6 @@
 /**
  * The checks of `scripts/probe-copilot.ts --live-image` (slice 85 M1 follow-up, 2026-11-17): waldo's Copilot session answered "The image
- * tool isn't available here" although Claunes sends `imageGeneration: { enabled: true, saveToDisk: false }` (decision 963). The SDK says enabling "cannot grant access" when
+ * tool isn't available here" although Dozer sends `imageGeneration: { enabled: true, saveToDisk: false }` (decision 963). The SDK says enabling "cannot grant access" when
  * the account's image model is unavailable. These checks read what the runtime says about the account and what a session offers.
  *
  * Not a probe itself: bundled into `probe-copilot.ts`, which owns the scratch tree, the login and the sign-out. Nothing here prints a token,

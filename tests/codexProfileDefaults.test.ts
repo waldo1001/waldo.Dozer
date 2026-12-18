@@ -11,8 +11,8 @@ import { makeAccount } from './fakes/sessionsHarness'
 let home: string
 let store: ProfileStore
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-codex-defaults-')))
-  store = new ProfileStore(join(home, 'profiles.json'), { env: { CLAUNES_HOME: home }, sourceDir: join(home, 'fake-dot-claude') })
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-codex-defaults-')))
+  store = new ProfileStore(join(home, 'profiles.json'), { env: { DOZER_HOME: home }, sourceDir: join(home, 'fake-dot-claude') })
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
@@ -76,7 +76,7 @@ describe('the store', () => {
   it('survives a reload from disk', () => {
     const codex = store.createAccount({ label: 'Test-Codex', provider: 'codex' })
     const saved = store.create({ ...base, name: 'Test-Disk', accountId: codex.id, defaultModel: 'm', defaultEffort: 'low', defaultCodexMode: 'readOnly' })
-    const reread = new ProfileStore(join(home, 'profiles.json'), { env: { CLAUNES_HOME: home }, sourceDir: join(home, 'fake-dot-claude') })
+    const reread = new ProfileStore(join(home, 'profiles.json'), { env: { DOZER_HOME: home }, sourceDir: join(home, 'fake-dot-claude') })
     expect(reread.get(saved.id)).toMatchObject({ defaultModel: 'm', defaultEffort: 'low', defaultCodexMode: 'readOnly' })
   })
 })

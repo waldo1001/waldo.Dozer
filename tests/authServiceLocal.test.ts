@@ -13,7 +13,7 @@ afterEach(async () => {
 })
 
 const NO_LOGIN = 'A local model account has no login.'
-const localAccount = (url: string) => makeAccount({ id: 'l1', label: 'Test-Local', configDir: '/tmp/claunes-test/accounts/l1/claude', provider: 'local', local: { baseUrl: url, model: 'test-tools:1b', token: 'ollama', contextWindow: 65536 } })
+const localAccount = (url: string) => makeAccount({ id: 'l1', label: 'Test-Local', configDir: '/tmp/dozer-test/accounts/l1/claude', provider: 'local', local: { baseUrl: url, model: 'test-tools:1b', token: 'ollama', contextWindow: 65536 } })
 
 async function setup(mode: 'ok' | 'forbidden' = 'ok', modelsHere = [{ name: 'test-tools:1b', capabilities: ['tools'] }]) {
   fake = await startFakeOllama({ models: modelsHere, mode })

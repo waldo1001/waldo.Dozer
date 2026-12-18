@@ -13,7 +13,7 @@ let cwd: string
 let homes: string[]
 
 beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), 'claunes-copilot-client-'))
+  tmp = mkdtempSync(join(tmpdir(), 'dozer-copilot-client-'))
   copilotHome = join(tmp, 'copilot')
   cacheHome = join(tmp, 'cache')
   cwd = join(tmp, 'cwd')
@@ -42,7 +42,7 @@ describe('createCopilotClient (slice 69a, B3)', () => {
     expect(options['workingDirectory']).toBe(cwd)
     expect(options['useLoggedInUser']).toBe(true)
     expect(options['logLevel']).toBe('error')
-    expect(options.clientInfo).toEqual({ applicationName: 'claunes-agents', applicationVersion: '1.2.3' })
+    expect(options.clientInfo).toEqual({ applicationName: 'dozer', applicationVersion: '1.2.3' })
     expect(options.connection.kind).toBe('stdio')
     expect(options.connection.path).toBe('/rt/copilot-runtime')
     expect(options.connection.args).toEqual(['--no-remote-export'])

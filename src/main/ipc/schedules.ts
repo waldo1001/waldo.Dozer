@@ -1,9 +1,9 @@
-import type { ClaunesApi } from '../../shared/contracts'
+import type { DozerApi } from '../../shared/contracts'
 import { scheduleRuntime } from '../schedules/instance'
 import { registerGroup } from './registry'
 
 /** Slice 88b: the `schedules` group. Every argument is checked in `createScheduleApi`; the runtime is built on the first call. */
-export function schedulesHandlers(api: () => ClaunesApi['schedules']): ClaunesApi['schedules'] {
+export function schedulesHandlers(api: () => DozerApi['schedules']): DozerApi['schedules'] {
   return {
     list: () => api().list(),
     get: (id) => api().get(id),

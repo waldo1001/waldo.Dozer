@@ -84,6 +84,6 @@ describe('nextPickState (P1, P5, P6, P14, P16)', () => {
   })
 
   it('exposes the focus event name', () => {
-    expect(SPACES_FILTER_FOCUS_EVENT).toBe('claunes:spaces-filter-focus')
+    expect(SPACES_FILTER_FOCUS_EVENT).toBe('dozer:spaces-filter-focus')
   })
 })

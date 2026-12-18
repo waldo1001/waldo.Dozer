@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDevFakeCodex } from '../src/main/codex/devFakeCodex'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
 import { answerLinkCall, answerToolCall, linkInstruction, linkToolSpecs, type CodexLinks, type LinkToolDeps } from '../src/main/sessions/codex/linkTools'
@@ -16,15 +16,15 @@ import { scriptThreads, type ThreadsHandle } from './fakes/fakeCodexThreads'
 import { createHarness, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 // Slice 121b (B11): the message tools for a Codex sender. Pure tool specs and answers, and a Codex folder session on the dev fake Codex.
-const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
-const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
+const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
+const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
 const profiles = [makeProfile({ id: 'px', name: 'Test-On-Codex', accountId: 'x1' }), makeProfile({ id: 'pc', name: 'Test-On-Claude', accountId: 'c1' })]
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-session-messages-codex-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-session-messages-codex-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()
@@ -49,10 +49,10 @@ describe('the Codex link tools (B11.1, B11.2)', () => {
     expect(specNames({ nest: false })).toEqual(['read_session', 'wait_for_session'])
     const send = linkToolSpecs({ nest: false, message: true }).find((s) => s.name === 'send_to_session')!
     expect(send.inputSchema).toEqual({ type: 'object', properties: { link: { type: 'string' }, message: { type: 'string' } }, required: ['link', 'message'], additionalProperties: false })
-    expect(send.description).toContain('Send a message into another Claunes session')
+    expect(send.description).toContain('Send a message into another Dozer session')
     const list = linkToolSpecs({ nest: false, message: true }).find((s) => s.name === 'list_sessions')!
     expect(list.inputSchema).toEqual({ type: 'object', properties: {}, additionalProperties: false })
-    expect(list.description).toContain('List the open Claunes sessions on this Mac')
+    expect(list.description).toContain('List the open Dozer sessions on this Mac')
   })
 
   it('the instruction gets the sentence of B3.4 with the flag only', () => {
@@ -70,29 +70,29 @@ describe('the Codex link tools (B11.1, B11.2)', () => {
       wait: async () => ({ text: 'w', isError: false }),
       start: async () => ({ text: 's', isError: false }),
       send: async (link, message) => (calls.push([link, message]), { text: 'Sent to "X".', isError: false }),
-      list: async () => ({ text: 'Open Claunes sessions (0).', isError: false })
+      list: async () => ({ text: 'Open Dozer sessions (0).', isError: false })
     }
     const refusal = { contentItems: [{ type: 'inputText', text: 'send_to_session needs a link and a message as text.' }], success: false }
-    expect(await answerToolCall({ tool: 'send_to_session', arguments: { link: 'claunes://session/x' } }, deps)).toEqual(refusal)
+    expect(await answerToolCall({ tool: 'send_to_session', arguments: { link: 'dozer://session/x' } }, deps)).toEqual(refusal)
     expect(await answerToolCall({ tool: 'send_to_session', arguments: { message: 'hi' } }, deps)).toEqual(refusal)
     expect(await answerToolCall({ tool: 'send_to_session', arguments: { link: 'a', message: 5 } }, deps)).toEqual(refusal)
     expect(calls).toHaveLength(0)
-    expect(await answerToolCall({ tool: 'send_to_session', arguments: { link: 'claunes://session/x', message: 'hi' } }, deps)).toEqual({ contentItems: [{ type: 'inputText', text: 'Sent to "X".' }], success: true })
-    expect(calls).toEqual([['claunes://session/x', 'hi']])
-    expect(await answerToolCall({ tool: 'list_sessions', arguments: {} }, deps)).toEqual({ contentItems: [{ type: 'inputText', text: 'Open Claunes sessions (0).' }], success: true })
+    expect(await answerToolCall({ tool: 'send_to_session', arguments: { link: 'dozer://session/x', message: 'hi' } }, deps)).toEqual({ contentItems: [{ type: 'inputText', text: 'Sent to "X".' }], success: true })
+    expect(calls).toEqual([['dozer://session/x', 'hi']])
+    expect(await answerToolCall({ tool: 'list_sessions', arguments: {} }, deps)).toEqual({ contentItems: [{ type: 'inputText', text: 'Open Dozer sessions (0).' }], success: true })
   })
 
-  it('a session without the message flag gets Claunes has no tool send_to_session (and list_sessions)', async () => {
+  it('a session without the message flag gets Dozer has no tool send_to_session (and list_sessions)', async () => {
     const seen: string[] = []
     const links = (message: boolean): CodexLinks => ({ nest: false, message, call: async (tool) => (seen.push(tool), { text: `ok ${tool}`, isError: false }) })
     const off = links(false)
-    const noSend = await answerLinkCall({ tool: 'send_to_session', arguments: { link: 'claunes://session/x', message: 'hi' } }, off)
-    expect(noSend).toEqual({ contentItems: [{ type: 'inputText', text: 'Claunes has no tool send_to_session.' }], success: false })
+    const noSend = await answerLinkCall({ tool: 'send_to_session', arguments: { link: 'dozer://session/x', message: 'hi' } }, off)
+    expect(noSend).toEqual({ contentItems: [{ type: 'inputText', text: 'Dozer has no tool send_to_session.' }], success: false })
     const noList = await answerLinkCall({ tool: 'list_sessions', arguments: {} }, off)
-    expect(noList).toEqual({ contentItems: [{ type: 'inputText', text: 'Claunes has no tool list_sessions.' }], success: false })
+    expect(noList).toEqual({ contentItems: [{ type: 'inputText', text: 'Dozer has no tool list_sessions.' }], success: false })
     expect(seen).toEqual([])
     const on = links(true)
-    expect((await answerLinkCall({ tool: 'send_to_session', arguments: { link: 'claunes://session/x', message: 'hi' } }, on)).success).toBe(true)
+    expect((await answerLinkCall({ tool: 'send_to_session', arguments: { link: 'dozer://session/x', message: 'hi' } }, on)).success).toBe(true)
     expect((await answerLinkCall({ tool: 'list_sessions', arguments: {} }, on)).success).toBe(true)
     expect(seen).toEqual(['send_to_session', 'list_sessions'])
   })
@@ -103,7 +103,7 @@ function setup() {
   const grants = makeLinkGrants(cdb)
   const links = createSessionLinks({ grants, getSummary: (id) => holder.manager!.list().find((s) => s.id === id), manager: () => holder.manager!, now: () => Date.now() })
   const handover: HandoverDeps = { listProfiles: () => profiles, listAccounts: () => [codex, claude], locate: async () => undefined, copy: async () => ({ bytes: 0, from: 'account', files: [] }) as never }
-  const dev = createDevFakeCodex({ loginMs: 1, slowMs: 1, env: { CLAUNES_HOME: join(dir, 'home') } })
+  const dev = createDevFakeCodex({ loginMs: 1, slowMs: 1, env: { DOZER_HOME: join(dir, 'home') } })
   const h = createHarness(profiles.map((p) => ({ ...p })), [codex, claude], {
     sessionLinks: links,
     handover,
@@ -143,7 +143,7 @@ describe('thread/start of a Codex session (B2, B11.3)', () => {
     const h = createHarness(profiles.map((p) => ({ ...p })), [codex, claude], {
       sessionLinks: links,
       archiveRoot: () => join(dir, 'archive'),
-      chatFolder: () => '/tmp/claunes-test/chat-cwd',
+      chatFolder: () => '/tmp/dozer-test/chat-cwd',
       connectCodex: () => {
         const fake = createFakeCodex()
         fakes.push(scriptThreads(fake, { hold: true }))

@@ -23,7 +23,7 @@ afterEach(() => {
 
 /** A temp `~/.claude`: `CLAUDE.md` and a `skills` folder, optionally. */
 function claudeDir(options: { claudeMd?: string; skills?: boolean } = {}): string {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-codex-setup-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-codex-setup-')))
   dirs.push(dir)
   if (options.claudeMd !== undefined) writeFileSync(join(dir, 'CLAUDE.md'), options.claudeMd)
   if (options.skills) mkdirSync(join(dir, 'skills', 'probe-skill'), { recursive: true })
@@ -153,7 +153,7 @@ describe('codexSetup: MCP servers', () => {
 const account: Account = {
   id: 'x1',
   label: 'Test-Codex',
-  configDir: '/tmp/claunes-test/accounts/x1/codex',
+  configDir: '/tmp/dozer-test/accounts/x1/codex',
   provider: 'codex',
   lastAccountEmail: null,
   lastAuthState: 'logged_in',
@@ -165,7 +165,7 @@ const text = (value: string): UserInput[] => [{ type: 'text', text: value, text_
 
 function rig(options: { setup?: CodexSetup; script?: Partial<ThreadScript>; summary?: Partial<SessionSummary> } = {}) {
   const summary: SessionSummary = {
-    id: 's1', profileId: 'p1', accountId: 'x1', projectPath: '/tmp/project', title: 'T', titleSource: 'first_message', origin: 'claunes', status: 'working',
+    id: 's1', profileId: 'p1', accountId: 'x1', projectPath: '/tmp/project', title: 'T', titleSource: 'first_message', origin: 'dozer', status: 'working',
     waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', codexMode: 'workspace', startedAt: '2026-11-14T10:00:00.000Z', endedAt: null, turns: 0,
     ...options.summary
   }
@@ -271,7 +271,7 @@ describe('B4.5: a server that needs a login', () => {
     fake.notify('mcpServer/startupStatus/updated', { threadId: 'thr-1', name: 'fx', status: 'failed', error: 'login needed', failureReason: 'reauthenticationRequired' })
     fake.notify('mcpServer/startupStatus/updated', { threadId: 'thr-1', name: 'codex_apps', status: 'failed', error: null, failureReason: 'reauthenticationRequired' })
     await new Promise((resolve) => setTimeout(resolve, 20))
-    const text73 = 'MCP server fx needs a login, which Claunes cannot do for Codex yet; its tools will fail until then.'
+    const text73 = 'MCP server fx needs a login, which Dozer cannot do for Codex yet; its tools will fail until then.'
     expect(r.log.notices.filter((n) => n.text === text73)).toEqual([{ level: 'info', text: text73 }])
     expect(r.log.notices.some((n) => n.text.includes('codex_apps'))).toBe(false)
     await r.runner.close()
@@ -280,14 +280,14 @@ describe('B4.5: a server that needs a login', () => {
 
 describe('the dev fake Codex records the setup and runs an MCP call (smoke support)', () => {
   it('records config, instructions, roots and skill inputs; lists the skills of the roots; mcp-call asks one card', async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-codex-devfake-')))
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-codex-devfake-')))
     dirs.push(home)
     const skills = join(home, 'skills')
     mkdirSync(join(skills, 'probe-skill'), { recursive: true })
     writeFileSync(join(skills, 'probe-skill', 'SKILL.md'), '---\nname: probe-skill\ndescription: Says the code word\n---\nSay PINEAPPLE.\n')
-    const dev = createDevFakeCodex({ slowMs: 5, env: { CLAUNES_HOME: home } })
+    const dev = createDevFakeCodex({ slowMs: 5, env: { DOZER_HOME: home } })
     const permissions: Array<(a: PermissionAnswer) => void> = []
-    const summary = { id: 's1', profileId: 'p1', accountId: 'x1', projectPath: '/tmp/project', title: 'T', titleSource: 'first_message', origin: 'claunes', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', codexMode: 'workspace', startedAt: '2026-11-14T10:00:00.000Z', endedAt: null, turns: 0 } as SessionSummary
+    const summary = { id: 's1', profileId: 'p1', accountId: 'x1', projectPath: '/tmp/project', title: 'T', titleSource: 'first_message', origin: 'dozer', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', codexMode: 'workspace', startedAt: '2026-11-14T10:00:00.000Z', endedAt: null, turns: 0 } as SessionSummary
     const results: boolean[] = []
     const host: CodexHost = {
       summary: () => summary,
@@ -322,7 +322,7 @@ describe('the dev fake Codex records the setup and runs an MCP call (smoke suppo
 })
 
 describe('the session manager hands the setup to the runner (B1, B5)', () => {
-  const codexAccount = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
+  const codexAccount = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
 
   function managerRig(profile: Partial<ReturnType<typeof makeProfile>>, skillsDir: string | null) {
     const source = claudeDir({ claudeMd: 'Say PINEAPPLE\n', skills: skillsDir !== null })
@@ -386,10 +386,10 @@ describe('the session manager hands the setup to the runner (B1, B5)', () => {
 
 describe('FIX 1: the dev fake never writes a secret to disk', () => {
   it('the record keeps names, command, the number of args, the url origin and the env and header keys only', async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-codex-redact-')))
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-codex-redact-')))
     dirs.push(home)
-    const dev = createDevFakeCodex({ slowMs: 5, env: { CLAUNES_HOME: home } })
-    const summary = { id: 's1', profileId: 'p1', accountId: 'x1', projectPath: '/tmp/project', title: 'T', titleSource: 'first_message', origin: 'claunes', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', codexMode: 'workspace', startedAt: '2026-11-14T10:00:00.000Z', endedAt: null, turns: 0 } as SessionSummary
+    const dev = createDevFakeCodex({ slowMs: 5, env: { DOZER_HOME: home } })
+    const summary = { id: 's1', profileId: 'p1', accountId: 'x1', projectPath: '/tmp/project', title: 'T', titleSource: 'first_message', origin: 'dozer', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', codexMode: 'workspace', startedAt: '2026-11-14T10:00:00.000Z', endedAt: null, turns: 0 } as SessionSummary
     const host: CodexHost = {
       summary: () => summary,
       append: () => undefined,
@@ -426,7 +426,7 @@ describe('FIX 1: the dev fake never writes a secret to disk', () => {
 })
 
 describe('FIX 2 and 3: the login notice', () => {
-  const login = (name: string): string => `MCP server ${name} needs a login, which Claunes cannot do for Codex yet; its tools will fail until then.`
+  const login = (name: string): string => `MCP server ${name} needs a login, which Dozer cannot do for Codex yet; its tools will fail until then.`
   const completed = (server: string, message: string, id: string): Record<string, unknown> => ({
     threadId: 'thr-1',
     turnId: 'turn-1',
@@ -459,7 +459,7 @@ describe('FIX 2 and 3: the login notice', () => {
 
 describe('FIX 5: a Codex session whose profile was deleted', () => {
   it('gets no account servers, no instructions, no skills and the Claude path notice', async () => {
-    const codexAccount = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
+    const codexAccount = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
     const source = claudeDir({ claudeMd: 'Say PINEAPPLE\n', skills: true })
     const threads: ThreadsHandle[] = []
     const profiles = [makeProfile({ id: 'px', accountId: 'x1', sharedItems: ['CLAUDE.md', 'skills'], mcpServerNames: ['fx'] })]

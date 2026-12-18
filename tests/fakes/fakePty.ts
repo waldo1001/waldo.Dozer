@@ -46,11 +46,11 @@ export class FakePty implements PtyLike {
   }
   /** The shell printed its prompt marker (B4.5). */
   prompt(): void {
-    this.emit('\x1b]6973;claunes-prompt\x07')
+    this.emit('\x1b]6973;dozer-prompt\x07')
   }
   /** The init files' status OSC with the exit status of the last command, then the prompt marker (slice 94, B2). */
   status(code: number): void {
-    this.emit(`\x1b]6973;claunes-status;${code}\x07`)
+    this.emit(`\x1b]6973;dozer-status;${code}\x07`)
     this.prompt()
   }
   /** The shell process ended. */
@@ -80,7 +80,7 @@ export function makeSummary(over: Partial<SessionSummary> & { projectPath: strin
     accountId: 'a1',
     title: 'Test-Term',
     titleSource: 'first_message',
-    origin: 'claunes',
+    origin: 'dozer',
     status: 'idle',
     waitingKind: null,
     unread: false,

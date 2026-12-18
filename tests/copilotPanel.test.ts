@@ -79,7 +79,7 @@ describe('copilotConnectorViews and withTools (B3.5, P10)', () => {
 })
 
 // ---- the manager (B4) ----
-const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
 const profiles = [makeProfile({ id: 'pk', name: 'Test-Copilot-Profile', accountId: 'k1' })]
 async function until(condition: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 400; i++) {

@@ -50,7 +50,7 @@ interface World {
 
 /** A bare origin whose main holds the basic fixture, a part 35a, three blocked rows (33 of the fixture, 151b, 158b), and a copy of the script. */
 function world(): World {
-  const root = mkdtempSync(join(tmpdir(), 'claunes-claims-cli-'))
+  const root = mkdtempSync(join(tmpdir(), 'dozer-claims-cli-'))
   roots.push(root)
   const origin = join(root, 'origin.git')
   git(root, 'init', '-q', '--bare', '-b', 'main', origin)
@@ -244,7 +244,7 @@ describe('claim, release, unblock on the claims branch', () => {
     expect(r.code).toBe(1)
     expect(r.err).toContain('push rejected 3 times')
     expect(r.err).toContain('nope-from-hook')
-    expect(git(e, 'worktree', 'list')).not.toContain('claunes-claim-')
+    expect(git(e, 'worktree', 'list')).not.toContain('dozer-claim-')
   })
 })
 

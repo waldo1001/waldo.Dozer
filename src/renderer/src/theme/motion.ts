@@ -88,8 +88,8 @@ export function startMotionGate(): void {
     isVisible: () => document.visibilityState === 'visible',
     onWindow: (type, cb) => window.addEventListener(type, cb),
     onVisibility: (cb) => document.addEventListener('visibilitychange', cb),
-    getSettings: () => window.claunes.settings.get(),
-    onSettingsChanged: (cb) => window.claunes.on('settings:changed', cb)
+    getSettings: () => window.dozer.settings.get(),
+    onSettingsChanged: (cb) => window.dozer.on('settings:changed', cb)
   })
   instance.start()
 }

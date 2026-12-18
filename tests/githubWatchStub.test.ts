@@ -37,7 +37,7 @@ if (a[0] + ' ' + a[1] === 'pr create') {
 `
 
 function fixture() {
-  const top = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-watch-')))
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-watch-')))
   dirs.push(top)
   const origin = join(top, 'origin.git')
   const root = join(top, 'repo')
@@ -63,19 +63,19 @@ type Fx = ReturnType<typeof fixture>
 function cli(fx: Fx, args: string[]) {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, ...GIT_ENV, ELECTRON_RUN_AS_NODE: '1', CLAUNES_WATCH_ROOT: fx.root, CLAUNES_WATCH_GH: join(fx.fake, 'gh.mjs'), CLAUNES_WATCH_SCRATCH: join(fx.top, 'scratch'), FAKE: fx.fake }
+    env: { ...process.env, ...GIT_ENV, ELECTRON_RUN_AS_NODE: '1', DOZER_WATCH_ROOT: fx.root, DOZER_WATCH_GH: join(fx.fake, 'gh.mjs'), DOZER_WATCH_SCRATCH: join(fx.top, 'scratch'), FAKE: fx.fake }
   })
   return { code: r.status, out: r.stdout, err: r.stderr }
 }
 
 function writeStub(fx: Fx, item: string, text = `# Slice NN: Fix the ${item} problem\n\nBody of ${item}.\n`) {
-  mkdirSync(join(fx.root, '.claunes-watch/items', item), { recursive: true })
-  writeFileSync(join(fx.root, '.claunes-watch/items', item, 'stub.md'), text)
+  mkdirSync(join(fx.root, '.dozer-watch/items', item), { recursive: true })
+  writeFileSync(join(fx.root, '.dozer-watch/items', item, 'stub.md'), text)
 }
 
 const open = (fx: Fx, item: string, run = RUN) => cli(fx, ['stub', 'open', item, '--run', run, '--source', `https://github.com/waldo1001/x/issues/${item.split('-')[1]}`])
 const registry = (fx: Fx) => {
-  const dir = join(fx.root, '.git/claunes-slice-numbers')
+  const dir = join(fx.root, '.git/claunes-slice-numbers') // old name: the registry folder keeps its name
   return existsSync(dir) ? readdirSync(dir).sort() : []
 }
 const branches = (fx: Fx) => g(fx.origin, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/docs/').split('\n').filter(Boolean)
@@ -104,28 +104,28 @@ describe.skipIf(process.platform === 'win32')('github-watch stub open (slice 187
     )
     expect(readFileSync(join(fx.fake, 'body.md'), 'utf8')).toBe(
       'Spec stub opened by the GitHub watch from https://github.com/waldo1001/x/issues/7. Not approved.\n\n' +
-        'waldo grills it with `claunes-spec` before it is approved; until then the dev-loop does not take it (the stub has no frontmatter).\n\n' +
+        'waldo grills it with `dozer-spec` before it is approved; until then the dev-loop does not take it (the stub has no frontmatter).\n\n' +
         '🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'
     )
     expect(ledger(fx, 'issue-7')).toEqual({ slice: '11', note: out.pr })
-    expect(existsSync(join(fx.root, '.claunes-watch/wt/open-issue-7'))).toBe(false)
+    expect(existsSync(join(fx.root, '.dozer-watch/wt/open-issue-7'))).toBe(false)
     expect(g(fx.root, 'branch', '--list', 'docs/slice-stub-issue-7').trim()).toBe('')
     expect(g(fx.root, 'worktree', 'list').trim().split('\n')).toHaveLength(1)
-    expect(JSON.parse(readFileSync(join(fx.root, '.claunes-watch/state.json'), 'utf8')).stubRuns).toEqual({ [RUN]: 1 })
+    expect(JSON.parse(readFileSync(join(fx.root, '.dozer-watch/state.json'), 'utf8')).stubRuns).toEqual({ [RUN]: 1 })
   })
 
   it('answers already for an item that has a slice, and writes nothing', () => {
     const fx = fixture()
     writeStub(fx, 'issue-7')
     expect(open(fx, 'issue-7').code).toBe(0)
-    const stateBefore = readFileSync(join(fx.root, '.claunes-watch/state.json'), 'utf8')
+    const stateBefore = readFileSync(join(fx.root, '.dozer-watch/state.json'), 'utf8')
     const originBefore = g(fx.origin, 'for-each-ref')
     const again = open(fx, 'issue-7')
     expect(again.code, again.err).toBe(0)
     expect(JSON.parse(again.out)).toEqual({ slice: '11', already: true })
     expect(calls(fx).match(/pr create/g)).toHaveLength(1)
     expect(g(fx.origin, 'for-each-ref')).toBe(originBefore)
-    expect(readFileSync(join(fx.root, '.claunes-watch/state.json'), 'utf8')).toBe(stateBefore)
+    expect(readFileSync(join(fx.root, '.dozer-watch/state.json'), 'utf8')).toBe(stateBefore)
     expect(registry(fx)).toEqual(['11'])
   })
 
@@ -187,7 +187,7 @@ describe.skipIf(process.platform === 'win32')('github-watch stub open (slice 187
     expect(registry(fx)).toEqual([])
     expect(calls(fx)).toBe('')
     expect(branches(fx)).toEqual([])
-    expect(existsSync(join(fx.root, '.claunes-watch/state.json'))).toBe(false)
+    expect(existsSync(join(fx.root, '.dozer-watch/state.json'))).toBe(false)
   })
 
   it('cleans up when pr create fails: no open- folder, the number stays used, no slice in the ledger', () => {
@@ -197,7 +197,7 @@ describe.skipIf(process.platform === 'win32')('github-watch stub open (slice 187
     const r = open(fx, 'issue-7')
     expect(r.code).toBe(1)
     expect(r.err).toContain('pr create refused')
-    expect(readdirSync(join(fx.root, '.claunes-watch/wt')).filter((n) => n.startsWith('open-'))).toEqual([])
+    expect(readdirSync(join(fx.root, '.dozer-watch/wt')).filter((n) => n.startsWith('open-'))).toEqual([])
     expect(g(fx.root, 'worktree', 'list').trim().split('\n')).toHaveLength(1)
     expect(registry(fx)).toEqual(['11'])
     expect(ledger(fx, 'issue-7') ?? {}).not.toHaveProperty('slice')

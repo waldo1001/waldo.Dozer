@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AccountId, AccountUsage, AccountUsageStatus, ClaunesEvents, SessionId, UsageWindow } from '../../shared/contracts'
+import type { AccountId, AccountUsage, AccountUsageStatus, DozerEvents, SessionId, UsageWindow } from '../../shared/contracts'
 import { log } from '../platform/log'
 import type { UsageHooks, UsageRefreshReason } from '../sessions/manager'
 import type { SdkQueryHandle } from '../sessions/sdkClient'
@@ -19,9 +19,9 @@ export type UsageFetchReason = 'open' | 'refresh'
 
 export interface UsageMeterDeps {
   enabled: boolean
-  emit(payload: ClaunesEvents['usage:changed']): void
+  emit(payload: DozerEvents['usage:changed']): void
   /** Slice 49: the status of an account changed (the account and profile screens). */
-  emitStatus(payload: ClaunesEvents['usage:status']): void
+  emitStatus(payload: DozerEvents['usage:status']): void
   /** Slice 49: only a logged-in account is fetched for. Default: every account. */
   isLoggedIn?(accountId: AccountId): boolean
   /** Slice 49: asks the usage of an account that has no live run (a short process with no prompt, `usageRun.ts`). */

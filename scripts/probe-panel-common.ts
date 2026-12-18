@@ -1,6 +1,6 @@
 /**
  * Shared helpers of the slice 17a probes (`scripts/probe-panel-*.ts`). Not a probe itself; it is bundled into each one.
- * Nothing here reads a token, a login or the real `~/.claude`, `~/.claunes`, `~/.clauth`: every path is checked against them first.
+ * Nothing here reads a token, a login or the real `~/.claude`, `~/.dozer`, `~/.clauth`: every path is checked against them first.
  */
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -57,7 +57,7 @@ export interface Where {
 }
 export function defaultWhere(): Where {
   const home = homedir()
-  const real = ['.claude', '.claunes', '.clauth', '.claude.json'].map((n) => join(home, n))
+  const real = ['.claude', '.dozer', '.clauth', '.claude.json'].map((n) => join(home, n))
   return {
     // `os.tmpdir()` and `/tmp` (macOS: /private/tmp), each resolved.
     scratchRoots: [...new Set([tmpdir(), '/tmp'].map(realResolve))],
@@ -67,7 +67,7 @@ export function defaultWhere(): Where {
 
 /**
  * Returns the resolved path of `p` when it is STRICTLY inside a scratch root (the temp dir) after symlinks are resolved and
- * compared case-folded, and neither is, is inside, nor contains one of the real locations (`~/.claude`, `~/.claunes`, `~/.clauth`,
+ * compared case-folded, and neither is, is inside, nor contains one of the real locations (`~/.claude`, `~/.dozer`, `~/.clauth`,
  * `~/.claude.json`). Throws otherwise. Never writes or deletes anything. Used for every path of every probe, also on the manual paths.
  */
 export function checkScratchPath(p: string, where: Where = defaultWhere()): string {
@@ -100,15 +100,15 @@ export function checkFixtureRoot(p: string, where: Where = defaultWhere()): stri
 export const refuseReal = (p: string): string => checkScratchPath(p)
 
 /**
- * The manual probes use the real HOME, PATH and keychain, so a session must not run them. Refuses when `CLAUNES_AGENTS_SESSION=1`
- * (set by `buildSessionEnv`: a Claunes session's process and its Bash tool, and the shell of an app terminal tab; the rule of
+ * The manual probes use the real HOME, PATH and keychain, so a session must not run them. Refuses when `DOZER_SESSION=1`
+ * (set by `buildSessionEnv`: a Dozer session's process and its Bash tool, and the shell of an app terminal tab; the rule of
  * `scripts/deploy.sh:56`) or when `CLAUDECODE` is set (Claude Code sets it for the commands its Bash tool runs, so a plain `claude`
  * session in a terminal is refused too). A Terminal window in which waldo types the command carries neither.
  */
 export function refuseInSession(): void {
-  const marked = ['CLAUNES_AGENTS_SESSION', 'CLAUDECODE'].filter((n) => (n === 'CLAUDECODE' ? process.env[n] !== undefined && process.env[n] !== '' : process.env[n] === '1'))
+  const marked = ['DOZER_SESSION', 'CLAUDECODE'].filter((n) => (n === 'CLAUDECODE' ? process.env[n] !== undefined && process.env[n] !== '' : process.env[n] === '1'))
   if (marked.length > 0) {
-    throw new Error(`refusing: ${marked.join(' and ')} is set (this runs inside a Claunes session, a terminal tab of the app or a Claude Code session). Run this probe from a normal Terminal window, by waldo.`)
+    throw new Error(`refusing: ${marked.join(' and ')} is set (this runs inside a Dozer session, a terminal tab of the app or a Claude Code session). Run this probe from a normal Terminal window, by waldo.`)
   }
 }
 

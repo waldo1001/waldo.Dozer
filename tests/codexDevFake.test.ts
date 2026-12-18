@@ -4,7 +4,7 @@ import { createDevFakeCodex } from '../src/main/codex/devFakeCodex'
 import { makeAccount } from './fakes/sessionsHarness'
 
 // Slice 66a, B6.2: the built-in fake for smoke runs speaks the protocol of the check and the login with no process.
-const account = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
+const account = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
 
 describe('createDevFakeCodex', () => {
   it('check, login, check, logout, check', async () => {

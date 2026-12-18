@@ -3,9 +3,9 @@ import { dirname, join, resolve } from 'node:path'
 import { isTestCopy } from '../../shared/testCopy'
 
 /** Slice 50 (decisions 406-421). */
-export const UPDATE_REPO = 'waldo1001/waldo.Claunes.Agents'
+export const UPDATE_REPO = 'waldo1001/waldo.Dozer'
 export const UPDATE_TEAM = '92A2K3Q7NH'
-export const APP_TARGET = '/Applications/Claunes Agents.app'
+export const APP_TARGET = '/Applications/Dozer.app'
 
 const APP_EXE_PREFIX = `${APP_TARGET}/Contents/MacOS/`
 const VERSION = /^\d+\.\d+\.\d+$/
@@ -46,13 +46,13 @@ export interface UpdateSeams {
 
 /** The environment variables of B15, for the warning log. */
 export const SEAM_VARIABLES = [
-  'CLAUNES_UPDATE_TARGET',
-  'CLAUNES_UPDATE_GH',
-  'CLAUNES_UPDATE_TEAM',
-  'CLAUNES_UPDATE_SKIP_GATEKEEPER',
-  'CLAUNES_UPDATE_NO_OPEN',
-  'CLAUNES_UPDATE_FIRST_MS',
-  'CLAUNES_UPDATE_VERSION'
+  'DOZER_UPDATE_TARGET',
+  'DOZER_UPDATE_GH',
+  'DOZER_UPDATE_TEAM',
+  'DOZER_UPDATE_SKIP_GATEKEEPER',
+  'DOZER_UPDATE_NO_OPEN',
+  'DOZER_UPDATE_FIRST_MS',
+  'DOZER_UPDATE_VERSION'
 ] as const
 
 function identity(path: string): string | undefined {
@@ -84,20 +84,20 @@ function isScratchFolder(folder: string, home: string): boolean {
 
 /**
  * B15: the test seams are honoured only for a test copy whose target folder is neither /Applications nor ~/Applications
- * (`home` is the user's home folder). With no CLAUNES_UPDATE_TARGET the target is /Applications, so none is honoured.
+ * (`home` is the user's home folder). With no DOZER_UPDATE_TARGET the target is /Applications, so none is honoured.
  */
 export function updateSeams(env: NodeJS.ProcessEnv, home: string, platform: NodeJS.Platform): UpdateSeams {
   const none: UpdateSeams = { skipGatekeeper: false, noOpen: false }
   if (platform === 'win32') return none
-  const target = env['CLAUNES_UPDATE_TARGET']
+  const target = env['DOZER_UPDATE_TARGET']
   if (!isTestCopy(env) || !target || !target.startsWith('/')) return none
   if (!isScratchFolder(dirname(resolve(target)), home)) return none
-  const seams: UpdateSeams = { target: resolve(target), skipGatekeeper: env['CLAUNES_UPDATE_SKIP_GATEKEEPER'] === '1', noOpen: env['CLAUNES_UPDATE_NO_OPEN'] === '1' }
-  if (env['CLAUNES_UPDATE_GH']) seams.gh = env['CLAUNES_UPDATE_GH']
-  if (env['CLAUNES_UPDATE_TEAM']) seams.team = env['CLAUNES_UPDATE_TEAM']
-  const first = Number(env['CLAUNES_UPDATE_FIRST_MS'])
+  const seams: UpdateSeams = { target: resolve(target), skipGatekeeper: env['DOZER_UPDATE_SKIP_GATEKEEPER'] === '1', noOpen: env['DOZER_UPDATE_NO_OPEN'] === '1' }
+  if (env['DOZER_UPDATE_GH']) seams.gh = env['DOZER_UPDATE_GH']
+  if (env['DOZER_UPDATE_TEAM']) seams.team = env['DOZER_UPDATE_TEAM']
+  const first = Number(env['DOZER_UPDATE_FIRST_MS'])
   if (Number.isInteger(first) && first > 0) seams.firstMs = first
-  const version = env['CLAUNES_UPDATE_VERSION']
+  const version = env['DOZER_UPDATE_VERSION']
   if (version && VERSION.test(version)) seams.version = version
   return seams
 }

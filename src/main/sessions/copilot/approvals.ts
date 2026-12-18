@@ -19,8 +19,8 @@ export const CHAT_READ_DENIED = 'This is a read-only chat in its own folder.'
 export const CHAT_WRITE_DENIED = 'This is a read-only chat: it does not change files.'
 export const CHAT_SHELL_DENIED = 'This is a read-only chat: it does not run commands.'
 
-/** B5.1: the text of a request kind Claunes does not handle (the runner shows the same text as a notice). */
-export const unhandledText = (kind: string): string => `Claunes does not handle ${kind === '' ? 'unknown' : kind} requests yet.`
+/** B5.1: the text of a request kind Dozer does not handle (the runner shows the same text as a notice). */
+export const unhandledText = (kind: string): string => `Dozer does not handle ${kind === '' ? 'unknown' : kind} requests yet.`
 
 const defaultRealpath = (path: string): string => realpathSync(path)
 
@@ -113,8 +113,8 @@ function basePolicy(mode: CopilotRunMode, request: Request, folder: string, real
     case 'memory':
       return 'allow' // decision 711 keeps memory on
     case 'custom-tool':
-      // Slice 83a (B2.6, P2): Claunes' own session link tools run without a card in every mode, a chat included; any other custom tool is refused.
-      // Slice 85 FIX (decision 962): so does the image generation tool, which Claunes switches on itself (decision 918); managed approval still makes it a card.
+      // Slice 83a (B2.6, P2): Dozer' own session link tools run without a card in every mode, a chat included; any other custom tool is refused.
+      // Slice 85 FIX (decision 962): so does the image generation tool, which Dozer switches on itself (decision 918); managed approval still makes it a card.
       return (LINK_TOOL_NAMES as readonly string[]).includes(str(request['toolName'])) || str(request['toolName']) === IMAGE_TOOL ? 'allow' : { deny: unhandledText(kind) }
     default:
       return { deny: unhandledText(kind) }

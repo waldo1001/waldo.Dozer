@@ -6,7 +6,7 @@ import { copilotPictureDir, storeCopilotPicture } from '../src/main/sessions/cop
 import { defaultPictureName, inspectPicture, NO_PICTURE, readPicture } from '../src/main/sessions/codex/pictures'
 import { FAKE_PICTURE_PNG_BASE64 } from '../src/main/copilot/devFakeCopilot'
 
-// Slice 85a, B2.4 and B3.2 (P4): where Claunes keeps a Copilot picture, and the one read check that takes another folder. Temp folders only.
+// Slice 85a, B2.4 and B3.2 (P4): where Dozer keeps a Copilot picture, and the one read check that takes another folder. Temp folders only.
 const PNG = Buffer.from(FAKE_PICTURE_PNG_BASE64, 'base64')
 const ID = 'a'.repeat(64)
 
@@ -14,7 +14,7 @@ let base: string
 let root: string
 let outside: string
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-copilot-store-')))
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-copilot-store-')))
   root = join(base, 'pictures', 'acct')
   outside = join(base, 'elsewhere')
   mkdirSync(root, { recursive: true })

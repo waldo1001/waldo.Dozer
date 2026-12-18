@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
 import { NEST_TOOL } from '../src/main/sessionLinks/server'
@@ -17,10 +17,10 @@ import { flush, createHarness, makeAccount, makeProfile } from './fakes/sessions
 // Fake SDK, fake Codex and fake Copilot, temp folders only.
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-nest-grant-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-nest-grant-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()
@@ -42,7 +42,7 @@ const CAP_TEXT = 'This session already has 5 open nested or linked sessions. Ask
 // ---- Claude parents ----
 
 function setup() {
-  const accounts: Account[] = [makeAccount({ id: 'a1', label: 'Test-Alpha' }), makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/claunes-test/accounts/b1/claude' })]
+  const accounts: Account[] = [makeAccount({ id: 'a1', label: 'Test-Alpha' }), makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/dozer-test/accounts/b1/claude' })]
   const profiles = [makeProfile({ id: 'p1', name: 'Test-On-Alpha', accountId: 'a1' }), makeProfile({ id: 'pb', name: 'Test-On-Beta', accountId: 'b1' })]
   const holder: { manager?: SessionManager } = {}
   const grants = makeLinkGrants(cdb)
@@ -228,7 +228,7 @@ describe('Claude parent: the account switch (B2, B3)', () => {
 // ---- Codex and Copilot parents ----
 
 describe('Codex parent', () => {
-  const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
+  const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
   const profiles = [makeProfile({ id: 'px', name: 'Test-On-Codex', accountId: 'x1' })]
 
   it('CodexStartSession answered allow_session: the second start has no card and autoAllowed session', async () => {
@@ -267,14 +267,14 @@ describe('Codex parent', () => {
 })
 
 describe('Copilot parent', () => {
-  const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+  const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
   const profiles = [makeProfile({ id: 'pk', name: 'Test-On-Copilot', accountId: 'k1' })]
 
   it('CopilotStartSession answered allow_session: the second start has no card and autoAllowed session', async () => {
     const holder: { manager?: SessionManager } = {}
     const links = createSessionLinks({ grants: makeLinkGrants(cdb), getSummary: (id) => holder.manager!.list().find((s) => s.id === id), manager: () => holder.manager!, now: () => Date.now() })
     const fake = createFakeCopilotSessions({ hold: true })
-    const h = createHarness(profiles.map((p) => ({ ...p })), [copilot], { sessionLinks: links, archiveRoot: () => join(dir, 'archive'), chatFolder: () => '/tmp/claunes-test/chat-cwd', openCopilot: fake.open })
+    const h = createHarness(profiles.map((p) => ({ ...p })), [copilot], { sessionLinks: links, archiveRoot: () => join(dir, 'archive'), chatFolder: () => '/tmp/dozer-test/chat-cwd', openCopilot: fake.open })
     holder.manager = h.manager
     const parent = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/project', firstMessage: 'main task' })
     await until(() => fake.sessions.length === 1, 'the parent session')

@@ -13,7 +13,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 const file = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-hosts-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-hosts-'))
   dirs.push(dir)
   return join(dir, 'remote-hosts.json')
 }
@@ -71,7 +71,7 @@ describe('hosts file (122d, B3.1)', () => {
     expect(loadHosts(join(f, 'nope', 'x.json'))).toEqual({ hosts: [], attachedId: null })
   })
 
-  it.skipIf(macOnly)('paths.remoteHostsFile lives in CLAUNES_HOME', () => {
-    expect(paths.remoteHostsFile({ CLAUNES_HOME: '/tmp/h' })).toBe('/tmp/h/remote-hosts.json')
+  it.skipIf(macOnly)('paths.remoteHostsFile lives in DOZER_HOME', () => {
+    expect(paths.remoteHostsFile({ DOZER_HOME: '/tmp/h' })).toBe('/tmp/h/remote-hosts.json')
   })
 })

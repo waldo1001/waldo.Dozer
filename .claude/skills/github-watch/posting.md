@@ -6,10 +6,10 @@ shows exactly one write. A denied card is final for that draft: note it and go o
 
 ## Text format
 
-Every comment and review body is written to a file under `.claunes-watch/items/<name>/` and posted with `--body-file`:
+Every comment and review body is written to a file under `.dozer-watch/items/<name>/` and posted with `--body-file`:
 
 ```
-**Claunes triage** (prepared by the GitHub watch, approved by waldo)
+**Dozer triage** (prepared by the GitHub watch, approved by waldo)
 
 <verdict line, e.g. "Confirmed on main 0.30.0: tests/foo.test.ts fails with ...">
 
@@ -17,24 +17,24 @@ Every comment and review body is written to a file under `.claunes-watch/items/<
 
 <what happens next: question to the reporter / slice NN planned / what the PR needs>
 
-<!-- claunes-watch -->
+<!-- dozer-watch -->
 ```
 
 Keep it short and factual, no em dash or en dash, links as full URLs. The marker line is required: it is how a reader, and a
-later run reading the thread, tells the watch's posts from waldo's own. It is not what keeps the item quiet: that is the ledger
+later run reading the thread, tells the watch's posts from waldo's own. Comments posted before the rename to Dozer carry `<!-- claunes-watch -->`; read both as the watch's own (`isWatchComment` in `scripts/lib/githubWatch.mjs`). It is not what keeps the item quiet: that is the ledger
 step under "After posting".
 
 ## Commands per draft kind
 
 | Draft | Command |
 |---|---|
-| Issue comment | `gh issue comment <n> --body-file .claunes-watch/items/issue-<n>/draft-<k>.md` |
+| Issue comment | `gh issue comment <n> --body-file .dozer-watch/items/issue-<n>/draft-<k>.md` |
 | Labels | `gh issue edit <n> --add-label <label>` (only labels that exist: `gh label list`) |
-| PR approve (LAND) | `gh pr review <n> --approve --body-file .claunes-watch/items/pr-<n>/draft-<k>.md` |
+| PR approve (LAND) | `gh pr review <n> --approve --body-file .dozer-watch/items/pr-<n>/draft-<k>.md` |
 | PR request changes (FIX, BLOCK; only for what the PR's own diff causes) | `gh pr review <n> --request-changes --body-file ...` |
 | Close after a held fix | First `gh issue comment <n> --body-file <the fixed draft>`, then `gh issue close <n>` (two cards). |
-| Slice stub (an approved stub draft) | `node scripts/github-watch.mjs stub open <item> --run <doneAt> --source <url>` (decision 2121): `<item>` is `issue-<n>`, `<doneAt>` the run's scan, `<url>` the item's url. The helper reserves the number and opens the PR; no card is needed for it, and the cap of 3 per run holds (exit 6: tell waldo, and add the line `- <item> <source url>` under `## Stubs waiting for the next run` in `.claunes-watch/report.md`, creating the section when it is missing: the next run opens it first). |
-| Close a superseded PR | `gh pr comment <n> --body-file .claunes-watch/items/pr-<n>/draft-<k>.md` (the thank-you naming the commit or slice on main), then `gh pr close <n>` (two cards). |
+| Slice stub (an approved stub draft) | `node scripts/github-watch.mjs stub open <item> --run <doneAt> --source <url>` (decision 2121): `<item>` is `issue-<n>`, `<doneAt>` the run's scan, `<url>` the item's url. The helper reserves the number and opens the PR; no card is needed for it, and the cap of 3 per run holds (exit 6: tell waldo, and add the line `- <item> <source url>` under `## Stubs waiting for the next run` in `.dozer-watch/report.md`, creating the section when it is missing: the next run opens it first). |
+| Close a superseded PR | `gh pr comment <n> --body-file .dozer-watch/items/pr-<n>/draft-<k>.md` (the thank-you naming the commit or slice on main), then `gh pr close <n>` (two cards). |
 
 ## After posting
 

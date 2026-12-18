@@ -16,7 +16,7 @@ type Loader = NonNullable<SessionManagerDeps['loadHistory']>
 
 function setup(
   loadHistory?: Loader,
-  accounts: Account[] = [makeAccount({ id: 'A' }), makeAccount({ id: 'B', label: 'Beta', configDir: '/tmp/claunes-test/accounts/B/claude' })],
+  accounts: Account[] = [makeAccount({ id: 'A' }), makeAccount({ id: 'B', label: 'Beta', configDir: '/tmp/dozer-test/accounts/B/claude' })],
   extra: Partial<SessionManagerDeps> = {}
 ) {
   return createHarness([makeProfile({ id: 'p1', accountId: 'A' })], accounts, { ...(loadHistory ? { loadHistory } : {}), ...extra })

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createAssistantActions } from '../src/main/assistant/actions'
 import type { TargetDeps } from '../src/main/assistant/targets'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { createScheduleStore, type ScheduleRecord, type ScheduleStore } from '../src/main/schedules/store'
 import { createScheduleHandlers } from '../src/main/schedules/tools'
 import type { Space } from '../src/shared/contracts'
@@ -14,10 +14,10 @@ import { summary } from './overviewHelpers'
 // Slice 152d (D4 to D7): the Assistant's schedule actions, on a temp schedule store and a fake `ask`.
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 let store: ScheduleStore
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-assistant-actions-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-assistant-actions-'))
   cdb = openDatabase(join(dir, 'c.db'))
   store = createScheduleStore(cdb.db)
 })
@@ -99,9 +99,9 @@ describe('schedule_prompt (D4)', () => {
     expect(store.get('sched-1')).toMatchObject({ name: 'Daily', prompt: 'say hi', cron: '0 8 * * *', profileId: 'p1', projectPath: '/work/proj', sourceSessionId: 'asst', model: null, permissionMode: 'default', paused: false, deletedAt: null })
     expect(state.changed).toBe(1)
     expect(asked).toHaveLength(1)
-    expect(asked[0]).toMatchObject({ sessionId: 'asst', toolName: 'mcp__claunes-assistant__schedule_prompt', input: { name: 'Daily', cron: '0 8 * * *', prompt: 'say hi', mode: 'default', space: '/work/proj', profile: 'Test-One' } })
+    expect(asked[0]).toMatchObject({ sessionId: 'asst', toolName: 'mcp__dozer-assistant__schedule_prompt', input: { name: 'Daily', cron: '0 8 * * *', prompt: 'say hi', mode: 'default', space: '/work/proj', profile: 'Test-One' } })
     expect(asked[0]!.decisionReason).toMatch(
-      /^Creates the schedule "Daily": .+ \(next run .+\), in default mode on the profile's model\. Each run is a new session on the profile Test-One \(Test-Acct\), in \/work\/proj, while Claunes is running\.$/
+      /^Creates the schedule "Daily": .+ \(next run .+\), in default mode on the profile's model\. Each run is a new session on the profile Test-One \(Test-Acct\), in \/work\/proj, while Dozer is running\.$/
     )
   })
 
@@ -135,7 +135,7 @@ describe('schedule_prompt (D4)', () => {
   it('a folder that is not a space is refused before a card; a caller that is not the Assistant is refused', async () => {
     const { actions, asked } = setup()
     expect((await actions.schedule('asst', { ...input, space: '/etc' })).text).toMatch(/^That folder is not one of the user's spaces/)
-    expect(await actions.schedule('plain', input)).toEqual({ text: 'Only the Claunes Assistant can use this tool.', isError: true })
+    expect(await actions.schedule('plain', input)).toEqual({ text: 'Only the Dozer Assistant can use this tool.', isError: true })
     expect(asked).toHaveLength(0)
   })
 })
@@ -166,7 +166,7 @@ describe('update_schedule (D6)', () => {
     const out = await actions.update('asst', { id: 's-1', paused: true })
     expect(out).toEqual({ text: 'Paused "Watch".', isError: false })
     expect(store.get('s-1')?.paused).toBe(true)
-    expect(asked[0]).toMatchObject({ sessionId: 'asst', toolName: 'mcp__claunes-assistant__update_schedule', input: { id: 's-1', paused: true } })
+    expect(asked[0]).toMatchObject({ sessionId: 'asst', toolName: 'mcp__dozer-assistant__update_schedule', input: { id: 's-1', paused: true } })
   })
 
   it('an unknown or deleted id returns the pointer to list_schedules; a missing id the usual text', async () => {

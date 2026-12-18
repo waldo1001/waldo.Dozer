@@ -21,7 +21,7 @@ const t = (n: number): string => `2026-11-17T10:00:${String(n % 60).padStart(2, 
 
 let base = ''
 beforeAll(() => {
-  base = mkdtempSync(join(tmpdir(), 'claunes-80b-'))
+  base = mkdtempSync(join(tmpdir(), 'dozer-80b-'))
 })
 afterAll(() => rmSync(base, { recursive: true, force: true }))
 let counter = 0
@@ -227,7 +227,7 @@ describe('archiveReplay and the export', () => {
 })
 
 describe('resumeState for a Copilot hit', () => {
-  const copilotAccount = account('/tmp/claunes-test/copilot')
+  const copilotAccount = account('/tmp/dozer-test/copilot')
   const profiles = [{ id: 'pk', name: 'Test-On-Copilot', accountId: 'k1', deletedAt: null }] as never
   const hit = (resumable: boolean) => ({ sessionId: `copilot-${ID}`, profileId: null, accountId: 'k1', projectPath: '/work/q', title: 't', startedAt: t(0), endedAt: null, turns: 1, snippet: '', attribution: 'exact' as const, resumable })
 
@@ -241,7 +241,7 @@ describe('resumeState for a Copilot hit', () => {
 
 describe('the provider tag (P9)', () => {
   it('hitAccount gives the live account of a hit, nothing for ~/.claude history, a deleted or an unknown account', () => {
-    const k = account('/tmp/claunes-test/copilot')
+    const k = account('/tmp/dozer-test/copilot')
     expect(hitAccount({ accountId: 'k1' }, [k])).toBe(k)
     expect(hitAccount({ accountId: 'claude-home' }, [k])).toBeUndefined()
     expect(hitAccount({ accountId: 'k1' }, [{ ...k, deletedAt: t(1) }])).toBeUndefined()

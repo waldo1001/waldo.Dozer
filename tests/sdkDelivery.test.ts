@@ -93,7 +93,7 @@ describe('the Options builders pass both delivery options', () => {
         claudePath: '/opt/claude',
         getAccount: () => account,
         loginShellPath: async () => '/usr/bin',
-        runFiles: createRunFiles({ root: join(mkdtempSync(join(tmpdir(), 'claunes-sdkdelivery-')), 'run') }),
+        runFiles: createRunFiles({ root: join(mkdtempSync(join(tmpdir(), 'dozer-sdkdelivery-')), 'run') }),
         cwd: () => '/fixture/chat-cwd'
       },
       'a1'

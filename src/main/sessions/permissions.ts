@@ -28,7 +28,7 @@ export function toResult(answer: PermissionAnswer, input: Record<string, unknown
       const sessionOnly = (options.suggestions ?? []).filter((update) => update.destination === 'session')
       return sessionOnly.length > 0 ? { behavior: 'allow', updatedInput: input, updatedPermissions: sessionOnly } : { behavior: 'allow', updatedInput: input }
     }
-    case 'allow_always': // slice 111 (B8): the grant is Claunes's own; nothing goes to the CLI's settings
+    case 'allow_always': // slice 111 (B8): the grant is Dozer's own; nothing goes to the CLI's settings
       return { behavior: 'allow', updatedInput: input }
     case 'deny':
       return { behavior: 'deny', message: answer.note ?? 'Denied by the user' }

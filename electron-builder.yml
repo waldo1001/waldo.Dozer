@@ -1,5 +1,5 @@
-appId: be.waldo.claunes.agents
-productName: Claunes Agents
+appId: be.waldo.dozer
+productName: Dozer
 # Package the Electron that npm installed (pinned, checksum-checked at install) instead of downloading it again from
 # GitHub releases, which answers 504 at times and broke CI and releases (decision 447).
 electronDist: node_modules/electron/dist
@@ -46,4 +46,4 @@ win:
     - target: dir
     - target: zip
   icon: resources/icon.png
-  artifactName: Claunes-Agents-${version}-win-${arch}.${ext}
+  artifactName: Dozer-${version}-win-${arch}.${ext}

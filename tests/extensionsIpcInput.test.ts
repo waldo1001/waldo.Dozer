@@ -16,11 +16,11 @@ const account = (over: Partial<Account> = {}): Account => ({ id: 'acc-1', label:
 /** Slice 19c: a stand-in for the plugin service; it records the account it was given and starts nothing. */
 let pluginCalls: { method: string; configDir: string; args: unknown[] }[]
 const pluginsStub = new Proxy({}, { get: (_t, method: string) => async (acct: Account, ...args: unknown[]) => (pluginCalls.push({ method, configDir: acct.configDir, args }), []) }) as never
-const api = () => createExtensionsApi({ getAccount: (id) => accounts.find((a) => a.id === id), env: { CLAUNES_HOME: home }, plugins: pluginsStub })
+const api = () => createExtensionsApi({ getAccount: (id) => accounts.find((a) => a.id === id), env: { DOZER_HOME: home }, plugins: pluginsStub })
 const server = { name: 'tool', transport: 'stdio' as const, command: 'npx', args: ['x'] }
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'claunes-ext-ipc-'))
+  home = mkdtempSync(join(tmpdir(), 'dozer-ext-ipc-'))
   accounts = [account({ configDir: join(home, 'accounts', 'acc-1', 'claude') }), account({ id: 'acc-gone', deletedAt: '2026-11-06T01:00:00.000Z' })]
   pluginCalls = []
 })
@@ -55,7 +55,7 @@ describe('the account id (renderer input is untrusted)', () => {
     expect(readdirSync(home)).toEqual([])
   })
 
-  it('there is no way to name ~/.claude: only the account folder under CLAUNES_HOME is ever written', async () => {
+  it('there is no way to name ~/.claude: only the account folder under DOZER_HOME is ever written', async () => {
     // A config dir, a path or a file name in the payload or the id changes nothing: the file is derived from the id of a live account.
     await expect(api().addMcpServer('acc-1', { ...server, configDir: '/Users/x/.claude', path: '/Users/x/.claude/x.json' } as never)).resolves.toHaveLength(1)
     expect(existsSync(join(home, 'accounts', 'acc-1', 'mcp-servers.json'))).toBe(true)

@@ -53,7 +53,7 @@ describe('handleAuthFailure', () => {
 describe('AuthService.markNeedsLogin', () => {
   let dir: string
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'claunes-auth-force-'))
+    dir = mkdtempSync(join(tmpdir(), 'dozer-auth-force-'))
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 

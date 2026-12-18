@@ -22,7 +22,7 @@ describe('endShellsOnQuit (T22)', () => {
   })
 
   it('endAll sends SIGHUP to each running shell and leaves exited ones alone', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-quit-'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-quit-'))
     const { spawn, ptys } = createFakeSpawn()
     const sessions = [makeSummary({ id: 's1', projectPath: dir }), makeSummary({ id: 's2', projectPath: dir })]
     const service = createTerminalService({

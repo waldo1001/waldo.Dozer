@@ -26,11 +26,11 @@ afterEach(async () => {
   for (const f of folders.splice(0)) rmSync(f, { recursive: true, force: true })
 })
 
-const CLAUNES = ['c1', 'c2', 'c3'].map((id) => summary({ id, status: 'idle' }))
+const DOZER = ['c1', 'c2', 'c3'].map((id) => summary({ id, status: 'idle' }))
 const IMPORTED = ['i1', 'i2', 'i3', 'i4', 'i5'].map((id) => summary({ id, origin: 'import', status: 'done' }))
 
 async function startHost(): Promise<RemoteHost> {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-wh-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-wh-'))
   folders.push(dir)
   const host = createRemoteHost({
     socketPath: join(dir, 'host.sock'),
@@ -38,8 +38,8 @@ async function startHost(): Promise<RemoteHost> {
     name: 'Mini',
     testCopy: false,
     dispatch: async (channel) => {
-      if (channel === 'sessions:list') return [...CLAUNES, ...IMPORTED]
-      if (channel === 'sessions:listOpen') return openSessions([...CLAUNES, ...IMPORTED])
+      if (channel === 'sessions:list') return [...DOZER, ...IMPORTED]
+      if (channel === 'sessions:listOpen') return openSessions([...DOZER, ...IMPORTED])
       if (channel === 'sessions:start') return 'started'
       throw new Error(`no ${channel}`)
     },
@@ -108,14 +108,14 @@ async function invoke(peer: Peer, channel: string, args: unknown[] = []): Promis
 }
 
 describe.skipIf(macOnly)('the host serves small lists and a watch role (127a)', () => {
-  it('an attached client sessions:list returns only the Claunes sessions of 3 Claunes and 5 imported', async () => {
+  it('an attached client sessions:list returns only the Dozer sessions of 3 Dozer and 5 imported', async () => {
     const host = await startHost()
     const { peer } = await connect(host)
     const result = await invoke(peer, 'sessions:list')
     expect(result.ok).toBe(true)
     const list = (result as { value: Array<{ id: string; origin: string }> }).value
     expect(list.map((s) => s.id)).toEqual(['c1', 'c2', 'c3'])
-    expect(list.every((s) => s.origin === 'claunes')).toBe(true)
+    expect(list.every((s) => s.origin === 'dozer')).toBe(true)
   })
 
   it('a watch client may call sessions:listOpen and ping; sessions:start is refused', async () => {
@@ -133,17 +133,17 @@ describe.skipIf(macOnly)('the host serves small lists and a watch role (127a)', 
     await peer.next((f) => f.t === 'ping')
   })
 
-  it('a watch client gets session:summary of a Claunes session, not of an imported one, and no other event', async () => {
+  it('a watch client gets session:summary of a Dozer session, not of an imported one, and no other event', async () => {
     const host = await startHost()
     const { peer } = await connect(host, 'watch')
     host.send('settings:changed', {})
     host.send('session:event', { sessionId: 'c1' })
     host.send('session:summary', IMPORTED[0])
-    host.send('session:summary', CLAUNES[0])
+    host.send('session:summary', DOZER[0])
     await peer.next((f) => f.t === 'event')
     await new Promise((r) => setTimeout(r, 100))
     const events = peer.frames.filter((f) => f.t === 'event')
-    expect(events).toEqual([{ t: 'event', event: 'session:summary', payload: JSON.parse(JSON.stringify(CLAUNES[0])) }])
+    expect(events).toEqual([{ t: 'event', event: 'session:summary', payload: JSON.parse(JSON.stringify(DOZER[0])) }])
   })
 
   it('an attached client still gets every forwarded event', async () => {
@@ -183,10 +183,10 @@ describe.skipIf(macOnly)('the host serves small lists and a watch role (127a)', 
   it('hostClientCount() of the running instance counts a watch client, so the host stays silent for it', async () => {
     const home = mkdtempSync(join('/tmp', 'cl-wh-'))
     folders.push(home)
-    const saved = { home: process.env['CLAUNES_HOME'], copy: process.env['CLAUNES_TEST_COPY'], serve: process.env['CLAUNES_REMOTE_HOST'] }
-    process.env['CLAUNES_HOME'] = home
-    process.env['CLAUNES_TEST_COPY'] = '1'
-    process.env['CLAUNES_REMOTE_HOST'] = '1'
+    const saved = { home: process.env['DOZER_HOME'], copy: process.env['DOZER_TEST_COPY'], serve: process.env['DOZER_REMOTE_HOST'] }
+    process.env['DOZER_HOME'] = home
+    process.env['DOZER_TEST_COPY'] = '1'
+    process.env['DOZER_REMOTE_HOST'] = '1'
     try {
       expect(hostClientCount()).toBe(0)
       startRemoteHost()
@@ -200,7 +200,7 @@ describe.skipIf(macOnly)('the host serves small lists and a watch role (127a)', 
       expect(hostClientCount()).toBe(1)
     } finally {
       await stopRemoteHost()
-      for (const [key, value] of [['CLAUNES_HOME', saved.home], ['CLAUNES_TEST_COPY', saved.copy], ['CLAUNES_REMOTE_HOST', saved.serve]] as const) {
+      for (const [key, value] of [['DOZER_HOME', saved.home], ['DOZER_TEST_COPY', saved.copy], ['DOZER_REMOTE_HOST', saved.serve]] as const) {
         if (value === undefined) delete process.env[key]
         else process.env[key] = value
       }

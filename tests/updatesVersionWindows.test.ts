@@ -13,14 +13,14 @@ describe('updatesAllowed on win32 (slice 130 B1: windowsUpdateRefusal decides no
   })
   it('linux is false; darwin is as before', () => {
     expect(updatesAllowed({ isPackaged: true, exePath: `${DIR}\\Claunes Agents.exe`, env, platform: 'linux' })).toBe(false)
-    const exe = '/Applications/Claunes Agents.app/Contents/MacOS/Claunes Agents'
+    const exe = '/Applications/Dozer.app/Contents/MacOS/Dozer'
     expect(updatesAllowed({ isPackaged: true, exePath: exe, env: {}, platform: 'darwin' })).toBe(true)
-    expect(updatesAllowed({ isPackaged: true, exePath: exe, env: { CLAUNES_TEST_COPY: '1' }, platform: 'darwin' })).toBe(false)
+    expect(updatesAllowed({ isPackaged: true, exePath: exe, env: { DOZER_TEST_COPY: '1' }, platform: 'darwin' })).toBe(false)
   })
 })
 
 describe('updateSeams on win32', () => {
   it('returns the no-seam value', () => {
-    expect(updateSeams({ CLAUNES_TEST_COPY: '1', CLAUNES_UPDATE_TARGET: 'C:\\x', CLAUNES_UPDATE_GH: 'gh' }, 'C:\\Users\\a', 'win32')).toEqual({ skipGatekeeper: false, noOpen: false })
+    expect(updateSeams({ DOZER_TEST_COPY: '1', DOZER_UPDATE_TARGET: 'C:\\x', DOZER_UPDATE_GH: 'gh' }, 'C:\\Users\\a', 'win32')).toEqual({ skipGatekeeper: false, noOpen: false })
   })
 })

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { makeProjectsRepo, makeSessionsRepo } from '../src/main/db/repositories'
 import { busySessions } from '../src/main/overview/quitGuard'
 import { createSpacesService } from '../src/main/spaces/service'
@@ -16,13 +16,13 @@ const frame = (subtype: string, over: Record<string, unknown>): SDKMessage => ({
 const PROJECT = '/w/slice101-project'
 
 let dir: string | undefined
-let cdb: ClaunesDb | undefined
+let cdb: DozerDb | undefined
 
 // The stored rows come from the real SQLite repository, as in the app: `runningTasks` is not a column, so it is lost on a write.
 // (The harness's in-memory repository spreads the whole summary, which would hide the bug.)
 async function started() {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-list101-'))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-list101-'))
+  cdb = openDatabase(join(dir, 'dozer.db'))
   const h = createHarness([makeProfile()], [makeAccount()], { repository: makeSessionsRepo(cdb) })
   const summary = await h.manager.start({ profileId: 'p1', projectPath: PROJECT, firstMessage: 'hi' })
   const run = h.runs[h.runs.length - 1]!

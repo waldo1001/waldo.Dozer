@@ -22,12 +22,12 @@ interface Opts {
 
 /** A fake app: every binary is a copy of process.execPath (single arch, the host's). */
 function fakeApp(o: Opts = {}): string {
-  const root = mkdtempSync(join(tmpdir(), 'claunes-arch-'))
+  const root = mkdtempSync(join(tmpdir(), 'dozer-arch-'))
   dirs.push(root)
-  const app = join(root, 'Claunes Agents.app')
+  const app = join(root, 'Dozer.app')
   const unpacked = join(app, 'Contents/Resources/app.asar.unpacked/node_modules')
   mkdirSync(join(app, 'Contents/MacOS'), { recursive: true })
-  copyFileSync(process.execPath, join(app, 'Contents/MacOS/Claunes Agents'))
+  copyFileSync(process.execPath, join(app, 'Contents/MacOS/Dozer'))
   const cliDir = join(unpacked, '@anthropic-ai', pkg(o.cliArch ?? HOST))
   mkdirSync(cliDir, { recursive: true })
   copyFileSync(process.execPath, join(cliDir, 'claude'))

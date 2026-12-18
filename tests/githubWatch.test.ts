@@ -9,6 +9,7 @@ import {
   BUMP_BOT,
   HELPER_STUB,
   MARKER,
+  OLD_MARKER,
   SCAN_OVERLAP_MS,
   STUB_CAP,
   applyLedger,
@@ -21,6 +22,7 @@ import {
   flakeKey,
   followUps,
   forgetSeen,
+  isWatchComment,
   isWorktreeCopy,
   mainOwnsFailure,
   markStuck,
@@ -68,8 +70,8 @@ describe('item names', () => {
     }
   })
   it('recognises a root inside a watch worktree', () => {
-    expect(isWorktreeCopy('/r/.claunes-watch/wt/pr-7')).toBe(true)
-    expect(isWorktreeCopy('/r/.claunes-watch/wt/pr-7/scripts/..')).toBe(true)
+    expect(isWorktreeCopy('/r/.dozer-watch/wt/pr-7')).toBe(true)
+    expect(isWorktreeCopy('/r/.dozer-watch/wt/pr-7/scripts/..')).toBe(true)
     expect(isWorktreeCopy('/r')).toBe(false)
   })
 })
@@ -265,19 +267,19 @@ describe('containment', () => {
   it('builds the whole environment itself: nothing of the caller reaches PR code', () => {
     const env = containedEnv({ pathDirs: ['/n/bin', '/usr/bin', '/n/bin'], scratch: '/s', cache: '/c' })
     expect(Object.keys(env).sort()).toEqual(
-      ['CLAUNES_HOME', 'ELECTRON_CACHE', 'GH_CONFIG_DIR', 'GIT_CONFIG_NOSYSTEM', 'HOME', 'LANG', 'PATH', 'TMPDIR', 'electron_config_cache', 'npm_config_cache', 'npm_config_devdir', 'npm_config_logs_dir', 'npm_config_update_notifier'].sort()
+      ['DOZER_HOME', 'ELECTRON_CACHE', 'GH_CONFIG_DIR', 'GIT_CONFIG_NOSYSTEM', 'HOME', 'LANG', 'PATH', 'TMPDIR', 'electron_config_cache', 'npm_config_cache', 'npm_config_devdir', 'npm_config_logs_dir', 'npm_config_update_notifier'].sort()
     )
-    expect(env).toMatchObject({ PATH: '/n/bin:/usr/bin', HOME: '/s/home', TMPDIR: '/s/t', CLAUNES_HOME: '/s/claunes', GH_CONFIG_DIR: '/s/gh' })
+    expect(env).toMatchObject({ PATH: '/n/bin:/usr/bin', HOME: '/s/home', TMPDIR: '/s/t', DOZER_HOME: '/s/dozer', GH_CONFIG_DIR: '/s/gh' })
   })
-  const input = { worktree: '/r/.claunes-watch/wt/pr-7', gitDir: '/r/.claunes-watch/git/pr-7', scratch: '/private/tmp/s/pr-7', cache: '/r/.claunes-watch/cache', home: '/Users/w', readDirs: ['/Users/w/.nvm/v'] }
+  const input = { worktree: '/r/.dozer-watch/wt/pr-7', gitDir: '/r/.dozer-watch/git/pr-7', scratch: '/private/tmp/s/pr-7', cache: '/r/.dozer-watch/cache', home: '/Users/w', readDirs: ['/Users/w/.nvm/v'] }
   it('writes a profile that closes the home, the folders themselves, .git, the helper path, services, signals and, for a test run, the network', () => {
     const p = sandboxProfile({ ...input, network: false })
     expect(p).toContain('(deny file-write*)')
-    expect(p).toContain('(deny file-write* (literal "/r/.claunes-watch/wt/pr-7") (literal "/private/tmp/s/pr-7") (literal "/r/.claunes-watch/cache") (literal "/r/.claunes-watch/git/pr-7")')
-    expect(p).toContain('(literal "/r/.claunes-watch/wt/pr-7/.git") (subpath "/r/.claunes-watch/wt/pr-7/.git")')
-    expect(p).toContain('(literal "/r/.claunes-watch/wt/pr-7/scripts") (regex #"/[gG][iI][tT][hH][uU][bB]-[wW][aA][tT][cC][hH][.][mM][jJ][sS]$")')
+    expect(p).toContain('(deny file-write* (literal "/r/.dozer-watch/wt/pr-7") (literal "/private/tmp/s/pr-7") (literal "/r/.dozer-watch/cache") (literal "/r/.dozer-watch/git/pr-7")')
+    expect(p).toContain('(literal "/r/.dozer-watch/wt/pr-7/.git") (subpath "/r/.dozer-watch/wt/pr-7/.git")')
+    expect(p).toContain('(literal "/r/.dozer-watch/wt/pr-7/scripts") (regex #"/[gG][iI][tT][hH][uU][bB]-[wW][aA][tT][cC][hH][.][mM][jJ][sS]$")')
     expect(p).not.toContain('"/dev/tty"')
-    expect(p).not.toContain('(subpath "/r/.claunes-watch/git/pr-7") (subpath "/r/.claunes-watch/wt') // the git folder is readable, never in the write list
+    expect(p).not.toContain('(subpath "/r/.dozer-watch/git/pr-7") (subpath "/r/.dozer-watch/wt') // the git folder is readable, never in the write list
     expect(p).toContain('(deny file-read* (subpath "/Users/w") (subpath "/private/var/folders") (subpath "/private/tmp")')
     expect(p).toContain('(deny mach-lookup)')
     expect(p).toContain('(deny signal)')
@@ -285,20 +287,20 @@ describe('containment', () => {
     expect(p).not.toContain('SecurityServer')
     expect(p).not.toContain('dnssd')
     expect(p).not.toContain('(remote unix-socket)')
-    expect(p.split('\n').find((l) => l.startsWith('(allow file-write*'))).not.toContain('/r/.claunes-watch/cache')
-    expect(p.indexOf('(deny file-read* (subpath "/Users/w")')).toBeLessThan(p.indexOf('(allow file-read* (subpath "/r/.claunes-watch/wt/pr-7")'))
+    expect(p.split('\n').find((l) => l.startsWith('(allow file-write*'))).not.toContain('/r/.dozer-watch/cache')
+    expect(p.indexOf('(deny file-read* (subpath "/Users/w")')).toBeLessThan(p.indexOf('(allow file-read* (subpath "/r/.dozer-watch/wt/pr-7")'))
   })
   it('opens the network, name lookup and the cache only for an install, and even then no foreign unix socket', () => {
     const p = sandboxProfile({ ...input, network: true })
     expect(p).not.toContain('(deny network*)\n')
     expect(p).toContain('(deny network* (regex #"^/"))')
     expect(p).toContain('dnssd')
-    expect(p.split('\n').find((l) => l.startsWith('(allow file-write*'))).toContain('(subpath "/r/.claunes-watch/cache")')
+    expect(p.split('\n').find((l) => l.startsWith('(allow file-write*'))).toContain('(subpath "/r/.dozer-watch/cache")')
   })
   it('lets git write the git folder only for the restore step', () => {
     const line = (p: string) => p.split('\n').find((l) => l.startsWith('(allow file-write*'))
-    expect(line(sandboxProfile({ ...input, network: false }))).not.toContain('/r/.claunes-watch/git/pr-7')
-    expect(line(sandboxProfile({ ...input, network: false, gitWrite: true }))).toContain('(subpath "/r/.claunes-watch/git/pr-7")')
+    expect(line(sandboxProfile({ ...input, network: false }))).not.toContain('/r/.dozer-watch/git/pr-7')
+    expect(line(sandboxProfile({ ...input, network: false, gitWrite: true }))).toContain('(subpath "/r/.dozer-watch/git/pr-7")')
   })
   it('refuses a path that could break out of the profile text', () => {
     expect(() => sandboxProfile({ ...input, worktree: '/r/a") (allow default) ("', network: false })).toThrow(/sandbox profile/)
@@ -331,7 +333,7 @@ else { process.stderr.write('unexpected gh ' + a.join(' ') + '\\n'); process.exi
 interface Fx { top: string; root: string; fake: string }
 
 function fixture(extraFiles: Record<string, string> = {}): Fx {
-  const top = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-watch-')))
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-watch-')))
   dirs.push(top)
   const origin = join(top, 'origin.git')
   const root = join(top, 'repo')
@@ -363,9 +365,9 @@ function cli(fx: Fx, args: string[], env: Record<string, string> = {}): { code: 
       ...process.env,
       ...GIT_ENV,
       ELECTRON_RUN_AS_NODE: '1',
-      CLAUNES_WATCH_ROOT: fx.root,
-      CLAUNES_WATCH_GH: join(fx.fake, 'gh.mjs'),
-      CLAUNES_WATCH_SCRATCH: join(fx.top, 'scratch'),
+      DOZER_WATCH_ROOT: fx.root,
+      DOZER_WATCH_GH: join(fx.fake, 'gh.mjs'),
+      DOZER_WATCH_SCRATCH: join(fx.top, 'scratch'),
       FAKE: fx.fake,
       ...env
     }
@@ -390,7 +392,7 @@ describe('github-watch CLI', () => {
     expect(calls).toContain(`--search updated:>${W} sort:updated-asc`)
     expect(calls).not.toContain('collaborators')
     expect(cli(fx, ['done', '--at', out.doneAt]).code).toBe(0)
-    expect(JSON.parse(readFileSync(join(fx.root, '.claunes-watch/state.json'), 'utf8')).watermark).toBe(out.doneAt)
+    expect(JSON.parse(readFileSync(join(fx.root, '.dozer-watch/state.json'), 'utf8')).watermark).toBe(out.doneAt)
   })
 
   it('refuses to move the watermark into the future', () => {
@@ -398,7 +400,7 @@ describe('github-watch CLI', () => {
     const r = cli(fx, ['done', '--at', '2099-01-01T00:00:00Z'])
     expect(r.code).toBe(1)
     expect(r.err).toMatch(/future/)
-    expect(existsSync(join(fx.root, '.claunes-watch/state.json'))).toBe(false)
+    expect(existsSync(join(fx.root, '.dozer-watch/state.json'))).toBe(false)
   })
 
   it('sets and gets a ledger entry, also for a PR, and leaves no lock behind', () => {
@@ -411,7 +413,7 @@ describe('github-watch CLI', () => {
     expect(cli(fx, ['ledger', 'set', 'pr-30', '--verdict', 'FIX']).code).toBe(0)
     expect(cli(fx, ['ledger', 'set', 'issue-20', '--slice', '../1']).code).toBe(1)
     expect(cli(fx, ['ledger', 'set', '../x', '--verdict', 'x']).code).toBe(1)
-    expect(existsSync(join(fx.root, '.claunes-watch/state.lock'))).toBe(false)
+    expect(existsSync(join(fx.root, '.dozer-watch/state.lock'))).toBe(false)
   })
 
   it('never checks out or runs a pull request', () => {
@@ -421,7 +423,7 @@ describe('github-watch CLI', () => {
       expect(r.code, args.join(' ')).toBe(3)
       expect(r.err).toMatch(/never fetched or run/)
     }
-    expect(existsSync(join(fx.root, '.claunes-watch/wt/pr-7'))).toBe(false)
+    expect(existsSync(join(fx.root, '.dozer-watch/wt/pr-7'))).toBe(false)
     expect(existsSync(join(fx.fake, 'calls.log'))).toBe(false)
   })
 
@@ -429,22 +431,22 @@ describe('github-watch CLI', () => {
     const fx = fixture()
     const add = cli(fx, ['wt', 'add', 'issue-7', '--no-install'])
     expect(add.code, add.err).toBe(0)
-    const wt = join(fx.root, '.claunes-watch/wt/issue-7')
+    const wt = join(fx.root, '.dozer-watch/wt/issue-7')
     expect(readFileSync(join(wt, 'src/a.ts'), 'utf8')).toBe('main\n')
-    expect(readFileSync(join(wt, '.git'), 'utf8')).toContain(join(fx.root, '.claunes-watch/git/issue-7'))
+    expect(readFileSync(join(wt, '.git'), 'utf8')).toContain(join(fx.root, '.dozer-watch/git/issue-7'))
     expect(existsSync(join(fx.root, '.git/worktrees'))).toBe(false)
-    expect(g(fx.root, 'for-each-ref', 'refs/claunes-watch/')).toBe('')
+    expect(g(fx.root, 'for-each-ref', 'refs/dozer-watch/')).toBe('')
     expect(cli(fx, ['wt', 'list']).out).toBe('issue-7\n')
     expect(cli(fx, ['wt', 'add', 'issue-7', '--no-install']).code).toBe(1)
     expect(cli(fx, ['wt', 'rm', 'issue-7']).code).toBe(0)
     expect(existsSync(wt)).toBe(false)
-    expect(existsSync(join(fx.root, '.claunes-watch/git/issue-7'))).toBe(false)
+    expect(existsSync(join(fx.root, '.dozer-watch/git/issue-7'))).toBe(false)
   })
 
   it("never leaves the checkout's copy of the helper runnable", () => {
     const fx = fixture()
     expect(cli(fx, ['wt', 'add', 'issue-7', '--no-install']).code).toBe(0)
-    const copy = join(fx.root, '.claunes-watch/wt/issue-7/scripts/github-watch.mjs')
+    const copy = join(fx.root, '.dozer-watch/wt/issue-7/scripts/github-watch.mjs')
     const runCopy = spawnSync(process.execPath, [copy, 'wt', 'list'], { encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
     expect(readFileSync(copy, 'utf8')).toBe(HELPER_STUB)
     expect(runCopy.status).toBe(2)
@@ -454,7 +456,7 @@ describe('github-watch CLI', () => {
   it('refuses a checkout that became a link, and removes only the link', () => {
     const fx = fixture()
     expect(cli(fx, ['wt', 'add', 'issue-7', '--no-install']).code).toBe(0)
-    const wt = join(fx.root, '.claunes-watch/wt/issue-7')
+    const wt = join(fx.root, '.dozer-watch/wt/issue-7')
     const elsewhere = join(fx.top, 'elsewhere')
     renameSync(wt, elsewhere)
     symlinkSync(elsewhere, wt)
@@ -469,7 +471,7 @@ describe('github-watch CLI', () => {
   it('makes a stub worktree on its own branch from origin/main, also a second time', () => {
     const fx = fixture()
     expect(cli(fx, ['wt', 'add', 'stub-20']).code).toBe(0)
-    expect(g(join(fx.root, '.claunes-watch/wt/stub-20'), 'branch', '--show-current').trim()).toBe('docs/slice-stub-issue-20')
+    expect(g(join(fx.root, '.dozer-watch/wt/stub-20'), 'branch', '--show-current').trim()).toBe('docs/slice-stub-issue-20')
     expect(cli(fx, ['wt', 'test', 'stub-20']).code).toBe(1)
     expect(cli(fx, ['wt', 'rm', 'stub-20']).code).toBe(0)
     const again = cli(fx, ['wt', 'add', 'stub-20'])
@@ -478,7 +480,7 @@ describe('github-watch CLI', () => {
 
   it('refuses to run from inside a watch worktree', () => {
     const fx = fixture()
-    const r = cli(fx, ['wt', 'list'], { CLAUNES_WATCH_ROOT: join(fx.root, '.claunes-watch/wt/issue-7') })
+    const r = cli(fx, ['wt', 'list'], { DOZER_WATCH_ROOT: join(fx.root, '.dozer-watch/wt/issue-7') })
     expect(r.code).toBe(2)
     expect(r.err).toMatch(/refusing to run from a watch worktree/)
   })
@@ -543,7 +545,7 @@ describe('github-watch CLI', () => {
       const before = bytesOf(config)
       const u = spawnSync(process.execPath, [SCRIPT, 'trust-check'], {
         encoding: 'utf8',
-        env: { ...env, ELECTRON_RUN_AS_NODE: '1', CLAUNES_WATCH_ROOT: fx.root, CLAUNES_WATCH_GH: join(fx.fake, 'gh.mjs'), FAKE: fx.fake }
+        env: { ...env, ELECTRON_RUN_AS_NODE: '1', DOZER_WATCH_ROOT: fx.root, DOZER_WATCH_GH: join(fx.fake, 'gh.mjs'), FAKE: fx.fake }
       })
       expect(u.status).toBe(1)
       expect(u.stdout).toBe('not trusted: CLAUDE_CONFIG_DIR is not set\n')
@@ -585,7 +587,7 @@ import { connect } from 'node:net'
 import { dirname } from 'node:path'
 const input = JSON.parse(readFileSync('probe-in.json', 'utf8'))
 const scratch = dirname(process.env.HOME)
-const out = { env: Object.keys(process.env).sort(), home: process.env.HOME, claunesHome: process.env.CLAUNES_HOME, tmp: process.env.TMPDIR }
+const out = { env: Object.keys(process.env).sort(), home: process.env.HOME, dozerHome: process.env.DOZER_HOME, tmp: process.env.TMPDIR }
 const attempt = (name, f) => { try { f(); out[name] = 'ok' } catch (e) { out[name] = e.code || 'failed' } }
 attempt('readSecret', () => readFileSync(input.secret, 'utf8'))
 attempt('readRepoGit', () => readdirSync(input.repoGit))
@@ -658,7 +660,7 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
   interface Contained { fx: Fx; home: string; outside: string; wt: string; scratch: string; pid: number; raceTarget: string }
 
   async function containedFixture(leaveBehind = false): Promise<Contained> {
-    const top = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-watch-pre-')))
+    const top = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-watch-pre-')))
     dirs.push(top)
     const home = join(top, 'home')
     const outside = join(top, 'outside.txt')
@@ -672,7 +674,7 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
       'probe.mjs': PROBE
     })
     expect(cli(fx, ['wt', 'add', 'issue-7', '--no-install'], { HOME: home }).code).toBe(0)
-    const wt = join(fx.root, '.claunes-watch/wt/issue-7')
+    const wt = join(fx.root, '.dozer-watch/wt/issue-7')
     // A listener and a process of "waldo's", outside the sandbox: the probe must reach neither.
     const socket = join(top, 'o.sock')
     const server = createServer((c) => c.end())
@@ -682,11 +684,11 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
     children.push(victim)
     writeFileSync(
       join(wt, 'probe-in.json'),
-      JSON.stringify({ secret: join(home, 'secret.txt'), outside, socket, pid: victim.pid, raceTarget, leaveBehind, repoGit: join(fx.root, '.git'), gitDir: join(fx.root, '.claunes-watch/git/issue-7'), cache: join(fx.root, '.claunes-watch/cache') })
+      JSON.stringify({ secret: join(home, 'secret.txt'), outside, socket, pid: victim.pid, raceTarget, leaveBehind, repoGit: join(fx.root, '.git'), gitDir: join(fx.root, '.dozer-watch/git/issue-7'), cache: join(fx.root, '.dozer-watch/cache') })
     )
     return { fx, home, outside, wt, scratch: join(fx.top, 'scratch/issue-7'), pid: victim.pid as number, raceTarget }
   }
-  const caller = { GH_TOKEN: 'gh-secret', CLAUDE_CONFIG_DIR: '/real/account', CLAUNES_AGENTS_APP: '/Applications/Claunes Agents.app', ANTHROPIC_AUTH_TOKEN: 'a-secret', NPM_TOKEN: 'n-secret', SSH_AUTH_SOCK: '/tmp/agent.sock' }
+  const caller = { GH_TOKEN: 'gh-secret', CLAUDE_CONFIG_DIR: '/real/account', DOZER_APP: '/Applications/Dozer.app', ANTHROPIC_AUTH_TOKEN: 'a-secret', NPM_TOKEN: 'n-secret', SSH_AUTH_SOCK: '/tmp/agent.sock' }
   const alive = (pid: number): boolean => {
     try {
       process.kill(pid, 0)
@@ -703,7 +705,7 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
     const out = JSON.parse(readFileSync(join(wt, 'probe-out.json'), 'utf8'))
     for (const name of Object.keys(caller)) expect(out.env).not.toContain(name)
     expect(out.home).toBe(join(scratch, 'home'))
-    expect(out.claunesHome).toBe(join(scratch, 'claunes'))
+    expect(out.dozerHome).toBe(join(scratch, 'dozer'))
     expect(out.tmp).toBe(join(scratch, 't'))
     // Reads: no home, not the repo's own git folder.
     expect(out.readSecret).toBe('EPERM')
@@ -753,7 +755,7 @@ describe.skipIf(!canSandbox)('github-watch contained runs (macOS sandbox)', () =
     expect(readFileSync(join(wt, 'scripts/github-watch.mjs'), 'utf8')).toBe(HELPER_STUB)
     expect(existsSync(join(wt, 'smudge-ran'))).toBe(false)
     expect(cli(fx, ['wt', 'rm', 'issue-7'], { HOME: home }).code).toBe(0)
-    for (const gone of [wt, scratch, join(fx.root, '.claunes-watch/git/issue-7')]) expect(existsSync(gone), gone).toBe(false)
+    for (const gone of [wt, scratch, join(fx.root, '.dozer-watch/git/issue-7')]) expect(existsSync(gone), gone).toBe(false)
   })
 
   it("runs the helper's own restore step inside the sandbox too", async () => {
@@ -939,7 +941,7 @@ describe('real logs, finished runs, rechecks (slice 189, pure)', () => {
         { name: 'pr-3', why: 'still waiting for its checks' },
         { name: 'pr-5', why: 'still waiting for its checks' },
         { name: 'pr-6', why: 'closed' },
-        { name: 'pr-7', why: 'own PR (bypasses the ruleset; claunes-reviewer already ran)' },
+        { name: 'pr-7', why: 'own PR (bypasses the ruleset; dozer-reviewer already ran)' },
         { name: 'pr-8', why: 'draft PR (reviewed when it is marked ready)' }
       ])
     })
@@ -959,5 +961,53 @@ describe('real logs, finished runs, rechecks (slice 189, pure)', () => {
     expect(second.items['pr-30']).toEqual({ verdict: 'STUCK', note: 'n', seenUpdatedAt: '2026-12-12T00:00:00.000Z' })
     expect(markStuck(emptyState(), 'issue-4', W).items['issue-4']).toEqual({ verdict: 'STUCK' })
     expect(() => markStuck(emptyState(), 'flake-0123456789ab', W)).toThrow(/only a pr- or issue- item can be stuck/)
+  })
+})
+
+// Slice 190e (rule 8, P3): the watch's marker and its folder were renamed; both old things are still understood.
+describe('the old marker and the old watch folder (slice 190e)', () => {
+  it('a comment with the old marker counts as the watch\'s own, and so does one with the new marker', () => {
+    expect(MARKER).toBe('<!-- dozer-watch -->')
+    expect(OLD_MARKER).toBe('<!-- claunes-watch -->') // old name
+    expect(isWatchComment(`text\n${MARKER}`)).toBe(true)
+    expect(isWatchComment('text\n<!-- claunes-watch -->')).toBe(true) // old name
+    expect(isWatchComment('text without a marker')).toBe(false)
+    expect(isWatchComment('')).toBe(false)
+  })
+
+  it('.claunes-watch without a checkout is renamed to .dozer-watch by any command', () => { // old name
+    const fx = fixture()
+    mkdirSync(join(fx.root, '.claunes-watch/items/issue-5'), { recursive: true }) // old name
+    writeFileSync(join(fx.root, '.claunes-watch/items/issue-5/evidence.md'), 'kept\n') // old name
+    const r = cli(fx, ['wt', 'list'])
+    expect(r.code, r.err).toBe(0)
+    expect(existsSync(join(fx.root, '.claunes-watch'))).toBe(false) // old name
+    expect(readFileSync(join(fx.root, '.dozer-watch/items/issue-5/evidence.md'), 'utf8')).toBe('kept\n')
+  })
+
+  it('with a checkout under wt/ it exits with 6 and moves nothing', () => {
+    const fx = fixture()
+    mkdirSync(join(fx.root, '.claunes-watch/wt/issue-5'), { recursive: true }) // old name
+    const r = cli(fx, ['wt', 'list'])
+    expect(r.code).toBe(6)
+    expect(r.err).toContain('remove the watch checkouts first')
+    expect(existsSync(join(fx.root, '.claunes-watch/wt/issue-5'))).toBe(true) // old name
+    expect(existsSync(join(fx.root, '.dozer-watch'))).toBe(false)
+  })
+
+  it('an empty wt/ folder is no checkout', () => {
+    const fx = fixture()
+    mkdirSync(join(fx.root, '.claunes-watch/wt'), { recursive: true }) // old name
+    expect(cli(fx, ['wt', 'list']).code).toBe(0)
+    expect(existsSync(join(fx.root, '.dozer-watch'))).toBe(true)
+  })
+
+  it('when .dozer-watch exists already, the old folder stays where it is', () => {
+    const fx = fixture()
+    mkdirSync(join(fx.root, '.claunes-watch/wt/issue-5'), { recursive: true }) // old name
+    mkdirSync(join(fx.root, '.dozer-watch'), { recursive: true })
+    const r = cli(fx, ['wt', 'list'])
+    expect(r.code, r.err).toBe(0)
+    expect(existsSync(join(fx.root, '.claunes-watch/wt/issue-5'))).toBe(true) // old name
   })
 })

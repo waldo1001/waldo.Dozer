@@ -83,7 +83,7 @@ interface Scratch {
 
 // The two constant files come from the repo with their constants set to the fixture's pins, so the tests do not move with a real bump.
 function scratch(opts: { pins?: Record<string, string>; data?: Data } = {}): Scratch {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-bump-agents-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-bump-agents-'))
   dirs.push(dir)
   const all = { ...PINS, ...OPTIONAL_PINS, ...opts.pins }
   const optional = Object.fromEntries(Object.entries(all).filter(([k]) => k in OPTIONAL_PINS))

@@ -128,7 +128,7 @@ function needsYou(s: Pick<SessionSummary, 'status' | 'usageLimit'>): boolean {
 
 /** The count on the sidebar pill and on the Needs me only button, from the overview summaries. */
 export function needsYouCount(summaries: readonly SessionSummary[]): number {
-  return summaries.filter((s) => s.origin === 'claunes' && s.trashedAt === undefined && needsYou(s)).length
+  return summaries.filter((s) => s.origin === 'dozer' && s.trashedAt === undefined && needsYou(s)).length
 }
 
 /** Hotfix 105: the running tasks of a session that is not Done (the live overlay of slices 98 and 101). */
@@ -194,7 +194,7 @@ export function toBrainModel(input: BrainInput): BrainModelInput {
   )
   const shown = summaries
     .filter((s) => {
-      if (s.origin !== 'claunes' || s.trashedAt !== undefined) return false
+      if (s.origin !== 'dozer' || s.trashedAt !== undefined) return false
       if (s.status !== 'done') return true
       const seen = doneSeenAt[s.id]
       return seen !== undefined && now - seen < DONE_FADE_MS

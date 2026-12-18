@@ -264,6 +264,29 @@ describe.skipIf(process.platform === 'win32')('moveDataFolder (slice 190c)', () 
       expect(readFileSync(NEW, 'utf8')).toBe('x')
       expect(existsSync(OLD)).toBe(false)
     })
+
+    // Review of 190c (decision 2194): a link at NEW is followed; `done` only when it leads to a folder.
+    it('P19: OLD missing and NEW a link to a folder: done, nothing changes', () => {
+      const elsewhere = join(root, 'elsewhere')
+      mkdirSync(elsewhere)
+      symlinkSync(elsewhere, NEW, 'dir')
+      expect(moveDataFolder(deps())).toEqual({ kind: 'done' })
+      expect(existsSync(OLD)).toBe(false)
+    })
+
+    it('P19: OLD missing and NEW a link to a plain file: the same refusal as a plain file', () => {
+      writeFileSync(join(root, 'afile'), 'x')
+      symlinkSync(join(root, 'afile'), NEW)
+      expect(moveDataFolder(deps())).toEqual({ kind: 'refused', text: 'The data folder could not be moved: ~/.dozer is not a folder. Nothing was changed.' })
+      expect(existsSync(OLD)).toBe(false)
+    })
+
+    it('P19: OLD missing and NEW a link to nothing: the same refusal', () => {
+      symlinkSync(join(root, 'gone'), NEW)
+      expect(moveDataFolder(deps())).toEqual({ kind: 'refused', text: 'The data folder could not be moved: ~/.dozer is not a folder. Nothing was changed.' })
+      expect(lstatSync(NEW).isSymbolicLink()).toBe(true)
+      expect(existsSync(OLD)).toBe(false)
+    })
   })
 
   describe('step 2: the checkpoint', () => {

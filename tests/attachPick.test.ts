@@ -8,7 +8,7 @@ import { MAX_ATTACHMENT_DATA_URL_LENGTH, parseAttachments, parseNewSessionReques
 let dir = ''
 const at = (name: string): string => join(dir, name)
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-pick-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-pick-'))
   writeFileSync(at('a.txt'), 'hello')
   writeFileSync(at('c.txt'), 'only for the grant test')
   writeFileSync(at('b.zip'), Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]))
@@ -32,12 +32,12 @@ describe('pickFiles', () => {
     const files = await pickFiles({ env: {}, showOpenDialog: async () => ({ canceled: false, filePaths: [dir, at('a.txt')] }) })
     expect(files.map((f) => f.name)).toEqual(['a.txt'])
   })
-  it('CLAUNES_FAKE_PICK is used only when CLAUNES_FAKE_SDK=1 and then no dialog opens', async () => {
+  it('DOZER_FAKE_PICK is used only when DOZER_FAKE_SDK=1 and then no dialog opens', async () => {
     const showOpenDialog = vi.fn(async () => ({ canceled: true, filePaths: [] }))
-    const fake = await pickFiles({ env: { CLAUNES_FAKE_SDK: '1', CLAUNES_FAKE_PICK: `${at('a.txt')},${at('b.zip')}` }, showOpenDialog })
+    const fake = await pickFiles({ env: { DOZER_FAKE_SDK: '1', DOZER_FAKE_PICK: `${at('a.txt')},${at('b.zip')}` }, showOpenDialog })
     expect(fake.map((f) => f.name)).toEqual(['a.txt', 'b.zip'])
     expect(showOpenDialog).not.toHaveBeenCalled()
-    const real = await pickFiles({ env: { CLAUNES_FAKE_PICK: at('a.txt') }, showOpenDialog })
+    const real = await pickFiles({ env: { DOZER_FAKE_PICK: at('a.txt') }, showOpenDialog })
     expect(real).toEqual([])
     expect(showOpenDialog).toHaveBeenCalledTimes(1)
   })

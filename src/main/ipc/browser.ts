@@ -1,12 +1,12 @@
 import { openableUrl } from '../../shared/browser'
-import type { BrowserBounds, ClaunesApi } from '../../shared/contracts'
+import type { BrowserBounds, DozerApi } from '../../shared/contracts'
 import { browserPages } from '../browser/instance'
 import type { BrowserPages } from '../browser/pages'
 import { parseId } from '../sessions/validate'
 import { registerMethod } from './registry'
 
 /** Slice 112: the `browser` group. The renderer is untrusted input: every argument is validated here, the pages never see a raw value. */
-export function browserHandlers(pages: () => BrowserPages): ClaunesApi['browser'] {
+export function browserHandlers(pages: () => BrowserPages): DozerApi['browser'] {
   const parseRect = (value: unknown): BrowserBounds | null => {
     if (value === null) return null
     if (typeof value !== 'object' || value === undefined) throw new Error('Invalid bounds.')
@@ -57,7 +57,7 @@ export function browserHandlers(pages: () => BrowserPages): ClaunesApi['browser'
 /** One `registerMethod` per method (`registerGroup` would do the same; this keeps the handlers testable on their own). */
 export function registerBrowser(): void {
   const handlers = browserHandlers(browserPages)
-  for (const name of Object.keys(handlers) as Array<keyof ClaunesApi['browser']>) {
+  for (const name of Object.keys(handlers) as Array<keyof DozerApi['browser']>) {
     const handler = handlers[name] as (...args: unknown[]) => Promise<unknown>
     registerMethod('browser', name, handler)
   }

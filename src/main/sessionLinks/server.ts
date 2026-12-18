@@ -7,21 +7,21 @@ import type { LinkResult, LinkService } from './service'
 
 /** Slice 48 (B15-B18, decisions 366, 367, 387): the in-process MCP server with the two tools. One per launch, bound to one reader. */
 
-export const LINK_SERVER = 'claunes-links'
-export const LINK_TOOLS = ['mcp__claunes-links__read_session', 'mcp__claunes-links__wait_for_session'] as const
+export const LINK_SERVER = 'dozer-links'
+export const LINK_TOOLS = ['mcp__dozer-links__read_session', 'mcp__dozer-links__wait_for_session'] as const
 /** Slice 62 (B2): the third tool, only on the server of a session that may start nested sessions. */
-export const NEST_TOOL = 'mcp__claunes-links__start_session'
+export const NEST_TOOL = 'mcp__dozer-links__start_session'
 /** Slice 175 (B1.2): the two tools that go with `start_session`, offered wherever it is: the spaces and profiles a linked session can use. */
-export const SPACE_TOOLS = ['mcp__claunes-links__list_spaces', 'mcp__claunes-links__list_profiles'] as const
+export const SPACE_TOOLS = ['mcp__dozer-links__list_spaces', 'mcp__dozer-links__list_profiles'] as const
 /** Slice 121 (B3.1): the two message tools, on the server of a session that has the `message` flag. */
-export const MESSAGE_TOOLS = ['mcp__claunes-links__send_to_session', 'mcp__claunes-links__list_sessions'] as const
+export const MESSAGE_TOOLS = ['mcp__dozer-links__send_to_session', 'mcp__dozer-links__list_sessions'] as const
 export const SEND_TOOL = MESSAGE_TOOLS[0]
 
 /** Holds a 10 minute wait (WAIT_MAX_MS) with a minute to spare; `docs/SDK-FACTS.md`: the server `timeout` is the cap of a tool call. */
 const SERVER_TIMEOUT_MS = 660_000
 
 const INSTRUCTIONS =
-  "A link like claunes://session/<id> in the user's message names another Claunes session; use these claunes-links tools for it, never SendMessage or ListAgents. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first."
+  "A link like dozer://session/<id> in the user's message names another Dozer session; use these dozer-links tools for it, never SendMessage or ListAgents. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first."
 
 /** Slice 64 (B2): the instructions of one server; a session without Chrome tools is told so, and how to turn them on. */
 export function linkInstructions(opts: { nest: boolean; message?: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote }): string {
@@ -35,17 +35,17 @@ export function linkInstructions(opts: { nest: boolean; message?: boolean; chrom
 }
 
 const READ_DESCRIPTION =
-  "Read another Claunes session by its claunes://session/ link: status, the user's messages, replies, tool calls and results in short. Use after= for what is new, before= for older, entry= for one entry in full."
+  "Read another Dozer session by its dozer://session/ link: status, the user's messages, replies, tool calls and results in short. Use after= for what is new, before= for older, entry= for one entry in full."
 const WAIT_DESCRIPTION =
-  'Wait until another Claunes session, given by its claunes://session/ link, finishes, needs the user or fails, for up to 10 minutes. Call again to keep waiting.'
+  'Wait until another Dozer session, given by its dozer://session/ link, finishes, needs the user or fails, for up to 10 minutes. Call again to keep waiting.'
 const START_DESCRIPTION =
-  'Start a Claunes session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
+  'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
 const SPACES_DESCRIPTION = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here."
 const PROFILES_DESCRIPTION = 'List the Claude profiles a linked session can use, with their account.'
 
 const SEND_DESCRIPTION =
-  'Send a message into another Claunes session, given by its claunes://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
-const LIST_DESCRIPTION = 'List the open Claunes sessions on this Mac: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.'
+  'Send a message into another Dozer session, given by its dozer://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
+const LIST_DESCRIPTION = 'List the open Dozer sessions on this Mac: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.'
 
 export interface LinkHandlers {
   read(input: unknown, signal?: AbortSignal): Promise<LinkResult>
@@ -104,35 +104,35 @@ export function linkServer(
     tools: [
       tool('read_session', READ_DESCRIPTION, { link: z.string(), before: cursor, after: cursor, entry: cursor }, async (args, extra) => asContent(await read(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
         annotations: { readOnlyHint: true },
-        searchHint: 'claunes session link read another session'
+        searchHint: 'dozer session link read another session'
       }),
       tool('wait_for_session', WAIT_DESCRIPTION, { link: z.string() }, async (args, extra) => asContent(await wait(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
         annotations: { readOnlyHint: true },
-        searchHint: 'claunes session link read another session'
+        searchHint: 'dozer session link read another session'
       }),
       ...(opts.nest
         ? [
             tool('start_session', START_DESCRIPTION, { title: z.string(), prompt: z.string(), space: z.string().optional(), profile: z.string().optional() }, async (args, extra) => asContent(await start(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
-              searchHint: 'claunes nested linked session start space'
+              searchHint: 'dozer nested linked session start space'
             }),
             tool('list_spaces', SPACES_DESCRIPTION, {}, async () => asContent(await listSpaces()), {
               annotations: { readOnlyHint: true },
-              searchHint: 'claunes list spaces folders linked session'
+              searchHint: 'dozer list spaces folders linked session'
             }),
             tool('list_profiles', PROFILES_DESCRIPTION, {}, async () => asContent(await listProfiles()), {
               annotations: { readOnlyHint: true },
-              searchHint: 'claunes list profiles linked session'
+              searchHint: 'dozer list profiles linked session'
             })
           ]
         : []),
       ...(opts.message
         ? [
             tool('send_to_session', SEND_DESCRIPTION, { link: z.string(), message: z.string() }, async (args, extra) => asContent(await send(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
-              searchHint: 'claunes message link session send claunes://'
+              searchHint: 'dozer message link session send dozer://'
             }),
             tool('list_sessions', LIST_DESCRIPTION, {}, async () => asContent(await list()), {
               annotations: { readOnlyHint: true },
-              searchHint: 'claunes list find open sessions link'
+              searchHint: 'dozer list find open sessions link'
             })
           ]
         : []),

@@ -8,12 +8,12 @@
  *
  *   node_modules/.bin/rolldown scripts/probe-usage-noprompt.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/usage-noprompt.mjs
- *   S=$(mktemp -d /tmp/claunes-usage-probe.XXXXXX)      # must be empty (or made by a probe): the probe wipes and rebuilds it
+ *   S=$(mktemp -d /tmp/dozer-usage-probe.XXXXXX)      # must be empty (or made by a probe): the probe wipes and rebuilds it
  *   HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/usage-noprompt.mjs "$S"        # from the repo root
  *
  * LIVE MODE (M1, run by waldo from a normal Terminal, never by a session): `node out/probe/usage-noprompt.mjs --live <configDir>`
- * on a logged-in `Test-*` account of a scratch Claunes home (`<scratch>/accounts/<id>/claude`). It refuses when CLAUNES_AGENTS_SESSION=1
- * or CLAUDECODE is set, and refuses any path that overlaps `~/.claude`, `~/.claunes` or `~/.clauth`.
+ * on a logged-in `Test-*` account of a scratch Dozer home (`<scratch>/accounts/<id>/claude`). It refuses when DOZER_SESSION=1
+ * or CLAUDECODE is set, and refuses any path that overlaps `~/.claude`, `~/.dozer` or `~/.clauth`.
  *
  * Both modes start a `query` with a `PromptQueue` that is never pushed to and the `purpose: 'title'` options of the runless ask (the
  * account env, `settingSources: []`, `tools: []`, `persistSession: false`), call the usage method with `{ skipBehaviors: true }` and
@@ -135,7 +135,7 @@ async function main(): Promise<void> {
   if (!rootArg) throw new Error('usage: HOME=<scratch>/home CLAUDE_CONFIG_DIR=<scratch>/account node probe.mjs <scratch>   |   probe.mjs --live <configDir>')
   // HOME is the scratch folder on purpose, so `homedir()` cannot name the real home: ask the user database.
   const realHome = userInfo().homedir
-  const realPaths = ['.claude', '.claunes', '.clauth', '.claude.json'].map((n) => join(realHome, n))
+  const realPaths = ['.claude', '.dozer', '.clauth', '.claude.json'].map((n) => join(realHome, n))
   const where: Where = { scratchRoots: defaultWhere().scratchRoots, real: [...new Set([...realPaths, ...realPaths.map(realResolve)])] }
   const root = checkFixtureRoot(rootArg, where)
   for (const [name, expected] of [['HOME', join(root, 'home')], ['CLAUDE_CONFIG_DIR', join(root, 'account')]] as const) {

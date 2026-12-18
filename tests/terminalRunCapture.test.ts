@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { RunCapture, RUN_CAPTURE_RAW_CHARS, RUN_OUTPUT_CHARS, RUN_WAIT_MS, stripTerminal } from '../src/main/terminal/runCapture'
 
-const STATUS = (n: number): string => `\x1b]6973;claunes-status;${n}\x07`
-const PROMPT = '\x1b]6973;claunes-prompt\x07'
+const STATUS = (n: number): string => `\x1b]6973;dozer-status;${n}\x07`
+const PROMPT = '\x1b]6973;dozer-prompt\x07'
 
 describe('stripTerminal (slice 94, B3.2)', () => {
   it('removes CSI colour codes and the line ending', () => {
@@ -40,8 +40,8 @@ describe('RunCapture (slice 94, B1-B3)', () => {
 
   it('finds the pair split over three chunks', () => {
     const c = new RunCapture('x')
-    expect(c.push('\x1b]6973;claunes-st')).toBeNull()
-    expect(c.push('atus;0\x07\x1b]6973;claunes-pro')).toBeNull()
+    expect(c.push('\x1b]6973;dozer-st')).toBeNull()
+    expect(c.push('atus;0\x07\x1b]6973;dozer-pro')).toBeNull()
     expect(c.push('mpt\x07')).toBe(0)
   })
 

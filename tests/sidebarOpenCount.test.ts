@@ -106,7 +106,7 @@ describe('ChatsSection count (slice 107, B3)', () => {
     expect(out).toContain('title="2 open"')
   })
 
-  it('T8: done chats and a non-claunes chat show no number', () => {
+  it('T8: done chats and a non-dozer chat show no number', () => {
     state.collapsed = new Set()
     const out = chats([chat('c1', { status: 'done' }), chat('c2', { status: 'idle', origin: 'external' })])
     expect(out).not.toContain('section-count')

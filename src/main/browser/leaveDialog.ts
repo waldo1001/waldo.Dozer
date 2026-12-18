@@ -15,10 +15,10 @@ export interface LeaveBox {
 
 const BOX: LeaveBox = { type: 'question', message: 'Leave this page?', detail: 'Changes you made may not be saved.', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, noLink: true }
 
-/** A test copy answers without a dialog: Stay, or Leave with `CLAUNES_BROWSER_LEAVE=leave`. Outside a test copy there is no such answer (null): the dialog shows. */
+/** A test copy answers without a dialog: Stay, or Leave with `DOZER_BROWSER_LEAVE=leave`. Outside a test copy there is no such answer (null): the dialog shows. */
 export function leaveAnswer(env: NodeJS.ProcessEnv): boolean | null {
   if (!isTestCopy(env)) return null
-  return env['CLAUNES_BROWSER_LEAVE'] === 'leave'
+  return env['DOZER_BROWSER_LEAVE'] === 'leave'
 }
 
 /** true is Leave. `show` is `dialog.showMessageBox`; it never blocks the main process. */

@@ -1,6 +1,6 @@
 /**
  * Slice 186a: a stand-in for an Ollama server, for tests only. It listens on 127.0.0.1 (a random port, never another address) and answers
- * the two requests Claunes makes of a local model server: `GET /api/tags` and `POST /api/show`. `scripts/fake-ollama.mjs` serves the same
+ * the two requests Dozer makes of a local model server: `GET /api/tags` and `POST /api/show`. `scripts/fake-ollama.mjs` serves the same
  * answers for the smoke. Nothing here reads a file, a token or the environment.
  *
  * `requests` holds one entry per request: `METHOD path` plus the `Authorization` header value (empty when none), so a test can tell what

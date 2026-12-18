@@ -50,7 +50,7 @@ function validate(input: HelperInput): void {
 /**
  * Slice 118 B10: the PowerShell text that runs after the app has exited. No hard delete anywhere: the old folder is renamed aside
  * and, once the new one is in, sent to the Recycle Bin (never Remove-Item): copy next to the target first, then two renames. The test switches (decision 1409) are read only when
- * CLAUNES_TEST_COPY is 1; spawnWindowsHelper never passes them on. Exit codes: 0 installed, 1 unverified, 2 refused arguments,
+ * DOZER_TEST_COPY is 1; spawnWindowsHelper never passes them on. Exit codes: 0 installed, 1 unverified, 2 refused arguments,
  * 3 waited, 4 refused target or stage, 5 failed. Mirrors the zsh helper's result words and files.
  */
 export function windowsHelperScript(input: HelperInput): string {
@@ -66,7 +66,7 @@ export function windowsHelperScript(input: HelperInput): string {
     `$version = ${psQuote(input.version)}`,
     `$reopenArg = ${psQuote(input.reopen ? '1' : '0')}`,
     `$dataHome = ${psQuote(input.home)}`,
-    "$testMode = ($env:CLAUNES_TEST_COPY -eq '1')",
+    "$testMode = ($env:DOZER_TEST_COPY -eq '1')",
     "$logFile = Join-Path (Join-Path $dataHome 'logs') 'update-helper.log'",
     "$resultFile = Join-Path (Join-Path $dataHome 'updates') 'last-result.json'",
     '$utf8 = New-Object System.Text.UTF8Encoding($false)',
@@ -78,7 +78,7 @@ export function windowsHelperScript(input: HelperInput): string {
     'function Reparse($path) { return [bool]((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) }',
     "function Full($path) { return [IO.Path]::GetFullPath($path).TrimEnd('\\') }",
     // The Recycle Bin, never a delete. A reparse point is refused. Test mode only: a Move into a folder of the test instead of the Bin.
-    "function Recycle($path) { if (Reparse $path) { throw ('reparse point: ' + $path) }; if ($testMode -and $env:CLAUNES_TEST_RECYCLE_DIR) { Move-Item -LiteralPath $path -Destination (Join-Path $env:CLAUNES_TEST_RECYCLE_DIR ([guid]::NewGuid().ToString())) } else { Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, 'OnlyErrorDialogs', 'SendToRecycleBin') } }",
+    "function Recycle($path) { if (Reparse $path) { throw ('reparse point: ' + $path) }; if ($testMode -and $env:DOZER_TEST_RECYCLE_DIR) { Move-Item -LiteralPath $path -Destination (Join-Path $env:DOZER_TEST_RECYCLE_DIR ([guid]::NewGuid().ToString())) } else { Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, 'OnlyErrorDialogs', 'SendToRecycleBin') } }",
     // Access denied: the exception or its inner exception is an UnauthorizedAccessException (slice 130 B10).
     'function IsDenied($err) { $e = $err.Exception; return (($e -is [UnauthorizedAccessException]) -or ($e.InnerException -is [UnauthorizedAccessException])) }',
     // Reopen like `open` on the Mac: Explorer hands the launch to the running shell, so the app gets the user's real environment (and an elevated run opens it un-elevated).
@@ -99,7 +99,7 @@ export function windowsHelperScript(input: HelperInput): string {
     '$denied = $false',
     'try {',
     // Test mode: the target, the test Recycle folder and the elevate file must lie under the temp folder, so a test can never steer the script at a real install.
-    "  if ($testMode) { $tmp = (Full ([IO.Path]::GetTempPath())) + '\\'; foreach ($p in @($target, $env:CLAUNES_TEST_RECYCLE_DIR, $env:CLAUNES_TEST_ELEVATE_FILE)) { if ($p -and -not (Full $p).StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase)) { Refuse 'target' } } }",
+    "  if ($testMode) { $tmp = (Full ([IO.Path]::GetTempPath())) + '\\'; foreach ($p in @($target, $env:DOZER_TEST_RECYCLE_DIR, $env:DOZER_TEST_ELEVATE_FILE)) { if ($p -and -not (Full $p).StartsWith($tmp, [StringComparison]::OrdinalIgnoreCase)) { Refuse 'target' } } }",
     "  if (-not (Test-Path -LiteralPath $target -PathType Container) -or (Reparse $target)) { Refuse 'target' }",
     // The siblings: the names are the target's plus a suffix, in the same folder, and not reparse points.
     "  foreach ($side in @($prev, $failed, $new)) { if ((Split-Path $side) -ne (Split-Path $target) -or -not ((Split-Path $side -Leaf).StartsWith($leaf + '.')) -or ((Test-Path -LiteralPath $side) -and (Reparse $side))) { Refuse 'target' } }",
@@ -144,7 +144,7 @@ export function windowsHelperScript(input: HelperInput): string {
     '  $argv = [Environment]::GetCommandLineArgs()',
     "  for ($i = 0; $i -lt $argv.Length - 1; $i++) { if ($argv[$i] -ieq '-EncodedCommand') { $encoded = $argv[$i + 1]; break } }",
     "  if (-not $encoded) { Say 'the command line holds no -EncodedCommand'; Result 'failed' 'elevate'; Reopen; exit 5 }",
-    "  if ($testMode -and $env:CLAUNES_TEST_ELEVATE_FILE) { try { [IO.File]::WriteAllText($env:CLAUNES_TEST_ELEVATE_FILE, $encoded, $utf8) } catch { }; Result 'failed' 'elevate'; Reopen; exit 5 }",
+    "  if ($testMode -and $env:DOZER_TEST_ELEVATE_FILE) { try { [IO.File]::WriteAllText($env:DOZER_TEST_ELEVATE_FILE, $encoded, $utf8) } catch { }; Result 'failed' 'elevate'; Reopen; exit 5 }",
     '  try {',
     "    $p = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -Verb RunAs -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand',$encoded -Wait -PassThru",
     '  } catch {',
@@ -156,7 +156,7 @@ export function windowsHelperScript(input: HelperInput): string {
     '',
     '# step 5: set the old folder aside',
     `$renameS = ${WINDOWS_RENAME_S}`,
-    "if ($testMode -and $env:CLAUNES_TEST_RENAME_SECONDS -match '^([1-9]|[12]\\d|30)$') { $renameS = [int]$env:CLAUNES_TEST_RENAME_SECONDS }",
+    "if ($testMode -and $env:DOZER_TEST_RENAME_SECONDS -match '^([1-9]|[12]\\d|30)$') { $renameS = [int]$env:DOZER_TEST_RENAME_SECONDS }",
     'if (Test-Path -LiteralPath $target) {',
     '  $deadline = [DateTime]::UtcNow.AddSeconds($renameS)',
     '  while ($true) {',

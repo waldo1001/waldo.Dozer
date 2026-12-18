@@ -4,7 +4,7 @@
  * `docs/COPILOT-FACTS.md`.
  *
  *   node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format cjs --file out/probe/copilot.cjs --no-codeSplitting
- *   S=$(mktemp -d /tmp/claunes-copilot-probe.XXXXXX)   # empty (or made by a probe): the probe wipes and rebuilds it
+ *   S=$(mktemp -d /tmp/dozer-copilot-probe.XXXXXX)   # empty (or made by a probe): the probe wipes and rebuilds it
  *   node out/probe/copilot.cjs "$S"                    # DEFAULT MODE: no login, no prompt, run by the coder; from the repo root
  *   node out/probe/copilot.cjs --live "$S"             # LIVE MODE (M1): waldo, once, from a normal Terminal, on his GitHub login
  *   node out/probe/copilot.cjs --live-sessions "$S"    # SESSION PROBE (slice 72, M1): waldo, once, from a normal Terminal, sixteen session checks
@@ -14,7 +14,7 @@
  *   node out/probe/copilot.cjs --live-handover "$S"    # HANDOVER PROBE (slice 84a, M1): waldo, once, from a normal Terminal, three checks of the carried conversation
  *
  * All modes run the runtime on a scratch HOME (`<S>/home`), a scratch COPILOT_HOME (`<S>/copilot-home`) and a scratch cache
- * (`<S>/cache`); neither touches the real `~/.copilot`, `~/.config/gh`, `~/Library/Caches/copilot`, `~/.claude`, `~/.claunes` or
+ * (`<S>/cache`); neither touches the real `~/.copilot`, `~/.config/gh`, `~/Library/Caches/copilot`, `~/.claude`, `~/.dozer` or
  * `~/.clauth`, never reads `config.json` (existence and size only), never prints a token, a login in full or an answer longer than 40
  * characters. The default mode never runs `security` (the keychain is read only in live mode, decision 114) and never starts a login.
  */
@@ -386,7 +386,7 @@ async function signIn(client: CopilotClient, loginSession?: any): Promise<{ ok: 
         if (finalStatus === 'needs-plaintext-consent') {
           // The runtime's own answer is the literal `allow` (strings of runtime.node, next to needs-plaintext-consent); any other
           // input counts as declined and ends the flow (M1 run 1: `yes` gave completed/declined), so only one input is ever tried.
-          for (const input of [process.env.CLAUNES_PROBE_CONSENT ?? 'allow']) {
+          for (const input of [process.env.DOZER_PROBE_CONSENT ?? 'allow']) {
             const adv = await timed(() => sessionA.rpc.accounts.login.advance({ flowId, input }), left())
             if (adv.outcome !== 'answered') {
               steps.push(`consent ${input}: ${adv.outcome === 'rejected' ? 'error ' : ''}${short(adv.error ?? adv.outcome, 200)}`)
@@ -697,7 +697,7 @@ async function liveMode(): Promise<void> {
       say(`L-11 isAuthenticated ${authAfter}; config.json ${sizeBefore ?? 'absent'} -> ${sizeAfter ?? 'absent'} bytes; keychain ${last?.exists ? 'exists' : 'absent'}, mdat ${keychain[0]?.mdat === last?.mdat ? 'unchanged' : 'CHANGED'}`)
     }
     for (const c of clients) await stopCopilotClient(c)
-    say('Paste the lines above into the Claunes session, or send the file.')
+    say('Paste the lines above into the Dozer session, or send the file.')
     say(`File: ${liveFile}`)
   }
 }
@@ -762,7 +762,7 @@ async function sessionsMode(): Promise<void> {
   } finally {
     await lastResort()
     for (const c of clients) await stopCopilotClient(c)
-    say('Paste the lines above into the Claunes session, or send the file.')
+    say('Paste the lines above into the Dozer session, or send the file.')
     say(`File: ${liveFile}`)
   }
 }
@@ -817,7 +817,7 @@ async function setupMode(): Promise<void> {
   } finally {
     await lastResort()
     for (const c of clients) await stopCopilotClient(c)
-    say('Paste the lines above into the Claunes session, or send the file.')
+    say('Paste the lines above into the Dozer session, or send the file.')
     say(`File: ${liveFile}`)
   }
 }
@@ -872,7 +872,7 @@ async function handoverMode(): Promise<void> {
   } finally {
     await lastResort()
     for (const c of clients) await stopCopilotClient(c)
-    say('Paste the lines above into the Claunes session, or send the file.')
+    say('Paste the lines above into the Dozer session, or send the file.')
     say(`File: ${liveFile}`)
   }
 }
@@ -927,7 +927,7 @@ async function imageMode(): Promise<void> {
   } finally {
     await lastResort()
     for (const c of clients) await stopCopilotClient(c)
-    say('Paste the lines above into the Claunes session, or send the file.')
+    say('Paste the lines above into the Dozer session, or send the file.')
     say(`File: ${liveFile}`)
   }
 }

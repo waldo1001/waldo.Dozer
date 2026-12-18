@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag that matches VERSION (e.g. v0.1.0) to build, sign, notarize and publish a GitHub Release.
-# Re-run for an existing tag: gh workflow run release.yml -R waldo1001/waldo.Claunes.Agents -f tag=v0.1.0 (assets are replaced).
+# Re-run for an existing tag: gh workflow run release.yml -R waldo1001/waldo.Dozer -f tag=v0.1.0 (assets are replaced).
 # Secrets: MACOS_CERT_P12, MACOS_CERT_PASSWORD, and NOTARY_KEY_P8 + NOTARY_KEY_ID + NOTARY_ISSUER
 # or NOTARY_APPLE_ID + NOTARY_TEAM_ID + NOTARY_PASSWORD.
 # Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md). The signing
@@ -112,8 +112,8 @@ jobs:
 
       - name: Verify
         run: |
-          APP="dist/mac-arm64/Claunes Agents.app"
-          ZIP="waldo.Claunes.Agents-$VERSION.zip"
+          APP="dist/mac-arm64/Dozer.app"
+          ZIP="waldo.Dozer-$VERSION.zip"
           xcrun stapler validate "$APP"
           spctl -a -vv -t exec "$APP"
           scripts/check-bundle-arch.sh "$APP" arm64
@@ -125,13 +125,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           FILES=(
-            "dist/waldo.Claunes.Agents-$VERSION.zip" "dist/waldo.Claunes.Agents-$VERSION.zip.sha256"
+            "dist/waldo.Dozer-$VERSION.zip" "dist/waldo.Dozer-$VERSION.zip.sha256"
           )
           for f in "${FILES[@]}"; do test -s "$f" || { echo "::error::missing $f"; exit 1; }; done
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${FILES[@]}" --clobber
           else
-            gh release create "$TAG" "${FILES[@]}" --title "Claunes Agents $VERSION" --generate-notes --verify-tag
+            gh release create "$TAG" "${FILES[@]}" --title "Dozer $VERSION" --generate-notes --verify-tag
           fi
 
       - name: Clean up keychain
@@ -168,10 +168,10 @@ jobs:
       - name: Build the Intel zip (unsigned)
         run: |
           scripts/build-app-copy.sh --adhoc
-          APP=$(ls -d builds/*/mac/Claunes\ Agents.app)
+          APP=$(ls -d builds/*/mac/Dozer.app)
           scripts/check-bundle-arch.sh "$APP" x86_64
           mkdir -p dist
-          ZIP="waldo.Claunes.Agents-$VERSION-intel-unsigned.zip"
+          ZIP="waldo.Dozer-$VERSION-intel-unsigned.zip"
           ditto -c -k --keepParent "$APP" "dist/$ZIP"
           (cd dist && shasum -a 256 "$ZIP" > "$ZIP.sha256")
           test -s "dist/$ZIP" && test -s "dist/$ZIP.sha256"
@@ -180,7 +180,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$TAG" "dist/waldo.Claunes.Agents-$VERSION-intel-unsigned.zip" "dist/waldo.Claunes.Agents-$VERSION-intel-unsigned.zip.sha256" --clobber
+        run: gh release upload "$TAG" "dist/waldo.Dozer-$VERSION-intel-unsigned.zip" "dist/waldo.Dozer-$VERSION-intel-unsigned.zip.sha256" --clobber
 
   sign-intel:
     # Slice 136: signs, notarizes and staples the Intel zip on the Mac Mini, so the certificate never reaches the Intel Mac.
@@ -218,11 +218,11 @@ jobs:
         run: |
           IN="$RUNNER_TEMP/in"
           rm -rf "$IN" && mkdir -p "$IN"
-          U="waldo.Claunes.Agents-$VERSION-intel-unsigned.zip"
+          U="waldo.Dozer-$VERSION-intel-unsigned.zip"
           gh release download "$TAG" -p "$U" -p "$U.sha256" -D "$IN"
           (cd "$IN" && shasum -a 256 -c "$U.sha256")
           ditto -x -k "$IN/$U" "$IN"
-          test -d "$IN/Claunes Agents.app"
+          test -d "$IN/Dozer.app"
 
       - name: Import signing certificate
         env:
@@ -271,13 +271,13 @@ jobs:
             echo "::error::no notarization secrets set"
             exit 1
           fi
-          scripts/release.sh "$IDENTITY" --prepackaged "$RUNNER_TEMP/in/Claunes Agents.app"
+          scripts/release.sh "$IDENTITY" --prepackaged "$RUNNER_TEMP/in/Dozer.app"
           rm -f "$RUNNER_TEMP/notary.p8"
 
       - name: Verify
         run: |
-          APP="dist/mac/Claunes Agents.app"
-          ZIP="waldo.Claunes.Agents-$VERSION-intel.zip"
+          APP="dist/mac/Dozer.app"
+          ZIP="waldo.Dozer-$VERSION-intel.zip"
           xcrun stapler validate "$APP"
           spctl -a -vv -t exec "$APP"
           scripts/check-bundle-arch.sh "$APP" x86_64
@@ -288,10 +288,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          ZIP="dist/waldo.Claunes.Agents-$VERSION-intel.zip"
+          ZIP="dist/waldo.Dozer-$VERSION-intel.zip"
           for f in "$ZIP" "$ZIP.sha256"; do test -s "$f" || { echo "::error::missing $f"; exit 1; }; done
           gh release upload "$TAG" "$ZIP" "$ZIP.sha256" --clobber
-          U="waldo.Claunes.Agents-$VERSION-intel-unsigned.zip"
+          U="waldo.Dozer-$VERSION-intel-unsigned.zip"
           gh release delete-asset "$TAG" "$U" --yes
           gh release delete-asset "$TAG" "$U.sha256" --yes
 
@@ -338,4 +338,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "%TAG%" dist-windows\waldo.Claunes.Agents-%VERSION%-win.zip dist-windows\waldo.Claunes.Agents-%VERSION%-win.zip.sha256 --clobber
+        run: gh release upload "%TAG%" dist-windows\waldo.Dozer-%VERSION%-win.zip dist-windows\waldo.Dozer-%VERSION%-win.zip.sha256 --clobber

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ClaunesEvents, SessionSummary } from '../src/shared/contracts'
+import type { DozerEvents, SessionSummary } from '../src/shared/contracts'
 import { createTerminalService, type TerminalServiceDeps } from '../src/main/terminal/service'
 import { createFakeSpawn, makeAccount, makeSummary } from './fakes/fakePty'
 
@@ -15,12 +15,12 @@ const tick = async (): Promise<void> => {
 const SECRET = 'FAKE-SECRET-0123456789-0123456789-ABCD'
 
 function setup(over: Partial<TerminalServiceDeps> = {}, summary: Partial<SessionSummary> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-term-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-term-'))
   const project = join(dir, 'proj')
   mkdirSync(project)
   const configDir = join(dir, 'accounts', 'a1', 'claude')
   const fake = createFakeSpawn()
-  const events: { event: string; payload: ClaunesEvents['terminal:data'] & ClaunesEvents['terminal:exit'] }[] = []
+  const events: { event: string; payload: DozerEvents['terminal:data'] & DozerEvents['terminal:exit'] }[] = []
   const sessions: SessionSummary[] = [makeSummary({ id: 's1', projectPath: project, ...summary })]
   const service = createTerminalService({
     platform: 'darwin',
@@ -192,9 +192,9 @@ describe('which sessions get a shell (T17)', () => {
     await expect(unknown.service.attach('nope')).rejects.toThrow('Unknown session')
 
     const done = setup({}, { status: 'done' })
-    await expect(done.service.attach('s1')).rejects.toThrow('This session has no terminal: it is done or not a Claunes session.')
+    await expect(done.service.attach('s1')).rejects.toThrow('This session has no terminal: it is done or not a Dozer session.')
     const imported = setup({}, { origin: 'import' })
-    await expect(imported.service.run('s1', 'ls')).rejects.toThrow('This session has no terminal: it is done or not a Claunes session.')
+    await expect(imported.service.run('s1', 'ls')).rejects.toThrow('This session has no terminal: it is done or not a Dozer session.')
 
     const noFolder = setup()
     noFolder.sessions[0]!.projectPath = join(noFolder.dir, 'gone')
@@ -219,7 +219,7 @@ describe('Done (T18)', () => {
     service.onSummary(sessions[0]!)
     expect(fake.ptys[0]!.kills).toEqual(['SIGHUP'])
     fake.ptys[0]!.exit(0, 1)
-    await expect(service.attach('s1')).rejects.toThrow('it is done or not a Claunes session')
+    await expect(service.attach('s1')).rejects.toThrow('it is done or not a Dozer session')
   })
 
   it('lets a busy shell finish: kills it on the first 1 s tick after the command ended', async () => {
@@ -248,7 +248,7 @@ describe('Done (T18)', () => {
     await tick()
     expect(fake.ptys[0]!.kills).toEqual(['SIGHUP'])
     fake.ptys[0]!.exit(0, 1)
-    await expect(service.attach('s1')).rejects.toThrow('it is done or not a Claunes session')
+    await expect(service.attach('s1')).rejects.toThrow('it is done or not a Dozer session')
   })
 
   it('ignores summaries that are not done and sessions without a shell', async () => {
@@ -346,13 +346,13 @@ describe('the snapshot of an exited shell carries the signal (round 1)', () => {
 describe('a test copy writes no shell history (isTestCopy rule)', () => {
   const zshrcOf = (dir: string): string => readFileSync(join(dir, 'terminal', 'init', 'zsh', '.zshrc'), 'utf8')
 
-  it('CLAUNES_FAKE_SDK=1 alone counts as a test copy', () => {
-    const { dir } = setup({ base: { HOME: '/h', SHELL: '/bin/zsh', PATH: '/usr/bin', CLAUNES_FAKE_SDK: '1' } })
+  it('DOZER_FAKE_SDK=1 alone counts as a test copy', () => {
+    const { dir } = setup({ base: { HOME: '/h', SHELL: '/bin/zsh', PATH: '/usr/bin', DOZER_FAKE_SDK: '1' } })
     expect(zshrcOf(dir)).toContain('HISTFILE=/dev/null')
   })
 
-  it('CLAUNES_TEST_COPY=1 counts, an ordinary app does not', () => {
-    expect(zshrcOf(setup({ base: { HOME: '/h', SHELL: '/bin/zsh', PATH: '/usr/bin', CLAUNES_TEST_COPY: '1' } }).dir)).toContain('HISTFILE=/dev/null')
+  it('DOZER_TEST_COPY=1 counts, an ordinary app does not', () => {
+    expect(zshrcOf(setup({ base: { HOME: '/h', SHELL: '/bin/zsh', PATH: '/usr/bin', DOZER_TEST_COPY: '1' } }).dir)).toContain('HISTFILE=/dev/null')
     expect(zshrcOf(setup({ base: { HOME: '/h', SHELL: '/bin/zsh', PATH: '/usr/bin' } }).dir)).not.toContain('HISTFILE=/dev/null')
   })
 })

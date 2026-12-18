@@ -4,10 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readAssistantAccount, writeAssistantAccount } from '../src/main/assistant/store'
 
-// Slice 152c (C5): <CLAUNES_HOME>/assistant.json holds the account of the Assistant.
+// Slice 152c (C5): <DOZER_HOME>/assistant.json holds the account of the Assistant.
 let dir: string
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-assistant-store-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-assistant-store-'))
 })
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })

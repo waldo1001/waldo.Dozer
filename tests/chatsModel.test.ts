@@ -5,7 +5,7 @@ import { makeAccount } from './authFakes'
 
 const FOLDER = '/home/chat-cwd'
 const summary = (id: string, over: Partial<SessionSummary> = {}): SessionSummary => ({
-  id, profileId: '', accountId: 'a1', projectPath: FOLDER, title: id, titleSource: 'first-message', origin: 'claunes', status: 'idle', waitingKind: null,
+  id, profileId: '', accountId: 'a1', projectPath: FOLDER, title: id, titleSource: 'first-message', origin: 'dozer', status: 'idle', waitingKind: null,
   unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-11-01T10:00:00.000Z', endedAt: null, turns: 1, ...over
 } as SessionSummary)
 

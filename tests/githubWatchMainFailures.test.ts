@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { flakeKey } from '../scripts/lib/githubWatch.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
 
-// Slice 187a: `main-failures`, the failing tests of main's last push runs of one workflow. A temp repo as CLAUNES_WATCH_ROOT and a fake gh.
+// Slice 187a: `main-failures`, the failing tests of main's last push runs of one workflow. A temp repo as DOZER_WATCH_ROOT and a fake gh.
 
 const SCRIPT = resolve(__dirname, '../scripts/github-watch.mjs')
 const ESC = '\x1b'
@@ -31,7 +31,7 @@ else { process.stderr.write('unexpected gh ' + a.join(' ') + '\\n'); process.exi
 `
 
 function fixture() {
-  const top = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-watch-')))
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-watch-')))
   dirs.push(top)
   const root = join(top, 'repo')
   const fake = join(top, 'fake')
@@ -45,7 +45,7 @@ type Fx = ReturnType<typeof fixture>
 function cli(fx: Fx, args: string[]) {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, ...GIT_ENV, ELECTRON_RUN_AS_NODE: '1', CLAUNES_WATCH_ROOT: fx.root, CLAUNES_WATCH_GH: join(fx.fake, 'gh.mjs'), CLAUNES_WATCH_SCRATCH: join(fx.top, 'scratch'), FAKE: fx.fake }
+    env: { ...process.env, ...GIT_ENV, ELECTRON_RUN_AS_NODE: '1', DOZER_WATCH_ROOT: fx.root, DOZER_WATCH_GH: join(fx.fake, 'gh.mjs'), DOZER_WATCH_SCRATCH: join(fx.top, 'scratch'), FAKE: fx.fake }
   })
   return { code: r.status, out: r.stdout, err: r.stderr }
 }

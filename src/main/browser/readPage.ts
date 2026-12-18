@@ -98,7 +98,7 @@ const HEADER_SELECTOR = 'th, [role="columnheader"]'
 
 /**
  * B1: one self-contained expression, evaluated in the top context. It walks the page and its frames (a frame of another site has no document to read: it is
- * listed as a box), returns a `ReadValue` and stores the registry of contract C1 (`elements`, `labels`, `frames`, `grids`) under `Symbol.for('claunes.read')`.
+ * listed as a box), returns a `ReadValue` and stores the registry of contract C1 (`elements`, `labels`, `frames`, `grids`) under `Symbol.for('dozer.read')`.
  */
 export const READ_PAGE_SCRIPT = String.raw`(() => {
   const ELEMENT_MAX = ${ELEMENT_MAX}, FRAME_MAX = ${FRAME_MAX}, FRAME_DEPTH = ${FRAME_DEPTH}, GRID_MAX = ${GRID_MAX}, DIALOG_MAX = ${DIALOG_MAX}, TEXT_MAX = ${TEXT_MAX}
@@ -227,7 +227,7 @@ export const READ_PAGE_SCRIPT = String.raw`(() => {
     registry.elements.push(el)
     registry.labels.push(role + ' "' + name + '"' + (row ? ' in row "' + row + '"' : ''))
   }
-  window[Symbol.for('claunes.read')] = registry
+  window[Symbol.for('dozer.read')] = registry
   return out
 })()`
 

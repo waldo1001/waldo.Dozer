@@ -31,7 +31,7 @@ describe('CHANGELOG.md', () => {
   const versions = all.slice(1, -1)
 
   it('opens with the title, Unreleased first and Earlier versions last', () => {
-    expect(text.split('\n')[0]).toBe('# What is new in Claunes Agents')
+    expect(text.split('\n')[0]).toBe('# What is new in Claunes Agents') // old name: CHANGELOG.md is rewritten by slice 190f
     expect(all[0]?.heading).toBe('Unreleased')
     expect(all[all.length - 1]?.heading).toBe('Earlier versions')
   })

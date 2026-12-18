@@ -1,0 +1,134 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+// Slice 190e (P3, decision 2139): after the rename, the old name `claunes` (any case) appears only where the app reads or guards an old
+// thing on purpose. Every tracked file (and every new file git does not ignore) is searched, contents and names. A hit in a file that is
+// not on this list fails the test. One entry is one path, or a folder when it ends in `/`, and says why. An entry that matches no hit fails too,
+// so the list never keeps a reason that is gone. 190f takes `docs/user/` and the papers off it.
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+
+const ALLOWED: ReadonlyArray<readonly [string, string]> = [
+  // Papers: old decisions, finished specs and the user guide keep the old name until 190f.
+  ['DECISIONS.md', 'old decisions keep the old name (P3)'],
+  ['docs/', 'finished specs, old decisions and the guide keep the old name until 190f (P3)'],
+  ['CHANGELOG.md', 'the changelog of the releases before Dozer; slice 190f rewrites it (not owned by 190e)'],
+  ['CONTRIBUTING.md', 'slice 190f rewrites it (not owned by 190e)'],
+  ['TRADEMARK.md', 'slice 190f rewrites it (not owned by 190e)'],
+  ['README.md', 'names the other app waldo.Claunes (same certificate) and the old things the rename reads on purpose'],
+  ['CLAUDE.md', 'names the old folder, link and variables the rename guards on purpose'],
+  // The data move and everything that reads or guards an old thing.
+  ['src/main/platform/dataMove.ts', 'the move of ~/.claunes to ~/.dozer (190c)'],
+  ['src/main/platform/legacyPath.ts', 'maps a path under the old data folder to the new one (190c)'],
+  ['src/main/platform/startMove.ts', 'chooses the old and new folders of the move at start (190e)'],
+  ['src/main/platform/homeGuard.ts', 'refuses the old variables and protects the old data folder (190e)'],
+  ['src/main/profiles/env.ts', 'scrubs every old CLAUNES_ variable from a session (190e)'],
+  ['src/main/profiles/store.ts', 'reads the stored old tool switch and old browser grants (190e)'],
+  ['src/main/profiles/accountsApi.ts', 'passes the old and new data folder to delete (190e)'],
+  ['src/main/profiles/delete.ts', 'deletes an account whose configDir still names the old folder (190c)'],
+  ['src/main/archive/index/indexer.ts', 'stores a transcript folder under the new data folder while the old one is a link (190c)'],
+  ['src/main/spaces/instance.ts', 'names both data folders while the old one is a link (190c)'],
+  ['src/main/index.ts', 'the old-variable refusal and the start of the move (190e)'],
+  ['src/main/handover/copilot.ts', 'strips a handover block written by the old app (190e)'],
+  ['src/shared/oldNames.ts', 'the one place that names the old things the app still reads (190c)'],
+  ['src/shared/sessionLinks.ts', 'reads old claunes:// links in old messages (190e)'],
+  ['src/shared/nestedSessions.ts', 'reads the old first line of a nested session (190e)'],
+  ['src/renderer/src/shell/oldKeys.ts', 'copies the old window layout keys (190c)'],
+  ['src/main/db/migrations/', 'old migrations name the old values of their time; 021 turns the old origin into the new one'],
+  // The updater: the old bundle and the old zip are still handled until version 1.0.0 is installed (190b).
+  ['src/main/updates/appNames.ts', 'the names of the versions before 1.0.0 (190b)'],
+  ['src/main/updates/asset.ts', 'the old zip name before 1.0.0 (190b)'],
+  ['src/main/updates/helper.ts', 'the old bundle the helper replaces (190b)'],
+  ['src/main/updates/helperWindows.ts', 'the old program the Windows helper replaces (190b)'],
+  ['src/main/updates/service.ts', 'the old bundle the service replaces (190b)'],
+  ['src/main/updates/windowsAppFolder.ts', 'the old program name stays an allowed entry of the Windows folder (190b)'],
+  // The GitHub watch, its CI runners and the guard scripts.
+  ['scripts/github-watch.mjs', 'renames the old folder .claunes-watch (190e)'],
+  ['scripts/lib/githubWatch.mjs', 'the old comment marker and the old watch folder (190e)'],
+  ['.claude/skills/github-watch/posting.md', 'says the old comment marker still counts (190e)'],
+  ['.gitignore', 'keeps the old watch folder out of git (190e)'],
+  ['.github/workflows/', 'the self-hosted runner labels and names are machine-side settings and keep their name; slice 191 reworks the runners'],
+  ['scripts/smoke.sh', 'refuses a home that overlaps the old data folder'],
+  ['scripts/slice-queue.mjs', 'the registry folder claunes-slice-numbers keeps its name'],
+  ['scripts/probe-dozer-move.ts', 'the probe of the move (190a) names the folders it moves'],
+  // Tests of all of the above.
+  ['tests/oldName.test.ts', 'this test names the old name'],
+  ['tests/oldNames.test.ts', 'tests the old names (190c)'],
+  ['tests/oldNamesRead.test.ts', 'tests that old data is still read (190e)'],
+  ['tests/oldKeys.test.ts', 'tests the old window keys (190c)'],
+  ['tests/dataMove.test.ts', 'tests the move (190c)'],
+  ['tests/legacyPath.test.ts', 'tests the old path mapping (190c)'],
+  ['tests/startMove.test.ts', 'tests the start of the move (190e)'],
+  ['tests/moveNotice.test.ts', 'tests the notice that names the old app (190e)'],
+  ['tests/homeGuard.test.ts', 'tests the refusal of the old variables (190e)'],
+  ['tests/env.test.ts', 'tests that a session has no old variable (190e)'],
+  ['tests/db.test.ts', 'tests migration 021 (190e)'],
+  ['tests/githubWatch.test.ts', 'tests the old marker and watch folder (190e)'],
+  ['tests/githubWatchStub.test.ts', 'the registry folder claunes-slice-numbers keeps its name'],
+  ['tests/smokeRestart.test.ts', 'tests the guard on the old data folder'],
+  ['tests/changelog.test.ts', 'the changelog title changes with slice 190f'],
+  ['tests/agentsBumpWorkflow.test.ts', 'the runner label stays (see .github/workflows/)'],
+  ['tests/ciWorkflow.test.ts', 'the runner labels stay (see .github/workflows/)'],
+  ['tests/releaseIntelSign.test.ts', 'the runner label stays (see .github/workflows/)'],
+  ['tests/fakes/fakeAppBundle.ts', 'a fake of the old app bundle for the bridge tests (190b)'],
+  ['tests/updatesAppNames.test.ts', 'tests the old names of the versions before 1.0.0 (190b)'],
+  ['tests/updatesAsset.test.ts', 'tests the old zip name (190b)'],
+  ['tests/updatesAssetWindows.test.ts', 'tests the old Windows zip name (190b)'],
+  ['tests/updatesCopyFolder.test.ts', 'tests the old Windows folder (190b)'],
+  ['tests/updatesHelper.test.ts', 'tests the helper that replaces the old bundle (190b)'],
+  ['tests/updatesHelperFixes.test.ts', 'tests the helper that replaces the old bundle (190b)'],
+  ['tests/updatesHelperSwap.test.ts', 'tests the helper that replaces the old bundle (190b)'],
+  ['tests/updatesHelpers.ts', 'helpers of the updater tests name the old bundle (190b)'],
+  ['tests/updatesInstallFailed.test.ts', 'tests the old bundle after a failed install (190b)'],
+  ['tests/updatesIpc.test.ts', 'tests the updater with the old bundle (190b)'],
+  ['tests/updatesService.test.ts', 'tests the updater with the old bundle (190b)'],
+  ['tests/updatesStartInstall.test.ts', 'tests the updater with the old bundle (190b)'],
+  ['tests/updatesVerify.test.ts', 'tests the check of the old bundle (190b)'],
+  ['tests/updatesVerifyWindows.test.ts', 'tests the check of the old Windows program (190b)'],
+  ['tests/updatesVersion.test.ts', 'tests the updater with the old bundle (190b)'],
+  ['tests/updatesVersionWindows.test.ts', 'tests the updater with the old Windows program (190b)'],
+  ['tests/updatesWindowsElevate.real.test.ts', 'tests the Windows helper with the old program (190b)'],
+  ['tests/updatesWindowsFolder.test.ts', 'tests the old program name as an allowed entry (190b)'],
+  ['tests/updatesWindowsHelper.real.test.ts', 'tests the Windows helper with the old program (190b)'],
+  ['tests/updatesWindowsHelper.test.ts', 'tests the Windows helper with the old program (190b)'],
+  ['tests/updatesWindowsStage.test.ts', 'tests the Windows stage of the old program (190b)']
+]
+
+const NAME = /claunes/i
+
+function listed(): string[] {
+  const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  return out.split('\0').filter((path) => path !== '' && existsSync(join(ROOT, path)))
+}
+
+function contentHit(path: string): boolean {
+  const buffer = readFileSync(join(ROOT, path))
+  if (buffer.subarray(0, 8000).includes(0)) return false // a picture or another binary: not text
+  return NAME.test(buffer.toString('utf8'))
+}
+
+const covers = (entry: string, path: string): boolean => (entry.endsWith('/') ? path.startsWith(entry) : path === entry)
+
+describe('the old name (slice 190e)', () => {
+  const files = listed()
+  const hits = files.filter((path) => NAME.test(path) || contentHit(path))
+
+  it('every hit is on the allow list', () => {
+    const stray = hits.filter((path) => !ALLOWED.some(([entry]) => covers(entry, path)))
+    expect(stray).toEqual([])
+  })
+
+  it('every entry of the allow list still matches a hit, and says why', () => {
+    const unused = ALLOWED.filter(([entry]) => !hits.some((path) => covers(entry, path))).map(([entry]) => entry)
+    expect(unused).toEqual([])
+    for (const [, why] of ALLOWED) expect(why.length).toBeGreaterThan(10)
+  })
+
+  it('no path is on the list twice', () => {
+    const paths = ALLOWED.map(([entry]) => entry)
+    expect(new Set(paths).size).toBe(paths.length)
+  })
+})

@@ -13,7 +13,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 const tmp = (): string => {
-  const d = mkdtempSync(join(tmpdir(), 'claunes-rset-'))
+  const d = mkdtempSync(join(tmpdir(), 'dozer-rset-'))
   dirs.push(d)
   return d
 }
@@ -46,15 +46,15 @@ describe('shouldServe (122c, B2.2, P14)', () => {
     expect(shouldServe({ remoteHost: false }, {}, 'darwin')).toBe(false)
   })
 
-  it('a normal copy ignores CLAUNES_REMOTE_HOST', () => {
-    expect(shouldServe({ remoteHost: false }, { CLAUNES_REMOTE_HOST: '1' }, 'darwin')).toBe(false)
+  it('a normal copy ignores DOZER_REMOTE_HOST', () => {
+    expect(shouldServe({ remoteHost: false }, { DOZER_REMOTE_HOST: '1' }, 'darwin')).toBe(false)
   })
 
-  it('a test copy serves only with CLAUNES_REMOTE_HOST=1, whatever the setting', () => {
-    expect(shouldServe({ remoteHost: true }, { CLAUNES_TEST_COPY: '1' }, 'darwin')).toBe(false)
-    expect(shouldServe({ remoteHost: false }, { CLAUNES_TEST_COPY: '1', CLAUNES_REMOTE_HOST: '1' }, 'darwin')).toBe(true)
-    expect(shouldServe({ remoteHost: false }, { CLAUNES_FAKE_SDK: '1', CLAUNES_REMOTE_HOST: '1' }, 'darwin')).toBe(true)
-    expect(shouldServe({ remoteHost: true }, { CLAUNES_TEST_COPY: '1', CLAUNES_REMOTE_HOST: '0' }, 'darwin')).toBe(false)
+  it('a test copy serves only with DOZER_REMOTE_HOST=1, whatever the setting', () => {
+    expect(shouldServe({ remoteHost: true }, { DOZER_TEST_COPY: '1' }, 'darwin')).toBe(false)
+    expect(shouldServe({ remoteHost: false }, { DOZER_TEST_COPY: '1', DOZER_REMOTE_HOST: '1' }, 'darwin')).toBe(true)
+    expect(shouldServe({ remoteHost: false }, { DOZER_FAKE_SDK: '1', DOZER_REMOTE_HOST: '1' }, 'darwin')).toBe(true)
+    expect(shouldServe({ remoteHost: true }, { DOZER_TEST_COPY: '1', DOZER_REMOTE_HOST: '0' }, 'darwin')).toBe(false)
   })
 
   it('never off a Mac', () => {

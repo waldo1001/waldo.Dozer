@@ -33,7 +33,7 @@ export function createCopilotClient(input: CopilotClientInput): CopilotClient {
     workingDirectory: input.cwd,
     useLoggedInUser: true,
     logLevel: 'error',
-    clientInfo: { applicationName: 'claunes-agents', applicationVersion: input.version }
+    clientInfo: { applicationName: 'dozer', applicationVersion: input.version }
   })
 }
 

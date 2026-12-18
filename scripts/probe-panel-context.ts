@@ -15,13 +15,13 @@
  *    is deleted. An empty account dir, a scratch HOME, a STUB `security` first on PATH (it exits 44 and logs the sub-command only, so the
  *    real keychain is never called; decision 114), a prompt that never yields, so no model call is made. Prints the stub's call count.
  *    Answers "before any turn" of P-1 and the idle baseline of P-2.
- * 2. Live, MANUAL, WALDO ONLY (one logged-in `Test-*` account in a SCRATCH `CLAUNES_HOME`, `<scratch>/accounts/<id>/claude`):
+ * 2. Live, MANUAL, WALDO ONLY (one logged-in `Test-*` account in a SCRATCH `DOZER_HOME`, `<scratch>/accounts/<id>/claude`):
  *    `node out/probe/panel-context.mjs --live <configDir> <work> [model] [--during-turn]`. Model `haiku` by default. Costs one tiny
  *    turn, or with `--during-turn` one turn that runs `sleep 30` in Bash. It runs with the REAL HOME, PATH and `security` (the login of
- *    that account may live in the keychain), so it REFUSES to start when `CLAUNES_AGENTS_SESSION=1` (a Claunes session, an agent, or a
+ *    that account may live in the keychain), so it REFUSES to start when `DOZER_SESSION=1` (a Dozer session, an agent, or a
  *    terminal tab of the app: `buildShellEnv` -> `buildSessionEnv` sets that marker for the tab's shell too, `src/main/terminal/shellEnv.ts`,
  *    `src/main/profiles/env.ts:67`) or `CLAUDECODE` is set (Claude Code sets it for the commands its Bash tool runs). Waldo runs it from a normal Terminal window. Both paths must be strictly inside the temp dir or `/tmp`
- *    and clear of `~/.claude`, `~/.claunes`, `~/.clauth` and `~/.claude.json`. `canUseTool` allows only a `Bash` command starting with
+ *    and clear of `~/.claude`, `~/.dozer`, `~/.clauth` and `~/.claude.json`. `canUseTool` allows only a `Bash` command starting with
  *    `sleep ` and denies the rest. It exits 1 when the turn ends in an error (for example not logged in) or when `--during-turn` never ran.
  *
  * Prints structure only (ids, kinds, counts, token numbers, elapsed ms, error text), never a token, an email, a prompt or a

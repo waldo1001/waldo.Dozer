@@ -19,7 +19,7 @@ let project: string
 let merge: string
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-files-chatfolders-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-files-chatfolders-')))
   home = join(root, 'home')
   project = join(root, 'proj')
   merge = join(home, 'watch', 'merge')
@@ -43,7 +43,7 @@ function service(text: string | null): FilesService {
     manager: { list: () => [summary], loadEvents: async () => (text === null ? [] : [assistant(text)]) },
     accounts: () => [],
     home,
-    claunesHome: join(root, 'claunes'),
+    dozerHome: join(root, 'dozer'),
     shell: { openPath: async () => '', showItemInFolder: () => undefined },
     fs: nodeFs,
     watch: () => ({ close: () => undefined }),

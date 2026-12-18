@@ -23,7 +23,7 @@ function alive(pid: number): boolean {
 }
 
 function scratch(): string {
-  const d = mkdtempSync(join(tmpdir(), 'claunes-smoke-restart-'))
+  const d = mkdtempSync(join(tmpdir(), 'dozer-smoke-restart-'))
   dirs.push(d)
   return d
 }
@@ -32,7 +32,7 @@ function scratch(): string {
 function fakeBundle(root: string, script = '#!/bin/sh\nexit 0\n'): string {
   const bundle = join(root, 'Fake.app')
   mkdirSync(join(bundle, 'Contents', 'MacOS'), { recursive: true })
-  const exe = join(bundle, 'Contents', 'MacOS', 'Claunes Agents')
+  const exe = join(bundle, 'Contents', 'MacOS', 'Dozer')
   writeFileSync(exe, script)
   chmodSync(exe, 0o755)
   return bundle
@@ -67,9 +67,9 @@ describe.skipIf(process.platform === 'win32')('scripts/smoke.sh SMOKE_RESTART (s
     const home = join(root, 'home')
     const other = join(root, 'other-ud')
     const pid = target(other)
-    const r = smoke({ CLAUNES_HOME: home, SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
+    const r = smoke({ DOZER_HOME: home, SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
     expect(r.status).toBe(2)
-    expect(r.stderr).toContain(`smoke: pid ${pid} is not a test copy on this CLAUNES_HOME; nothing stopped`)
+    expect(r.stderr).toContain(`smoke: pid ${pid} is not a test copy on this DOZER_HOME; nothing stopped`)
     expect(alive(pid)).toBe(true)
     for (const out of [r.stdout, r.stderr]) {
       expect(out).not.toContain(other)
@@ -81,14 +81,14 @@ describe.skipIf(process.platform === 'win32')('scripts/smoke.sh SMOKE_RESTART (s
     const root = scratch()
     const home = join(root, 'home')
     const pid = target(join(home, 'electron-user-data-old'))
-    const r = smoke({ CLAUNES_HOME: home, SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
+    const r = smoke({ DOZER_HOME: home, SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
     expect(r.status).toBe(2)
     expect(alive(pid)).toBe(true)
   })
 
   it('T13 a pid that is not whole digits is refused', () => {
     const root = scratch()
-    const r = smoke({ CLAUNES_HOME: join(root, 'home'), SMOKE_APP: fakeBundle(root), SMOKE_RESTART: 'abc' })
+    const r = smoke({ DOZER_HOME: join(root, 'home'), SMOKE_APP: fakeBundle(root), SMOKE_RESTART: 'abc' })
     expect(r.status).toBe(2)
   })
 
@@ -97,11 +97,11 @@ describe.skipIf(process.platform === 'win32')('scripts/smoke.sh SMOKE_RESTART (s
     const home = join(root, 'home')
     const pid = target(join(home, 'electron-user-data'))
     expect(alive(pid)).toBe(true)
-    smoke({ CLAUNES_HOME: home, SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
+    smoke({ DOZER_HOME: home, SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
     expect(alive(pid)).toBe(false)
   })
 
-  it('T15 without CLAUNES_HOME the script fails first and stops nothing', () => {
+  it('T15 without DOZER_HOME the script fails first and stops nothing', () => {
     const root = scratch()
     const pid = target(join(root, 'home', 'electron-user-data'))
     const r = smoke({ SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
@@ -111,25 +111,35 @@ describe.skipIf(process.platform === 'win32')('scripts/smoke.sh SMOKE_RESTART (s
 
   it('T15a a real folder is refused before anything is created or stopped', () => {
     const root = scratch()
-    const pid = target(join(root, '.claunes', 'electron-user-data'))
-    const r = smoke({ HOME: root, CLAUNES_HOME: join(root, '.claunes'), SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
+    const pid = target(join(root, '.dozer', 'electron-user-data'))
+    const r = smoke({ HOME: root, DOZER_HOME: join(root, '.dozer'), SMOKE_APP: fakeBundle(root), SMOKE_RESTART: String(pid) })
     expect(r.status).toBe(2)
     expect(r.stderr).toContain('overlaps a real folder')
-    expect(existsSync(join(root, '.claunes'))).toBe(false)
+    expect(existsSync(join(root, '.dozer'))).toBe(false)
     expect(alive(pid)).toBe(true)
 
     mkdirSync(join(root, '.claude'))
     symlinkSync(join(root, '.claude'), join(root, 'l'))
-    const link = smoke({ HOME: root, CLAUNES_HOME: join(root, 'l', 'new'), SMOKE_APP: fakeBundle(root) })
+    const link = smoke({ HOME: root, DOZER_HOME: join(root, 'l', 'new'), SMOKE_APP: fakeBundle(root) })
     expect(link.status).toBe(2)
     expect(link.stderr).toContain('overlaps a real folder')
     expect(existsSync(join(root, '.claude', 'new'))).toBe(false)
   })
 
+  it('T15c both data folders are real folders: ~/.dozer and the old ~/.claunes (slice 190e)', () => {
+    const root = scratch()
+    for (const name of ['.dozer', '.claunes']) { // old name
+      const r = smoke({ HOME: root, DOZER_HOME: join(root, name, 'x'), SMOKE_APP: fakeBundle(root) })
+      expect(r.status, name).toBe(2)
+      expect(r.stderr).toContain('overlaps a real folder')
+      expect(existsSync(join(root, name))).toBe(false)
+    }
+  })
+
   it('T15b a refusal of the app reaches the reader and its exit code is passed on', () => {
     const root = scratch()
     const bundle = fakeBundle(root, '#!/bin/sh\necho "Refused: x" >&2\nexit 78\n')
-    const r = smoke({ CLAUNES_HOME: join(root, 'home'), SMOKE_APP: bundle })
+    const r = smoke({ DOZER_HOME: join(root, 'home'), SMOKE_APP: bundle })
     expect(r.status).toBe(78)
     expect(r.stderr).toContain('Refused: x')
     expect(r.stderr).toContain('the app exited at once with code 78')
@@ -142,7 +152,7 @@ describe.skipIf(process.platform === 'win32')('scripts/smoke.sh SMOKE_RESTART (s
     const bundle = fakeBundle(root, `#!/bin/sh\necho $$ > '${pidFile}'\nexec sleep 120\n`)
     const started = Date.now()
     // spawnSync reads both pipes to the end: an app that inherited the script's stderr would keep it open until it dies.
-    const r = smoke({ CLAUNES_HOME: join(root, 'home'), SMOKE_APP: bundle, SMOKE_KEEP: '1' })
+    const r = smoke({ DOZER_HOME: join(root, 'home'), SMOKE_APP: bundle, SMOKE_KEEP: '1' })
     const elapsed = Date.now() - started
     if (existsSync(pidFile)) pids.push(Number(readFileSync(pidFile, 'utf8').trim()))
     expect(r.status).not.toBeNull()

@@ -7,7 +7,7 @@ import { settingsWarnings } from '../src/main/auth/warnings'
 describe('settingsWarnings', () => {
   let dir: string
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'claunes-auth-warn-'))
+    dir = mkdtempSync(join(tmpdir(), 'dozer-auth-warn-'))
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
   const write = (content: string) => writeFileSync(join(dir, 'settings.json'), content)

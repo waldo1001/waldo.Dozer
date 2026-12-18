@@ -24,7 +24,7 @@ function findAll(node: ReactNode, test: (props: Record<string, unknown>) => bool
 }
 
 const run = (id: string, status: 'done' | 'idle', at: string): ReturnType<typeof summary> =>
-  summary({ id, scheduleId: 'sch1', status, origin: 'claunes', startedAt: at, endedAt: status === 'done' ? at : null, title: `Watch · ${id}` })
+  summary({ id, scheduleId: 'sch1', status, origin: 'dozer', startedAt: at, endedAt: status === 'done' ? at : null, title: `Watch · ${id}` })
 
 const runs = [run('old', 'done', '2026-11-18T10:00:00Z'), run('open', 'idle', '2026-11-18T12:00:00Z'), run('new', 'done', '2026-11-18T11:00:00Z')]
 

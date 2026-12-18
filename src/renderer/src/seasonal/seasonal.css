@@ -26,7 +26,7 @@ html:not([data-season='none']) .sidebar > .drag-strip {
   position: absolute;
   pointer-events: none;
 }
-/* In the iFacto theme there is one logo: the object sits on the right end of the iFacto wordmark instead of on a Claunes mark. */
+/* In the iFacto theme there is one logo: the object sits on the right end of the iFacto wordmark instead of on a Dozer mark. */
 html[data-theme='ifacto'] .season-mark {
   margin-left: -18px;
 }

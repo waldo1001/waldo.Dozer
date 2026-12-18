@@ -2,7 +2,7 @@ import { BROWSER_MODES, type BrowserMode } from './contracts'
 
 /** Slice 112 (decisions 1270-1291): the pure rules of the built-in browser, shared by main and the renderer. */
 
-export const BROWSER_SERVER = 'claunes-browser'
+export const BROWSER_SERVER = 'dozer-browser'
 // 138: the full set of names; wait_for (140) and read_table (142) are registered when their slice lands.
 export const BROWSER_READ_TOOLS = ['screenshot', 'read_page', 'read_console', 'wait_for', 'read_table'] as const
 export const BROWSER_ACTION_TOOLS = ['navigate', 'go_back', 'go_forward', 'reload', 'click', 'type', 'press_key', 'scroll', 'run_javascript'] as const
@@ -15,7 +15,7 @@ export const ZOOM_MIN = 0.25
 export const DOWNLOAD_MAX_BYTES = 524_288_000
 
 /** Slice 146 (B3): the text of the passkey hint bar. */
-export const PASSKEY_HINT_BAR_TEXT = 'This sign-in asks for a passkey. Claunes cannot use passkeys for this site. Choose "Sign in another way".'
+export const PASSKEY_HINT_BAR_TEXT = 'This sign-in asks for a passkey. Dozer cannot use passkeys for this site. Choose "Sign in another way".'
 
 const MAX_ADDRESS_LENGTH = 2048
 

@@ -11,13 +11,13 @@ let dir: string
 let home: string
 let deps: Parameters<typeof trashRefusal>[1]
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-guard-')))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-guard-')))
   home = join(dir, 'users', 'me')
   mkdirSync(home, { recursive: true })
   deps = {
     home,
-    protectedDirs: [join(home, '.claunes-test-home'), join(home, '.claude'), join(home, '.codex'), join(home, '.copilot'), join(home, '.clauth')],
-    appPaths: [join(dir, 'Apps', 'Claunes.app'), join(dir, 'Apps', 'Claunes.app', 'Contents', 'MacOS', 'Claunes')]
+    protectedDirs: [join(home, '.dozer-test-home'), join(home, '.claude'), join(home, '.codex'), join(home, '.copilot'), join(home, '.clauth')],
+    appPaths: [join(dir, 'Apps', 'Dozer.app'), join(dir, 'Apps', 'Dozer.app', 'Contents', 'MacOS', 'Dozer')]
   }
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
@@ -30,11 +30,11 @@ describe('trashRefusal', () => {
     expect(trashRefusal(dir, deps)).toBe(REFUSED)
   })
 
-  it('refuses the Claunes home, a folder inside it and a folder containing it', () => {
-    const claunes = deps.protectedDirs[0]!
-    mkdirSync(join(claunes, 'archive'), { recursive: true })
-    expect(trashRefusal(claunes, deps)).toBe(REFUSED)
-    expect(trashRefusal(join(claunes, 'archive'), deps)).toBe(REFUSED)
+  it('refuses the Dozer home, a folder inside it and a folder containing it', () => {
+    const dozer = deps.protectedDirs[0]!
+    mkdirSync(join(dozer, 'archive'), { recursive: true })
+    expect(trashRefusal(dozer, deps)).toBe(REFUSED)
+    expect(trashRefusal(join(dozer, 'archive'), deps)).toBe(REFUSED)
     expect(trashRefusal(home, deps)).toBe(REFUSED) // contains it
   })
 
@@ -53,9 +53,9 @@ describe('trashRefusal', () => {
   })
 
   it('refuses the app bundle, a folder containing it and the running executable', () => {
-    expect(trashRefusal(join(dir, 'Apps', 'Claunes.app'), deps)).toBe(REFUSED)
+    expect(trashRefusal(join(dir, 'Apps', 'Dozer.app'), deps)).toBe(REFUSED)
     expect(trashRefusal(join(dir, 'Apps'), deps)).toBe(REFUSED)
-    expect(trashRefusal(join(dir, 'Apps', 'Claunes.app', 'Contents', 'MacOS', 'Claunes'), deps)).toBe(REFUSED)
+    expect(trashRefusal(join(dir, 'Apps', 'Dozer.app', 'Contents', 'MacOS', 'Dozer'), deps)).toBe(REFUSED)
   })
 
   it('refuses a symlink, even to a plain folder', () => {

@@ -2,12 +2,12 @@ import { spawn } from 'node:child_process'
 import type { CliRunner } from '../platform/cli'
 
 /**
- * Only loaded when CLAUNES_FAKE_LOGIN=1 (smoke tests): `claude auth login` is replaced by a tiny script that behaves like
+ * Only loaded when DOZER_FAKE_LOGIN=1 (smoke tests): `claude auth login` is replaced by a tiny script that behaves like
  * the real one (docs/SDK-FACTS.md, "Login output and stdin") without any browser or account: it prints the sign-in URL
- * and the paste prompt, waits for one line on stdin, echoes it and exits 0. The command line carries `claunes-fake-login`
- * so `pgrep -f claunes-fake-login` finds it. Every other command goes to the wrapped runner.
+ * and the paste prompt, waits for one line on stdin, echoes it and exits 0. The command line carries `dozer-fake-login`
+ * so `pgrep -f dozer-fake-login` finds it. Every other command goes to the wrapped runner.
  */
-export const FAKE_LOGIN_MARKER = 'claunes-fake-login'
+export const FAKE_LOGIN_MARKER = 'dozer-fake-login'
 
 const SCRIPT = `
 process.stdout.write("Opening browser to sign in\\u2026\\n");

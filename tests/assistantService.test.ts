@@ -24,7 +24,7 @@ const chat = (over: Partial<SessionSummary> = {}): SessionSummary => ({
   projectPath: '/home/chat-cwd',
   title: ASSISTANT_TITLE,
   titleSource: 'manual',
-  origin: 'claunes',
+  origin: 'dozer',
   status: 'idle',
   waitingKind: null,
   unread: false,

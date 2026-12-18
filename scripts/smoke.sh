@@ -1,11 +1,11 @@
 #!/bin/zsh
 # Launches a TEST COPY of the app with a remote debugging port, hides its window, prints the window text, quits.
-# Usage: CLAUNES_HOME=$(mktemp -d) scripts/smoke.sh [port]   (SMOKE_KEEP=1 leaves the app running for the debugging protocol)
-#   SMOKE_APP="<path to a Claunes Agents.app>"   launch that bundle (for example from scripts/build-app-copy.sh) instead of
+# Usage: DOZER_HOME=$(mktemp -d) scripts/smoke.sh [port]   (SMOKE_KEEP=1 leaves the app running for the debugging protocol)
+#   SMOKE_APP="<path to a Dozer.app>"   launch that bundle (for example from scripts/build-app-copy.sh) instead of
 #                                               building dist/ with `npm run app`.
-# Restart a copy on the same home: CLAUNES_HOME=<same scratch> SMOKE_RESTART=<pid> SMOKE_APP=... scripts/smoke.sh <port>
+# Restart a copy on the same home: DOZER_HOME=<same scratch> SMOKE_RESTART=<pid> SMOKE_APP=... scripts/smoke.sh <port>
 #   SMOKE_RESTART=<pid> stops that pid first, only when its command line holds this home's --user-data-dir (slice 40).
-# Always: own --user-data-dir in scratch and CLAUNES_TEST_COPY=1 (window title and sidebar banner say TEST COPY), the
+# Always: own --user-data-dir in scratch and DOZER_TEST_COPY=1 (window title and sidebar banner say TEST COPY), the
 # window is hidden, and only this script's own pid, or the one named in SMOKE_RESTART after its check, is ever killed.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -20,23 +20,26 @@ else
     *) echo "unsupported arch: $(node -p process.arch)" >&2; exit 1 ;;
   esac
   npm run app >/dev/null 2>&1
-  BUNDLE="$ROOT/dist/$BUNDLE_DIR/Claunes Agents.app"
+  BUNDLE="$ROOT/dist/$BUNDLE_DIR/Dozer.app"
 fi
-APP="$BUNDLE/Contents/MacOS/Claunes Agents"
+APP="$BUNDLE/Contents/MacOS/Dozer"
 # Own Chromium data folder: never share it with a real copy of the app that may be running.
-USER_DATA="${CLAUNES_HOME:?set CLAUNES_HOME to a scratch folder}/electron-user-data"
+USER_DATA="${DOZER_HOME:?set DOZER_HOME to a scratch folder}/electron-user-data"
+# Slice 190e: a copy that moves old test data (DOZER_TEST_OLD_HOME) needs a DOZER_HOME that does not exist yet, so its Chromium data folder
+# sits beside it, as the old copy's does: <old>.user-data and <new>.user-data.
+if [ -n "${DOZER_TEST_OLD_HOME:-}" ]; then USER_DATA="${DOZER_HOME}.user-data"; fi
 
-# Slice 40: refuse a real folder before anything is created. CLAUNES_HOME and the real folders are resolved (symbolic links
+# Slice 40: refuse a real folder before anything is created. DOZER_HOME and the real folders are resolved (symbolic links
 # included, also for a leaf that does not exist yet) and compared lowercased, whole path segments only.
 REAL_LOGIN_HOME=$(eval "echo ~$(id -un)")
-SMOKE_VALUE=${(L)CLAUNES_HOME:A}
+SMOKE_VALUE=${(L)DOZER_HOME:A}
 for base in "${HOME:-}" "$REAL_LOGIN_HOME"; do
   [ -n "$base" ] || continue
-  for name in .claunes .claude .clauth; do
+  for name in .dozer .claunes .claude .clauth; do
     real="$base/$name"
     real=${(L)real:A}
     if [[ "$SMOKE_VALUE" == "$real" || "$SMOKE_VALUE" == "$real"/* || "$real" == "$SMOKE_VALUE"/* || "$SMOKE_VALUE" == "/" ]]; then
-      echo "smoke: CLAUNES_HOME overlaps a real folder; nothing started" >&2
+      echo "smoke: DOZER_HOME overlaps a real folder; nothing started" >&2
       exit 2
     fi
   done
@@ -49,7 +52,7 @@ if [ -n "${SMOKE_RESTART:-}" ]; then
   cmd=""
   if [[ "$RPID" == <-> ]]; then cmd=$(ps -o command= -p "$RPID" 2>/dev/null || true); fi
   if [[ "$RPID" != <-> || " $cmd " != *" --user-data-dir=$USER_DATA "* ]]; then
-    echo "smoke: pid $RPID is not a test copy on this CLAUNES_HOME; nothing stopped" >&2
+    echo "smoke: pid $RPID is not a test copy on this DOZER_HOME; nothing stopped" >&2
     exit 2
   fi
   cmd=""
@@ -63,8 +66,8 @@ if [ -n "${SMOKE_RESTART:-}" ]; then
     exit 3
   fi
 fi
-APP_ERR=$(mktemp -t claunes-smoke)
-CLAUNES_TEST_COPY=1 "$APP" --remote-debugging-port="$PORT" --user-data-dir="$USER_DATA" >/dev/null 2>"$APP_ERR" &
+APP_ERR=$(mktemp -t dozer-smoke)
+DOZER_TEST_COPY=1 "$APP" --remote-debugging-port="$PORT" --user-data-dir="$USER_DATA" >/dev/null 2>"$APP_ERR" &
 PID=$!
 
 # Hide the window (System Events, by this pid only). The window appears a moment after launch, so retry for up to 10 seconds.

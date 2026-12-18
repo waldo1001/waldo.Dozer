@@ -14,7 +14,7 @@ afterEach(() => {
 })
 
 function scratch(): string {
-  const d = mkdtempSync(join(tmpdir(), 'claunes-bac-'))
+  const d = mkdtempSync(join(tmpdir(), 'dozer-bac-'))
   dirs.push(d)
   return d
 }
@@ -57,7 +57,7 @@ describe.skipIf(process.platform === 'win32')('scripts/build-app-copy.sh', () =>
     const builds = join(scratch(), 'builds')
     const stamps = ['20261101-090000', '20261102-090000', '20261103-090000', '20261104-090000']
     for (const stamp of stamps) mkdirSync(join(builds, stamp, 'mac-arm64'), { recursive: true })
-    children.push(spawn('zsh', ['-c', 'sleep 30; true', join(builds, '20261101-090000', 'mac-arm64/Claunes Agents.app/Contents/MacOS/Claunes Agents')], { stdio: 'ignore' }))
+    children.push(spawn('zsh', ['-c', 'sleep 30; true', join(builds, '20261101-090000', 'mac-arm64/Dozer.app/Contents/MacOS/Dozer')], { stdio: 'ignore' }))
     await new Promise((r) => setTimeout(r, 300))
     const r = run(['--prune-only', '--dry-run', '--builds-dir', builds])
     expect(r.status).toBe(0)
@@ -74,10 +74,10 @@ describe.skipIf(process.platform === 'win32')('scripts/build-app-copy.sh', () =>
   it('refuses to write into a folder with a running copy', async () => {
     const root = scratch()
     const builds = join(root, 'builds')
-    const target = join(builds, '20261105-101500', 'mac-arm64', 'Claunes Agents.app')
+    const target = join(builds, '20261105-101500', 'mac-arm64', 'Dozer.app')
     mkdirSync(target, { recursive: true })
     // A harmless process whose command line contains the target path stands in for a running copy.
-    const fake = spawn('zsh', ['-c', 'sleep 30; true', join(target, 'Contents/MacOS/Claunes Agents')], { stdio: 'ignore' })
+    const fake = spawn('zsh', ['-c', 'sleep 30; true', join(target, 'Contents/MacOS/Dozer')], { stdio: 'ignore' })
     children.push(fake)
     await new Promise((r) => setTimeout(r, 300))
     const r = run(['--check-only', '--builds-dir', builds], { BUILD_COPY_STAMP: '20261105-101500' })

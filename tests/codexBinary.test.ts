@@ -15,7 +15,7 @@ describe('codexBinaryPackage', () => {
     const unsupported: Array<[string, string]> = [['linux', 'arm64'], ['linux', 'x64'], ['win32', 'x64'], ['darwin', 'ia32']]
     for (const [platform, arch] of unsupported) {
       expect(() => codexBinaryPackage(platform, arch)).toThrow(
-        `Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Macs (Apple Silicon or Intel) only.`
+        `Unsupported platform: ${platform}-${arch}. Dozer runs on Macs (Apple Silicon or Intel) only.`
       )
     }
   })

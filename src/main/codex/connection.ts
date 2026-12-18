@@ -23,7 +23,7 @@ export function assertCodexAccount(account: Account, env: NodeJS.ProcessEnv = pr
 }
 
 /**
- * Slice 66, B3.2: starts `codex app-server` with `CODEX_HOME` = the account's folder, in the empty folder `<CLAUNES_HOME>/codex-cwd`. The
+ * Slice 66, B3.2: starts `codex app-server` with `CODEX_HOME` = the account's folder, in the empty folder `<DOZER_HOME>/codex-cwd`. The
  * start arguments are the fixed list of slice 65; nothing else reaches the command line (decision 80). It never creates the account's folder.
  */
 export function openCodexConnection(input: {
@@ -31,7 +31,7 @@ export function openCodexConnection(input: {
   binary: string
   baseEnv: NodeJS.ProcessEnv
   loginShellPath?: string
-  /** Resolves CLAUNES_HOME; defaults to process.env. */
+  /** Resolves DOZER_HOME; defaults to process.env. */
   env?: NodeJS.ProcessEnv
   start?: typeof startCodexServer
 }): CodexConnection {

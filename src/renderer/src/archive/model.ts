@@ -63,7 +63,7 @@ const NO_TRANSCRIPT_REASON = 'Claude Code no longer has this transcript (it was 
 /** Slice 80b (B6.2): a Copilot hit is resumable while its `events.jsonl` is still in the account's home. */
 export const NO_COPILOT_SESSION_REASON = 'Copilot no longer has this session (its folder was deleted). The archive copy is read-only.'
 
-/** Slice 45b (B20): what the hit line and the folder select call a folder; the chat folder is `Chat`. Slice 152e (E7): `Assistant` for a chat that is the Claunes Assistant. */
+/** Slice 45b (B20): what the hit line and the folder select call a folder; the chat folder is `Chat`. Slice 152e (E7): `Assistant` for a chat that is the Dozer Assistant. */
 export function archiveFolderLabel(path: string, chatFolder: string, assistant = false): string {
   return isChatPath(path, chatFolder) ? (assistant ? 'Assistant' : 'Chat') : projectName(path)
 }
@@ -74,7 +74,7 @@ export function archiveFolderLabel(path: string, chatFolder: string, assistant =
  * to that account. Disabled, with a reason, when the account or the transcript is gone, or no profile can carry it.
  */
 export function resumeState(hit: ArchiveHit, profiles: Profile[], accounts: readonly Account[], sessions: Pick<SessionSummary, 'id' | 'origin'>[], chatFolder = ''): ResumeState {
-  if (sessions.some((s) => s.id === hit.sessionId && s.origin === 'claunes')) return { kind: 'open', sessionId: hit.sessionId }
+  if (sessions.some((s) => s.id === hit.sessionId && s.origin === 'dozer')) return { kind: 'open', sessionId: hit.sessionId }
   if (hit.accountId === CLAUDE_HOME_ROOT) return { kind: 'disabled', reason: RESUME_IN_TERMINAL_REASON }
   const account = hit.accountId ? accounts.find((a) => a.id === hit.accountId && a.deletedAt === null) : undefined
   if (!account) return { kind: 'disabled', reason: 'The account this session ran under is deleted or unknown, so Claude Code cannot find its transcript.' }

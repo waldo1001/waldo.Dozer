@@ -4,17 +4,17 @@
  * no network, no model call (the fixture account is empty) and a STUB `security` first on PATH (`probe-panel-common.ts`, decision 114).
  *
  * It refuses to run unless HOME and CLAUDE_CONFIG_DIR are set ON THE COMMAND to `<scratch>/home` and `<scratch>/account`, and the scratch folder is
- * strictly inside the temp dir and overlaps none of ~/.claude, ~/.claunes, ~/.clauth (`checkFixtureRoot`):
+ * strictly inside the temp dir and overlaps none of ~/.claude, ~/.dozer, ~/.clauth (`checkFixtureRoot`):
  *
  *   node_modules/.bin/rolldown scripts/probe-nested-sessions.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --external zod --file out/probe/nested-sessions.mjs
- *   S=$(mktemp -d /tmp/claunes-nested-probe.XXXXXX)      # must be empty (or made by a probe): the probe wipes and rebuilds it
+ *   S=$(mktemp -d /tmp/dozer-nested-probe.XXXXXX)      # must be empty (or made by a probe): the probe wipes and rebuilds it
  *   HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/nested-sessions.mjs "$S"    # from the repo root
  *
- * Checks: A `linkServer(service, 'r', { nest: true })`: after one prompt `system/init.tools` lists `mcp__claunes-links__start_session` beside the two
+ * Checks: A `linkServer(service, 'r', { nest: true })`: after one prompt `system/init.tools` lists `mcp__dozer-links__start_session` beside the two
  * link tools, deferred as they are (`isLoaded: false`); B `{ nest: false }`: it is not listed; C the token count of the new server instruction
  * (`getContextUsage({ detail: 'summary' }).mcpInstructions`), recorded; D the command line of the probe's own child (`ps -ww -o args= -p <pid>`, only
- * searched, never printed) holds no `claunes-links` JSON (decision 80). Prints one line per observation and PASS/FAIL per check; exits 1 when A, B or D fails.
+ * searched, never printed) holds no `dozer-links` JSON (decision 80). Prints one line per observation and PASS/FAIL per check; exits 1 when A, B or D fails.
  */
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -31,7 +31,7 @@ const rootArg = process.argv[2]
 if (!rootArg) throw new Error('usage: HOME=<scratch>/home CLAUDE_CONFIG_DIR=<scratch>/account node probe.mjs <scratch>')
 // HOME is the scratch folder on purpose, so `homedir()` (which follows HOME) cannot name the real home: ask the user database.
 const realHome = userInfo().homedir
-const realPaths = ['.claude', '.claunes', '.clauth', '.claude.json'].map((n) => join(realHome, n))
+const realPaths = ['.claude', '.dozer', '.clauth', '.claude.json'].map((n) => join(realHome, n))
 const where: Where = { scratchRoots: defaultWhere().scratchRoots, real: [...new Set([...realPaths, ...realPaths.map(realResolve)])] }
 const root = checkFixtureRoot(rootArg, where)
 for (const [name, expected] of [['HOME', join(root, 'home')], ['CLAUDE_CONFIG_DIR', join(root, 'account')]] as const) {
@@ -208,9 +208,9 @@ say('--- A/C/D: a session run with { nest: true }')
     else {
       const cmd = execFileSync('ps', ['-ww', '-o', 'args=', '-p', String(pid)], { encoding: 'utf8' })
       const quoted = cmd.includes(`"${LINK_SERVER}"`)
-      const flagged = /--mcp-config[ =]\{[^ ]*claunes-links/.test(cmd)
+      const flagged = /--mcp-config[ =]\{[^ ]*dozer-links/.test(cmd)
       say(`D1 command line: ${cmd.length} characters; the nesting tool name in --allowedTools: ${cmd.includes(NEST_TOOL) ? 'yes' : 'no'}; "${LINK_SERVER}" as a JSON key: ${quoted ? 'yes' : 'no'}; inline --mcp-config JSON: ${/--mcp-config[ =]\{/.test(cmd) ? 'yes' : 'no'}`)
-      check('D: the command line holds no claunes-links server inside any --mcp-config JSON', !quoted && !flagged)
+      check('D: the command line holds no dozer-links server inside any --mcp-config JSON', !quoted && !flagged)
     }
 
     const from = h.frames.length

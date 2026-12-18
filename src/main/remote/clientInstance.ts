@@ -124,19 +124,19 @@ export const thisMacName = (): string => hostname().replace(/\.local$/i, '')
 
 const unsupported = (): RemoteStatus => ({ supported: false, state: 'detached', showsHost: false, hostId: null, name: null, error: null, detail: null, localWaiting: 0 })
 
-/** The ssh child of B3.3. A test copy runs `CLAUNES_REMOTE_SSH` and nothing else; the real `ssh` reads its own keys, Claunes never does. */
+/** The ssh child of B3.3. A test copy runs `DOZER_REMOTE_SSH` and nothing else; the real `ssh` reads its own keys, Dozer never does. */
 export function spawnSsh(host: RemoteHostEntry): SshChild {
   const binary = sshBinary(process.env, testCopy)
   if (binary === null) throw new Error('A test copy attaches only through a fake ssh.')
   const args = sshArgs(host.target)
   const env = sshEnv(process.env, loginShellPathNow())
   // The fake ssh of a test copy finds its socket through this one variable; the real ssh gets nothing of the kind.
-  const fakeSocket = process.env['CLAUNES_FAKE_SSH_SOCKET']
-  if (testCopy && fakeSocket !== undefined) env['CLAUNES_FAKE_SSH_SOCKET'] = fakeSocket
+  const fakeSocket = process.env['DOZER_FAKE_SSH_SOCKET']
+  if (testCopy && fakeSocket !== undefined) env['DOZER_FAKE_SSH_SOCKET'] = fakeSocket
   return asSshChild(spawn(binary, args, { env, stdio: ['pipe', 'pipe', 'pipe'] }))
 }
 
-/** B3.7: the title while the window shows a host: `Claunes Agents: <name>` (a test copy: its test title, then `: <name>`). */
+/** B3.7: the title while the window shows a host: `Dozer: <name>` (a test copy: its test title, then `: <name>`). */
 export function currentWindowTitle(): string {
   const status = client?.status()
   const base = windowTitle(testCopy)

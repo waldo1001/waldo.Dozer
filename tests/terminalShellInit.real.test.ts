@@ -14,7 +14,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 const prompts = (buffer: string): number => buffer.split(PROMPT_MARKER).length - 1
 
 function start(shell: '/bin/zsh' | '/bin/bash', rc: Record<string, string>, extraBase: Record<string, string> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-real-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-real-'))
   const home = join(dir, 'home')
   const project = join(dir, 'proj')
   const configDir = join(dir, 'accounts', 'a1', 'claude')
@@ -77,7 +77,7 @@ describe.skipIf(process.platform === 'win32')('the account survives the user rc 
       expect(first).not.toContain('leak-1234')
       expect(first).not.toContain('leak-cc')
       expect(first).toContain(`cfg=${configDir}`)
-      // macOS /etc/zshrc sets HISTFILE from ZDOTDIR (the init dir): the history must land in the user's own folder, never in Claunes' init dir.
+      // macOS /etc/zshrc sets HISTFILE from ZDOTDIR (the init dir): the history must land in the user's own folder, never in Dozer' init dir.
       const history = await runCommand(service, 'echo "hist=$HISTFILE"')
       expect(history).toContain(`hist=${home}/.zsh_history`)
       await runCommand(service, 'export ANTHROPIC_API_KEY=x2')
@@ -115,8 +115,8 @@ describe.skipIf(process.platform === 'win32')('the account survives the user rc 
 
 // Skipped on Windows: needs a real zsh and bash; Windows starts PowerShell (slice 116).
 describe.skipIf(process.platform === 'win32')('a test copy writes no shell history (round 1)', () => {
-  it('zsh with CLAUNES_TEST_COPY=1: nothing is written to HOME; without it the history file is written (unchanged behaviour)', async () => {
-    const quiet = start('/bin/zsh', { '.zshrc': 'HISTFILE=$HOME/.zsh_history\nSAVEHIST=1000\n' }, { CLAUNES_TEST_COPY: '1' })
+  it('zsh with DOZER_TEST_COPY=1: nothing is written to HOME; without it the history file is written (unchanged behaviour)', async () => {
+    const quiet = start('/bin/zsh', { '.zshrc': 'HISTFILE=$HOME/.zsh_history\nSAVEHIST=1000\n' }, { DOZER_TEST_COPY: '1' })
     try {
       await ready(quiet.service)
       const out = await runCommand(quiet.service, 'echo quiet-marker-1; echo "hist=$HISTFILE save=$SAVEHIST"')
@@ -140,8 +140,8 @@ describe.skipIf(process.platform === 'win32')('a test copy writes no shell histo
     }
   }, 30000)
 
-  it('bash with CLAUNES_TEST_COPY=1: HISTFILE is /dev/null even when .bash_profile sets one, and no file appears in HOME', async () => {
-    const quiet = start('/bin/bash', { '.bash_profile': 'HISTFILE=$HOME/.bash_history\n' }, { CLAUNES_TEST_COPY: '1' })
+  it('bash with DOZER_TEST_COPY=1: HISTFILE is /dev/null even when .bash_profile sets one, and no file appears in HOME', async () => {
+    const quiet = start('/bin/bash', { '.bash_profile': 'HISTFILE=$HOME/.bash_history\n' }, { DOZER_TEST_COPY: '1' })
     try {
       await ready(quiet.service)
       const out = await runCommand(quiet.service, 'echo quiet-marker-2; echo "hist=$HISTFILE"')
@@ -157,13 +157,13 @@ describe.skipIf(process.platform === 'win32')('a test copy writes no shell histo
 
 
 // Slice 94a probes P-1 and P-2: the exit code reaches the status OSC, and one Run gives one end pair.
-const STATUS_OSC = /\x1b\]6973;claunes-status;(\d+)\x07/g
+const STATUS_OSC = /\x1b\]6973;dozer-status;(\d+)\x07/g
 const statuses = (buffer: string): number[] => [...buffer.matchAll(STATUS_OSC)].map((m) => Number(m[1]))
 
 // Skipped on Windows: needs a real zsh and bash; Windows starts PowerShell (slice 116).
 describe.skipIf(process.platform === 'win32')('the status OSC carries the exit code (slice 94a, P-1 and P-2)', () => {
   const hookRc: Record<'/bin/zsh' | '/bin/bash', Record<string, string>> = {
-    // A user hook that runs `true` before ours: it must not hide the status of the command (`_claunes_status` runs first).
+    // A user hook that runs `true` before ours: it must not hide the status of the command (`_dozer_status` runs first).
     // The hook prints the $? it sees: the user's own hooks (starship, liquidprompt) must still see the status of the command.
     '/bin/zsh': { '.zshrc': '_user_hook() { echo "hookrc=$?"; }\nprecmd_functions+=(_user_hook)\n' },
     '/bin/bash': { '.bash_profile': "PROMPT_COMMAND='echo \"hookrc=$?\"'\n" }
@@ -181,7 +181,7 @@ describe.skipIf(process.platform === 'win32')('the status OSC carries the exit c
           const found = statuses(out)
           expect(found.length).toBeGreaterThanOrEqual(1)
           // the status OSC sits directly before the prompt marker
-          expect(out).toContain(`\x1b]6973;claunes-status;${found[found.length - 1]}\x07${'\x1b]6973;claunes-prompt\x07'}`)
+          expect(out).toContain(`\x1b]6973;dozer-status;${found[found.length - 1]}\x07${'\x1b]6973;dozer-prompt\x07'}`)
           seen.push(found[found.length - 1]!)
           hooks.push(...[...out.matchAll(/hookrc=(\d+)/g)].map((m) => Number(m[1])))
         }

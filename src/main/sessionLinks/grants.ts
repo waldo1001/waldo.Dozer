@@ -1,4 +1,4 @@
-import type { ClaunesDb } from '../db/database'
+import type { DozerDb } from '../db/database'
 
 /** Slice 48 (B3, B13): who may read whom. The link a user typed is the grant (decision 368). */
 export interface LinkGrants {
@@ -11,7 +11,7 @@ export interface LinkGrants {
   list(): { readerId: string; targetId: string; createdAt: string }[]
 }
 
-export function makeLinkGrants(cdb: ClaunesDb): LinkGrants {
+export function makeLinkGrants(cdb: DozerDb): LinkGrants {
   const db = cdb.db
   return {
     add(readerId, targetId, at) {

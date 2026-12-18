@@ -95,7 +95,7 @@ export const MCP_STATUS_TIMEOUT_MS = 20_000
 const MCP_STATUS_PAGES = 10
 export const STEER_REFUSED_NOTICE = 'Codex could not take this message into the running turn; it is sent when the turn ends.'
 /** Slice 78a (B2.4, decision 822). */
-export const LINK_TOOLS_OFF_NOTICE = "Codex could not load Claunes' session tools; links from this session are off."
+export const LINK_TOOLS_OFF_NOTICE = "Codex could not load Dozer' session tools; links from this session are off."
 export const PROCESS_ENDED_NOTICE = 'The Codex process ended before the turn finished.'
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -498,11 +498,11 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     return items.length > 0 ? [...input, ...items] : input
   }
 
-  /** B7 of the notices: MCP server <name> needs a login (once per server; only servers Claunes configured, not Codex's own). */
+  /** B7 of the notices: MCP server <name> needs a login (once per server; only servers Dozer configured, not Codex's own). */
   function loginNeeded(server: unknown): void {
     if (typeof server !== 'string' || loginNoticed.has(server) || !Object.hasOwn(setup.config.mcp_servers ?? {}, server)) return
     loginNoticed.add(server)
-    host.notice('info', `MCP server ${server} needs a login, which Claunes cannot do for Codex yet; its tools will fail until then.`)
+    host.notice('info', `MCP server ${server} needs a login, which Dozer cannot do for Codex yet; its tools will fail until then.`)
   }
 
   // ---- turns ----
@@ -625,7 +625,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     host.notice('error', `Codex: ${first300(message)}`)
   }
 
-  /** B4.5, P21: the first 401 ends the turn at once; Claunes does not wait for Codex's retries. */
+  /** B4.5, P21: the first 401 ends the turn at once; Dozer does not wait for Codex's retries. */
   function onUnauthorized(turnId: string): void {
     if (turnId !== '') {
       endedByUs.add(turnId)

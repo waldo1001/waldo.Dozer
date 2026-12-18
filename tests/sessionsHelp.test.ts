@@ -11,11 +11,11 @@ import { HELP_SERVER, HELP_TOOLS } from '../src/shared/help'
 import type { FakeRun } from './fakes/fakeSdk'
 import { createHarness, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
-// Slice 152b (B9, T-b9): who gets the claunes-help server at launch.
+// Slice 152b (B9, T-b9): who gets the dozer-help server at launch.
 
 let dir: string
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-sessions-help-')))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-sessions-help-')))
 })
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
@@ -103,9 +103,9 @@ describe('the help server at launch (B9)', () => {
 })
 
 describe('isGrantableTool (B9)', () => {
-  it('refuses the claunes-help prefix, and still grants a connector tool', () => {
-    expect(isGrantableTool('mcp__claunes-help__read_doc')).toBe(false)
-    expect(isGrantableTool('mcp__claunes-help__search_docs')).toBe(false)
+  it('refuses the dozer-help prefix, and still grants a connector tool', () => {
+    expect(isGrantableTool('mcp__dozer-help__read_doc')).toBe(false)
+    expect(isGrantableTool('mcp__dozer-help__search_docs')).toBe(false)
     expect(isGrantableTool('mcp__other__thing')).toBe(true)
   })
 })

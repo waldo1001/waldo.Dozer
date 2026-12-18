@@ -3,7 +3,7 @@ import { win32 } from 'node:path'
 import type { SshChild } from './client'
 
 /** The remote command: ends in the host's socket. The one constant to change when a probe (M1) shows another form is needed. */
-export const REMOTE_COMMAND = 'exec nc -U "$HOME/.claunes/remote/host.sock"'
+export const REMOTE_COMMAND = 'exec nc -U "$HOME/.dozer/remote/host.sock"'
 
 const TARGET = /^[A-Za-z0-9][A-Za-z0-9._@-]{0,252}$/
 
@@ -22,7 +22,7 @@ export const WINDOWS_SSH_ENV_NAMES = ['SystemRoot', 'windir', 'USERPROFILE', 'US
 
 /**
  * B3.3: the ssh child gets only what ssh needs: HOME and USER, the login shell's PATH, the agent socket and LANG. No token or
- * API key of this process travels into it (decision 80). Claunes reads no key and no ~/.ssh file (decision 136).
+ * API key of this process travels into it (decision 80). Dozer reads no key and no ~/.ssh file (decision 136).
  */
 export function sshEnv(base: NodeJS.ProcessEnv, loginShellPath: string | undefined, platform: NodeJS.Platform = process.platform): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {}
@@ -41,10 +41,10 @@ export function windowsSshPath(env: NodeJS.ProcessEnv): string {
   return win32.join(env['SystemRoot'] || 'C:\\Windows', 'System32', 'OpenSSH', 'ssh.exe')
 }
 
-/** B3.3 (P14): a test copy attaches only through `CLAUNES_REMOTE_SSH` (null without it); a normal copy ignores that variable. */
+/** B3.3 (P14): a test copy attaches only through `DOZER_REMOTE_SSH` (null without it); a normal copy ignores that variable. */
 export function sshBinary(env: NodeJS.ProcessEnv, testCopy: boolean, platform: NodeJS.Platform = process.platform): string | null {
   if (!testCopy) return platform === 'win32' ? windowsSshPath(env) : 'ssh'
-  const fake = env['CLAUNES_REMOTE_SSH']
+  const fake = env['DOZER_REMOTE_SSH']
   return fake !== undefined && fake !== '' ? fake : null
 }
 

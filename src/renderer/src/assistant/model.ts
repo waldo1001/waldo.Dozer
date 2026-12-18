@@ -3,17 +3,17 @@ import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 import { dialogAccounts, type DialogAccount } from '../chats/model'
 import type { DraftStore } from '../chat/drafts'
 
-/** Slice 152e (E3 to E9): the pure rules of the Claunes Assistant's window; the components only wire them. */
+/** Slice 152e (E3 to E9): the pure rules of the Dozer Assistant's window; the components only wire them. */
 
 /** E6: the composer placeholder of an Assistant chat. */
-export const ASSISTANT_PLACEHOLDER = 'Ask about Claunes'
+export const ASSISTANT_PLACEHOLDER = 'Ask about Dozer'
 /** E6: the reason a chat of the Assistant of another Mac gives while the window shows that Mac. */
 export const ASSISTANT_READ_ONLY = 'The Assistant of another Mac is read-only here.'
 /** E4. */
 export const ASSISTANT_DIALOG_TEXT = "Pick the Claude account the Assistant runs on. It uses that account's subscription. You can change it in Settings."
 export const NO_CLAUDE_ACCOUNT = 'There is no Claude account yet. Add one first.'
 /** E8. */
-export const ASSISTANT_CARD_TEXT = "Answers questions about Claunes from its guide, and can start sessions and schedules for you after you allow each one. It runs on this account's subscription."
+export const ASSISTANT_CARD_TEXT = "Answers questions about Dozer from its guide, and can start sessions and schedules for you after you allow each one. It runs on this account's subscription."
 export const ASSISTANT_CARD_NOTE = 'A change applies to the next Assistant chat.'
 
 /** The message of an error with the prefix of Electron's IPC taken off. */
@@ -56,7 +56,7 @@ export function questionDraft(firstMessage: string | undefined, sent: boolean, e
 
 /** E9: the version line; null (no banner) while the current version is unknown. */
 export function bannerText(current: string): string | null {
-  return current === '' ? null : `Claunes was updated to ${current}.`
+  return current === '' ? null : `Dozer was updated to ${current}.`
 }
 
 /** E9, P22. */

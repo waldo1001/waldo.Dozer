@@ -2,7 +2,7 @@
 
 export type SidebarSectionId = 'chats' | 'spaces' | 'scheduled' | 'remote'
 export const SIDEBAR_SECTIONS: readonly SidebarSectionId[] = ['chats', 'spaces', 'scheduled', 'remote']
-export const SECTIONS_STORAGE_KEY = 'claunes.sidebar.collapsed'
+export const SECTIONS_STORAGE_KEY = 'dozer.sidebar.collapsed'
 
 /** null, invalid JSON, a non-array → empty; keeps only known ids, duplicates once. */
 export function parseCollapsed(stored: string | null): Set<SidebarSectionId> {

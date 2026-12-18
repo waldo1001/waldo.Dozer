@@ -33,17 +33,17 @@ describe('copilotLinkTools', () => {
 
   it('the read_session handler calls links.call with the link and a signal and returns a success result', async () => {
     const l = links(true)
-    const out = await tool(copilotLinkTools(l.links, () => new AbortController().signal), 'read_session').handler({ link: 'claunes://session/x' }, {})
+    const out = await tool(copilotLinkTools(l.links, () => new AbortController().signal), 'read_session').handler({ link: 'dozer://session/x' }, {})
     expect(out).toEqual({ textResultForLlm: 'T', resultType: 'success' })
     expect(l.calls).toHaveLength(1)
-    expect(l.calls[0]).toMatchObject({ tool: 'read_session', args: { link: 'claunes://session/x' } })
+    expect(l.calls[0]).toMatchObject({ tool: 'read_session', args: { link: 'dozer://session/x' } })
     expect(l.calls[0]!.signal).toBeInstanceOf(AbortSignal)
   })
 
   it('an isError result is a failure result with the text as error; a read_session without a link fails without calling', async () => {
     const l = links(true, { text: 'E', isError: true })
     const tools = copilotLinkTools(l.links, () => new AbortController().signal)
-    expect(await tool(tools, 'read_session').handler({ link: 'claunes://session/x' }, {})).toEqual({ textResultForLlm: 'E', resultType: 'failure', error: 'E' })
+    expect(await tool(tools, 'read_session').handler({ link: 'dozer://session/x' }, {})).toEqual({ textResultForLlm: 'E', resultType: 'failure', error: 'E' })
     expect(await tool(tools, 'read_session').handler({}, {})).toEqual({ textResultForLlm: 'read_session needs a link as text.', resultType: 'failure', error: 'read_session needs a link as text.' })
     expect(l.calls).toHaveLength(1)
   })
@@ -90,6 +90,6 @@ describe('toToolResult, copilotModeWords, the notice', () => {
   })
 
   it('the off notice text', () => {
-    expect(LINK_TOOLS_OFF_NOTICE).toBe("Copilot could not load Claunes' session tools; links from this session are off.")
+    expect(LINK_TOOLS_OFF_NOTICE).toBe("Copilot could not load Dozer' session tools; links from this session are off.")
   })
 })

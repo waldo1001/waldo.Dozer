@@ -114,15 +114,15 @@ export function createThemeRuntime(deps: ThemeRuntimeDeps): ThemeRuntime {
 
 let instance: ThemeRuntime | undefined
 
-/** Called in `main.tsx` before `createRoot`. `window.claunes` exists by then (`lib/api.ts` sets it when `App` is imported). */
+/** Called in `main.tsx` before `createRoot`. `window.dozer` exists by then (`lib/api.ts` sets it when `App` is imported). */
 export function startThemeRuntime(): void {
   instance = createThemeRuntime({
     root: document.documentElement,
     matchMedia: (query) => window.matchMedia(query),
     themeFromUrl: themeFromSearch(window.location.search),
     recipeFromUrl: recipeFromSearch(window.location.search),
-    getSettings: () => window.claunes.settings.get(),
-    onSettingsChanged: (cb) => window.claunes.on('settings:changed', cb)
+    getSettings: () => window.dozer.settings.get(),
+    onSettingsChanged: (cb) => window.dozer.on('settings:changed', cb)
   })
   instance.start()
   startMotionGate()

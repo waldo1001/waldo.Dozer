@@ -19,8 +19,8 @@ export function useCommands(draftKey: string, open: boolean): CommandList {
 
   useEffect(() => {
     if (!open) return
-    // `window.claunes` is `api` (lib/api.ts); read at call time so a module that only renders the composer loads without the bridge.
-    const api = window.claunes
+    // `window.dozer` is `api` (lib/api.ts); read at call time so a module that only renders the composer loads without the bridge.
+    const api = window.dozer
     let live = true
     const ask = (opening: boolean): void => {
       const request = ++newest.current

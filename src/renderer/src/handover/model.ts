@@ -74,9 +74,9 @@ export function dialogTexts(copilot: boolean, _chat: boolean): { archiveLine: st
   }
 }
 
-/** Slice 84b (B6.1): the header button shows for a session started in Claunes, except on a Codex account (Claude and Copilot continue on another account). Slice 152e (E6, P24): never for the Claunes Assistant. */
+/** Slice 84b (B6.1): the header button shows for a session started in Dozer, except on a Codex account (Claude and Copilot continue on another account). Slice 152e (E6, P24): never for the Dozer Assistant. */
 export function handoverShown(summary: SessionSummary, account: Pick<Account, 'provider'> | undefined): boolean {
-  return summary.origin === 'claunes' && summary.assistant !== true && !isCodexAccount(account)
+  return summary.origin === 'dozer' && summary.assistant !== true && !isCodexAccount(account)
 }
 
 /**

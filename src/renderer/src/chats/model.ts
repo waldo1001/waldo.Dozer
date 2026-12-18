@@ -21,10 +21,10 @@ function byActivity(a: SessionSummary, b: SessionSummary): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
-/** B14, P18, P19. Live chats (Claunes, not done) newest activity first with no limit; Done ones (everything else in the chat folder) newest 50 with the total in `doneCount`. */
+/** B14, P18, P19. Live chats (Dozer, not done) newest activity first with no limit; Done ones (everything else in the chat folder) newest 50 with the total in `doneCount`. */
 export function chatsOf(summaries: readonly SessionSummary[], chatFolder: string): { live: SessionSummary[]; done: SessionSummary[]; doneCount: number } {
   const chats = summaries.filter((s) => isChatPath(s.projectPath, chatFolder))
-  const isLive = (s: SessionSummary): boolean => s.origin === 'claunes' && s.status !== 'done'
+  const isLive = (s: SessionSummary): boolean => s.origin === 'dozer' && s.status !== 'done'
   const live = chats.filter(isLive).sort(byActivity)
   const all = chats.filter((s) => !isLive(s)).sort(byActivity)
   return { live, done: all.slice(0, CHAT_DONE_LIMIT), doneCount: all.length }
@@ -73,12 +73,12 @@ export function chatAccountLabel(summary: Pick<SessionSummary, 'accountId'>, acc
   return accounts.find((a) => a.id === summary.accountId && a.deletedAt === null)?.label ?? 'Unknown account'
 }
 
-/** Slice 152e (E5): the Assistant's row reads `Claunes Assistant` whatever its stored title; any other chat its title. */
+/** Slice 152e (E5): the Assistant's row reads `Dozer Assistant` whatever its stored title; any other chat its title. */
 export function chatRowTitle(summary: Pick<SessionSummary, 'title' | 'assistant'>): string {
   return summary.assistant === true ? ASSISTANT_TITLE : summary.title || 'Untitled'
 }
 
-/** B15, B19: `<account label> · Chat` (`· Assistant` for the Claunes Assistant), with ` · <extra>` when given (the reason in Needs me). */
+/** B15, B19: `<account label> · Chat` (`· Assistant` for the Dozer Assistant), with ` · <extra>` when given (the reason in Needs me). */
 export function chatRowSub(summary: Pick<SessionSummary, 'accountId' | 'assistant'>, accounts: readonly Pick<Account, 'id' | 'label' | 'deletedAt'>[], extra?: string): string {
   const base = `${chatAccountLabel(summary, accounts)} · ${summary.assistant === true ? 'Assistant' : 'Chat'}`
   return extra === undefined ? base : `${base} · ${extra}`

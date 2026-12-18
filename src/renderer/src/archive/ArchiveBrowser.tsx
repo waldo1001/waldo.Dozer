@@ -47,7 +47,7 @@ export interface DetailProps {
   hit: ArchiveHit
   profile: Profile | undefined
   accountLabel: string
-  /** A Claunes session without an archive copy (for example on the fake SDK) shows its live log instead of an error. */
+  /** A Dozer session without an archive copy (for example on the fake SDK) shows its live log instead of an error. */
   liveFallback?: boolean
 }
 
@@ -121,7 +121,7 @@ export function Detail({ hit, profile, accountLabel, liveFallback = false }: Det
             {accountLabel}
             <ProviderTag account={hitAccount(hit, accounts)} /> · <span title={hit.projectPath}>{archiveFolderLabel(hit.projectPath, chatFolder, isAssistantHit(hit, summaries))}</span> · {dateText(hit.startedAt)} · {hit.turns} turn{hit.turns === 1 ? '' : 's'}
             {hit.attribution === 'mixed' && (
-              <span className="ar-badge" title="Imported from before Claunes existed; the transcript comes from this config dir, but it may have been written under either account (decision 30).">
+              <span className="ar-badge" title="Imported from before Dozer existed; the transcript comes from this config dir, but it may have been written under either account (decision 30).">
                 mixed account
               </span>
             )}
@@ -282,7 +282,7 @@ export function ArchiveBrowser(): React.JSX.Element {
       <div className="ar-body">
         <ul className="ar-list" aria-label="Results">
           {error && <li className="ar-pad bad-text small">{error}</li>}
-          {hits === null && !error && <li className="ar-pad muted small">Type to search. Sessions from every account and from before Claunes are included.</li>}
+          {hits === null && !error && <li className="ar-pad muted small">Type to search. Sessions from every account and from before Dozer are included.</li>}
           {hits !== null && hits.length === 0 && !searching && (
             <li className="ar-pad muted small">
               No sessions match. {EMPTY_RESULT_NOTE}

@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { BrowserBounds, ClaunesEvents } from '../../src/shared/contracts'
+import type { BrowserBounds, DozerEvents } from '../../src/shared/contracts'
 import { BrowserPages, type BrowserPagesDeps } from '../../src/main/browser/pages'
 import type { DownloadLike, PageHost, PageView } from '../../src/main/browser/host'
 import { jarPartition, type JarOwner } from '../../src/main/browser/jar'
@@ -275,7 +275,7 @@ export class FakeBrowserHost implements PageHost {
   }
 }
 
-export type PublishedEvent = { event: keyof ClaunesEvents; payload: unknown }
+export type PublishedEvent = { event: keyof DozerEvents; payload: unknown }
 
 /** A `BrowserPages` on the fake host, with sessions mapped to owners. `s1` and `s2` are on profile p1 and p2; `chat` is on account a1; `nobody` has no owner. */
 export function createBrowserKit(over: Partial<BrowserPagesDeps> & { stagingRoot?: string; owners?: Record<string, JarOwner | null>; downloadDirs?: Record<string, string | null>; viewed?: () => boolean } = {}) {
@@ -289,13 +289,13 @@ export function createBrowserKit(over: Partial<BrowserPagesDeps> & { stagingRoot
     nobody: null,
     ...(over.owners ?? {})
   }
-  const downloadDirs: Record<string, string | null> = { s1: '/tmp/claunes-browser-test/downloads', chat: null, ...(over.downloadDirs ?? {}) }
+  const downloadDirs: Record<string, string | null> = { s1: '/tmp/dozer-browser-test/downloads', chat: null, ...(over.downloadDirs ?? {}) }
   const pages = new BrowserPages({
     host,
     ownerOf: (id) => owners[id] ?? null,
     downloadDirOf: (id) => downloadDirs[id] ?? null,
     isViewed: over.viewed ?? (() => false),
-    stagingRoot: over.stagingRoot ?? join(tmpdir(), `claunes-browser-test-staging-${process.pid}`, 'browser-downloads'),
+    stagingRoot: over.stagingRoot ?? join(tmpdir(), `dozer-browser-test-staging-${process.pid}`, 'browser-downloads'),
     publish: (event, payload) => void published.push({ event, payload }),
     ...(over.fs ? { fs: over.fs } : {}),
     ...(over.now ? { now: over.now } : {}),
@@ -308,7 +308,7 @@ export function createBrowserKit(over: Partial<BrowserPagesDeps> & { stagingRoot
     return host.views.filter((v) => !v.closed).at(-1) as FakeView
   }
   const states = (sessionId?: string) =>
-    published.filter((p) => p.event === 'browser:state' && (sessionId === undefined || (p.payload as ClaunesEvents['browser:state']).sessionId === sessionId)).map((p) => p.payload as ClaunesEvents['browser:state'])
-  const activity = () => published.filter((p) => p.event === 'browser:activity').map((p) => p.payload as ClaunesEvents['browser:activity'])
+    published.filter((p) => p.event === 'browser:state' && (sessionId === undefined || (p.payload as DozerEvents['browser:state']).sessionId === sessionId)).map((p) => p.payload as DozerEvents['browser:state'])
+  const activity = () => published.filter((p) => p.event === 'browser:activity').map((p) => p.payload as DozerEvents['browser:activity'])
   return { host, pages, published, viewOf, states, activity }
 }

@@ -150,13 +150,13 @@ export function makeDoc(...body: FakeNode[]): FakeDocument {
   return doc
 }
 
-/** Runs READ_PAGE_SCRIPT on `body`: the value and the registry the script stores under `Symbol.for('claunes.read')`. */
+/** Runs READ_PAGE_SCRIPT on `body`: the value and the registry the script stores under `Symbol.for('dozer.read')`. */
 export function runReadFull(body: FakeNode[]): { value: ReadValue; registry: { elements: unknown[]; labels: string[]; frames: unknown[]; grids: unknown[] } } {
   const doc = makeDoc(...body)
   const run = new Function('document', 'location', 'innerWidth', 'innerHeight', 'window', `return ${READ_PAGE_SCRIPT}`)
   const win: Record<symbol, unknown> = {}
   const value = run(doc, { href: 'http://x/' }, 1280, 800, win) as ReadValue
-  return { value, registry: win[Symbol.for('claunes.read')] as never }
+  return { value, registry: win[Symbol.for('dozer.read')] as never }
 }
 
 export function runRead(body: FakeNode[]): ReadValue {

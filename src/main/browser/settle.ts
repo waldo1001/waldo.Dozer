@@ -22,13 +22,13 @@ const INVALID_LINES = 5
 
 /**
  * An IIFE for `Runtime.evaluate` in the top context with `returnByValue: true`. `element` is a checked integer or null. `point` (a click by x/y) is the point whose element
- * is watched: with `mark` true the script finds the element under it and stores it under `Symbol.for('claunes.point')`, with `mark` false it reads that store.
+ * is watched: with `mark` true the script finds the element under it and stores it under `Symbol.for('dozer.point')`, with `mark` false it reads that store.
  */
 export function snapshotScript(element: number | null, point: { x: number; y: number } | null = null, mark = false): string {
   if (element !== null && (!Number.isInteger(element) || element < 1)) throw new Error('snapshotScript needs an integer of at least 1')
   if (point !== null && !(Number.isFinite(point.x) && Number.isFinite(point.y))) throw new Error('snapshotScript needs a point of finite numbers')
   return `(() => {
-  // claunes-snapshot
+  // dozer-snapshot
   const ELEMENT = ${element === null ? 'null' : element}
   const POINT = ${point === null ? 'null' : JSON.stringify({ x: point.x, y: point.y })}
   const MARK = ${mark ? 'true' : 'false'}
@@ -59,7 +59,7 @@ export function snapshotScript(element: number | null, point: { x: number; y: nu
   }
   // B1: a number the page keeps for an element, first id 1, on the top window.
   const top = window
-  const ids = top[Symbol.for('claunes.ids')] || (top[Symbol.for('claunes.ids')] = { map: new WeakMap(), next: 1 })
+  const ids = top[Symbol.for('dozer.ids')] || (top[Symbol.for('dozer.ids')] = { map: new WeakMap(), next: 1 })
   const idOf = (el) => {
     if (!ids.map.has(el)) ids.map.set(el, ids.next++)
     return ids.map.get(el)
@@ -140,15 +140,15 @@ export function snapshotScript(element: number | null, point: { x: number; y: nu
   }
   let target = null
   if (ELEMENT !== null) {
-    const reg = window[Symbol.for('claunes.read')]
+    const reg = window[Symbol.for('dozer.read')]
     const el = reg && reg.elements && reg.elements[ELEMENT - 1]
     if (el && el.isConnected) target = targetOf(el)
   } else if (POINT !== null) {
     if (MARK) {
       const hit = underPoint()
-      window[Symbol.for('claunes.point')] = (hit && (hit.closest(CHECKS) || hit.closest('input, textarea, select'))) || null
+      window[Symbol.for('dozer.point')] = (hit && (hit.closest(CHECKS) || hit.closest('input, textarea, select'))) || null
     }
-    const el = window[Symbol.for('claunes.point')]
+    const el = window[Symbol.for('dozer.point')]
     if (el && el.isConnected) target = targetOf(el)
   }
   let active = document.activeElement

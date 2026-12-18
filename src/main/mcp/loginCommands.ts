@@ -7,7 +7,7 @@ import { serverHasSecrets } from './secrets'
  *
  * The CLI keys a login on `name|sha256({type,url,headers||{}})[:16]` (docs/SDK-FACTS.md, "MCP login and headers (slice 154)"), so a registration
  * without the headers gets a login the session never finds. The config is therefore copied whole, `JSON.stringify` of the object as stored,
- * through a quoted heredoc so no header value reaches argv (decision 80). Claunes never runs these commands itself (decisions 113, 196);
+ * through a quoted heredoc so no header value reaches argv (decision 80). Dozer never runs these commands itself (decisions 113, 196);
  * the user pastes them in a terminal. Nothing in this file logs: the config may hold secrets.
  */
 
@@ -25,7 +25,7 @@ export interface LoginBlock {
   secrets: boolean
 }
 
-export const HEREDOC_END = 'CLAUNES_MCP_JSON'
+export const HEREDOC_END = 'DOZER_MCP_JSON'
 
 /** The five lines of B1.2, each ending in a newline so the last one runs on paste. */
 export function loginCommandBlock(configDir: string, name: string, config: unknown, platform: NodeJS.Platform): LoginBlock {
@@ -49,5 +49,5 @@ export function loginCommandBlock(configDir: string, name: string, config: unkno
 /** Turns an error of B2/B3 into the result. A plain error never quotes itself: its text could hold a header value. */
 export function toLoginResult(error: unknown): LoginCommandsResult {
   if (error instanceof LoginCommandsError) return { ok: false, error: error.message }
-  return { ok: false, error: 'Claunes could not build the login commands.' }
+  return { ok: false, error: 'Dozer could not build the login commands.' }
 }

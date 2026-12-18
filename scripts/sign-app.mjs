@@ -1,4 +1,4 @@
-// Signs a packaged Claunes Agents.app with @electron/osx-sign, with the options electron-builder 26.18.0 passes for this
+// Signs a packaged Dozer.app with @electron/osx-sign, with the options electron-builder 26.18.0 passes for this
 // repo's `mac` config (app-builder-lib/out/mac/MacTargetHelper.js buildSignOptions + getOptionsForFile). Needed because
 // `electron-builder --prepackaged` only zips and never signs (slice 53c, P16; probe P-3 in docs/SDK-FACTS.md).
 //

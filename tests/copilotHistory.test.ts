@@ -54,7 +54,7 @@ describe('historyEvents', () => {
     expect(events).toEqual([{ type: 'notice', level: 'info', text: 'Copilot compacted the conversation.', at: t(1) }])
   })
 
-  it('a user message without text, and a user message that Claunes did not type, are left out', () => {
+  it('a user message without text, and a user message that Dozer did not type, are left out', () => {
     expect(historyEvents([{ type: 'user.message', data: { content: '' }, timestamp: t(1) }], ctx)).toEqual([])
     expect(historyEvents([{ type: 'user.message', data: { content: 'skill text', source: 'skill-pdf' }, timestamp: t(1) }], ctx)).toEqual([])
     expect(historyEvents([{ type: 'user.message', data: { content: 'auto', isAutopilotContinuation: true }, timestamp: t(1) }], ctx)).toEqual([])
@@ -83,7 +83,7 @@ describe('historyEvents', () => {
 })
 
 // ---- the manager: a reopened session reads its conversation from the runtime (B8.1 to B8.3) ----
-const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
 const profiles = [makeProfile({ id: 'pk', name: 'Test-Copilot-Profile', accountId: 'k1' })]
 async function until(condition: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 400; i++) {

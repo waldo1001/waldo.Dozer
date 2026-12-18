@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import type { ChatEvent, ContentBlock, SessionId, SessionSummary } from '../../shared/contracts'
 import { EXPORT_SECRETS_NOTE } from '../../shared/archiveNotes'
 import { toolSummary } from '../../shared/toolSummary'
-import type { ClaunesDb } from '../db/database'
+import type { DozerDb } from '../db/database'
 import { makeSessionsRepo } from '../db/repositories'
 import { archiveReplay, type CopilotRoute, type ReplayOptions } from './replay'
 
@@ -100,7 +100,7 @@ interface ProfileNames {
 }
 
 /** Meta from the session row: what the index recorded, with the profile's name when the profile still exists. */
-export function metaFor(cdb: ClaunesDb, sessionId: SessionId, profiles: ProfileNames): ExportMeta {
+export function metaFor(cdb: DozerDb, sessionId: SessionId, profiles: ProfileNames): ExportMeta {
   const row = makeSessionsRepo(cdb).get(sessionId)
   if (!row) throw new Error('This session is not in the archive index (yet).')
   return {
@@ -114,7 +114,7 @@ export function metaFor(cdb: ClaunesDb, sessionId: SessionId, profiles: ProfileN
 }
 
 /** A Codex session goes through the archive window's read-only route (`codexRoute`, unlimited), every other session through its Claude transcript. */
-export async function exportMarkdown(cdb: ClaunesDb, sessionId: SessionId, profiles: ProfileNames, codexRoute: CodexRoute, copilotRoute?: CopilotRoute): Promise<string> {
+export async function exportMarkdown(cdb: DozerDb, sessionId: SessionId, profiles: ProfileNames, codexRoute: CodexRoute, copilotRoute?: CopilotRoute): Promise<string> {
   const meta = metaFor(cdb, sessionId, profiles)
   const events = await archiveReplay(cdb, sessionId, codexRoute, EXPORT_REPLAY_LIMITS, copilotRoute)
   const row = makeSessionsRepo(cdb).get(sessionId)
@@ -135,7 +135,7 @@ export function exportFileName(title: string, sessionId: string): string {
 
 /** Save dialog first, then the export. Nothing is built or written when the user cancels. */
 export async function saveExport(
-  cdb: ClaunesDb,
+  cdb: DozerDb,
   sessionId: SessionId,
   profiles: ProfileNames,
   codexRoute: CodexRoute,

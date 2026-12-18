@@ -1,4 +1,4 @@
-export { openDatabase, type ClaunesDb } from './database'
+export { openDatabase, type DozerDb } from './database'
 export { migrate, type Migration } from './migrate'
 export { ALL_MIGRATIONS } from './migrations'
 export { getDb, closeDb } from './singleton'

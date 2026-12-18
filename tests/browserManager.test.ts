@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import type { HandoverDeps, SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
@@ -17,10 +17,10 @@ import { createHarness, flush, makeAccount, makeProfile, type FakeRun } from './
 // Slice 112a, B5: the manager gives a session the browser server and its read tools, asks for the action tools, and closes the page when a session ends.
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-browser-mgr-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-browser-mgr-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()
@@ -38,7 +38,7 @@ function stubPort() {
 }
 
 function setup(opts: { browserMode?: BrowserMode; chromeEnabled?: boolean; chromeAllowed?: boolean; withBrowser?: boolean; accountOver?: Parameters<typeof makeAccount>[0]; handover?: HandoverDeps } = {}) {
-  const accounts = [makeAccount({ id: 'a1', label: 'Dynex', ...(opts.accountOver ?? {}) }), makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/claunes-test/accounts/b1/claude' })]
+  const accounts = [makeAccount({ id: 'a1', label: 'Dynex', ...(opts.accountOver ?? {}) }), makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/dozer-test/accounts/b1/claude' })]
   const profiles = [
     makeProfile({ id: 'p1', accountId: 'a1', ...(opts.browserMode === undefined ? {} : { browserMode: opts.browserMode }), chromeEnabled: opts.chromeEnabled ?? false }),
     makeProfile({ id: 'pb', name: 'On Beta', accountId: 'b1' })
@@ -79,16 +79,16 @@ describe('the server at launch (T31)', () => {
     expect(h.port.serverFor).toHaveBeenCalledWith(s.id, { chat: false, chrome: false })
     for (const name of READ_NAMES) expect(options.allowedTools).toContain(name)
     for (const name of ACTION_NAMES) expect(options.allowedTools).not.toContain(name)
-    expect(options.allowedTools).toContain('mcp__claunes-links__read_session')
+    expect(options.allowedTools).toContain('mcp__dozer-links__read_session')
   })
 
   it('T5: read_page, wait_for and read_table are allowed at launch', async () => {
     const h = setup()
     await startSession(h)
     const allowed = h.runs[0]!.options.allowedTools
-    expect(allowed).toContain('mcp__claunes-browser__read_page')
-    expect(allowed).toContain('mcp__claunes-browser__wait_for')
-    expect(allowed).toContain('mcp__claunes-browser__read_table')
+    expect(allowed).toContain('mcp__dozer-browser__read_page')
+    expect(allowed).toContain('mcp__dozer-browser__wait_for')
+    expect(allowed).toContain('mcp__dozer-browser__read_table')
   })
 
   it('T8: browserMode no gives neither the server nor the tools', async () => {
@@ -190,7 +190,7 @@ describe('asking for the action tools (T32)', () => {
   it('the link tools still ask nothing', async () => {
     const h = setup()
     const s = await startSession(h)
-    await expect(ask(lastRun(h), 'mcp__claunes-links__read_session', { link: 'x' })).resolves.toMatchObject({ behavior: 'allow' })
+    await expect(ask(lastRun(h), 'mcp__dozer-links__read_session', { link: 'x' })).resolves.toMatchObject({ behavior: 'allow' })
     expect(h.requests(s.id)).toHaveLength(0)
   })
 })
@@ -230,7 +230,7 @@ describe('closing the page (T34)', () => {
   })
 
   it('a handover closes the page of the source and not of the continuation', async () => {
-    const accounts = [makeAccount({ id: 'a1', label: 'Dynex' }), makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/claunes-test/accounts/b1/claude' })]
+    const accounts = [makeAccount({ id: 'a1', label: 'Dynex' }), makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/dozer-test/accounts/b1/claude' })]
     const handover: HandoverDeps = {
       listProfiles: () => [makeProfile({ id: 'p1', accountId: 'a1' }), makeProfile({ id: 'pb', name: 'On Beta', accountId: 'b1' })],
       listAccounts: () => accounts,

@@ -11,7 +11,7 @@
  *     child's PATH (decision 114): the real keychain is never called. The probe refuses to start unless the stub is first.
  *
  * Each case writes `proof.sh` (`echo x > proof.txt; echo PROOF`) in the scratch working folder, removes `proof.txt` and starts a fresh
- * mock with the command `sh proof.sh`. "Ran" = `proof.txt` exists afterwards. The session has the shape of a Claunes session:
+ * mock with the command `sh proof.sh`. "Ran" = `proof.txt` exists afterwards. The session has the shape of a Dozer session:
  * `canUseTool` that records its calls and answers allow (or deny), `settingSources: ['project', 'local']`, settings as a FILE
  * (`SDK_DELIVERY`).
  *
@@ -29,7 +29,7 @@
  *
  *   node_modules/.bin/rolldown scripts/probe-auto-unchecked.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/auto-unchecked.mjs
- *   S=$(mktemp -d /tmp/claunes-auto.XXXXXX)
+ *   S=$(mktemp -d /tmp/dozer-auto.XXXXXX)
  *   HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/auto-unchecked.mjs "$S" [--mutate-b]      (from the repo root)
  *
  * Exits 1 when a check of A to E fails (F is recorded and printed; a difference there does not fail the probe, spec step 1.4).
@@ -52,7 +52,7 @@ const mutateB = process.argv.includes('--mutate-b')
 if (!rootArg) throw new Error('usage: HOME=<scratch>/home CLAUDE_CONFIG_DIR=<scratch>/account node auto-unchecked.mjs <scratch> [--mutate-b]')
 // HOME is the scratch folder on purpose, so `homedir()` (which follows HOME) cannot name the real home: ask the user database.
 const realHome = userInfo().homedir
-const realPaths = ['.claude', '.claunes', '.clauth', '.claude.json'].map((n) => join(realHome, n))
+const realPaths = ['.claude', '.dozer', '.clauth', '.claude.json'].map((n) => join(realHome, n))
 const where: Where = { scratchRoots: defaultWhere().scratchRoots, real: [...new Set([...realPaths, ...realPaths.map(realResolve)])] }
 const root = checkFixtureRoot(rootArg, where)
 for (const [name, expected] of [['HOME', join(root, 'home')], ['CLAUDE_CONFIG_DIR', join(root, 'account')]] as const) {
@@ -146,7 +146,7 @@ async function observe(spec: Spec): Promise<Seen> {
   const prompt = (async function* (): AsyncGenerator<SDKUserMessage> {
     await gate // case D switches the mode before the first message
     yield user
-    await turnEnded // the prompt stays open until the turn ends, as a Claunes session's queue does
+    await turnEnded // the prompt stays open until the turn ends, as a Dozer session's queue does
   })()
   const options: Options = {
     cwd: fx.cwd,
@@ -154,7 +154,7 @@ async function observe(spec: Spec): Promise<Seen> {
     ...SDK_DELIVERY,
     env,
     model: MODEL,
-    settingSources: ['project', 'local'], // Claunes' own value (src/main/setups/options.ts): no 'user'
+    settingSources: ['project', 'local'], // Dozer' own value (src/main/setups/options.ts): no 'user'
     settings: settingsFile,
     permissionMode: spec.mode,
     persistSession: false,

@@ -48,7 +48,7 @@ describe('migration 003 account_id (slice 14a)', () => {
     const { ALL_MIGRATIONS } = await import('../src/main/db/migrations')
     const db = new Database(':memory:')
     migrate(db, ALL_MIGRATIONS.slice(0, 3))
-    db.exec(`INSERT INTO sessions (id, profile_id, project_path, origin, status, started_at) VALUES ('s1', 'old-profile', '/x', 'claunes', 'idle', '2026-11-05T10:00:00.000Z'), ('s2', NULL, '/x', 'import', 'done', '2026-11-05T10:00:00.000Z')`)
+    db.exec(`INSERT INTO sessions (id, profile_id, project_path, origin, status, started_at) VALUES ('s1', 'old-profile', '/x', 'dozer', 'idle', '2026-11-05T10:00:00.000Z'), ('s2', NULL, '/x', 'import', 'done', '2026-11-05T10:00:00.000Z')`)
     db.exec(`INSERT INTO archive_files (session_id, profile_id, source_path, archive_path, bytes_copied, source_size, source_mtime, copied_at) VALUES ('s1', 'old-profile', '/a', '/b', 1, 1, 'x', 'y')`)
     migrate(db, ALL_MIGRATIONS)
     expect(db.prepare('SELECT id, account_id FROM sessions ORDER BY id').all()).toEqual([{ id: 's1', account_id: 'old-profile' }, { id: 's2', account_id: null }])

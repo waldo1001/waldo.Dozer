@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import type { ClaunesDb } from '../../db/database'
+import type { DozerDb } from '../../db/database'
 import { makeArchiveFilesRepo, makeSessionsRepo } from '../../db/repositories'
 import { log } from '../../platform/log'
 import { attributionFor } from '../copy/attribution'
@@ -22,7 +22,7 @@ export interface ArchiveStatus {
 }
 
 export interface ArchiveIndexOptions {
-  db: () => ClaunesDb
+  db: () => DozerDb
   archiveRoot: string
   /** Receives `archive:progress` payloads, throttled by `emitEveryMs`. */
   emit?: (progress: { importedFiles: number; pendingFiles: number; copy?: { done: number; total: number }; indexing?: number }) => void
@@ -155,8 +155,8 @@ export function createArchiveIndex(options: ArchiveIndexOptions): ArchiveIndex {
             const where = locate(options.archiveRoot, entry.archivePath)
             if (!where) continue
             const key = `${sourcePath}\0${entry.version}`
-            // Slice 77a: a copy of a thread Claunes started is filed under that Claunes session, any other under `codex-<thread id>`.
-            // Slice 80a: the same for a Copilot session folder (`copilot-<id>` when Claunes has no session for it).
+            // Slice 77a: a copy of a thread Dozer started is filed under that Dozer session, any other under `codex-<thread id>`.
+            // Slice 80a: the same for a Copilot session folder (`copilot-<id>` when Dozer has no session for it).
             const sessionId = where.codexThreadId
               ? (makeSessionsRepo(cdb).findByCodexThread(where.codexThreadId)?.id ?? where.sessionId)
               : where.copilotSessionId

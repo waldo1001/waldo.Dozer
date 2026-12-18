@@ -52,9 +52,9 @@ function run(s: Setup, args: { pid?: number; staged?: string; target?: string; c
     env: {
       PATH: `${s.bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
       HOME: process.env['HOME'] ?? '',
-      CLAUNES_UPDATE_TEAM: 'not set',
-      CLAUNES_UPDATE_SKIP_GATEKEEPER: '1',
-      CLAUNES_UPDATE_NO_OPEN: '1',
+      DOZER_UPDATE_TEAM: 'not set',
+      DOZER_UPDATE_SKIP_GATEKEEPER: '1',
+      DOZER_UPDATE_NO_OPEN: '1',
       ...env
     }
   })
@@ -123,7 +123,7 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
 
   it('a wrong team: unverified at team', () => {
     const s = setup()
-    const r = run(s, {}, { CLAUNES_UPDATE_TEAM: '92A2K3Q7NH' })
+    const r = run(s, {}, { DOZER_UPDATE_TEAM: '92A2K3Q7NH' })
     expect(r.status).toBe(1)
     expect(result(s)).toMatchObject({ outcome: 'unverified', step: 'team' })
     expect(plist(s.target)).toBe('0.0.1')
@@ -161,8 +161,8 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
     expect(existsSync(s.staged)).toBe(true)
     const home = run(s, { target: join(process.env['HOME'] ?? '', 'Applications/Claunes Agents.app') })
     expect(home.status).toBe(2)
-    for (const seam of ['CLAUNES_UPDATE_TEAM', 'CLAUNES_UPDATE_SKIP_GATEKEEPER', 'CLAUNES_UPDATE_NO_OPEN']) {
-      const env = { CLAUNES_UPDATE_TEAM: '', CLAUNES_UPDATE_SKIP_GATEKEEPER: '', CLAUNES_UPDATE_NO_OPEN: '', [seam]: seam === 'CLAUNES_UPDATE_TEAM' ? 'not set' : '1' }
+    for (const seam of ['DOZER_UPDATE_TEAM', 'DOZER_UPDATE_SKIP_GATEKEEPER', 'DOZER_UPDATE_NO_OPEN']) {
+      const env = { DOZER_UPDATE_TEAM: '', DOZER_UPDATE_SKIP_GATEKEEPER: '', DOZER_UPDATE_NO_OPEN: '', [seam]: seam === 'DOZER_UPDATE_TEAM' ? 'not set' : '1' }
       expect(run(s, { target: '/Applications/Claunes Agents.app' }, env).status).toBe(2)
     }
   })
@@ -228,7 +228,7 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
     const s = setup()
     const r = spawnSync('/bin/zsh', [s.script, String(deadPid()), s.staged, s.target, '0.9.9', '0'], {
       encoding: 'utf8',
-      env: { PATH: `${s.bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: process.env['HOME'] ?? '', CLAUNES_UPDATE_TEAM: 'not set', CLAUNES_UPDATE_SKIP_GATEKEEPER: '1', CLAUNES_UPDATE_NO_OPEN: '1' }
+      env: { PATH: `${s.bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: process.env['HOME'] ?? '', DOZER_UPDATE_TEAM: 'not set', DOZER_UPDATE_SKIP_GATEKEEPER: '1', DOZER_UPDATE_NO_OPEN: '1' }
     })
     expect(r.status).toBe(0)
     expect(plist(s.target)).toBe('0.9.9')

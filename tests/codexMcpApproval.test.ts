@@ -10,14 +10,14 @@ import { scriptThreads } from './fakes/fakeCodexThreads'
 // Slice 73a, B4: an MCP tool call asks through `mcpServer/elicitation/request`; the card's answer goes back as accept, decline or cancel.
 
 const account: Account = {
-  id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex', lastAccountEmail: null, lastAuthState: 'logged_in', lastAuthCheckedAt: null,
+  id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex', lastAccountEmail: null, lastAuthState: 'logged_in', lastAuthCheckedAt: null,
   createdAt: '2026-11-14T10:00:00.000Z', deletedAt: null
 }
 const text = (value: string): UserInput[] => [{ type: 'text', text: value, text_elements: [] }]
 
 function rig(chat = false) {
   const summary: SessionSummary = {
-    id: 's1', profileId: 'p1', accountId: 'x1', projectPath: '/tmp/project', title: 'T', titleSource: 'first_message', origin: 'claunes', status: 'working',
+    id: 's1', profileId: 'p1', accountId: 'x1', projectPath: '/tmp/project', title: 'T', titleSource: 'first_message', origin: 'dozer', status: 'working',
     waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', ...(chat ? {} : { codexMode: 'workspace' as const }), startedAt: '2026-11-14T10:00:00.000Z', endedAt: null, turns: 0
   }
   const log = {

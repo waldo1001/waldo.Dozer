@@ -27,10 +27,10 @@ export function whatsNewText(changelog: GuidePage, versions: { current: string; 
   if (since === null) {
     const newest = all[0]
     if (!newest) return { text: 'The list of what is new is not part of this build.', isError: true }
-    return { text: `What is new in Claunes ${versions.current}:\n\n${block(newest)}`, isError: false }
+    return { text: `What is new in Dozer ${versions.current}:\n\n${block(newest)}`, isError: false }
   }
   const newer = all.filter((s) => isNewer(s.version, since))
-  if (newer.length === 0) return { text: `Nothing is new since ${since}. This is Claunes ${versions.current}.`, isError: false }
+  if (newer.length === 0) return { text: `Nothing is new since ${since}. This is Dozer ${versions.current}.`, isError: false }
   const shown = newer.slice(0, WHATS_NEW_MAX)
   const parts = [`What is new since ${since}:`, ...shown.map(block)]
   if (newer.length > shown.length) parts.push(`[${newer.length - shown.length} versions before ${shown[shown.length - 1]!.version} are left out.]`)

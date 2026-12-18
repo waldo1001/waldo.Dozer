@@ -42,7 +42,7 @@ function socketChild(path: string): SshChild {
 }
 
 const tempSocket = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-rp-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-rp-'))
   folders.push(dir)
   return join(dir, 'host.sock')
 }

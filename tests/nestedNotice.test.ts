@@ -19,8 +19,8 @@ const failed = (errors: string[]): ChatEvent => ({ type: 'turn_result', success:
 describe('outcomeOf (B13)', () => {
   it('gives the first matching row, in the order of the spec', () => {
     const limit = { at, resetsAt: null, rateLimitType: null, overageDisabledReason: null }
-    expect(outcomeOf(summary({ id: CHILD, status: 'done' }), [], CONT)).toBe(`was continued as claunes://session/${CONT}`)
-    expect(outcomeOf(summary({ id: CHILD, status: 'idle' }), [], CONT)).toBe(`was continued as claunes://session/${CONT}`)
+    expect(outcomeOf(summary({ id: CHILD, status: 'done' }), [], CONT)).toBe(`was continued as dozer://session/${CONT}`)
+    expect(outcomeOf(summary({ id: CHILD, status: 'idle' }), [], CONT)).toBe(`was continued as dozer://session/${CONT}`)
     expect(outcomeOf(summary({ id: CHILD, status: 'done', usageLimit: limit }), [], null)).toBe('was marked done')
     expect(outcomeOf(summary({ id: CHILD, status: 'error', usageLimit: limit }), [failed(['x'])], null)).toBe('ran out of usage')
     expect(outcomeOf(summary({ id: CHILD, status: 'error' }), [failed(['boom'])], null)).toBe('failed: boom')
@@ -50,7 +50,7 @@ describe('renderNotice (B14)', () => {
 
   it('gives the exact text', () => {
     expect(renderNotice(child, 'finished', [reply('All green.')])).toBe(
-      `[Claunes] From nested session "Fix tests" claunes://session/${CHILD}\nThe task you gave it finished.\nLast reply:\nAll green.`
+      `[Dozer] From nested session "Fix tests" dozer://session/${CHILD}\nThe task you gave it finished.\nLast reply:\nAll green.`
     )
   })
 
@@ -78,7 +78,7 @@ describe('renderNotice (B14)', () => {
   })
 
   it('no reply gives "none"', () => {
-    expect(renderNotice(child, 'was stopped', [])).toBe(`[Claunes] From nested session "Fix tests" claunes://session/${CHILD}\nThe task you gave it was stopped.\nLast reply:\nnone`)
+    expect(renderNotice(child, 'was stopped', [])).toBe(`[Dozer] From nested session "Fix tests" dozer://session/${CHILD}\nThe task you gave it was stopped.\nLast reply:\nnone`)
     expect(renderNotice(child, 'was stopped', [reply('')])).toContain('Last reply:\nnone')
   })
 

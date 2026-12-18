@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDevFakeCopilot } from '../src/main/copilot/devFakeCopilot'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
 import type { HandoverDeps, SessionManager } from '../src/main/sessions/manager'
@@ -16,16 +16,16 @@ import { createHarness, makeAccount, makeProfile } from './fakes/sessionsHarness
 
 // Slice 83a, B1-B3: links in both directions between Copilot and the other sessions, the link tools inside a Copilot session, and nested
 // Copilot sessions. Fakes and temp folders only; the live call path is [not verified live].
-const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
-const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
-const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
+const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
+const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
 const profiles = [makeProfile({ id: 'pk', name: 'Test-On-Copilot', accountId: 'k1' }), makeProfile({ id: 'pc', name: 'Test-On-Claude', accountId: 'c1' }), makeProfile({ id: 'px', name: 'Test-On-Codex', accountId: 'x1' })]
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-copilot-links-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-copilot-links-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()
@@ -52,7 +52,7 @@ function setup(options: { hold?: boolean; open?: (account: unknown) => never } =
     sessionLinks: links,
     handover,
     archiveRoot: () => join(dir, 'archive'),
-    chatFolder: () => '/tmp/claunes-test/chat-cwd',
+    chatFolder: () => '/tmp/dozer-test/chat-cwd',
     openCopilot: options.open ?? fake.open,
     connectCodex: () => {
       const f = createFakeCodex()
@@ -112,7 +112,7 @@ describe('B1.4, B1.5: a Copilot session that is not open is read from its row an
     projectPath: '/tmp/project',
     title: 'Stored Copilot work',
     titleSource: 'manual',
-    origin: 'claunes',
+    origin: 'dozer',
     status: 'idle',
     waitingKind: null,
     unread: false,
@@ -259,12 +259,12 @@ describe('B3: a nested Copilot session from a Copilot parent', () => {
     await h.manager.answer(parent.id, card.id, { kind: 'allow_once' })
     const answer = await call
     expect(answer).toMatchObject({ resultType: 'success' })
-    expect(text(answer)).toMatch(/^Started nested session "fix tests": claunes:\/\/session\/[0-9a-f-]{36}\./)
+    expect(text(answer)).toMatch(/^Started nested session "fix tests": dozer:\/\/session\/[0-9a-f-]{36}\./)
     const child = h.manager.list().find((s) => s.parentSessionId === parent.id)!
     expect(child).toMatchObject({ title: 'fix tests', accountId: 'k1', profileId: 'pk', projectPath: '/tmp/project', copilotMode: 'acceptEdits', model: 'gpt-p', effort: 'high' })
     expect(h.grants.has(parent.id, child.id)).toBe(true)
     await until(() => h.fake.sessions.length === 2 && h.fake.sessions[1]!.sent.length === 1, 'the child turn')
-    expect(String(h.fake.sessions[1]!.sent[0]!['prompt'])).toContain('[Claunes] From parent session')
+    expect(String(h.fake.sessions[1]!.sent[0]!['prompt'])).toContain('[Dozer] From parent session')
     expect((h.manager as unknown as { codexAnswers: Map<string, unknown> }).codexAnswers.size).toBe(0)
   })
 
@@ -301,7 +301,7 @@ describe('B3: a nested Copilot session from a Copilot parent', () => {
     h.fake.sessions[1]!.idle()
     await until(() => h.fake.sessions[0]!.sent.length === 2, 'the notice turn of the parent')
     const sent = String(h.fake.sessions[0]!.sent[1]!['prompt'])
-    expect(sent.startsWith('[Claunes] From nested session "Fix tests"')).toBe(true)
+    expect(sent.startsWith('[Dozer] From nested session "Fix tests"')).toBe(true)
     expect(sent).toContain('The task you gave it finished.')
     expect(h.runs).toHaveLength(0)
   })
@@ -336,8 +336,8 @@ describe('B3: a nested Copilot session from a Copilot parent', () => {
 })
 
 describe('the dev fake Copilot (smoke): list-tools, call-read and call-start', () => {
-  it('list-tools names the tools; call-read of a Claude link answers its content with a ClaunesLink card; call-start raises the card and starts a nested Copilot session', async () => {
-    const dev = createDevFakeCopilot({ loginMs: 1, env: { CLAUNES_HOME: join(dir, 'home') } })
+  it('list-tools names the tools; call-read of a Claude link answers its content with a DozerLink card; call-start raises the card and starts a nested Copilot session', async () => {
+    const dev = createDevFakeCopilot({ loginMs: 1, env: { DOZER_HOME: join(dir, 'home') } })
     const h = setup({ open: ((account: never) => dev.open(account)) as never })
     const target = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'claude task' })
     const s = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/project', firstMessage: 'list-tools' })
@@ -348,7 +348,7 @@ describe('the dev fake Copilot (smoke): list-tools, call-read and call-start', (
     await h.manager.send(s.id, `see ${sessionLinkOf(target.id)} call-read ${sessionLinkOf(target.id)}`)
     await until(() => got().includes('Account: Test-Claude'), 'the reply with the read')
     expect(got()).toContain('Session: "claude task"')
-    expect(h.events(s.id).some((e) => e.type === 'assistant_message' && e.blocks.some((b) => b.type === 'tool_use' && b.name === 'ClaunesLink'))).toBe(true)
+    expect(h.events(s.id).some((e) => e.type === 'assistant_message' && e.blocks.some((b) => b.type === 'tool_use' && b.name === 'DozerLink'))).toBe(true)
     await until(() => h.current(s.id).status === 'idle', 'idle')
 
     await h.manager.send(s.id, 'call-start please')

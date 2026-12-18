@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { makeArchiveFilesRepo, makeProjectsRepo, makeSessionsRepo } from '../src/main/db/repositories'
 import { createDeleteSpace, type DeleteSpaceDeps } from '../src/main/spaces/deleteSpace'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
@@ -13,7 +13,7 @@ import { makeProfile } from './fakes/sessionsHarness'
 import { summary } from './overviewHelpers'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 let archiveRoot: string
 let stagingRoot: string
 let moves: string[]
@@ -25,11 +25,11 @@ const NOW = new Date(2026, 10, 20, 14, 5, 0) // local time: 2026-11-20 14:05
 const NOW_ISO = NOW.toISOString()
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-delete-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-delete-'))
   archiveRoot = join(dir, 'home', 'archive')
   stagingRoot = join(dir, 'home', 'trash-staging')
   mkdirSync(archiveRoot, { recursive: true })
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  cdb = openDatabase(join(dir, 'dozer.db'))
   moves = []
   stagingSnapshot = []
   failFor = () => null
@@ -371,20 +371,20 @@ describe('migration 14', () => {
 })
 
 describe('trashFunction (P17)', () => {
-  it('renames into CLAUNES_TRASH_DIR in a test copy only', async () => {
+  it('renames into DOZER_TRASH_DIR in a test copy only', async () => {
     const trash = join(dir, 'trash')
     mkdirSync(trash)
     const folder = join(dir, 'work', 'Test-Spike')
     mkdirSync(folder, { recursive: true })
     const native: string[] = []
-    await trashFunction({ CLAUNES_TEST_COPY: '1', CLAUNES_TRASH_DIR: trash }, async (p) => void native.push(p))(folder)
+    await trashFunction({ DOZER_TEST_COPY: '1', DOZER_TRASH_DIR: trash }, async (p) => void native.push(p))(folder)
     expect(readdirSync(trash)).toEqual(['Test-Spike'])
     expect(native).toEqual([])
     // not a test copy, or a relative path: the variable is ignored
     const other = join(dir, 'work', 'Other')
     mkdirSync(other)
-    await trashFunction({ CLAUNES_TRASH_DIR: trash }, async (p) => void native.push(p))(other)
-    await trashFunction({ CLAUNES_TEST_COPY: '1', CLAUNES_TRASH_DIR: 'relative' }, async (p) => void native.push(p))(other)
+    await trashFunction({ DOZER_TRASH_DIR: trash }, async (p) => void native.push(p))(other)
+    await trashFunction({ DOZER_TEST_COPY: '1', DOZER_TRASH_DIR: 'relative' }, async (p) => void native.push(p))(other)
     expect(native).toEqual([other, other])
     expect(existsSync(other)).toBe(true)
   })

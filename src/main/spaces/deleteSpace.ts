@@ -69,7 +69,7 @@ export function createDeleteSpace(deps: DeleteSpaceDeps) {
     const folderExists = await exists(space.path)
     const removeBlock = space.active.length > 0 ? OPEN_SESSIONS : null
     let trashBlock: string | null = deps.refusal(space.path)
-    if (trashBlock === null && inFolder.some((s) => s.origin === 'claunes' && s.status !== 'done')) trashBlock = OPEN_SESSIONS
+    if (trashBlock === null && inFolder.some((s) => s.origin === 'dozer' && s.status !== 'done')) trashBlock = OPEN_SESSIONS
     if (trashBlock === null && deps.schedules().some((s) => s.deletedAt === null && insideOf(s.projectPath, space.path))) trashBlock = SCHEDULE_HERE
     if (trashBlock === null && !folderExists && inFolder.length === 0) trashBlock = NOTHING_TO_TRASH
     return { sessions: inFolder.length, folderExists, removeBlock, trashBlock }

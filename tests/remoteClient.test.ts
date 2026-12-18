@@ -141,7 +141,7 @@ describe('remote client, attach (122d, B3.5)', () => {
     await s.children[0]!.reply({ t: 'refused', reason: 'versions differ', appVersion: '0.2.0' })
     const status = await done
     expect(status.state).toBe('failed')
-    expect(status.error).toBe('This Mac runs Claunes 0.1.0, Mini runs 0.2.0. Update both to the same version.')
+    expect(status.error).toBe('This Mac runs Dozer 0.1.0, Mini runs 0.2.0. Update both to the same version.')
     expect(s.children[0]!.kills).toContain('SIGTERM')
   })
 
@@ -180,7 +180,7 @@ describe('remote client, attach (122d, B3.5)', () => {
   })
 
   it('the child ends first with a missing socket or a refused connection: the host does not accept other Macs', async () => {
-    for (const line of ['nc: /Users/x/.claunes/remote/host.sock: No such file or directory', 'nc: connect: Connection refused']) {
+    for (const line of ['nc: /Users/x/.dozer/remote/host.sock: No such file or directory', 'nc: connect: Connection refused']) {
       const s = setup()
       const done = s.client.attach(MINI)
       await flush()

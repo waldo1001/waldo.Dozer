@@ -61,7 +61,7 @@ describe('isStaleClaim', () => {
 
 describe('nextParts with claims', () => {
   it('T3: a claim 2 days old is a candidate and listed as stale, a fresh one is not', () => {
-    const d = mkdtempSync(join(tmpdir(), 'claunes-cq-fx-'))
+    const d = mkdtempSync(join(tmpdir(), 'dozer-cq-fx-'))
     dirs.push(d)
     cpSync(FIXTURE, d, { recursive: true })
     const file = join(d, 'STATUS.md')

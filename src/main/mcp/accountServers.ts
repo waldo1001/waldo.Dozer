@@ -8,9 +8,9 @@ import { transportOf } from './servers'
 import { serverHasSecrets } from './secrets'
 
 /**
- * Slice 19b, decisions 62, 63, 80 and 113: the MCP servers added to an ACCOUNT. They live in one file written by Claunes,
- * `<CLAUNES_HOME>/accounts/<id>/mcp-servers.json` (0600, folder 0700), an object of server name to config, outside the
- * account's config dir: Claunes writes nothing into a config dir, and the archive never copies this file. A session gets the
+ * Slice 19b, decisions 62, 63, 80 and 113: the MCP servers added to an ACCOUNT. They live in one file written by Dozer,
+ * `<DOZER_HOME>/accounts/<id>/mcp-servers.json` (0600, folder 0700), an object of server name to config, outside the
+ * account's config dir: Dozer writes nothing into a config dir, and the archive never copies this file. A session gets the
  * configs through the run files of decision 80, so no value is ever a command-line argument.
  *
  * Nothing here quotes a value: errors name the file or the rule, never the content (the file and the input hold secrets).
@@ -30,7 +30,7 @@ export class AccountServersError extends Error {
 /** The file exists but is not a usable object of servers. Named by file name, never quoted. */
 export class AccountServersCorruptError extends Error {
   constructor(reason: string) {
-    super(`The MCP servers file of this account (${FILE_NAME}) ${reason}. Claunes will not overwrite it: fix or remove that file.`)
+    super(`The MCP servers file of this account (${FILE_NAME}) ${reason}. Dozer will not overwrite it: fix or remove that file.`)
     this.name = 'AccountServersCorruptError'
   }
 }

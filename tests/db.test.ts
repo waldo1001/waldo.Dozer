@@ -2,7 +2,7 @@ import { mkdtempSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { migrate, type Migration } from '../src/main/db/migrate'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { makeArchiveFilesRepo, makeProjectsRepo, makeSessionsRepo } from '../src/main/db/repositories'
@@ -10,7 +10,7 @@ import { closeDb, getDb } from '../src/main/db'
 import type { SessionSummary } from '../src/shared/contracts'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 let sessionsRepo: ReturnType<typeof makeSessionsRepo>
 let projectsRepo: ReturnType<typeof makeProjectsRepo>
 let archiveFilesRepo: ReturnType<typeof makeArchiveFilesRepo>
@@ -22,7 +22,7 @@ function bind(): void {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-db-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-db-'))
 })
 afterEach(() => {
   cdb?.close()
@@ -36,7 +36,7 @@ function summary(over: Partial<SessionSummary> = {}): SessionSummary {
     projectPath: '/work/a',
     title: 'Hello',
     titleSource: 'first_message',
-    origin: 'claunes',
+    origin: 'dozer',
     status: 'idle',
     waitingKind: null,
     unread: false,
@@ -52,7 +52,7 @@ function summary(over: Partial<SessionSummary> = {}): SessionSummary {
 
 describe('openDatabase', () => {
   it('creates the file, applies migrations once, and a second open is a no-op', () => {
-    const file = join(dir, 'claunes.db')
+    const file = join(dir, 'dozer.db')
     cdb = openDatabase(file)
     expect(existsSync(file)).toBe(true)
     cdb.close()
@@ -62,14 +62,14 @@ describe('openDatabase', () => {
   })
 
   it('sets WAL, foreign keys and busy timeout', () => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     expect(cdb.db.pragma('journal_mode', { simple: true })).toBe('wal')
     expect(cdb.db.pragma('foreign_keys', { simple: true })).toBe(1)
     expect(cdb.db.pragma('busy_timeout', { simple: true })).toBe(5000)
   })
 
   it('creates the tables of migration 001', () => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     const names = (cdb.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(
       (r) => r.name
     )
@@ -79,7 +79,7 @@ describe('openDatabase', () => {
   })
 
   it('transaction() commits on success and rolls back on throw', () => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     bind()
     cdb.transaction(() => projectsRepo.touch('/ok'))
     expect(() =>
@@ -102,7 +102,7 @@ describe('migrate', () => {
   })
 
   it('applies only versions above the current, in order, and records names', () => {
-    cdb = openDatabase(join(dir, 'claunes.db'), [])
+    cdb = openDatabase(join(dir, 'dozer.db'), [])
     migrate(cdb.db, [m(1, 'one', 'CREATE TABLE a (x)'), m(2, 'two', 'CREATE TABLE b (x)')])
     migrate(cdb.db, [m(1, 'one', 'CREATE TABLE a (x)'), m(2, 'two', 'CREATE TABLE b (x)'), m(3, 'three', 'CREATE TABLE c (x)')])
     const rows = cdb.db.prepare('SELECT version, name, applied_at FROM schema_migrations ORDER BY version').all() as {
@@ -119,7 +119,7 @@ describe('migrate', () => {
   })
 
   it('rolls back a failing migration and leaves schema_migrations unchanged', () => {
-    cdb = openDatabase(join(dir, 'claunes.db'), [])
+    cdb = openDatabase(join(dir, 'dozer.db'), [])
     migrate(cdb.db, [m(1, 'one', 'CREATE TABLE a (x)')])
     const bad: Migration = {
       version: 2,
@@ -135,7 +135,7 @@ describe('migrate', () => {
   })
 
   it('rejects a non-increasing version list before applying anything', () => {
-    cdb = openDatabase(join(dir, 'claunes.db'), [])
+    cdb = openDatabase(join(dir, 'dozer.db'), [])
     expect(() => migrate(cdb.db, [m(2, 'two', 'CREATE TABLE b (x)'), m(1, 'one', 'CREATE TABLE a (x)')])).toThrow(
       /strictly increasing/
     )
@@ -148,7 +148,7 @@ describe('migrate', () => {
 
 describe('sessionsRepo', () => {
   beforeEach(() => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     bind()
   })
 
@@ -169,7 +169,7 @@ describe('sessionsRepo', () => {
   })
 
   it('stores the account id (slice 14a) and leaves it out of the summary when unknown', () => {
-    const base = { id: 's9', profileId: 'p1', projectPath: '/x', title: 't', titleSource: 'first_message' as const, origin: 'claunes' as const, status: 'idle' as const, waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default' as const, startedAt: '2026-11-05T10:00:00.000Z', endedAt: null, turns: 0 }
+    const base = { id: 's9', profileId: 'p1', projectPath: '/x', title: 't', titleSource: 'first_message' as const, origin: 'dozer' as const, status: 'idle' as const, waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default' as const, startedAt: '2026-11-05T10:00:00.000Z', endedAt: null, turns: 0 }
     sessionsRepo.upsert({ ...base, accountId: 'acc-1' })
     expect(sessionsRepo.get('s9')?.accountId).toBe('acc-1')
     sessionsRepo.upsert({ ...base, id: 's10' })
@@ -227,7 +227,7 @@ describe('sessionsRepo', () => {
 
 describe('projectsRepo', () => {
   beforeEach(() => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     bind()
   })
 
@@ -248,7 +248,7 @@ describe('projectsRepo', () => {
 
 describe('archiveFilesRepo', () => {
   beforeEach(() => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     bind()
   })
   const row = (over = {}) => ({
@@ -292,25 +292,60 @@ describe('archiveFilesRepo', () => {
 })
 
 describe('getDb', () => {
-  const saved = process.env['CLAUNES_HOME']
+  const saved = process.env['DOZER_HOME']
   afterEach(() => {
     closeDb()
-    if (saved === undefined) delete process.env['CLAUNES_HOME']
-    else process.env['CLAUNES_HOME'] = saved
+    if (saved === undefined) delete process.env['DOZER_HOME']
+    else process.env['DOZER_HOME'] = saved
   })
 
-  it('is a lazy singleton at paths.database() under CLAUNES_HOME', () => {
-    process.env['CLAUNES_HOME'] = dir
-    expect(existsSync(join(dir, 'claunes.db'))).toBe(false)
+  it('is a lazy singleton at paths.database() under DOZER_HOME', () => {
+    process.env['DOZER_HOME'] = dir
+    expect(existsSync(join(dir, 'dozer.db'))).toBe(false)
     const first = getDb()
-    expect(existsSync(join(dir, 'claunes.db'))).toBe(true)
+    expect(existsSync(join(dir, 'dozer.db'))).toBe(true)
     expect(getDb()).toBe(first)
   })
 
   it('opens a new database after closeDb()', () => {
-    process.env['CLAUNES_HOME'] = dir
+    process.env['DOZER_HOME'] = dir
     const first = getDb()
     closeDb()
     expect(getDb()).not.toBe(first)
+  })
+})
+
+// Slice 190e (rule 3): sessions.origin held the literal of the old name; migration 021 sets it to the new one. Lines that name the old value end in `// old name`.
+describe('migration 021 (slice 190e)', () => {
+  const insert = (db: DozerDb['db'], id: string, origin: string, status = 'working'): void => {
+    db.prepare('INSERT INTO sessions (id, profile_id, project_path, origin, status, started_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, 'p1', '/work/a', origin, status, '2026-11-05T10:00:00.000Z')
+  }
+
+  it('is the 21st migration and is named dozer', () => {
+    expect(ALL_MIGRATIONS[20]).toMatchObject({ version: 21, name: 'dozer' })
+  })
+
+  it('a database at migration 020 with origin dozer opens with dozer, and the session is in the open list', () => {
+    const file = join(dir, 'm021.db')
+    const old = openDatabase(file, ALL_MIGRATIONS.slice(0, 20))
+    insert(old.db, 'c1', 'claunes') // old name
+    insert(old.db, 'c2', 'claunes', 'done') // old name
+    insert(old.db, 'e1', 'external')
+    insert(old.db, 'i1', 'import')
+    old.close()
+    cdb = openDatabase(file)
+    const origins = Object.fromEntries((cdb.db.prepare('SELECT id, origin FROM sessions').all() as { id: string; origin: string }[]).map((r) => [r.id, r.origin]))
+    expect(origins).toEqual({ c1: 'dozer', c2: 'dozer', e1: 'external', i1: 'import' })
+    const open = makeSessionsRepo(cdb).list().filter((s) => s.origin === 'dozer' && s.status !== 'done')
+    expect(open.map((s) => s.id)).toEqual(['c1'])
+  })
+
+  it('a second open changes nothing', () => {
+    const file = join(dir, 'm021b.db')
+    cdb = openDatabase(file)
+    insert(cdb.db, 'd1', 'dozer')
+    cdb.close()
+    cdb = openDatabase(file)
+    expect(cdb.db.prepare('SELECT origin FROM sessions WHERE id = ?').get('d1')).toEqual({ origin: 'dozer' })
   })
 })

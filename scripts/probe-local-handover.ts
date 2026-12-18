@@ -30,7 +30,7 @@
  *
  * Config dirs: `<scratch>/claude` (a real login, made by waldo; model `haiku`) and `<scratch>/local` (no login; the model of `--model`).
  * The env of each side is `buildSessionEnv({ base, configDir })`, the local side with `local: { baseUrl, model, token, contextWindow }`.
- * The scratch folder goes through `checkScratchPath` (strictly inside the temp dir, never `~/.claude`, `~/.claunes`, `~/.clauth`).
+ * The scratch folder goes through `checkScratchPath` (strictly inside the temp dir, never `~/.claude`, `~/.dozer`, `~/.clauth`).
  * The local side runs on a scratch HOME with a STUB `security` first on PATH, so it can never reach the keychain (decision 114); the
  * Claude side runs on the real HOME and PATH, because that is where its login is. The live mode calls `refuseInSession()` and refuses
  * when the scratch path as given is not its resolved path (`/tmp` is a link to `/private/tmp`, and the CLI names its keychain item after
@@ -57,11 +57,11 @@
  * `LEAK-CHECK PASS` or `FAIL` comes before RESULT) and `--login` (the Claude-side mock answers 401 `authentication_error`: every leg
  * that touched it is UNCLEAR with `log in first`, exit 2).
  *
- * M1 (waldo, in Terminal, not in a Claunes tab, from the repo root; one login in a scratch folder, a few short turns on Haiku and on the
+ * M1 (waldo, in Terminal, not in a Dozer tab, from the repo root; one login in a scratch folder, a few short turns on Haiku and on the
  * local server). The scratch folder is made under `/private/tmp`, not `/tmp`: the login and the run must use the same spelling.
  *
  *   node_modules/.bin/rolldown scripts/probe-local-handover.ts --platform node --format esm --external @anthropic-ai/claude-agent-sdk --file out/probe/local-handover.mjs
- *   S=$(mktemp -d /private/tmp/claunes-handover.XXXXXX) && mkdir "$S/claude"
+ *   S=$(mktemp -d /private/tmp/dozer-handover.XXXXXX) && mkdir "$S/claude"
  *   CLAUDE_CONFIG_DIR="$S/claude" node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude auth login --claudeai
  *   node out/probe/local-handover.mjs "$S" --server http://waldomacmini2:11434 --model qwen3.8:27b-mlx
  *

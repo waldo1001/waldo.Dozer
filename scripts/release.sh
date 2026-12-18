@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Signs Claunes Agents with a Developer ID, notarizes it and produces a zip.
+# Signs Dozer with a Developer ID, notarizes it and produces a zip.
 #
 #   scripts/release.sh "Developer ID Application: Name (TEAMID)" [notarytool-keychain-profile] [--prepackaged <app>]
 #
@@ -30,7 +30,7 @@ cd "$ROOT"
 if [ -n "$PREPACKAGED" ]; then
   case "$PREPACKAGED" in *.app) ;; *) echo "no app at $PREPACKAGED"; exit 2 ;; esac
   [ -d "$PREPACKAGED" ] || { echo "no app at $PREPACKAGED"; exit 2; }
-  LIPO=$(lipo -archs "$PREPACKAGED/Contents/MacOS/Claunes Agents")
+  LIPO=$(lipo -archs "$PREPACKAGED/Contents/MacOS/Dozer")
   case "$LIPO" in
     x86_64) ARCH=x64 ;;
     arm64) ARCH=arm64 ;;
@@ -41,11 +41,11 @@ else
 fi
 case "$ARCH" in
   arm64)
-    APP="$ROOT/dist/mac-arm64/Claunes Agents.app"
-    ZIP="$ROOT/dist/waldo.Claunes.Agents-$VERSION.zip" ;;
+    APP="$ROOT/dist/mac-arm64/Dozer.app"
+    ZIP="$ROOT/dist/waldo.Dozer-$VERSION.zip" ;;
   x64)
-    APP="$ROOT/dist/mac/Claunes Agents.app"
-    ZIP="$ROOT/dist/waldo.Claunes.Agents-$VERSION-intel.zip" ;;
+    APP="$ROOT/dist/mac/Dozer.app"
+    ZIP="$ROOT/dist/waldo.Dozer-$VERSION-intel.zip" ;;
   *) echo "unsupported arch: $ARCH"; exit 1 ;;
 esac
 

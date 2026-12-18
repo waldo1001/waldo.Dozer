@@ -5,7 +5,7 @@ import { paths } from './paths'
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
 /**
- * One line per entry in ~/.claunes/logs/claunes-YYYY-MM-DD.log. Never log message text, tool input,
+ * One line per entry in ~/.dozer/logs/dozer-YYYY-MM-DD.log. Never log message text, tool input,
  * file contents or anything from a config dir: ids, paths, counts and error messages only.
  */
 export function log(level: LogLevel, scope: string, message: string, data?: Record<string, unknown>): void {
@@ -13,7 +13,7 @@ export function log(level: LogLevel, scope: string, message: string, data?: Reco
   try {
     const dir = paths.logs()
     mkdirSync(dir, { recursive: true })
-    appendFileSync(join(dir, `claunes-${line.slice(7, 17)}.log`), line + '\n')
+    appendFileSync(join(dir, `dozer-${line.slice(7, 17)}.log`), line + '\n')
   } catch {
     // Logging must never break the app.
   }

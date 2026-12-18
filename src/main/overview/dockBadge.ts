@@ -2,7 +2,7 @@ import type { SessionSummary } from '../../shared/contracts'
 
 /** Decision 24: the number means "agents blocked on me", so only waiting sessions count. */
 export function waitingCount(summaries: readonly SessionSummary[]): number {
-  return summaries.filter((s) => s.origin === 'claunes' && s.status === 'waiting').length
+  return summaries.filter((s) => s.origin === 'dozer' && s.status === 'waiting').length
 }
 
 /** The text for `app.dock.setBadge`; empty clears the badge. */

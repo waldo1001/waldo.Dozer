@@ -49,7 +49,7 @@ export function pickShell(
 }
 
 /**
- * B3.4: argv holds no secret and no env value, only the Claunes init location. Slice 116 (B2, P3, revises that for Windows): PowerShell gets
+ * B3.4: argv holds no secret and no env value, only the Dozer init location. Slice 116 (B2, P3, revises that for Windows): PowerShell gets
  * the init itself as `-EncodedCommand`; it holds no secret, no path and no env value either.
  */
 export function shellArgs(name: ShellName, initDir: string, options: { noHistory?: boolean } = {}): string[] {
@@ -87,14 +87,14 @@ export interface ShellEnvInput {
   shellName: ShellName
   /** Slice 68 (P9): a Codex account's shell has `CODEX_HOME` and no Claude config dir. Slice 74b (P7): a Copilot account's has `COPILOT_HOME`. Absent = Claude. */
   provider?: AccountProvider
-  /** Slice 186b (B7.6, P16): the endpoint of a local model account; its names travel as CLAUNES_LOCAL_<NAME> and the shell init exports them back. */
+  /** Slice 186b (B7.6, P16): the endpoint of a local model account; its names travel as DOZER_LOCAL_<NAME> and the shell init exports them back. */
   local?: LocalEndpoint
 }
 
 /**
  * Decision 95: the session env of the account (credentials scrubbed) plus the terminal names; nothing else is added. Slice 68 (P9, decision 624):
  * for a Codex account the env is the Codex env (`CODEX_HOME` of the account, no OpenAI or Codex credential, no `CLAUDE_CONFIG_DIR`, and no
- * `CLAUNES_CONFIG_DIR` either, so the shell init has no Claude account to put back).
+ * `DOZER_CONFIG_DIR` either, so the shell init has no Claude account to put back).
  */
 export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellName, provider, local }: ShellEnvInput): Record<string, string> {
   const codex = provider === 'codex'
@@ -119,27 +119,27 @@ export function buildShellEnv({ base, configDir, loginShellPath, initDir, shellN
       const value = env[name]
       if (value === undefined) continue
       delete env[name]
-      env[`CLAUNES_LOCAL_${name}`] = value
+      env[`DOZER_LOCAL_${name}`] = value
     }
   }
   env['TERM'] = 'xterm-256color'
   env['COLORTERM'] = 'truecolor'
-  env['TERM_PROGRAM'] = 'ClaunesAgents'
-  env['CLAUNES_TERMINAL'] = '1'
-  if (codex) env['CLAUNES_CODEX_HOME'] = configDir // the shell init puts CODEX_HOME back from this after the rc files (fix round 1)
+  env['TERM_PROGRAM'] = 'Dozer'
+  env['DOZER_TERMINAL'] = '1'
+  if (codex) env['DOZER_CODEX_HOME'] = configDir // the shell init puts CODEX_HOME back from this after the rc files (fix round 1)
   if (copilot) {
     // The shell init puts COPILOT_HOME and the stand-in folder back from these after the rc files (as for Codex).
-    env['CLAUNES_COPILOT_HOME'] = configDir
-    env['CLAUNES_COPILOT_BIN'] = binDir!
+    env['DOZER_COPILOT_HOME'] = configDir
+    env['DOZER_COPILOT_BIN'] = binDir!
     // Decision 697, as for Codex: `claude` in this shell can never reach a real config dir.
     env['CLAUDE_CONFIG_DIR'] = COPILOT_TERMINAL_CLAUDE_DIR
-    env['CLAUNES_COPILOT_NO_CLAUDE_DIR'] = COPILOT_TERMINAL_CLAUDE_DIR
+    env['DOZER_COPILOT_NO_CLAUDE_DIR'] = COPILOT_TERMINAL_CLAUDE_DIR
   } else if (codex) {
     // Decision 697: `claude` in this shell can never reach a real config dir; the init puts it back from the read-only copy every prompt.
     env['CLAUDE_CONFIG_DIR'] = CODEX_TERMINAL_CLAUDE_DIR
-    env['CLAUNES_CODEX_NO_CLAUDE_DIR'] = CODEX_TERMINAL_CLAUDE_DIR
+    env['DOZER_CODEX_NO_CLAUDE_DIR'] = CODEX_TERMINAL_CLAUDE_DIR
   }
-  else env['CLAUNES_CONFIG_DIR'] = configDir
+  else env['DOZER_CONFIG_DIR'] = configDir
   if (env['LANG'] === undefined) env['LANG'] = 'en_US.UTF-8'
   if (shellName === 'zsh') env['ZDOTDIR'] = `${initDir}/zsh`
   return copilot ? assertCopilotScrubbed(env) : codex ? assertCodexScrubbed(env) : assertScrubbed(env, localEndpoint ? { local: true } : undefined)

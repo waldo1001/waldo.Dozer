@@ -163,10 +163,10 @@ describe('agents-bump.yml', () => {
     expect(bump).toContain('fetch-depth: 0')
   })
 
-  it('runs on the self-hosted claunes runner only', () => {
+  it('runs on the self-hosted dozer runner only', () => {
     const runs = lines(bump).filter((l) => l.includes('runs-on:'))
     expect(runs.length).toBeGreaterThanOrEqual(2)
-    for (const l of runs) expect(l).toContain('[self-hosted, claunes]')
+    for (const l of runs) expect(l).toContain('[self-hosted, claunes]') // old name: the runner labels stay (slice 191 reworks the runners)
   })
 })
 

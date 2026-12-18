@@ -1,8 +1,8 @@
 /** Output side of one shell (slice 24a, B5): the newest output for a re-attach, the prompt marker and the bracketed-paste mode. Pure. */
 
 export const TERMINAL_BUFFER_CHARS = 524288
-/** OSC 6973, printed by the Claunes init files before every prompt (B4.5). xterm ignores unknown OSC. */
-export const PROMPT_MARKER = '\x1b]6973;claunes-prompt\x07'
+/** OSC 6973, printed by the Dozer init files before every prompt (B4.5). xterm ignores unknown OSC. */
+export const PROMPT_MARKER = '\x1b]6973;dozer-prompt\x07'
 
 const BRACKETED_ON = '\x1b[?2004h'
 const BRACKETED_OFF = '\x1b[?2004l'

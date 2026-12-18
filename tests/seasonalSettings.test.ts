@@ -6,7 +6,7 @@ import { loadAppSettings, saveAppSettings } from '../src/main/appSettings/store'
 import { parseSettingsChanges } from '../src/main/appSettings/validate'
 
 // Slice 165a B2: the two settings keys.
-const temp = (): string => mkdtempSync(join(tmpdir(), 'claunes-season-settings-'))
+const temp = (): string => mkdtempSync(join(tmpdir(), 'dozer-season-settings-'))
 
 describe('seasonal settings (slice 165a B2)', () => {
   it('seasonalDecorations must be a boolean', () => {

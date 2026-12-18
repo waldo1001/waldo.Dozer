@@ -12,11 +12,11 @@ export function sortConnectors(rows: readonly ConnectorView[]): ConnectorView[] 
   return [...rows].sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 }
 
-/** Slice 96 (P11): what any other `needs-auth` row gets (source `user`, none, unknown): no sign-in route exists for it. Decision 113 still holds for a Claunes-run `mcp login`. */
-export const NEEDS_AUTH_FALLBACK = 'This server asks for a login. Claunes cannot sign in to it yet.'
+/** Slice 96 (P11): what any other `needs-auth` row gets (source `user`, none, unknown): no sign-in route exists for it. Decision 113 still holds for a Dozer-run `mcp login`. */
+export const NEEDS_AUTH_FALLBACK = 'This server asks for a login. Dozer cannot sign in to it yet.'
 
 /** Slice 96 (P10): what a `needs-auth` plugin row gets. */
-export const NEEDS_AUTH_PLUGIN = 'This server comes from a plugin. Claunes cannot sign in to it yet.'
+export const NEEDS_AUTH_PLUGIN = 'This server comes from a plugin. Dozer cannot sign in to it yet.'
 
 /** Slice 96 (P7): the hint of a `needs-auth` row of this folder (source `project` or `local`), which has a Sign in button. */
 export function signInHint(name: string): string {
@@ -27,7 +27,7 @@ export function signInHint(name: string): string {
 export const canSignIn = (row: ConnectorView, codex = false): boolean => !codex && row.state === 'needs-auth' && (row.source === 'project' || row.source === 'local')
 
 /** Slice 76b: what a `needs-auth` row of a Codex session gets: no claude.ai page and no `claude mcp` command applies to it. */
-export const NEEDS_AUTH_CODEX = 'This server asks for a login. Claunes cannot log in to it yet.'
+export const NEEDS_AUTH_CODEX = 'This server asks for a login. Dozer cannot log in to it yet.'
 
 /** A claude.ai connector: its login lives on claude.ai, not on this Mac, so the browser does it. Only http(s) leaves the app (externalUrl.ts). */
 export const CLAUDE_AI_CONNECTORS_URL = 'https://claude.ai/settings/connectors'
@@ -51,7 +51,7 @@ export interface CopyLoginHint {
  * The hint under a `needs-auth` row (slice 96, B5; slice 154b): a claude.ai connector gets `claudeAiHint`; a server of this folder (`project`, `local`) gets
  * `signInHint`; a server added to the account or of the profile (`this account`, `dynamic`) gets the Copy login commands hint on Mac, whatever the config
  * dir is (main builds the block), and `NEEDS_AUTH_FALLBACK` on Windows (part 154c); a plugin gets `NEEDS_AUTH_PLUGIN`; any other source the fixed text.
- * `null` for every other state. There is no Claunes-driven Authenticate (decision 196): the Sign in button only types `claude` in the Terminal tab.
+ * `null` for every other state. There is no Dozer-driven Authenticate (decision 196): the Sign in button only types `claude` in the Terminal tab.
  */
 export function connectorHint(
   row: ConnectorView,

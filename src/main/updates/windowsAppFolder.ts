@@ -4,6 +4,8 @@ import { isTestCopy } from '../../shared/testCopy'
 /** Slice 130 B2: the top-level entries of a packaged Windows copy (probe 1). Anything else in the folder keeps it from updating (P3). */
 export const WINDOWS_APP_ENTRIES: readonly string[] = [
   'Claunes Agents.exe',
+  // Slice 190e (P15): from 1.0.0 the program is Dozer.exe in the folder the user already had.
+  'Dozer.exe',
   'LICENSE.electron.txt',
   'LICENSES.chromium.html',
   'chrome_100_percent.pak',

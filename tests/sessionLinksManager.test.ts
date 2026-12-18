@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { generateTitle } from '../src/main/overview/titles'
 import { CHAT_TOOLS } from '../src/main/sessions/chat'
 import type { HandoverDeps, SessionManager } from '../src/main/sessions/manager'
@@ -16,10 +16,10 @@ import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessions
 import { summary } from './overviewHelpers'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-links-mgr-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-links-mgr-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()
@@ -29,7 +29,7 @@ afterEach(() => {
 const notices = (events: ChatEvent[]) => events.flatMap((e) => (e.type === 'notice' ? [e] : []))
 
 function setup(opts: { handover?: boolean } = {}) {
-  const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha' }), makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/claunes-test/accounts/b1/claude' })]
+  const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha' }), makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/dozer-test/accounts/b1/claude' })]
   const profiles = [makeProfile({ id: 'p1', name: 'Test-On-Alpha', accountId: 'a1' }), makeProfile({ id: 'pa2', name: 'Test-Also-Alpha', accountId: 'a1' }), makeProfile({ id: 'pb', name: 'Test-On-Beta', accountId: 'b1' })]
   const holder: { manager?: SessionManager } = {}
   const grants: LinkGrants = makeLinkGrants(cdb)
@@ -167,7 +167,7 @@ describe('the launch (B15-B19)', () => {
     const h = createHarness([makeProfile()], [makeAccount()])
     await h.manager.start({ profileId: 'p1', projectPath: '/tmp/project', firstMessage: 'hi' })
     expect(h.runs[0]!.options.mcpServers?.[LINK_SERVER]).toBeUndefined()
-    expect(JSON.stringify(h.runs[0]!.options.allowedTools ?? [])).not.toContain('claunes-links')
+    expect(JSON.stringify(h.runs[0]!.options.allowedTools ?? [])).not.toContain('dozer-links')
   })
 
   it('a title run has no such server', async () => {
@@ -185,7 +185,7 @@ describe('the launch (B15-B19)', () => {
     it(`canUseTool allows a link tool in ${mode} mode with no card`, async () => {
       const h = setup()
       const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/project', firstMessage: 'hi', permissionMode: mode })
-      const input = { link: 'claunes://session/x' }
+      const input = { link: 'dozer://session/x' }
       const out = await h.runs[0]!.requestPermission(LINK_TOOLS[0], input)
       expect(out).toEqual({ behavior: 'allow', updatedInput: input })
       const out2 = await h.runs[0]!.requestPermission(LINK_TOOLS[1], input)
@@ -207,7 +207,7 @@ describe('the launch (B15-B19)', () => {
 describe('reading changes nothing (B14)', () => {
   it('linkSubject and loadEvents of a stored session leave its summary equal and start no run', async () => {
     const h = setup()
-    const a = summary({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', accountId: 'a1', origin: 'claunes', status: 'done', title: 'Old work', turns: 3, endedAt: '2026-11-06T10:00:00.000Z', unread: true, needsMeSince: '2026-11-06T10:00:00.000Z' })
+    const a = summary({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', accountId: 'a1', origin: 'dozer', status: 'done', title: 'Old work', turns: 3, endedAt: '2026-11-06T10:00:00.000Z', unread: true, needsMeSince: '2026-11-06T10:00:00.000Z' })
     h.repository.upsert(a)
     const before = structuredClone(h.repository.get(a.id))
     const subject = h.manager.linkSubject(a.id)
@@ -223,8 +223,8 @@ describe('reading changes nothing (B14)', () => {
     expect(h.manager.linkSubject('nope')).toBeUndefined()
     h.repository.upsert(summary({ id: 'imp', origin: 'import' }))
     expect(h.manager.linkSubject('imp')).toBeUndefined()
-    h.repository.upsert(summary({ id: 'src', origin: 'claunes', accountId: 'a1' }))
-    h.repository.upsert(summary({ id: 'cont', origin: 'claunes', accountId: 'b1', continuedFromId: 'src' }))
+    h.repository.upsert(summary({ id: 'src', origin: 'dozer', accountId: 'a1' }))
+    h.repository.upsert(summary({ id: 'cont', origin: 'dozer', accountId: 'b1', continuedFromId: 'src' }))
     expect(h.manager.linkSubject('src')?.continuedAs).toBe('cont')
   })
 
@@ -260,8 +260,8 @@ describe('handovers (B12, B13)', () => {
     expect(h.grants.has(b.id, a2.id)).toBe(false)
     const out = await h.links.service.read(b.id, { link: sessionLinkOf(a2.id) })
     expect(out.isError).toBe(false)
-    expect(out.text).toContain(`Link: claunes://session/${a2.id}`)
+    expect(out.text).toContain(`Link: dozer://session/${a2.id}`)
     const original = await h.links.service.read(b.id, { link: sessionLinkOf(a.id) })
-    expect(original.text).toContain(`Continued as: claunes://session/${a2.id}`)
+    expect(original.text).toContain(`Continued as: dozer://session/${a2.id}`)
   })
 })

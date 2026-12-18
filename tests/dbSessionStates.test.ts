@@ -2,14 +2,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 
 // Slice 169a (A1.5): migration 019 creates session_states (session id, state, time; nothing else, P19).
 let dir: string
-let cdb: ClaunesDb | undefined
+let cdb: DozerDb | undefined
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-states-db-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-states-db-'))
 })
 afterEach(() => {
   cdb?.close()
@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe('migration 019 (session_states)', () => {
   it('lists session_id, state and at, both indexes, and runs twice without throwing', () => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     const db = cdb.db
     const m = ALL_MIGRATIONS.find((x) => x.version === 19)!
     expect(m.name).toBe('session_states')

@@ -161,7 +161,7 @@ describe('codexHandshake', () => {
         kind: 'request',
         id: 1,
         method: 'initialize',
-        params: { clientInfo: { name: 'claunes_agents', title: 'Claunes Agents', version: '1.2.3' }, capabilities: { experimentalApi: false } }
+        params: { clientInfo: { name: 'dozer', title: 'Dozer', version: '1.2.3' }, capabilities: { experimentalApi: false } }
       },
       { kind: 'notification', method: 'initialized' }
     ])

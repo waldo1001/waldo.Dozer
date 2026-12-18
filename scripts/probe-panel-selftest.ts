@@ -1,6 +1,6 @@
 /**
  * Self-test of the path checks of the slice 17a probes (`probe-panel-common.ts`: `checkScratchPath`, `checkFixtureRoot`). It uses
- * STAND-INS only: a folder it makes with `mkdtemp` in the temp dir holds a fake HOME (`.claude`, `.claunes`, `.clauth`, `.claude.json`),
+ * STAND-INS only: a folder it makes with `mkdtemp` in the temp dir holds a fake HOME (`.claude`, `.dozer`, `.clauth`, `.claude.json`),
  * a folder without the probe marker, a symlink, and so on. The checks only read; nothing is wiped, deleted or written outside the stand-ins.
  * No `claude`, no network, no keychain.
  *
@@ -17,7 +17,7 @@ let cases = 0
 
 const base = realResolve(mkdtempSync(join(tmpdir(), 'probe-panel-selftest-')))
 const fakeHome = join(base, 'fakehome')
-const dirs = ['.claude', '.claunes', '.clauth'].map((n) => join(fakeHome, n))
+const dirs = ['.claude', '.dozer', '.clauth'].map((n) => join(fakeHome, n))
 for (const d of dirs) mkdirSync(d, { recursive: true })
 writeFileSync(join(fakeHome, '.claude.json'), '{}')
 const outside = join(base, 'outside-target')
@@ -58,7 +58,7 @@ refused('/Applications', () => checkScratchPath('/Applications', real))
 refused('the temp dir itself', () => checkScratchPath(real.scratchRoots[0] ?? '/', real))
 refused('~/.claude.json', () => checkScratchPath(join(process.env['HOME'] ?? '/nonexistent-home', '.claude.json'), real))
 refused('~/.CLAUDE (case-folded)', () => checkScratchPath(join(process.env['HOME'] ?? '/nonexistent-home', '.CLAUDE'), real))
-refused('~/.Claunes (case-folded)', () => checkScratchPath(join(process.env['HOME'] ?? '/nonexistent-home', '.Claunes'), real))
+refused('~/.Dozer (case-folded)', () => checkScratchPath(join(process.env['HOME'] ?? '/nonexistent-home', '.Dozer'), real))
 
 // stand-ins
 allowed('a new folder inside the scratch root', () => checkFixtureRoot(join(scratch, 'new-root'), where))
@@ -66,7 +66,7 @@ refused('the scratch root itself', () => checkScratchPath(scratch, where))
 refused('outside the scratch root', () => checkScratchPath(join(base, 'elsewhere'), where))
 refused('fake ~/.claude.json (file)', () => checkScratchPath(join(fakeHome, '.claude.json'), where2))
 refused('fake ~/.CLAUDE (case-folded)', () => checkScratchPath(join(fakeHome, '.CLAUDE'), where2))
-refused('fake ~/.Claunes (case-folded)', () => checkScratchPath(join(fakeHome, '.Claunes'), where2))
+refused('fake ~/.Dozer (case-folded)', () => checkScratchPath(join(fakeHome, '.Dozer'), where2))
 refused('fake ~/.clauth/sub', () => checkScratchPath(join(dirs[2] ?? '', 'sub'), where2))
 refused('the fake HOME (it contains a real location)', () => checkScratchPath(fakeHome, where2))
 

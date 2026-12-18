@@ -56,14 +56,14 @@ const patch = (s: ReturnType<typeof setup>, over: Partial<SessionSummary>, rest:
 
 describe('refusals (B11)', () => {
   const cases: Array<[string, (s: ReturnType<typeof setup>) => Promise<{ text: string; isError: boolean }>, string]> = [
-    ['not a link', (s) => s.service.read(R, { link: 'https://example.com' }), 'That is not a session link. A link looks like claunes://session/<id>.'],
+    ['not a link', (s) => s.service.read(R, { link: 'https://example.com' }), 'That is not a session link. A link looks like dozer://session/<id>.'],
     ['the reader\'s own link', (s) => s.service.read(R, { link: sessionLinkOf(R) }), 'That link is this session itself.'],
     [
       'no grant',
       (s) => s.service.read(R, { link: sessionLinkOf('dddddddd-dddd-4ddd-8ddd-dddddddddddd') }),
       "This session has no access to that session. Only links the user typed or pasted into this session's own messages count. Ask the user to paste the link here."
     ],
-    ['grant, session gone', (s) => { s.state.subjects.delete(A); return s.service.read(R, { link: sessionLinkOf(A) }) }, 'That session no longer exists in Claunes.'],
+    ['grant, session gone', (s) => { s.state.subjects.delete(A); return s.service.read(R, { link: sessionLinkOf(A) }) }, 'That session no longer exists in Dozer.'],
     ['two cursors', (s) => s.service.read(R, { link: sessionLinkOf(A), before: 1, after: 2 }), 'Use only one of before, after and entry.'],
     ['all three cursors', (s) => s.service.read(R, { link: sessionLinkOf(A), before: 1, after: 2, entry: 3 }), 'Use only one of before, after and entry.'],
     ['an entry that is not there', (s) => s.service.read(R, { link: sessionLinkOf(A), entry: 9 }), 'There is no entry 9 in that session.']
@@ -100,7 +100,7 @@ describe('read and the grant rule (B12)', () => {
     s.state.chains[C] = [C, A]
     const out = await s.service.read(R, { link: sessionLinkOf(C) })
     expect(out.isError).toBe(false)
-    expect(out.text).toContain(`Link: claunes://session/${C}`)
+    expect(out.text).toContain(`Link: dozer://session/${C}`)
   })
 
   it('no grant: refused', async () => {
@@ -240,6 +240,6 @@ describe('wait (B9, B10)', () => {
     const s = setup()
     patch(s, { status: 'working' })
     s.state.onSleep = () => s.state.subjects.delete(A)
-    expect(await s.service.wait(R, { link: sessionLinkOf(A) })).toEqual({ text: 'That session no longer exists in Claunes.', isError: true })
+    expect(await s.service.wait(R, { link: sessionLinkOf(A) })).toEqual({ text: 'That session no longer exists in Dozer.', isError: true })
   })
 })

@@ -18,7 +18,7 @@ export interface WorkspaceState {
   lastSpace: string | null
 }
 
-export const WORKSPACE_STORAGE_KEY = 'claunes.workspaces'
+export const WORKSPACE_STORAGE_KEY = 'dozer.workspaces'
 export const MAX_REMEMBERED_SPACES = 200
 export const RATIO_MIN = 0.3
 export const RATIO_MAX = 0.7
@@ -33,10 +33,10 @@ export function normalizePath(path: string): string {
   return path.length > 1 ? path.replace(/\/+$/, '') : path
 }
 
-/** B2: origin 'claunes', status not 'done', projectPath not ''. Slice 88b (B7.2): never a scheduled run. Slice 167 (B7.4): never a child of a run (`runIds` = the ids of the runs). */
+/** B2: origin 'dozer', status not 'done', projectPath not ''. Slice 88b (B7.2): never a scheduled run. Slice 167 (B7.4): never a child of a run (`runIds` = the ids of the runs). */
 export function isTab(summary: SessionSummary, runIds: ReadonlySet<string> = new Set()): boolean {
   return (
-    summary.origin === 'claunes' &&
+    summary.origin === 'dozer' &&
     summary.status !== 'done' &&
     summary.projectPath !== '' &&
     !summary.scheduleId &&

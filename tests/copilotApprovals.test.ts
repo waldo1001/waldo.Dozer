@@ -12,7 +12,7 @@ let folder: string
 const OUTSIDE = '/tmp/x'
 
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-copilot-approvals-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-copilot-approvals-')))
   folder = join(root, 'project')
   mkdirSync(join(folder, 'in'), { recursive: true })
   writeFileSync(join(folder, 'in', 'a.txt'), 'a')
@@ -73,7 +73,7 @@ describe('copilotPolicy (B5.1), one row per kind and one column per mode: ask, a
   })
 
   it('anything else is denied with its kind named', () => {
-    expect(policies(() => ({ kind: 'custom-tool' }))).toEqual(MODES.map(() => ({ deny: 'Claunes does not handle custom-tool requests yet.' })))
+    expect(policies(() => ({ kind: 'custom-tool' }))).toEqual(MODES.map(() => ({ deny: 'Dozer does not handle custom-tool requests yet.' })))
   })
 })
 
@@ -191,12 +191,12 @@ describe('agentModeFor (B3.1)', () => {
   })
 })
 
-describe('custom-tool requests of Claunes\' link tools (slice 83a, B2.6, P2)', () => {
+describe('custom-tool requests of Dozer\' link tools (slice 83a, B2.6, P2)', () => {
   it('a link tool is allowed in every mode, any other custom tool is denied with the unhandled text', () => {
     for (const name of ['read_session', 'wait_for_session', 'start_session']) {
       expect(policies(() => ({ kind: 'custom-tool', toolName: name }))).toEqual(['allow', 'allow', 'allow', 'allow', 'allow'])
     }
-    expect(policies(() => ({ kind: 'custom-tool', toolName: 'other' }))).toEqual(MODES.map(() => ({ deny: 'Claunes does not handle custom-tool requests yet.' })))
+    expect(policies(() => ({ kind: 'custom-tool', toolName: 'other' }))).toEqual(MODES.map(() => ({ deny: 'Dozer does not handle custom-tool requests yet.' })))
   })
 
   it('a link tool whose request managed policy wants a person to answer is a card', () => {
@@ -214,11 +214,11 @@ describe('custom-tool request of the image generation tool (slice 85 FIX, decisi
   })
 
   it('any other custom tool is still denied with the unhandled text', () => {
-    expect(policies(() => ({ kind: 'custom-tool', toolName: 'other_tool' }))).toEqual(MODES.map(() => ({ deny: 'Claunes does not handle custom-tool requests yet.' })))
+    expect(policies(() => ({ kind: 'custom-tool', toolName: 'other_tool' }))).toEqual(MODES.map(() => ({ deny: 'Dozer does not handle custom-tool requests yet.' })))
   })
 
   it('the tool name must match exactly: another case, a longer or padded name and a missing name are denied', () => {
-    const denied = MODES.map(() => ({ deny: 'Claunes does not handle custom-tool requests yet.' }))
+    const denied = MODES.map(() => ({ deny: 'Dozer does not handle custom-tool requests yet.' }))
     for (const toolName of ['Image_Generation', 'image_generation_x', ' image_generation']) {
       expect(policies(() => ({ kind: 'custom-tool', toolName }))).toEqual(denied)
     }

@@ -8,14 +8,14 @@
  *
  *   node_modules/.bin/rolldown scripts/probe-remote-control.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/remote-control.mjs
- *   PROBE_CONFIG_DIR=<config dir of a Test-* account under a scratch CLAUNES_HOME> node out/probe/remote-control.mjs --live <scratch> --route setting --hold 90
+ *   PROBE_CONFIG_DIR=<config dir of a Test-* account under a scratch DOZER_HOME> node out/probe/remote-control.mjs --live <scratch> --route setting --hold 90
  *   node out/probe/remote-control.mjs --fixture
  *
  * The prompt is a `PromptQueue` that stays open for `--hold <seconds>` (default 90, 0 to 600) after the first `result`, so the bridge can be looked at: the probe
  * says on stderr when to look at claude.ai/code and the Claude app, takes `pmset -g assertions` once midway (the number of `caffeinate` lines), and asks `listed? [y/n/skip]`
  * on a terminal (no terminal: skip). The one JSON line it prints holds route, subtypes, NAMES (never values) of init fields that contain `remote` or `bridge`, the types
  * after the first result, `resultOk`, `listedByUser`, `caffeinateAssertions` and `holdSeconds`; never the prompt, an answer, a session address or a token.
- * Refuses inside a Claunes or Claude Code session (exit 1) and a scratch folder or config dir near a real home (exit 2).
+ * Refuses inside a Dozer or Claude Code session (exit 1) and a scratch folder or config dir near a real home (exit 2).
  */
 import { execFile } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -83,7 +83,7 @@ function holdTimer(): { wait: (ms: number) => Promise<void>; cancel: () => void 
 }
 
 function fixture(deps: RunDeps): number {
-  const scratch = mkdtempSync(join(tmpdir(), 'claunes-remote-control-'))
+  const scratch = mkdtempSync(join(tmpdir(), 'dozer-remote-control-'))
   try {
     checkRemotePath(scratch)
     for (const route of ROUTES) {
@@ -161,7 +161,7 @@ export async function run(argv: readonly string[], env: Record<string, string | 
     checkRemotePath(configDir)
     if (parsed.scratch !== undefined) scratch = checkRemotePath(parsed.scratch)
     else {
-      scratch = mkdtempSync(join(tmpdir(), 'claunes-remote-control-'))
+      scratch = mkdtempSync(join(tmpdir(), 'dozer-remote-control-'))
       made = true
       checkRemotePath(scratch)
     }

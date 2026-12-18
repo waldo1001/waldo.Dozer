@@ -225,7 +225,7 @@ export function groupAvailable(rows: readonly AvailableRow[]): AvailableGroup[] 
     .map(([marketplace, list]) => ({ marketplace, rows: [...list].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) }))
 }
 
-/** A sensitive option is kept by the CLI in the keychain, which Claunes does not touch (decision 115): it is set in a terminal. */
+/** A sensitive option is kept by the CLI in the keychain, which Dozer does not touch (decision 115): it is set in a terminal. */
 export function configureHint(configDir: string, id: string): string {
   return `CLAUDE_CONFIG_DIR=${shellQuote(configDir)} claude plugin configure ${id}`
 }

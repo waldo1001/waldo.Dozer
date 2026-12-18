@@ -24,7 +24,7 @@ describe('Copy link controller (CopyLinkItem logic, no DOM in the repo)', () => 
     await controller.copy()
     expect(COPIED_MS).toBe(800)
     expect(write).toHaveBeenCalledTimes(1)
-    expect(write).toHaveBeenCalledWith(`claunes://session/${ID}`)
+    expect(write).toHaveBeenCalledWith(`dozer://session/${ID}`)
     expect(states).toEqual(['copied'])
     expect(onDone).not.toHaveBeenCalled()
     vi.advanceTimersByTime(799)
@@ -73,9 +73,9 @@ describe('Which rows get a menu (T20)', () => {
     const e = { clientX: 5, clientY: 9, prevented: false, preventDefault() { e.prevented = true } }
     return e
   }
-  it('a row with origin claunes opens the menu at the cursor on contextmenu', () => {
+  it('a row with origin dozer opens the menu at the cursor on contextmenu', () => {
     const e = event()
-    expect(menuAt(e, { id: ID, origin: 'claunes' })).toEqual({ sessionId: ID, x: 5, y: 9 })
+    expect(menuAt(e, { id: ID, origin: 'dozer' })).toEqual({ sessionId: ID, x: 5, y: 9 })
     expect(e.prevented).toBe(true)
   })
   it('a row with origin import opens none and leaves the event alone', () => {

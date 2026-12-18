@@ -42,7 +42,7 @@ describe('generateTitle', () => {
     const run = runs[0]!
     const o = run.options
     expect(o).toMatchObject({ maxTurns: 1, permissionMode: 'dontAsk', tools: [], model: 'claude-haiku-5-5', persistSession: false, settingSources: [], pathToClaudeCodeExecutable: '/opt/claude', cwd: '/work/p' })
-    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
+    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a1/claude')
     run.emit(systemInit('t'))
     run.emit(assistantText('t', '"Fix the build"'))
     run.emit(resultSuccess('t'))

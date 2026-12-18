@@ -69,8 +69,8 @@ export function ensureSetupDir(
   return dir
 }
 
-/** Marks the setup folder's `CLAUDE.md` as Claunes' own copy (Windows), so a real file someone else put there is still left alone. */
-export const MEMORY_COPY_MARKER = '.CLAUDE.md.claunes-copy'
+/** Marks the setup folder's `CLAUDE.md` as Dozer' own copy (Windows), so a real file someone else put there is still left alone. */
+export const MEMORY_COPY_MARKER = '.CLAUDE.md.dozer-copy'
 
 /**
  * Windows: a file cannot be a junction, and a file symlink needs Developer Mode or admin rights. The shared CLAUDE.md is

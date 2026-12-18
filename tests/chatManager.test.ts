@@ -15,7 +15,7 @@ import { summary } from './overviewHelpers'
 /** Slice 45a, B2-B8 (decisions 317-344): a chat is a session on an account with no profile, in the chat folder. */
 
 const folder = (): string => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-chatmgr-')))
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-chatmgr-')))
   const dir = join(home, 'chat-cwd')
   mkdirSync(dir)
   return dir
@@ -35,7 +35,7 @@ describe('startChat (B3)', () => {
   it('makes an empty chat on the account: no profile, the chat folder, "New chat", not started, no process', async () => {
     const h = chatHarness()
     const s = await h.manager.startChat({ accountId: 'a1' })
-    expect(s).toMatchObject({ profileId: '', accountId: 'a1', projectPath: h.chat, title: CHAT_TITLE, titleSource: 'first_message', origin: 'claunes', status: 'idle', model: null, permissionMode: 'default', started: false, turns: 0 })
+    expect(s).toMatchObject({ profileId: '', accountId: 'a1', projectPath: h.chat, title: CHAT_TITLE, titleSource: 'first_message', origin: 'dozer', status: 'idle', model: null, permissionMode: 'default', started: false, turns: 0 })
     expect(h.runs).toHaveLength(0)
     expect(h.repository.get(s.id)).toMatchObject({ profileId: '', projectPath: h.chat })
     expect(h.getProfile).not.toHaveBeenCalled()
@@ -92,9 +92,9 @@ describe('the chat boundary fails closed', () => {
   const UNAVAILABLE = 'Chats are unavailable: the chat folder could not be made.'
   /** A home whose chat-cwd is a regular file, so the folder cannot be made. */
   const brokenFolder = (): (() => string) => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-chatmgr-broken-')))
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-chatmgr-broken-')))
     writeFileSync(join(home, 'chat-cwd'), 'not a folder')
-    return () => chatFolder({ CLAUNES_HOME: home })
+    return () => chatFolder({ DOZER_HOME: home })
   }
 
   it('startChat rejects and saves nothing when the chat folder cannot be made', async () => {
@@ -122,7 +122,7 @@ describe('the chat boundary fails closed', () => {
 
   it('a symlink to the chat folder is the chat folder: a regular start is refused', async () => {
     const h = chatHarness()
-    const link = join(mkdtempSync(join(tmpdir(), 'claunes-chatmgr-link-')), 'looks-innocent')
+    const link = join(mkdtempSync(join(tmpdir(), 'dozer-chatmgr-link-')), 'looks-innocent')
     symlinkSync(h.chat, link)
     await expect(h.manager.start({ profileId: 'p1', projectPath: link, firstMessage: 'x' })).rejects.toThrow('This folder belongs to chats. Start a chat instead.')
     expect(h.runs).toHaveLength(0)
@@ -148,7 +148,7 @@ describe('the options of a chat run (B4, B6)', () => {
     expect(o.sessionId).toBe(s.id)
     expect(o.resume).toBeUndefined()
     expect(o.canUseTool).toBeTypeOf('function')
-    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
+    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a1/claude')
     expect(settingsOf(o)).toMatchObject({ disableAllHooks: true })
     expect(h.getProfile).not.toHaveBeenCalled()
     expect(h.prepared).toEqual([]) // no setup folder is built for a chat
@@ -248,7 +248,7 @@ describe('what else knows about profiles (B8)', () => {
 
   it('a file that cannot go into a chat shows as "Not attached:" and the message still goes', async () => {
     const h = chatHarness()
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-chatmgr-file-'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-chatmgr-file-'))
     const zip = join(dir, 'a.zip')
     writeFileSync(zip, 'PK\u0003\u0004 zip')
     const s = await h.manager.startChat({ accountId: 'a1', firstMessage: 'see file', attachments: [{ path: zip, name: 'a.zip', kind: 'other' }] })

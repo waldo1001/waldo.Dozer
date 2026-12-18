@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
 import { BrowserWindow, powerMonitor } from 'electron'
-import type { AccountStatus, ClaunesApi, Profile, ScheduleDetail, ScheduleRunMode, ScheduleRunRow, ScheduleView, SessionSummary } from '../../shared/contracts'
+import type { AccountStatus, DozerApi, Profile, ScheduleDetail, ScheduleRunMode, ScheduleRunRow, ScheduleView, SessionSummary } from '../../shared/contracts'
 import { getDb, sessionsRepo } from '../db'
 import { getAuthService } from '../ipc/auth'
 import { emitEvent } from '../ipc/registry'
@@ -54,7 +54,7 @@ function parseId(value: unknown, what = 'schedule id'): string {
   return value
 }
 
-export function createScheduleApi(deps: ScheduleApiDeps): { api: ClaunesApi['schedules']; views(): ScheduleView[] } {
+export function createScheduleApi(deps: ScheduleApiDeps): { api: DozerApi['schedules']; views(): ScheduleView[] } {
   const { store } = deps
 
   function view(r: ScheduleRecord): ScheduleView {
@@ -88,7 +88,7 @@ export function createScheduleApi(deps: ScheduleApiDeps): { api: ClaunesApi['sch
 
   const views = (): ScheduleView[] => store.list().map(view)
 
-  const api: ClaunesApi['schedules'] = {
+  const api: DozerApi['schedules'] = {
     list: async () => views(),
 
     async get(id) {
@@ -180,7 +180,7 @@ export interface ScheduleRuntime {
   store: ScheduleStore
   scheduler: Scheduler
   handlers: ScheduleHandlers
-  api: ClaunesApi['schedules']
+  api: DozerApi['schedules']
   /** True between the Mac's 'suspend' and 'resume': the interval does not evaluate then (the reviewer's note on a tick before 'resume'). */
   suspended: boolean
 }

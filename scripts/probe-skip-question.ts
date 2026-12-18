@@ -9,7 +9,7 @@
  *   node_modules/.bin/rolldown scripts/probe-skip-question.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/skip-question.mjs
  *
- * Run (MANUAL, WALDO ONLY, from a normal Terminal window; one logged-in `Test-*` account in a SCRATCH `CLAUNES_HOME`):
+ * Run (MANUAL, WALDO ONLY, from a normal Terminal window; one logged-in `Test-*` account in a SCRATCH `DOZER_HOME`):
  *
  *   node out/probe/skip-question.mjs --live <scratch>/accounts/<id>/claude <scratch-work> [model]
  *
@@ -26,8 +26,8 @@
  * Setup note: `refuseReal` resolves paths, so `/tmp/...` becomes `/private/tmp/...` and the login of an account is stored per path: log the
  * `Test-*` account in with `CLAUDE_CONFIG_DIR=/private/tmp/...` (the "Not logged in" of the first live attempts).
  *
- * It REFUSES to start when `CLAUNES_AGENTS_SESSION=1` or `CLAUDECODE` is set, and both paths must be strictly inside the temp dir or
- * `/tmp`, clear of `~/.claude`, `~/.claunes`, `~/.clauth` and `~/.claude.json` (`refuseReal`). It runs with the real HOME, PATH and
+ * It REFUSES to start when `DOZER_SESSION=1` or `CLAUDECODE` is set, and both paths must be strictly inside the temp dir or
+ * `/tmp`, clear of `~/.claude`, `~/.dozer`, `~/.clauth` and `~/.claude.json` (`refuseReal`). It runs with the real HOME, PATH and
  * `security` (the login may live in the keychain). Prints structure only (message types, counts, elapsed ms): never a token, an email,
  * a prompt or the text of a reply. One exception: error text printed on is_error, waldo 2026-11-09 (the `result` text and `errors` of the
  * result, the `error` and text of the assistant message just before it, cut to 300 characters, with `sk-ant-...` and long base64-like runs
@@ -179,7 +179,7 @@ async function main(): Promise<number> {
   const checks: [string, boolean][] = [
     ['no result with is_error', !errored],
     ['an assistant text before the first result contains PINEAPPLE', pineappleInFirstResult],
-    ['exactly one result (two or more: the first one idles the session in Claunes, fallback B9 applies)', results === 1]
+    ['exactly one result (two or more: the first one idles the session in Dozer, fallback B9 applies)', results === 1]
   ]
   for (const [name, ok] of checks) console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`)
   console.log(checks.every(([, ok]) => ok) ? 'P-A PASS: keep the turn (B4)' : `P-A FAIL: build fallback B9 (results: ${results})`)

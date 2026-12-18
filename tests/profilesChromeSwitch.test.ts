@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Profile } from '../src/shared/contracts'
 import { makeProfile } from './authFakes'
 
-// The renderer reads window.claunesBridge at import; static markup runs no effects, so a stub api is enough.
+// The renderer reads window.dozerBridge at import; static markup runs no effects, so a stub api is enough.
 vi.mock('../src/renderer/src/lib/api', () => ({ api: new Proxy({}, { get: () => new Proxy({}, { get: () => () => new Promise(() => undefined) }) }) }))
 
 const shell = vi.hoisted(() => ({ profiles: [] as Profile[] }))

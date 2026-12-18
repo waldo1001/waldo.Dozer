@@ -7,7 +7,7 @@ const start = (h: ReturnType<typeof createHarness>, profileId = 'p1', over: Reco
   h.manager.start({ profileId, projectPath: '/tmp/project', firstMessage: 'hello', ...over })
 
 const stored = (over: Partial<SessionSummary> = {}): SessionSummary => ({
-  id: 'old-1', profileId: 'p1', accountId: 'a1', projectPath: '/tmp/project', title: 'Old', titleSource: 'first_message', origin: 'claunes', status: 'interrupted',
+  id: 'old-1', profileId: 'p1', accountId: 'a1', projectPath: '/tmp/project', title: 'Old', titleSource: 'first_message', origin: 'dozer', status: 'interrupted',
   waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-11-05T09:00:00.000Z', endedAt: null, turns: 1, ...over
 })
 
@@ -16,7 +16,7 @@ describe('start: the profile setup is injected (decision 63)', () => {
     const h = createHarness([makeProfile({ sharedItems: ['skills', 'agents', 'commands', 'CLAUDE.md'] })])
     await start(h)
     const o = h.runs[0]!.options
-    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
+    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a1/claude')
     expect(o.env?.['CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD']).toBe('1')
     expect(o.settingSources).toEqual(['project', 'local'])
     expect(o.plugins).toEqual([{ type: 'local', path: testSetupDir('p1') }])
@@ -115,7 +115,7 @@ describe('accounts', () => {
 })
 
 describe('resume runs under the session account (the transcript lives only there)', () => {
-  const two = [makeAccount(), makeAccount({ id: 'a2', label: 'Other', configDir: '/tmp/claunes-test/accounts/a2/claude' })]
+  const two = [makeAccount(), makeAccount({ id: 'a2', label: 'Other', configDir: '/tmp/dozer-test/accounts/a2/claude' })]
 
   it('send on a stored session uses its accountId even when the profile moved to another account', async () => {
     const h = createHarness([makeProfile({ accountId: 'a2' })], two)
@@ -123,7 +123,7 @@ describe('resume runs under the session account (the transcript lives only there
     await h.manager.send('old-1', 'continue')
     const o = h.runs[0]!.options
     expect(o.resume).toBe('old-1')
-    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
+    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a1/claude')
     expect(h.manager.list()[0]!.accountId).toBe('a1')
   })
 
@@ -132,24 +132,24 @@ describe('resume runs under the session account (the transcript lives only there
     const { accountId: _drop, ...old } = stored()
     h.repository.upsert(old)
     await h.manager.send('old-1', 'continue')
-    expect(h.runs[0]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a2/claude')
+    expect(h.runs[0]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a2/claude')
   })
 
   it('start with resumeSessionId prefers the stored session account, then the request account, then the profile account', async () => {
     const id = '11111111-1111-4111-8111-111111111111'
     const fromRequest = createHarness([makeProfile({ accountId: 'a1' })], two)
     await start(fromRequest, 'p1', { resumeSessionId: id, accountId: 'a2' })
-    expect(fromRequest.runs[0]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a2/claude')
+    expect(fromRequest.runs[0]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a2/claude')
     expect(fromRequest.runs[0]!.options.resume).toBe(id)
 
     const fromStore = createHarness([makeProfile({ accountId: 'a1' })], two)
     fromStore.repository.upsert(stored({ id, accountId: 'a2', status: 'done' }))
     await start(fromStore, 'p1', { resumeSessionId: id })
-    expect(fromStore.runs[0]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a2/claude')
+    expect(fromStore.runs[0]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a2/claude')
 
     const fromProfile = createHarness([makeProfile({ accountId: 'a1' })], two)
     await start(fromProfile, 'p1', { resumeSessionId: id })
-    expect(fromProfile.runs[0]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
+    expect(fromProfile.runs[0]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a1/claude')
   })
 
   it('a deleted profile resumes on the account alone, with a notice: no setup, plugins, servers, memory or telemetry', async () => {
@@ -159,7 +159,7 @@ describe('resume runs under the session account (the transcript lives only there
     await h.manager.send('old-1', 'continue')
     const o = h.runs[0]!.options
     expect(o.resume).toBe('old-1')
-    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
+    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a1/claude')
     expect(o.plugins).toBeUndefined()
     expect(mcpServersOf(o)).toBeUndefined()
     expect(o.additionalDirectories).toBeUndefined()
@@ -185,7 +185,7 @@ describe('resume runs under the session account (the transcript lives only there
     await h.manager.markDone(s.id)
     await h.manager.send(s.id, 'again')
     expect(h.runs[1]!.options.resume).toBe(s.id)
-    expect(h.runs[1]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
+    expect(h.runs[1]!.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a1/claude')
     expect(h.runs[1]!.options.plugins).toEqual([{ type: 'local', path: testSetupDir('p1') }])
   })
 })
@@ -208,7 +208,7 @@ describe('servers added to the account (slice 19b, decision 113)', () => {
   })
 
   it('another account does not get them', async () => {
-    const two = [makeAccount(), makeAccount({ id: 'a2', label: 'Test-Other', configDir: '/tmp/claunes-test/accounts/a2/claude' })]
+    const two = [makeAccount(), makeAccount({ id: 'a2', label: 'Test-Other', configDir: '/tmp/dozer-test/accounts/a2/claude' })]
     const h = createHarness([makeProfile({ id: 'p2', accountId: 'a2' })], two, { readAccountMcpServers: (accountId: string) => (accountId === 'a1' ? accountServers : {}) })
     await start(h, 'p2')
     expect(mcpServersOf(h.runs[0]!.options)).toBeUndefined()

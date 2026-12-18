@@ -30,8 +30,8 @@ describe('release.yml sign-intel (slice 136)', () => {
   it('sign-intel runs on the Mac Mini after intel', () => {
     const s = job('sign-intel')
     expect(s).toContain('needs: intel\n')
-    expect(s).toContain('runs-on: [self-hosted, claunes]')
-    expect(s).not.toContain('claunes-x64')
+    expect(s).toContain('runs-on: [self-hosted, claunes]') // old name: the runner labels stay (slice 191 reworks the runners)
+    expect(s).not.toContain('claunes-x64') // old name: the runner labels stay (slice 191 reworks the runners)
   })
 
   it('nothing needs sign-intel, and only sign-intel needs intel', () => {
@@ -77,7 +77,7 @@ describe('release.yml sign-intel (slice 136)', () => {
   it('sign-intel signs the prepackaged app, verifies and publishes the signed pair', () => {
     const s = job('sign-intel')
     for (const x of [
-      'scripts/release.sh "$IDENTITY" --prepackaged "$RUNNER_TEMP/in/Claunes Agents.app"',
+      'scripts/release.sh "$IDENTITY" --prepackaged "$RUNNER_TEMP/in/Dozer.app"',
       'xcrun stapler validate "$APP"',
       'spctl -a -vv -t exec "$APP"',
       'scripts/check-bundle-arch.sh "$APP" x86_64',

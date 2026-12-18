@@ -113,7 +113,7 @@ describe('probe-codex-mcp-http-fixture', () => {
   }
 
   it('listens on a system port, answers 401 without the key and the tools with it, logs without the key, stops on stdin close', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'claunes-fxh-'))
+    dir = mkdtempSync(join(tmpdir(), 'dozer-fxh-'))
     child = spawn(process.execPath, [FIXTURE, dir], { env: { FXH_KEY: 'k1', PATH: process.env['PATH'] ?? '', ELECTRON_RUN_AS_NODE: '1' }, stdio: ['pipe', 'ignore', 'inherit'] })
     const exited = new Promise<number | null>((resolve) => child?.once('exit', (code) => resolve(code)))
     await until(() => existsSync(join(dir, 'fxh-port.json')))

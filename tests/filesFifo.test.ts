@@ -25,7 +25,7 @@ let project: string
 let helpers: ChildProcess[] = []
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-files-fifo-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-files-fifo-')))
   home = join(root, 'home')
   project = join(root, 'proj')
   mkdirSync(join(home, '.claude'), { recursive: true })
@@ -42,7 +42,7 @@ function service(): FilesService {
     manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => [] },
     accounts: () => [],
     home,
-    claunesHome: join(root, 'claunes'),
+    dozerHome: join(root, 'dozer'),
     shell: { openPath: async () => '', showItemInFolder: () => undefined },
     fs: nodeFs,
     watch: () => ({ close: () => undefined }),
@@ -78,7 +78,7 @@ describe('F3: panel.environment reads through the gate', () => {
       manager: { list: () => [{ id: 's1', projectPath: dir } as SessionSummary], loadEvents: async () => [] },
       accounts: () => [{ configDir: join(home, '.claude') }],
       home,
-      claunesHome: join(root, 'claunes'),
+      dozerHome: join(root, 'dozer'),
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: nodeFs,
       watch: () => ({ close: () => undefined }),
@@ -97,7 +97,7 @@ describe('F3: panel.environment reads through the gate', () => {
       manager: { list: () => [{ id: 's1', projectPath: dir } as SessionSummary], loadEvents: async () => [] },
       accounts: () => [],
       home,
-      claunesHome: join(root, 'claunes'),
+      dozerHome: join(root, 'dozer'),
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: nodeFs,
       watch: () => ({ close: () => undefined }),
@@ -116,7 +116,7 @@ describe('F3: panel.environment reads through the gate', () => {
       manager: { list: () => [{ id: 's1', projectPath: dir } as SessionSummary], loadEvents: async () => [] },
       accounts: () => [],
       home,
-      claunesHome: join(root, 'claunes'),
+      dozerHome: join(root, 'dozer'),
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: nodeFs,
       watch: () => ({ close: () => undefined }),
@@ -132,7 +132,7 @@ describe('F3: panel.environment reads through the gate', () => {
       manager: { list: () => [{ id: 's1', projectPath: dir } as SessionSummary], loadEvents: async () => [] },
       accounts: () => [],
       home,
-      claunesHome: join(root, 'claunes'),
+      dozerHome: join(root, 'dozer'),
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: nodeFs,
       watch: () => ({ close: () => undefined }),
@@ -159,7 +159,7 @@ describe('F4: a FIFO in the project does not block the preview', () => {
       manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => [] },
       accounts: () => [],
       home,
-      claunesHome: join(root, 'claunes'),
+      dozerHome: join(root, 'dozer'),
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: lying,
       watch: () => ({ close: () => undefined }),
@@ -178,7 +178,7 @@ describe('F4: a FIFO in the project does not block the preview', () => {
       manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => [] },
       accounts: () => [],
       home,
-      claunesHome: join(root, 'claunes'),
+      dozerHome: join(root, 'dozer'),
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: unresolved,
       watch: () => ({ close: () => undefined }),

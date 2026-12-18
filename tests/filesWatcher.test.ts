@@ -33,7 +33,7 @@ function setup() {
 
 beforeEach(() => {
   vi.useFakeTimers()
-  dir = mkdtempSync(join(tmpdir(), 'claunes-files-watch-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-files-watch-'))
 })
 afterEach(() => {
   vi.useRealTimers()

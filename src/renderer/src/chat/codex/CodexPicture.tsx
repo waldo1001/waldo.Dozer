@@ -3,8 +3,8 @@ import { draftStore } from '../drafts'
 import { PICTURE_GONE, boxSize, captionOf, loadPicture, pictureActions, pictureDeps, pictureCache, pictureOffTitles, sizeLine, type PictureItem } from './pictureView'
 import './picture.css'
 
-/** Read when used, not at import: this file is rendered in tests and replays where the bridge does not exist (`window.claunes` is the same object as `api`). */
-const sessions = (): Window['claunes']['sessions'] => window.claunes.sessions
+/** Read when used, not at import: this file is rendered in tests and replays where the bridge does not exist (`window.dozer` is the same object as `api`). */
+const sessions = (): Window['dozer']['sessions'] => window.dozer.sessions
 
 export type PictureState = { kind: 'loading' } | { kind: 'ready'; dataUrl: string } | { kind: 'error' }
 
@@ -98,7 +98,7 @@ export function CodexPicture({ item, sessionId, replay = false }: { item: Pictur
   // Slice 122e (P22): not `useRemote()`: that module needs the bridge at import, and this file is rendered where there is none. Read in an effect.
   const [off, setOff] = useState<string | null>(null)
   useEffect(() => {
-    const bridge = (window as { claunes?: Window['claunes'] }).claunes
+    const bridge = (window as { dozer?: Window['dozer'] }).dozer
     if (!bridge) return
     let alive = true
     const show = (status: Parameters<typeof pictureOffTitles>[0]): void => {

@@ -22,25 +22,28 @@ export const SCRUBBED_ENV_NAMES = [
   'ANTHROPIC_BASE_URL'
 ] as const
 
-/** Markers a parent Claude Code process leaves behind; a nested session must not inherit them. */
-export const SCRUBBED_ENV_PREFIXES = ['CLAUDECODE', 'CLAUDE_CODE_', 'CLAUDE_CONFIG_DIR'] as const
+/**
+ * Markers a parent Claude Code process leaves behind; a nested session must not inherit them. Slice 190e (rule 4): neither may a variable of the old
+ * name (`CLAUNES_`): the app that starts a session is Dozer, and a session that carried the old self-hosting marker would be refused by the next Dozer.
+ */
+export const SCRUBBED_ENV_PREFIXES = ['CLAUDECODE', 'CLAUDE_CODE_', 'CLAUDE_CONFIG_DIR', 'CLAUNES_'] as const
 
 /**
- * Decision 63: the one `CLAUDE_CODE_` variable Claunes sets on purpose. With it, CLAUDE.md files of the directories in
+ * Decision 63: the one `CLAUDE_CODE_` variable Dozer sets on purpose. With it, CLAUDE.md files of the directories in
  * `additionalDirectories` are loaded (the setup folder links the shared CLAUDE.md). Nothing else with that prefix may pass.
  */
 export const ADDITIONAL_DIRECTORIES_MEMORY_ENV = 'CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD'
 
 /**
- * Self-hosting marker: every session Claunes starts (real and fake SDK) carries these two names, so a session knows it runs
- * inside the app it may be changing, and which bundle that is (CLAUDE.md, "Working on Claunes from inside Claunes").
+ * Self-hosting marker: every session Dozer starts (real and fake SDK) carries these two names, so a session knows it runs
+ * inside the app it may be changing, and which bundle that is (CLAUDE.md, "Working on Dozer from inside Dozer").
  */
-export const SESSION_MARKER_ENV = 'CLAUNES_AGENTS_SESSION'
-export const SESSION_MARKER_APP = 'CLAUNES_AGENTS_APP'
+export const SESSION_MARKER_ENV = 'DOZER_SESSION'
+export const SESSION_MARKER_APP = 'DOZER_APP'
 
-/** `/x/Claunes Agents.app/Contents/MacOS/Claunes Agents` -> `/x/Claunes Agents.app` (outermost bundle); the path itself when there is none. */
+/** `/x/Dozer.app/Contents/MacOS/Dozer` -> `/x/Dozer.app` (outermost bundle); the path itself when there is none. */
 export function appBundleOf(executablePath: string, platform: NodeJS.Platform = process.platform): string {
-  // Windows (slice 117a, P5): the folder holding `Claunes Agents.exe`.
+  // Windows (slice 117a, P5): the folder holding `Dozer.exe`.
   if (platform === 'win32') return path.win32.dirname(executablePath)
   const index = executablePath.indexOf('.app/')
   return index === -1 ? executablePath : executablePath.slice(0, index + '.app'.length)
@@ -54,7 +57,7 @@ export interface SessionEnvInput {
   loginShellPath?: string
   /** Decision 63: set `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` (the shared CLAUDE.md is loaded from the setup folder). */
   memoryFromAdditionalDirectories?: boolean
-  /** Absolute path of the running .app bundle for CLAUNES_AGENTS_APP. Defaults to the bundle of `process.execPath`. */
+  /** Absolute path of the running .app bundle for DOZER_APP. Defaults to the bundle of `process.execPath`. */
   appBundlePath?: string
   /** Defaults to process.platform. On win32 the system variables of WINDOWS_KEPT_ENV_NAMES are kept as well (slice 117a, P4). */
   platform?: NodeJS.Platform
@@ -91,6 +94,7 @@ export function buildSessionEnv({ base, configDir, loginShellPath, memoryFromAdd
   env[SESSION_MARKER_ENV] = '1'
   env[SESSION_MARKER_APP] = appBundlePath ?? appBundleOf(process.execPath, platform)
   if (local) Object.assign(env, localEndpointEnv(local))
+  for (const key of Object.keys(env)) if (key.startsWith('CLAUNES_')) delete env[key] // slice 190e (rule 4): never an old variable in a session
   return assertScrubbed(env, local ? { local: true } : undefined)
 }
 

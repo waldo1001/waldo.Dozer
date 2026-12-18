@@ -16,8 +16,8 @@ import { createFakeSdk } from './fakes/fakeSdk'
 import { createHarness, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 // Slice 70a, B7: what a Copilot account must never start. Temp folders and fakes only.
-const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
-const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude', lastAuthState: 'logged_in' })
+const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude', lastAuthState: 'logged_in' })
 
 describe('B7.1: sessions and chats', () => {
   it('start and startChat no longer refuse a Copilot account (slice 74a, B1): they start the Copilot runner and no Claude process', async () => {
@@ -53,7 +53,7 @@ describe('B7.2: handover targets', () => {
 describe('B7.3 to B7.5: usage, plugins, archive', () => {
   it('askUsageOnce on a Copilot account fails at once and starts nothing', async () => {
     const { client, runs } = createFakeSdk()
-    const root = mkdtempSync(join(tmpdir(), 'claunes-copilot-guards-run-'))
+    const root = mkdtempSync(join(tmpdir(), 'dozer-copilot-guards-run-'))
     try {
       const outcome = await askUsageOnce(
         { sdk: client, claudePath: '/opt/claude', getAccount: (id) => (id === 'k1' ? copilot : undefined), runFiles: createRunFiles({ root }), cwd: () => '/fixture/chat-cwd' },
@@ -68,7 +68,7 @@ describe('B7.3 to B7.5: usage, plugins, archive', () => {
 
   it('a plugin command on a Copilot account is refused and claude never runs', async () => {
     const cli = new FakeCli()
-    const service = createAccountPlugins({ cli, base: { PATH: '/usr/bin', HOME: '/home/x' }, neutralCwd: join(tmpdir(), 'claunes-copilot-guards-plugin-cwd') })
+    const service = createAccountPlugins({ cli, base: { PATH: '/usr/bin', HOME: '/home/x' }, neutralCwd: join(tmpdir(), 'dozer-copilot-guards-plugin-cwd') })
     await expect(service.available(copilot)).rejects.toThrow('Plugins are not available for Copilot accounts.')
     await expect(service.install(copilot, 'p@m')).rejects.toThrow('Plugins are not available for Copilot accounts.')
     expect(() => service.plugins(copilot)).toThrow('Plugins are not available for Copilot accounts.')
@@ -79,8 +79,8 @@ describe('B7.3 to B7.5: usage, plugins, archive', () => {
 
   // Slice 80a: a Copilot home became a root too (decision 667 narrowed again), with its own layout.
   it('the archive has the root of a Claude account, the Copilot root (layout copilot) and the Codex root', () => {
-    const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
-    const roots = archiveRoots({ CLAUNES_HOME: '/tmp/claunes-test' }, () => [claude, copilot, codex])
+    const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
+    const roots = archiveRoots({ DOZER_HOME: '/tmp/dozer-test' }, () => [claude, copilot, codex])
     expect(roots.map((r) => r.profileId)).toEqual(['c1', copilot.id, 'x1'])
     expect(roots.find((r) => r.configDir === copilot.configDir)).toEqual({ profileId: copilot.id, configDir: copilot.configDir, layout: 'copilot' })
   })
@@ -91,10 +91,10 @@ describe('B7.6: the file panel and ~/.copilot, ~/.config/gh', () => {
   let home: string
   let project: string
   beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-copilot-guards-files-')))
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-copilot-guards-files-')))
     home = join(root, 'home')
     project = join(root, 'proj')
-    for (const dir of [join(home, '.copilot'), join(home, '.config', 'gh'), join(home, 'notes'), project, join(root, 'claunes')]) mkdirSync(dir, { recursive: true })
+    for (const dir of [join(home, '.copilot'), join(home, '.config', 'gh'), join(home, 'notes'), project, join(root, 'dozer')]) mkdirSync(dir, { recursive: true })
     writeFileSync(join(home, '.copilot', 'config.json'), 'COPILOT-TOKEN\n')
     writeFileSync(join(home, '.config', 'gh', 'hosts.yml'), 'GH-TOKEN\n')
     writeFileSync(join(home, 'notes', 'a.txt'), 'plain\n')
@@ -115,7 +115,7 @@ describe('B7.6: the file panel and ~/.copilot, ~/.config/gh', () => {
       manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => [mention(...paths)] },
       accounts: () => [],
       home,
-      claunesHome: join(root, 'claunes'),
+      dozerHome: join(root, 'dozer'),
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: nodeFs,
       watch: () => ({ close: () => undefined }),
@@ -130,13 +130,13 @@ describe('B7.6: the file panel and ~/.copilot, ~/.config/gh', () => {
 
 describe('B7.8: the Terminal shell', () => {
   it('is no longer refused (slice 74b, B11.3): a Copilot account gets the Copilot env, never a CLAUDE_CONFIG_DIR of its own folder', () => {
-    const home = mkdtempSync(join(tmpdir(), 'claunes-copilot-guards-shell-'))
+    const home = mkdtempSync(join(tmpdir(), 'dozer-copilot-guards-shell-'))
     try {
       const folder = join(home, 'accounts', 'k1', 'copilot')
       mkdirSync(folder, { recursive: true })
-      const env = buildShellEnv({ base: { PATH: '/usr/bin', HOME: '/home/x', CLAUNES_HOME: home }, configDir: folder, initDir: join(home, 'init'), shellName: 'zsh', provider: 'copilot' })
+      const env = buildShellEnv({ base: { PATH: '/usr/bin', HOME: '/home/x', DOZER_HOME: home }, configDir: folder, initDir: join(home, 'init'), shellName: 'zsh', provider: 'copilot' })
       expect(env['COPILOT_HOME']).toBe(folder)
-      expect(env['CLAUDE_CONFIG_DIR']).toBe('/dev/null/claunes-copilot-terminal')
+      expect(env['CLAUDE_CONFIG_DIR']).toBe('/dev/null/dozer-copilot-terminal')
       expect(Object.values(env)).not.toContain(folder.replace(/copilot$/, 'claude'))
     } finally {
       rmSync(home, { recursive: true, force: true })

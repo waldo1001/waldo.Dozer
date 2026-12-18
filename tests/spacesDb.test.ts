@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { makeProjectsRepo, makeSessionsRepo } from '../src/main/db/repositories'
 import type { FolderClass } from '../src/main/spaces/folderClass'
@@ -12,9 +12,9 @@ import { summary } from './overviewHelpers'
 import { makeProfile } from './fakes/sessionsHarness'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-spaces-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-spaces-'))
 })
 afterEach(() => {
   cdb?.close()
@@ -25,7 +25,7 @@ const columns = (table: string): string[] => (cdb.db.prepare(`PRAGMA table_info(
 
 describe('the projects migration', () => {
   it('adds last_profile_id and hidden_at, keeps existing rows, and runs once', () => {
-    const file = join(dir, 'claunes.db')
+    const file = join(dir, 'dozer.db')
     const before = ALL_MIGRATIONS.filter((m) => m.version < 6) // by version: a later migration would otherwise hide the missing ones
     cdb = openDatabase(file, before)
     expect(columns('projects')).not.toContain('hidden_at')
@@ -45,7 +45,7 @@ describe('the projects migration', () => {
 
 describe('the default profile migration (decision 88)', () => {
   it('adds default_profile_id, keeps existing rows with null, and runs once', () => {
-    const file = join(dir, 'claunes.db')
+    const file = join(dir, 'dozer.db')
     cdb = openDatabase(file, ALL_MIGRATIONS.filter((m) => m.version < 7))
     expect(columns('projects')).not.toContain('default_profile_id')
     cdb.db.prepare('INSERT INTO projects (path, last_used_at) VALUES (?, ?)').run('/w/old', '2026-11-01T10:00:00.000Z')
@@ -63,7 +63,7 @@ describe('the default profile migration (decision 88)', () => {
 
 describe('projectsRepo default profile (decision 88)', () => {
   beforeEach(() => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
   })
 
   it('setDefaultProfile on a folder without a row creates one that is not a recent project', () => {
@@ -102,7 +102,7 @@ describe('projectsRepo default profile (decision 88)', () => {
 
 describe('projectsRepo', () => {
   beforeEach(() => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
   })
 
   it('touch still works without a profile, and recent keeps its order', () => {
@@ -147,7 +147,7 @@ describe('the spaces service', () => {
     profiles[1] = makeProfile({ id: 'p2', name: 'Test-B' })
   })
   function service(classify: (path: string) => FolderClass = () => ({ kind: 'repo' })): ReturnType<typeof createSpacesService> {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     const sessions = makeSessionsRepo(cdb)
     sessions.upsert(summary({ id: 's1', profileId: 'p1', projectPath: '/w/alpha', status: 'done', startedAt: '2026-11-01T10:00:00.000Z', endedAt: '2026-11-01T11:00:00.000Z' }))
     sessions.upsert(summary({ id: 's2', profileId: '', accountId: 'acc', projectPath: '/w/beta', origin: 'import', status: 'done', startedAt: '2026-10-01T10:00:00.000Z' }))

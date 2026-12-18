@@ -193,7 +193,7 @@ Update your own row only.
 | 19 Account extensions | todo | z |
 | 21a Tabs | blocked (not approved yet) | z |
 | 22 Account handover | done (22a: see git log: Slice 22a; 22b: see git log: Slice 22b) | z |
-| 26c Foo | in progress (claunes-coder) | z |
+| 26c Foo | in progress (dozer-coder) | z |
 | 26d Foo | review (branch feat/x) | z |
 | 26e Foo | Wonky | z |
 | not an id | todo | z |
@@ -467,7 +467,7 @@ describe('validate', () => {
 
 describe('loadRepo', () => {
   function copyFixture(): string {
-    const d = mkdtempSync(join(tmpdir(), 'claunes-queue-'))
+    const d = mkdtempSync(join(tmpdir(), 'dozer-queue-'))
     dirs.push(d)
     cpSync(FIXTURE, d, { recursive: true })
     return d
@@ -509,14 +509,14 @@ describe('loadRepo', () => {
   })
 
   it('reports a missing STATUS.md as an error', () => {
-    const d = mkdtempSync(join(tmpdir(), 'claunes-queue-'))
+    const d = mkdtempSync(join(tmpdir(), 'dozer-queue-'))
     dirs.push(d)
     expect(loadRepo(d).errors.join('\n')).toContain('STATUS.md')
   })
 })
 
 function copyFixture(): string {
-  const d = mkdtempSync(join(tmpdir(), 'claunes-queue-'))
+  const d = mkdtempSync(join(tmpdir(), 'dozer-queue-'))
   dirs.push(d)
   cpSync(FIXTURE, d, { recursive: true })
   return d
@@ -542,7 +542,7 @@ describe('duplicate ids (decision 118)', () => {
 
 describe('reserveNumber (decision 118)', () => {
   const registry = (): string => {
-    const d = mkdtempSync(join(tmpdir(), 'claunes-queue-reg-'))
+    const d = mkdtempSync(join(tmpdir(), 'dozer-queue-reg-'))
     dirs.push(d)
     return join(d, 'numbers')
   }

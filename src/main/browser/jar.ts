@@ -7,7 +7,7 @@ const OWNER_ID = /^[A-Za-z0-9_-]{1,64}$/
 /** B1.1: `persist:` partitions live under Electron's userData and are kept on disk (docs/SDK-FACTS.md, check 2a). Never under a config dir. */
 export function jarPartition(owner: JarOwner): string {
   if (!OWNER_ID.test(owner.id)) throw new Error('Invalid jar owner.')
-  return `persist:claunes-browser-${owner.kind}-${owner.id}`
+  return `persist:dozer-browser-${owner.kind}-${owner.id}`
 }
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

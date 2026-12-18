@@ -1,7 +1,7 @@
 // Slice 118a (B2): pure helpers of scripts/package-windows-release.mjs, the Windows release zip.
 
 export function windowsZipName(version) {
-  return `waldo.Claunes.Agents-${version}-win.zip`
+  return `waldo.Dozer-${version}-win.zip`
 }
 
 // The tag reaches cmd and PowerShell as an argument: only characters of a version are allowed (a ref may hold & | < >).
@@ -15,7 +15,7 @@ export function shaLine(hex, name) {
 }
 
 export function tarCreateArgs(zip, stage) {
-  return ['-a', '-c', '-f', zip, '-C', stage, 'Claunes Agents']
+  return ['-a', '-c', '-f', zip, '-C', stage, 'Dozer']
 }
 
 // PowerShell single-quoted literal: `'` and the typographic single quotes PowerShell also treats as quotes are doubled.

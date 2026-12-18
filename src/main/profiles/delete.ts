@@ -13,7 +13,7 @@ export interface DeleteDeps<Id extends string> {
   env?: NodeJS.ProcessEnv
   /**
    * Slice 190c (P1): after the move to `~/.dozer`, an account made before it still stores a `configDir` under `~/.claunes`. With this option
-   * that path is read where the data really is (`~/.dozer/...`) while `~/.claunes` is the link. Absent: no mapping. Wired by slice 190e.
+   * that path is read where the data really is (`~/.dozer/...`) while `~/.claunes` is the link. Absent: no mapping. Wired by `currentLegacy()`.
    */
   legacy?: LegacyOption
 }
@@ -42,7 +42,7 @@ export async function deleteAccount(id: AccountId, { store, isBusy, trash, env, 
   const home = paths.home(env)
   const configDir = mapLegacy(account.configDir, legacy)
   if (!inside(home, configDir)) {
-    throw new ProfileError(`The config folder of "${account.label}" is outside the Claunes folder; it will not be moved.`)
+    throw new ProfileError(`The config folder of "${account.label}" is outside the Dozer folder; it will not be moved.`)
   }
   const ownFolder = join(home, 'accounts', id)
   // Slice 66, B8 and slice 70, B8: a Codex or Copilot account's folder holds its login and history; the whole `accounts/<id>` moves in one go.

@@ -34,16 +34,16 @@ describe('catchUpNotice (122f, B6.8)', () => {
   ])
   it('counts the sessions that wait now and did not before', () => {
     const now = [waiting('old'), waiting('w'), waiting('n1'), waiting('n2'), working('x')]
-    expect(catchUpNotice(before, now, 'Mini')).toEqual({ title: 'Claunes Agents', body: '3 sessions on Mini need you' })
+    expect(catchUpNotice(before, now, 'Mini')).toEqual({ title: 'Dozer', body: '3 sessions on Mini need you' })
   })
   it('one session reads in the singular', () => {
-    expect(catchUpNotice(before, [waiting('n1')], 'Mini')).toEqual({ title: 'Claunes Agents', body: '1 session on Mini needs you' })
+    expect(catchUpNotice(before, [waiting('n1')], 'Mini')).toEqual({ title: 'Dozer', body: '1 session on Mini needs you' })
   })
   it('notification prefs: enabled off or waiting off gives null (FIX 2), both on gives the notice', () => {
     const now = [waiting('n1')]
     expect(catchUpNotice(before, now, 'Mini', { enabled: false, waiting: true })).toBeNull()
     expect(catchUpNotice(before, now, 'Mini', { enabled: true, waiting: false })).toBeNull()
-    expect(catchUpNotice(before, now, 'Mini', { enabled: true, waiting: true })).toEqual({ title: 'Claunes Agents', body: '1 session on Mini needs you' })
+    expect(catchUpNotice(before, now, 'Mini', { enabled: true, waiting: true })).toEqual({ title: 'Dozer', body: '1 session on Mini needs you' })
   })
   it('none gives null, and a session that already waited is not counted', () => {
     expect(catchUpNotice(before, [waiting('old'), working('w')], 'Mini')).toBeNull()

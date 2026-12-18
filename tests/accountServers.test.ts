@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Slice 19b (decisions 62, 63, 80, 113): MCP servers added to an account live in Claunes' own file, never in a config dir.
+// Slice 19b (decisions 62, 63, 80, 113): MCP servers added to an account live in Dozer' own file, never in a config dir.
 const logged: unknown[][] = []
 vi.mock('../src/main/platform/log', () => ({ log: (...args: unknown[]) => void logged.push(args) }))
 const fsControl = { failRename: false }
@@ -26,7 +26,7 @@ let file: string
 const mode = (path: string): number => statSync(path).mode & 0o777
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'claunes-acc-servers-'))
+  root = mkdtempSync(join(tmpdir(), 'dozer-acc-servers-'))
   file = join(root, 'accounts', 'a1', 'mcp-servers.json')
   logged.length = 0
   fsControl.failRename = false

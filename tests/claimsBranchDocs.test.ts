@@ -6,12 +6,12 @@ import { describe, expect, it } from 'vitest'
 // These pin the texts of the loop skills and the switch-over of STATUS.md (rules 12-17, decisions 2066 and 2067).
 const read = (p: string): string => readFileSync(resolve(__dirname, '..', p), 'utf8')
 const devLoop = read('.claude/skills/dev-loop/SKILL.md')
-const slice = read('.claude/skills/claunes-slice/SKILL.md')
-const coder = read('.claude/agents/claunes-coder.md')
-const spec = read('.claude/skills/claunes-spec/SKILL.md')
+const slice = read('.claude/skills/dozer-slice/SKILL.md')
+const coder = read('.claude/agents/dozer-coder.md')
+const spec = read('.claude/skills/dozer-spec/SKILL.md')
 const status = read('docs/slices/STATUS.md')
 const claudeMd = read('CLAUDE.md')
-const files = { 'dev-loop': devLoop, 'claunes-slice': slice, 'claunes-coder': coder }
+const files = { 'dev-loop': devLoop, 'dozer-slice': slice, 'dozer-coder': coder }
 
 // A sentence ends at a full stop, question or exclamation mark followed by white space or the end of the text.
 // The branch and file names (slice-claims, claims.md) are not a claim on main, so they are taken out first.
@@ -19,7 +19,7 @@ const sentences = (text: string): string[] =>
   text.replace(/\n/g, ' ').replace(/slice-claims|claims\.md/g, '<branch>').split(/[.!?](?=\s|$)/)
 
 describe('claims on the branch slice-claims (slice 181b)', () => {
-  it('dev-loop, claunes-slice and claunes-coder name the branch slice-claims', () => {
+  it('dev-loop, dozer-slice and dozer-coder name the branch slice-claims', () => {
     for (const [name, text] of Object.entries(files)) expect(text, name).toContain('slice-claims')
   })
 
@@ -41,7 +41,7 @@ describe('claims on the branch slice-claims (slice 181b)', () => {
     expect(devLoop).toContain('never force-push main or `slice-claims`')
   })
 
-  it('claunes-spec step 6 gives next and validate the claims file', () => {
+  it('dozer-spec step 6 gives next and validate the claims file', () => {
     expect(spec).toContain('git show origin/slice-claims:claims.md > "$t/claims.md"')
     expect(spec).toContain('next --parallel 4 --json --claims "$t/claims.md"')
     expect(spec).toContain('validate --claims "$t/claims.md"')

@@ -3,18 +3,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll } from 'vitest'
 
-/** A scratch dir per test file; CLAUNES_HOME points into it so the logger never writes to ~/.claunes. */
+/** A scratch dir per test file; DOZER_HOME points into it so the logger never writes to ~/.dozer. */
 export function useScratch(): { dir: () => string } {
   let dir = ''
   let previous: string | undefined
   beforeAll(() => {
-    dir = mkdtempSync(join(tmpdir(), 'claunes-archive-test-'))
-    previous = process.env['CLAUNES_HOME']
-    process.env['CLAUNES_HOME'] = join(dir, 'home')
+    dir = mkdtempSync(join(tmpdir(), 'dozer-archive-test-'))
+    previous = process.env['DOZER_HOME']
+    process.env['DOZER_HOME'] = join(dir, 'home')
   })
   afterAll(() => {
-    if (previous === undefined) delete process.env['CLAUNES_HOME']
-    else process.env['CLAUNES_HOME'] = previous
+    if (previous === undefined) delete process.env['DOZER_HOME']
+    else process.env['DOZER_HOME'] = previous
     // Windows can still hold a file a test just used (ENOTEMPTY/EBUSY/EPERM); rmSync retries those, and does nothing extra when the first try works.
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   })

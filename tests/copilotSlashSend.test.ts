@@ -9,7 +9,7 @@ import { DANGEROUS_COPILOT_COMMANDS } from '../src/main/sessions/copilot/skills'
 import { createFakeCopilotSessions, type FakeCopilotSessions, type FakeSessionOptions } from './fakes/fakeCopilotSessions'
 
 // Slice 82b, B4 (P10, P11, P12): the skills of the / menu and what a slash message does. Fake sessions and a fake host; no runtime.
-const account = { id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot' } as Account
+const account = { id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot' } as Account
 const PROBE = { skills: [{ name: 'probe-skill', description: 'Replies.', source: 'custom', path: '/tmp/s/probe-skill/SKILL.md', enabled: true, userInvocable: true }] }
 const BUILTINS = { commands: [{ name: 'logout', kind: 'builtin' }, { name: 'allow-all', aliases: ['yolo'], kind: 'builtin' }] }
 
@@ -23,7 +23,7 @@ async function until(condition: () => boolean, what: string): Promise<void> {
 
 let base: string
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-copilot-slash-')))
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-copilot-slash-')))
 })
 afterEach(() => rmSync(base, { recursive: true, force: true }))
 
@@ -39,7 +39,7 @@ function rig(options: FakeSessionOptions = {}): Rig {
   options.skills ??= PROBE
   options.builtins ??= BUILTINS
   const fake = createFakeCopilotSessions(options)
-  const summary = { id: 's1', profileId: 'p1', accountId: 'k1', projectPath: join(base, 'project'), title: 't', titleSource: 'first_message', origin: 'claunes', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '', endedAt: null, turns: 0, effort: null, copilotMode: 'ask' } as SessionSummary
+  const summary = { id: 's1', profileId: 'p1', accountId: 'k1', projectPath: join(base, 'project'), title: 't', titleSource: 'first_message', origin: 'dozer', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '', endedAt: null, turns: 0, effort: null, copilotMode: 'ask' } as SessionSummary
   const r = { fake, events: [], notices: [], results: [] } as unknown as Rig
   const host: CopilotHost = {
     summary: () => summary,
@@ -121,7 +121,7 @@ describe('B4.5: a listed skill on an idle session runs commands.invoke', () => {
     await started(w)
     await w.runner.send('/probe-skill', [])
     await until(() => w.results.length === 2, 'the dialog turn')
-    const text = "Copilot's /probe-skill needs a window Claunes does not have; nothing was run."
+    const text = "Copilot's /probe-skill needs a window Dozer does not have; nothing was run."
     expect(w.notices).toContainEqual({ level: 'info', text })
     expect(w.results[1]).toMatchObject({ success: false, errors: [text] })
     expect(w.fake.sessions[0]!.sent).toHaveLength(1)
@@ -174,7 +174,7 @@ describe('B4.5: typed built-in commands never run (P12)', () => {
     await started(r)
     await r.runner.send('/logout', [])
     await until(() => r.results.length === 2, 'the refused turn')
-    const text = "Copilot's own /logout command does not run in Claunes."
+    const text = "Copilot's own /logout command does not run in Dozer."
     expect(r.fake.sessions[0]!.sent).toHaveLength(1)
     expect(r.notices).toContainEqual({ level: 'info', text })
     expect(r.results[1]).toMatchObject({ success: true, errors: [] })
@@ -186,7 +186,7 @@ describe('B4.5: typed built-in commands never run (P12)', () => {
     await r.runner.send('/YOLO', [])
     await until(() => r.results.length === 2, 'the refused turn')
     expect(r.fake.sessions[0]!.sent).toHaveLength(1)
-    expect(r.notices.at(-1)).toEqual({ level: 'info', text: "Copilot's own /YOLO command does not run in Claunes." })
+    expect(r.notices.at(-1)).toEqual({ level: 'info', text: "Copilot's own /YOLO command does not run in Dozer." })
     expect(r.results[1]).toMatchObject({ success: true, errors: [] })
   })
 
@@ -202,7 +202,7 @@ describe('B4.5: typed built-in commands never run (P12)', () => {
     await f.runner.send('/unknown', [])
     await until(() => f.results.length === 2, 'the refused turn')
     expect(f.fake.sessions[0]!.sent).toHaveLength(1)
-    expect(f.notices.at(-1)).toEqual({ level: 'info', text: "Copilot's own /unknown command does not run in Claunes." })
+    expect(f.notices.at(-1)).toEqual({ level: 'info', text: "Copilot's own /unknown command does not run in Dozer." })
   })
 
   it('a built-in typed while a turn runs is refused with the notice and the turn goes on', async () => {
@@ -211,7 +211,7 @@ describe('B4.5: typed built-in commands never run (P12)', () => {
     await until(() => r.fake.sessions[0]!.sent.length === 1, 'the first send')
     await r.runner.send('/logout', [])
     expect(r.fake.sessions[0]!.sent).toHaveLength(1)
-    expect(r.notices.at(-1)).toEqual({ level: 'info', text: "Copilot's own /logout command does not run in Claunes." })
+    expect(r.notices.at(-1)).toEqual({ level: 'info', text: "Copilot's own /logout command does not run in Dozer." })
     expect(r.results).toHaveLength(0)
   })
 
@@ -233,7 +233,7 @@ describe('B4.5: typed built-in commands never run (P12)', () => {
         await until(() => r.results.length === 2, `the refused ${name} turn`)
         expect(r.fake.sessions[0]!.sent).toHaveLength(1)
         expect(calls(r, 'commands.invoke')).toHaveLength(0)
-        expect(r.notices.at(-1)).toEqual({ level: 'info', text: `Copilot's own /${name.toUpperCase()} command does not run in Claunes.` })
+        expect(r.notices.at(-1)).toEqual({ level: 'info', text: `Copilot's own /${name.toUpperCase()} command does not run in Dozer.` })
       }
     }
   })
@@ -244,7 +244,7 @@ describe('B4.5: typed built-in commands never run (P12)', () => {
     await until(() => r.fake.sessions[0]!.sent.length === 1, 'the first send')
     await r.runner.send('/exit', [])
     expect(r.fake.sessions[0]!.sent).toHaveLength(1)
-    expect(r.notices.at(-1)).toEqual({ level: 'info', text: "Copilot's own /exit command does not run in Claunes." })
+    expect(r.notices.at(-1)).toEqual({ level: 'info', text: "Copilot's own /exit command does not run in Dozer." })
   })
 
   it('trailing punctuation does not hide a refused name: /logout. and /allow-all! are refused; /Users/x.ts and a plain sentence are sent', async () => {
@@ -255,7 +255,7 @@ describe('B4.5: typed built-in commands never run (P12)', () => {
     await r.runner.send('/allow-all! please', [])
     await until(() => r.results.length === 3, 'the second refusal')
     expect(r.fake.sessions[0]!.sent).toHaveLength(1)
-    expect(r.notices.slice(-2).map((n) => n.text)).toEqual(["Copilot's own /logout command does not run in Claunes.", "Copilot's own /allow-all command does not run in Claunes."])
+    expect(r.notices.slice(-2).map((n) => n.text)).toEqual(["Copilot's own /logout command does not run in Dozer.", "Copilot's own /allow-all command does not run in Dozer."])
     await r.runner.send('/Users/x.ts fails', [])
     await until(() => r.results.length === 4, 'the path turn')
     expect(r.fake.sessions[0]!.sent[1]).toMatchObject({ prompt: '/Users/x.ts fails' })

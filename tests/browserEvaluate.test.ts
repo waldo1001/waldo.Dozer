@@ -61,9 +61,9 @@ describe('frameContext (T17, T18)', () => {
   it('T17: not a frame number, an unknown frame and a closed one are texts', async () => {
     const v = await view()
     for (const bad of [0, 1.5, '1'] as unknown[]) expect(await frameContext(v, bad)).toEqual({ kind: 'error', text: `There is no frame ${String(bad)}. Read the page first.` })
-    v.evaluate('claunes.read', 'none')
+    v.evaluate('dozer.read', 'none')
     expect(await frameContext(v, 3)).toEqual({ kind: 'error', text: 'There is no frame 3. Read the page first.' })
-    v.evaluate('claunes.read', 'closed')
+    v.evaluate('dozer.read', 'closed')
     expect(await frameContext(v, 2)).toEqual({ kind: 'error', text: 'Frame 2 is not readable.' })
   })
 
@@ -78,7 +78,7 @@ describe('frameContext (T17, T18)', () => {
     v.contexts.set('F', 7)
     expect(await frameContext(v, 1)).toEqual({ kind: 'ok', contextId: 7 })
     expect(v.sentTo('DOM.describeNode').at(-1)).toEqual({ objectId: 'f1' })
-    expect(v.sentTo('Runtime.evaluate').at(-1)).toMatchObject({ expression: "window[Symbol.for('claunes.read')].frames[0]", returnByValue: false })
+    expect(v.sentTo('Runtime.evaluate').at(-1)).toMatchObject({ expression: "window[Symbol.for('dozer.read')].frames[0]", returnByValue: false })
     v.contexts.clear()
     expect(await frameContext(v, 1)).toEqual({ kind: 'error', text: 'Frame 1 is not readable.' })
   })

@@ -13,7 +13,7 @@ describe('needsMeList (decision 20)', () => {
     expect(list.map((s) => s.id)).toEqual(['wait-old', 'wait-new', 'unread-old', 'unread-new'])
   })
 
-  it('leaves out working, read idle, error, interrupted, done and sessions from outside Claunes', () => {
+  it('leaves out working, read idle, error, interrupted, done and sessions from outside Dozer', () => {
     const list = needsMeList([
       summary({ id: 'working', status: 'working' }),
       summary({ id: 'read', status: 'idle', unread: false }),
@@ -59,7 +59,7 @@ describe('usage-limited sessions (slice 22, B6)', () => {
     expect(list.map((s) => s.id)).toEqual(['y', 'z'])
   })
 
-  it('leave out a done session, a working one and one from outside Claunes', () => {
+  it('leave out a done session, a working one and one from outside Dozer', () => {
     const limited = limit('2026-11-05T10:00:00.000Z')
     expect(needsMeList([summary({ id: 'done', status: 'done', usageLimit: limited }), summary({ id: 'w', status: 'working', usageLimit: limited }), summary({ id: 'x', status: 'error', origin: 'external', usageLimit: limited })])).toEqual([])
   })

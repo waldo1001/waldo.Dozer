@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { TargetDeps } from '../src/main/assistant/targets'
 import { createDevFakeCodex } from '../src/main/codex/devFakeCodex'
 import { createDevFakeCopilot } from '../src/main/copilot/devFakeCopilot'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import type { ScheduleRecord } from '../src/main/schedules/store'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
@@ -22,17 +22,17 @@ import { createHarness, makeAccount, makeProfile } from './fakes/sessionsHarness
 
 // Slice 175b (B8, T14, T15): Codex and Copilot starters get linked sessions (`space`, `profile`, `list_spaces`, `list_profiles`), and a run of
 // either provider gets start_session and the message tools. Fake Codex, fake Copilot, fake SDK, temp folders, Test-* names only.
-const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
-const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
-const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
+const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
+const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
 const profiles = [makeProfile({ id: 'px', name: 'Test-On-Codex', accountId: 'x1' }), makeProfile({ id: 'pk', name: 'Test-On-Copilot', accountId: 'k1' }), makeProfile({ id: 'pc', name: 'Test-On-Claude', accountId: 'c1' })]
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 let spaceB: string
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-linked-prov-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-linked-prov-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
   spaceB = join(dir, 'space-b')
   mkdirSync(spaceB)
 })
@@ -79,7 +79,7 @@ function setup(options: { dev?: { codex?: ReturnType<typeof createDevFakeCodex>;
   const targets: TargetDeps = { spaces: () => [space(spaceB, 'space-b', 'pc')], profiles: () => profiles, getAccount: (id) => accounts.find((a) => a.id === id), isDirectory: () => true }
   const h = createHarness(profiles.map((p) => ({ ...p })), accounts, {
     sessionLinks: links,
-    chatFolder: () => '/tmp/claunes-test/chat-cwd',
+    chatFolder: () => '/tmp/dozer-test/chat-cwd',
     assistant: { serverFor: () => ASSISTANT_CONFIG, targets: () => targets },
     openCopilot: options.dev?.copilot ? (((account: never) => options.dev!.copilot!.open(account)) as never) : fake.open,
     connectCodex:
@@ -117,7 +117,7 @@ describe('T14: Codex and Copilot starters start linked sessions', () => {
     await h.manager.answer(starter.id, card.id, { kind: 'allow_once' })
     const answer = (await call) as { contentItems: Array<{ text: string }>; success: boolean }
     expect(answer.success).toBe(true)
-    expect(answer.contentItems[0]!.text).toMatch(/^Started linked session "Smoke linked": claunes:\/\/session\/[0-9a-f-]{36}, in space-b\./)
+    expect(answer.contentItems[0]!.text).toMatch(/^Started linked session "Smoke linked": dozer:\/\/session\/[0-9a-f-]{36}, in space-b\./)
     const child = linkedOf(h, starter.id)[0]!
     expect(child).toMatchObject({ title: 'Smoke linked', projectPath: spaceB, accountId: 'c1', profileId: 'pc', permissionMode: 'default' })
     expect(child.parentSessionId).toBeUndefined()
@@ -137,7 +137,7 @@ describe('T14: Codex and Copilot starters start linked sessions', () => {
     const call = h.fake.sessions[0]!.callTool('start_session', { title: 'Smoke linked', prompt: 'hello', space: spaceB })
     await until(() => cardOf(h, starter.id) !== undefined, 'the linked card')
     await h.manager.answer(starter.id, cardOf(h, starter.id)!.id, { kind: 'allow_once' })
-    expect(text(await call)).toMatch(/^Started linked session "Smoke linked": claunes:\/\/session\//)
+    expect(text(await call)).toMatch(/^Started linked session "Smoke linked": dozer:\/\/session\//)
     expect(linkedOf(h, starter.id)[0]).toMatchObject({ projectPath: spaceB, accountId: 'c1' })
   })
 
@@ -161,7 +161,7 @@ describe('T14: Codex and Copilot starters start linked sessions', () => {
     const run = await h.manager.startScheduledRun(schedule('pk'), null, SLOT)
     await until(() => h.fake.sessions.length === 1, 'the Copilot run session')
     expect(text(await h.fake.sessions[0]!.callTool('list_sessions', {}))).toContain('/tmp/other')
-    const call = h.fake.sessions[0]!.callTool('send_to_session', { link: `claunes://session/${target.id}`, message: 'ping from the run' })
+    const call = h.fake.sessions[0]!.callTool('send_to_session', { link: `dozer://session/${target.id}`, message: 'ping from the run' })
     await until(() => cardOf(h, run.id) !== undefined, 'the send card')
     await h.manager.answer(run.id, cardOf(h, run.id)!.id, { kind: 'allow_once' })
     expect((await call as { resultType: string }).resultType).toBe('success')
@@ -227,7 +227,7 @@ describe('T15: the shapes', () => {
 
 describe('the dev fakes (smoke): call-start-linked and call-list-spaces', () => {
   it('the dev fake Codex: call-list-spaces answers the spaces, call-start-linked raises the card and starts the linked session', async () => {
-    const dev = createDevFakeCodex({ loginMs: 1, slowMs: 1, env: { CLAUNES_HOME: join(dir, 'home') } })
+    const dev = createDevFakeCodex({ loginMs: 1, slowMs: 1, env: { DOZER_HOME: join(dir, 'home') } })
     const h = setup({ dev: { codex: dev } })
     const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'call-list-spaces' })
     const said = (): string => h.events(s.id).flatMap((e) => (e.type === 'assistant_message' ? e.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])) : [])).join('\n')
@@ -243,7 +243,7 @@ describe('the dev fakes (smoke): call-start-linked and call-list-spaces', () => 
   })
 
   it('the dev fake Copilot: call-list-spaces answers the spaces, call-start-linked raises the card and starts the linked session', async () => {
-    const dev = createDevFakeCopilot({ loginMs: 1, env: { CLAUNES_HOME: join(dir, 'home') } })
+    const dev = createDevFakeCopilot({ loginMs: 1, env: { DOZER_HOME: join(dir, 'home') } })
     const h = setup({ dev: { copilot: dev } })
     const s = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/project', firstMessage: 'call-list-spaces' })
     const said = (): string => h.events(s.id).flatMap((e) => (e.type === 'assistant_message' ? e.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])) : [])).join('\n')

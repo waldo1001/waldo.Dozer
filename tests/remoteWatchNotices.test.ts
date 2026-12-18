@@ -13,7 +13,7 @@ describe('planWatchNotice (127b, P5)', () => {
   it('a session that turns needs-me while the window does not show that host gives one notice and the click event', () => {
     const plan = planWatchNotice(working(), waiting(), host, { prefs, shownHostId: null })
     expect(plan).toEqual({
-      title: 'Claunes Agents',
+      title: 'Dozer',
       body: 'Fix the build on Mini needs you',
       click: { event: 'remote:open-session', payload: { hostId: 'h1', sessionId: 's1' } }
     })
@@ -40,7 +40,7 @@ describe('planWatchNotice (127b, P5)', () => {
     expect(planWatchNotice(working(), waiting(), host, { prefs, shownHostId: 'h1' })).toBeNull()
   })
 
-  it('a session that is not a Claunes one never notifies; an untitled one is called "A session"', () => {
+  it('a session that is not a Dozer one never notifies; an untitled one is called "A session"', () => {
     expect(planWatchNotice(working(), waiting({ origin: 'import' }), host, { prefs, shownHostId: null })).toBeNull()
     expect(planWatchNotice(working(), waiting({ title: '' }), host, { prefs, shownHostId: null })?.body).toBe('A session on Mini needs you')
   })

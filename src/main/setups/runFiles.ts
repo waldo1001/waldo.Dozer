@@ -8,11 +8,11 @@ import { paths } from '../platform/paths'
  * their `env` block) never travel as command-line arguments of the `claude` process, because any local process can read
  * argv. They are written to files only the user can read, and the process gets their PATH:
  *
- *   <CLAUNES_HOME>/run            0700
- *   <CLAUNES_HOME>/run/<id>       0700   one folder per session (or title run) id
- *   <CLAUNES_HOME>/run/<id>/settings.json   0600   passed as the SDK `settings` option (a path)
- *   <CLAUNES_HOME>/run/<id>/mcp.json        0600   passed as `extraArgs: { 'mcp-config': <path> }`
- *   <CLAUNES_HOME>/run/<id>/owner           0600   pid of the app that wrote the folder
+ *   <DOZER_HOME>/run            0700
+ *   <DOZER_HOME>/run/<id>       0700   one folder per session (or title run) id
+ *   <DOZER_HOME>/run/<id>/settings.json   0600   passed as the SDK `settings` option (a path)
+ *   <DOZER_HOME>/run/<id>/mcp.json        0600   passed as `extraArgs: { 'mcp-config': <path> }`
+ *   <DOZER_HOME>/run/<id>/owner           0600   pid of the app that wrote the folder
  *
  * These files hold secrets and are not data, so deleting them for good is the one allowed hard delete (CLAUDE.md).
  * They are removed when the process of the session ends, and at app start for everything an app that is gone left behind.
@@ -44,7 +44,7 @@ export interface RunFiles {
 }
 
 export interface RunFilesOptions {
-  /** Folder that holds the run folders. Default: `<CLAUNES_HOME>/run`. */
+  /** Folder that holds the run folders. Default: `<DOZER_HOME>/run`. */
   root?: string
   /** Pid written into every folder. Default: this process. */
   pid?: number
@@ -145,7 +145,7 @@ export function createRunFiles(options: RunFilesOptions = {}): RunFiles {
 
 let shared: RunFiles | undefined
 
-/** The app's one `RunFiles`, on `<CLAUNES_HOME>/run`. */
+/** The app's one `RunFiles`, on `<DOZER_HOME>/run`. */
 export function defaultRunFiles(): RunFiles {
   return (shared ??= createRunFiles())
 }

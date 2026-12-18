@@ -27,7 +27,7 @@ function hitFromSummary(s: SessionSummary): ArchiveHit {
 
 /**
  * Detail route `{ kind: 'history', sessionId }` (decision 78): a Done or history session of a space opens read-only through
- * the archive replay, with Export and Resume exactly as in the archive browser. A Done Claunes session offers "Open session".
+ * the archive replay, with Export and Resume exactly as in the archive browser. A Done Dozer session offers "Open session".
  */
 export function HistoryRoute({ sessionId }: { sessionId: string }): React.JSX.Element {
   const { summaries, spaces, profiles, accounts } = useOverview()
@@ -74,7 +74,7 @@ export function HistoryRoute({ sessionId }: { sessionId: string }): React.JSX.El
   return (
     <div className="ar-pane history-route">
       {reopen}
-      <Detail key={hit.sessionId} hit={hit} profile={hitProfile(hit, profiles)} accountLabel={hitAccountLabel(hit, accounts)} liveFallback={summary?.origin === 'claunes'} />
+      <Detail key={hit.sessionId} hit={hit} profile={hitProfile(hit, profiles)} accountLabel={hitAccountLabel(hit, accounts)} liveFallback={summary?.origin === 'dozer'} />
     </div>
   )
 }

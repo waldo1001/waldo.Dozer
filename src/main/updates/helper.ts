@@ -22,7 +22,7 @@ PATH="$PATH:/usr/bin:/bin:/usr/sbin:/sbin"
 APP_PID=$1 STAGED=$2 TARGET=$3 VERSION=$4 REOPEN=$5 CURRENT=\${6:-$3}
 WAIT_S=${HELPER_WAIT_S}
 DATA=\${0:A:h:h}
-TEAM=\${CLAUNES_UPDATE_TEAM:-92A2K3Q7NH}
+TEAM=\${DOZER_UPDATE_TEAM:-92A2K3Q7NH}
 mkdir -p "$DATA/logs" "$DATA/updates"
 exec >>"$DATA/logs/update-helper.log" 2>&1
 
@@ -38,7 +38,7 @@ result() {
 reopen_old() {
   [[ "$REOPEN" == 1 ]] || return 0
   if [[ -L "$CURRENT" || ! -d "$CURRENT" ]]; then say "nothing to reopen: $CURRENT"; return 0; fi
-  if [[ "\${CLAUNES_UPDATE_NO_OPEN:-}" == 1 ]]; then say "would open $CURRENT"; else say "opening $CURRENT"; open "$CURRENT"; fi
+  if [[ "\${DOZER_UPDATE_NO_OPEN:-}" == 1 ]]; then say "would open $CURRENT"; else say "opening $CURRENT"; open "$CURRENT"; fi
 }
 # The Trash through Finder, never a delete.
 trash_path() {
@@ -64,7 +64,7 @@ real_place() {
 }
 
 # The test switches weaken the checks: never for a real install location (scripts/deploy.sh does the same).
-if [[ -n "\${CLAUNES_UPDATE_TEAM:-}" || "\${CLAUNES_UPDATE_SKIP_GATEKEEPER:-}" == 1 || "\${CLAUNES_UPDATE_NO_OPEN:-}" == 1 ]]; then
+if [[ -n "\${DOZER_UPDATE_TEAM:-}" || "\${DOZER_UPDATE_SKIP_GATEKEEPER:-}" == 1 || "\${DOZER_UPDATE_NO_OPEN:-}" == 1 ]]; then
   if real_place; then
     say "refused: test switches are not allowed for a real install ($TARGET)"
     exit 2
@@ -93,7 +93,7 @@ if [[ "\${STAGED:t}" != "$APP_NAME.app" || "\${STAGED:h:A}" != "$DATA/updates/$V
 codesign --verify --deep --strict "$STAGED" 2>/dev/null || { result unverified signature; reopen_old; exit 1; }
 sig=$(codesign -dv "$STAGED" 2>&1)
 grep -qx "TeamIdentifier=$TEAM" <<<"$sig" || { result unverified team; reopen_old; exit 1; }
-if [[ "\${CLAUNES_UPDATE_SKIP_GATEKEEPER:-}" == 1 ]]; then
+if [[ "\${DOZER_UPDATE_SKIP_GATEKEEPER:-}" == 1 ]]; then
   say "warning: Gatekeeper not checked (tests only)"
 else
   spctl -a -t exec "$STAGED" 2>/dev/null || { result unverified Gatekeeper; reopen_old; exit 1; }
@@ -187,7 +187,7 @@ result installed done
 
 # 6. Reopen only after Restart now.
 if [[ "$REOPEN" == 1 ]]; then
-  if [[ "\${CLAUNES_UPDATE_NO_OPEN:-}" == 1 ]]; then say "would open $TARGET"; else say "opening $TARGET"; open "$TARGET"; fi
+  if [[ "\${DOZER_UPDATE_NO_OPEN:-}" == 1 ]]; then say "would open $TARGET"; else say "opening $TARGET"; open "$TARGET"; fi
 fi
 exit 0
 `

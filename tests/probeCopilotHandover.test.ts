@@ -67,7 +67,7 @@ describe('probe-copilot --live-handover refuses a wrong command line before anyt
   const run = (...args: string[]) => spawnSync(process.execPath, [bundle, ...args, tmp], { cwd: tmp, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 30_000 })
 
   beforeAll(() => {
-    tmp = mkdtempSync(join(tmpdir(), 'claunes-copilot-handover-test-'))
+    tmp = mkdtempSync(join(tmpdir(), 'dozer-copilot-handover-test-'))
     mkdirSync(join(process.cwd(), 'out', 'probe'), { recursive: true })
     // The JS entry of rolldown, run by node: the .bin shim is a .cmd on Windows, which spawnSync cannot start without a shell.
     const built = spawnSync(process.execPath, [join(process.cwd(), 'node_modules', 'rolldown', 'bin', 'cli.mjs'), 'scripts/probe-copilot.ts', '--platform', 'node', '--format', 'cjs', '--file', bundle, '--no-codeSplitting'], { encoding: 'utf8' })

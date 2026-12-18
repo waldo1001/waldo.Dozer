@@ -1,5 +1,5 @@
 /**
- * Fake SDK for checking the app without a login (CLAUNES_FAKE_SDK=1). It is an `SdkClient` that spawns no process,
+ * Fake SDK for checking the app without a login (DOZER_FAKE_SDK=1). It is an `SdkClient` that spawns no process,
  * reads no config dir and writes nothing: it answers from a script chosen by the text of the prompt.
  *
  *   contains "auth"        -> assistant text and an error result with the observed authentication failure
@@ -137,7 +137,7 @@ function fakeConnectors(reconnected: ReadonlySet<string>): McpServerStatus[] {
 }
 
 export interface DevFakeSdkOptions {
-  /** Pause between streamed chunks, so statuses are visible. Default 250, or CLAUNES_FAKE_STEP_MS. */
+  /** Pause between streamed chunks, so statuses are visible. Default 250, or DOZER_FAKE_STEP_MS. */
   stepMs?: number
 }
 
@@ -245,7 +245,7 @@ export interface DevFakeSdk extends SdkClient {
 }
 
 export function createDevFakeSdk(options: DevFakeSdkOptions = {}): DevFakeSdk {
-  const stepMs = options.stepMs ?? (Number(process.env['CLAUNES_FAKE_STEP_MS']) || 250)
+  const stepMs = options.stepMs ?? (Number(process.env['DOZER_FAKE_STEP_MS']) || 250)
   let counter = 0
   const started: StartedSetup[] = []
   const calls: string[] = []
@@ -552,7 +552,7 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       return
     }
     // Slice 121 (B12): `tell <link>|<message>` calls the send tool and `list sessions` the list tool of this run.
-    const tellCall = /\btell (claunes:\/\/session\/\S+)\|([^\n]+)/i.exec(text)
+    const tellCall = /\btell (dozer:\/\/session\/\S+)\|([^\n]+)/i.exec(text)
     const listCall = tellCall ? null : /\blist sessions\b/i.exec(text)
     if (tellCall || listCall) {
       const handlers = linkHandlersOf(options.mcpServers?.[LINK_SERVER])
@@ -703,7 +703,7 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
     if (lower.includes('connector')) {
       yield* streamed('I will search the fake docs connector.', signal)
       const toolUseId = `toolu_fake_${nextId()}`
-      const input = { query: 'claunes' }
+      const input = { query: 'dozer' }
       yield assistantToolUse(sessionId, toolUseId, 'mcp__fake_docs__search', input, model)
       const decision = await ask('mcp__fake_docs__search', input, toolUseId, 'localSettings')
       if (signal.aborted) return yield* interrupted()
@@ -849,7 +849,7 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
           'Here are some commands to run (fake):',
           '',
           fence + 'bash',
-          'echo claunes-run-ok "$CLAUNES_AGENTS_SESSION" && pwd && echo "cfg=$CLAUDE_CONFIG_DIR"',
+          'echo dozer-run-ok "$DOZER_SESSION" && pwd && echo "cfg=$CLAUDE_CONFIG_DIR"',
           fence,
           '',
           fence + 'console',

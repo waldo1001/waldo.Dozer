@@ -8,28 +8,28 @@ import type { ChatEvent, FileWriteBase, FilePreview, SessionSummary } from '../s
 
 /**
  * Slice 153a: `files.write` and the `edit` member of a text preview. Everything lives in a temp dir with a fake home and a fake
- * CLAUNES_HOME; nothing here reads a real config dir.
+ * DOZER_HOME; nothing here reads a real config dir.
  */
 
 const NOT_PART = 'not part of this session'
-const PROTECTED = "Claunes does not change its own or Claude's settings files from here."
+const PROTECTED = "Dozer does not change its own or Claude's settings files from here."
 const LINKED = 'This file is linked from more than one place, so it cannot be edited here.'
 let root: string
 let home: string
-let claunesHome: string
+let dozerHome: string
 let project: string
 let outside: string
 let accountDir: string
 let n = 0
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-files-write-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-files-write-')))
   home = join(root, 'home')
-  claunesHome = join(root, 'claunes')
+  dozerHome = join(root, 'dozer')
   project = join(root, 'proj')
   outside = join(root, 'outside')
   accountDir = join(project, 'acct', 'claude')
-  for (const dir of [home, claunesHome, project, outside, accountDir]) mkdirSync(dir, { recursive: true })
+  for (const dir of [home, dozerHome, project, outside, accountDir]) mkdirSync(dir, { recursive: true })
 })
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
@@ -48,7 +48,7 @@ function svc(opts: { mentions?: string[]; chat?: boolean; project?: string; appP
     accounts: () => opts.accounts ?? [],
     isChat: () => opts.chat === true,
     home,
-    claunesHome,
+    dozerHome,
     ...(opts.appPaths ? { appPaths: () => opts.appPaths as string[] } : {}),
     shell: { openPath: async () => '', showItemInFolder: () => undefined },
     fs: opts.fs ?? nodeFs,
@@ -261,7 +261,7 @@ describe('files.write', () => {
   })
 })
 
-/** Decision 1779: writes (not reads, decision 65) refuse Claude's and Claunes' own settings by name and by identity, and any file with more than one name. */
+/** Decision 1779: writes (not reads, decision 65) refuse Claude's and Dozer' own settings by name and by identity, and any file with more than one name. */
 describe('files.write: write-only refusals and hard links', () => {
   const b: FileWriteBase = { version: '1:1', eol: 'lf', bom: false, overwrite: true }
   function put(path: string, content: string): string {
@@ -274,8 +274,8 @@ describe('files.write: write-only refusals and hard links', () => {
     ['project = home, home/.claude/settings.json', () => home, () => join(home, '.claude', 'settings.json')],
     ['project = home/.claude, settings.json', () => join(home, '.claude'), () => join(home, '.claude', 'settings.json')],
     ['project = home, home/.claude.json itself', () => home, () => join(home, '.claude.json')],
-    ['project = CLAUNES_HOME, a file in it', () => claunesHome, () => join(claunesHome, 'state.json')],
-    ['project = home, a file in ~/.claunes', () => home, () => join(home, '.claunes', 'state.json')]
+    ['project = DOZER_HOME, a file in it', () => dozerHome, () => join(dozerHome, 'state.json')],
+    ['project = home, a file in ~/.dozer', () => home, () => join(home, '.dozer', 'state.json')]
   ])('%s: still readable, but not editable and not writable', async (_name, projectOf, pathOf) => {
     const path = put(pathOf(), 'KEEP\n')
     const service = svc({ project: projectOf() })
@@ -327,7 +327,7 @@ describe('files.write: write-only refusals and hard links', () => {
   })
   it('the running app\'s folder inside the project is read-only; a sibling folder stays editable', async () => {
     // a copy built into builds/<stamp>/ of the repo that is the session's project: its Info.plist must not change
-    const app = join(project, `builds${++n}`, 'Claunes Agents.app')
+    const app = join(project, `builds${++n}`, 'Dozer.app')
     const plist = put(join(app, 'Contents', 'Info.plist'), '<plist/>\n')
     const sibling = put(join(project, `builds${n}`, 'Other.app', 'Contents', 'Info.plist'), '<plist/>\n')
     const service = svc({ appPaths: [app] })
@@ -340,22 +340,22 @@ describe('files.write: write-only refusals and hard links', () => {
     expect(q.edit).toMatchObject({ editable: true })
     expect(await service.write('s1', sibling, 'changed\n', base(q))).toMatchObject({ ok: true })
   })
-  it('by default the folder named by CLAUNES_AGENTS_APP is protected', async () => {
-    const app = join(project, `builds${++n}`, 'Claunes Agents.app')
+  it('by default the folder named by DOZER_APP is protected', async () => {
+    const app = join(project, `builds${++n}`, 'Dozer.app')
     const plist = put(join(app, 'Contents', 'Info.plist'), '<plist/>\n')
-    const saved = process.env['CLAUNES_AGENTS_APP']
-    process.env['CLAUNES_AGENTS_APP'] = app
+    const saved = process.env['DOZER_APP']
+    process.env['DOZER_APP'] = app
     try {
       await expect(svc().write('s1', plist, 'x', b)).rejects.toThrow(PROTECTED)
     } finally {
-      if (saved === undefined) delete process.env['CLAUNES_AGENTS_APP']
-      else process.env['CLAUNES_AGENTS_APP'] = saved
+      if (saved === undefined) delete process.env['DOZER_APP']
+      else process.env['DOZER_APP'] = saved
     }
     expect(readFileSync(plist, 'utf8')).toBe('<plist/>\n')
   })
   it('appFolders: the env value, and the .app bundle (or else the folder) of the executable', () => {
-    expect(appFolders({ CLAUNES_AGENTS_APP: '/x/Claunes Agents.app' }, '/x/Claunes Agents.app/Contents/MacOS/Claunes Agents')).toEqual(['/x/Claunes Agents.app', '/x/Claunes Agents.app'])
+    expect(appFolders({ DOZER_APP: '/x/Dozer.app' }, '/x/Dozer.app/Contents/MacOS/Dozer')).toEqual(['/x/Dozer.app', '/x/Dozer.app'])
     expect(appFolders({}, '/r/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')).toEqual(['/r/node_modules/electron/dist/Electron.app'])
-    expect(appFolders({ CLAUNES_AGENTS_APP: '' }, '/usr/bin/node')).toEqual(['/usr/bin'])
+    expect(appFolders({ DOZER_APP: '' }, '/usr/bin/node')).toEqual(['/usr/bin'])
   })
 })

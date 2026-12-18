@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Account } from '../src/shared/contracts'
 
-// Slice 152e (E4): the account dialog of the Claunes Assistant.
+// Slice 152e (E4): the account dialog of the Dozer Assistant.
 
 const sessions = vi.hoisted(() => ({ openAssistant: vi.fn(), assistantStatus: vi.fn() }))
 vi.mock('../src/renderer/src/lib/api', () => ({ api: { sessions, on: () => () => undefined } }))
@@ -36,8 +36,8 @@ beforeEach(() => vi.clearAllMocks())
 describe('AssistantAccountDialogView (E4)', () => {
   it('shows the title, the text and the field Account', () => {
     const out = html([ok])
-    expect(out).toContain('aria-label="Claunes Assistant"')
-    expect(out).toContain('<h2>Claunes Assistant</h2>')
+    expect(out).toContain('aria-label="Dozer Assistant"')
+    expect(out).toContain('<h2>Dozer Assistant</h2>')
     expect(out).toContain('Pick the Claude account the Assistant runs on. It uses that account&#x27;s subscription. You can change it in Settings.')
     expect(out).toContain('<span>Account</span>')
     expect(out).toContain('Test-Claude')

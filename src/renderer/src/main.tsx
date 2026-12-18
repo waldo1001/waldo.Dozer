@@ -1,3 +1,4 @@
+import './shell/adoptKeysFirst'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
@@ -11,7 +12,7 @@ import { startSeasonRuntime } from './seasonal/runtime'
 import { installCleanCopy } from './copy/installCleanCopy'
 
 installCleanCopy(document)
-// Slice 37: before the first render, so the first paint already has the theme's variables (`window.claunes` is set by lib/api via App).
+// Slice 37: before the first render, so the first paint already has the theme's variables (`window.dozer` is set by lib/api via App).
 startThemeRuntime()
 // Slice 165: the holiday layer reads the palette, so it starts right after the theme runtime.
 startSeasonRuntime()

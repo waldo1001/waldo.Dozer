@@ -16,7 +16,7 @@ export interface CopilotEvent {
 export const RESULT_CUT = 20_000
 export const COMPACTION_NOTICE = 'Copilot compacted the conversation.'
 /** Slice 83a (B2.7): the name of a link tool call in the chat, and how long its result stays. */
-export const LINK_TOOL_USE = 'ClaunesLink'
+export const LINK_TOOL_USE = 'DozerLink'
 export const LINK_RESULT_CUT = 2_000
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -54,7 +54,7 @@ export function translateCopilotEvent(event: CopilotEvent, ctx: { model: string 
         name = 'CopilotMcpCall'
         input = { server: str(data['mcpServerName']), tool: str(data['mcpToolName']) }
       } else if ((LINK_TOOL_NAMES as readonly string[]).includes(toolName)) {
-        // Slice 83a (B2.7, P8): a call of Claunes' own link tools; a start shows its title, never the prompt (the start card shows that).
+        // Slice 83a (B2.7, P8): a call of Dozer' own link tools; a start shows its title, never the prompt (the start card shows that).
         name = LINK_TOOL_USE
         // Slice 121b (B11.4): a send shows its link, never the message (the send card shows that); a list has no argument.
         // Slice 175b (B8): a start with a space also shows the space (a path, never the prompt); the space and profile lists have no argument either.

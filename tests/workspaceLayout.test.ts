@@ -39,7 +39,7 @@ describe('normalizePath and isTab (T22)', () => {
     expect(normalizePath('/w/a//')).toBe('/w/a')
     expect(normalizePath('/')).toBe('/')
   })
-  it('is true for a live Claunes session with a folder, false for done, import and no folder', () => {
+  it('is true for a live Dozer session with a folder, false for done, import and no folder', () => {
     expect(isTab(summary({ projectPath: '/w/a' }))).toBe(true)
     expect(isTab(summary({ projectPath: '/w/a', status: 'done' }))).toBe(false)
     expect(isTab(summary({ projectPath: '/w/a', origin: 'import' }))).toBe(false)
@@ -70,7 +70,7 @@ describe('run children are no tabs (slice 167b, B7.4)', () => {
 })
 
 describe('tabsOf (T5)', () => {
-  it('keeps the live Claunes sessions of one folder, oldest first, then by id', () => {
+  it('keeps the live Dozer sessions of one folder, oldest first, then by id', () => {
     const list = [
       summary({ id: 'c', projectPath: '/w/a/', startedAt: '2026-11-05T12:00:00.000Z' }),
       summary({ id: 'b', projectPath: '/w/a', startedAt: '2026-11-05T10:00:00.000Z' }),
@@ -241,8 +241,8 @@ describe('parse, serialize and remember (T15, T16)', () => {
     expect(layoutOf(state, '/w/a/').panes[0]).toBe('a2')
     expect(layoutOf(state, '/w/none')).toBe(EMPTY_LAYOUT)
   })
-  it('the storage key is claunes.workspaces', () => {
-    expect(WORKSPACE_STORAGE_KEY).toBe('claunes.workspaces')
+  it('the storage key is dozer.workspaces', () => {
+    expect(WORKSPACE_STORAGE_KEY).toBe('dozer.workspaces')
   })
 })
 
@@ -298,7 +298,7 @@ describe('routeTarget (T21)', () => {
   it('a space route', () => {
     expect(routeTarget({ kind: 'space', path: '/w/a/' }, list, [])).toEqual({ kind: 'workspace', path: '/w/a', focus: null })
   })
-  it('a live Claunes session', () => {
+  it('a live Dozer session', () => {
     expect(routeTarget({ kind: 'session', sessionId: 's1' }, list, [])).toEqual({ kind: 'workspace', path: '/w/a', focus: 's1' })
   })
   it('a done session opens alone, unless it was on screen a moment ago', () => {

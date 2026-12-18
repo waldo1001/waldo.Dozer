@@ -10,13 +10,13 @@ let home: string
 let file: string
 let store: ProfileStore
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-acc-always-')))
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-acc-always-')))
   file = join(home, 'profiles.json')
-  store = new ProfileStore(file, { env: { CLAUNES_HOME: home } })
+  store = new ProfileStore(file, { env: { DOZER_HOME: home } })
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
-const reload = (): ProfileStore => new ProfileStore(file, { env: { CLAUNES_HOME: home } })
+const reload = (): ProfileStore => new ProfileStore(file, { env: { DOZER_HOME: home } })
 const api = () =>
   createAccountsApi({
     store,
@@ -24,7 +24,7 @@ const api = () =>
     isBusy: () => false,
     trash: async () => undefined,
     mcpServers: () => [],
-    env: { CLAUNES_HOME: home }
+    env: { DOZER_HOME: home }
   })
 
 describe('ProfileStore always allowed tools (B10)', () => {

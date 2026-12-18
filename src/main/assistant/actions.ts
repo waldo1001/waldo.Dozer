@@ -9,8 +9,8 @@ import { listProfilesText, listSpacesText, resolveTarget, type TargetDeps } from
 
 /** Slice 152d (D4 to D7): the schedule actions of the Assistant and the glue to its other two. Everything outside is injected. */
 
-export const ASSISTANT_SCHEDULE_TOOL = 'mcp__claunes-assistant__schedule_prompt'
-export const ASSISTANT_UPDATE_TOOL = 'mcp__claunes-assistant__update_schedule'
+export const ASSISTANT_SCHEDULE_TOOL = 'mcp__dozer-assistant__schedule_prompt'
+export const ASSISTANT_UPDATE_TOOL = 'mcp__dozer-assistant__update_schedule'
 
 export interface AssistantActionDeps {
   targets: TargetDeps
@@ -37,7 +37,7 @@ export interface AssistantActions {
 
 const refuse = (text: string): LinkResult => ({ text, isError: true })
 const ok = (text: string): LinkResult => ({ text, isError: false })
-const ONLY_ASSISTANT = 'Only the Claunes Assistant can use this tool.'
+const ONLY_ASSISTANT = 'Only the Dozer Assistant can use this tool.'
 const NO_SUCH_SCHEDULE = 'No schedule has that id. Call list_schedules.'
 
 const byName = (a: string, b: string): number => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0)
@@ -75,7 +75,7 @@ export function createAssistantActions(deps: AssistantActionDeps): AssistantActi
         { name: v.name, cron: v.cron, prompt: v.prompt, mode: v.permissionMode, space: target.space.path, profile: target.profile.name },
         {
           signal,
-          decisionReason: `Creates the schedule "${v.name}": ${describeCron(v.cron)} (next run ${when(next)}), in ${v.permissionMode} mode on the profile's model. Each run is a new session on the profile ${target.profile.name} (${target.account.label}), in ${target.space.path}, while Claunes is running.`
+          decisionReason: `Creates the schedule "${v.name}": ${describeCron(v.cron)} (next run ${when(next)}), in ${v.permissionMode} mode on the profile's model. Each run is a new session on the profile ${target.profile.name} (${target.account.label}), in ${target.space.path}, while Dozer is running.`
         }
       )
       if (answer.behavior !== 'allow') return refuse(`The user did not allow this schedule.${noteOf(answer.message)}`)

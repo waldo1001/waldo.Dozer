@@ -6,7 +6,7 @@ import type { LocalEndpoint } from '../src/shared/contracts'
 // Slice 186a, B4: the env of a local session, and the guard that keeps every other session free of it.
 const local: LocalEndpoint = { baseUrl: 'http://waldomacmini2:11434', model: 'qwen3.8:27b-mlx', token: 'secret-token-1', contextWindow: 131072 }
 const base = { HOME: '/Users/t', PATH: '/usr/bin', USER: 't', ANTHROPIC_API_KEY: 'must-go', ANTHROPIC_BASE_URL: 'http://elsewhere', CLAUDE_CODE_OAUTH_TOKEN: 'must-go' }
-const input = { base, configDir: '/tmp/claunes-test/accounts/a/claude', appBundlePath: '/Applications/Claunes Agents.app' }
+const input = { base, configDir: '/tmp/dozer-test/accounts/a/claude', appBundlePath: '/Applications/Dozer.app' }
 
 describe('localEndpointEnv', () => {
   it('sets the address, the token and the model in every model name', () => {
@@ -75,7 +75,7 @@ describe('buildSessionEnv with a local endpoint', () => {
     for (const [name, value] of Object.entries(localEndpointEnv(local))) expect(env[name], name).toBe(value)
     expect('ANTHROPIC_API_KEY' in env).toBe(false)
     expect('CLAUDE_CODE_OAUTH_TOKEN' in env).toBe(false)
-    expect(env['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a/claude')
+    expect(env['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a/claude')
   })
 
   it('without local it is what it was: no endpoint name at all', () => {
@@ -83,9 +83,9 @@ describe('buildSessionEnv with a local endpoint', () => {
       HOME: '/Users/t',
       USER: 't',
       PATH: '/usr/bin',
-      CLAUDE_CONFIG_DIR: '/tmp/claunes-test/accounts/a/claude',
-      CLAUNES_AGENTS_SESSION: '1',
-      CLAUNES_AGENTS_APP: '/Applications/Claunes Agents.app'
+      CLAUDE_CONFIG_DIR: '/tmp/dozer-test/accounts/a/claude',
+      DOZER_SESSION: '1',
+      DOZER_APP: '/Applications/Dozer.app'
     })
   })
 })

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 
 /** Slice 33 B3: the fold of the usage block, its own key because 17b rewrites the panel state (P7). */
-export const USAGE_FOLD_KEY = 'claunes.usageSection'
-const USAGE_FOLD_EVENT = 'claunes:usage-fold'
+export const USAGE_FOLD_KEY = 'dozer.usageSection'
+const USAGE_FOLD_EVENT = 'dozer:usage-fold'
 
 export function parseUsageFold(raw: string | null): boolean {
   if (raw === null) return false

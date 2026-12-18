@@ -2,7 +2,7 @@ import type { Space } from '../../../shared/contracts'
 import { rankByQuery } from '../overview/fuzzy'
 
 /** Slice 157 (rule 9, 10): Ctrl+R asks the Spaces section to focus its filter field. */
-export const SPACES_FILTER_FOCUS_EVENT = 'claunes:spaces-filter-focus'
+export const SPACES_FILTER_FOCUS_EVENT = 'dozer:spaces-filter-focus'
 
 /** The filter field of the Spaces section: its text, what the tree filters by, the dropdown and its highlighted row. */
 export interface PickState {

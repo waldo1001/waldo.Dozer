@@ -16,7 +16,7 @@ describe('probe-remote-control (slice 151a)', () => {
   let cfg: string
   const base = { HOME: '/nonexistent-home', PATH: '/usr/bin:/bin' }
   beforeEach(() => {
-    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-probe-rc-test-')))
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-probe-rc-test-')))
     scratch = join(tmp, 'scratch')
     cfg = join(tmp, 'config')
   })
@@ -183,8 +183,8 @@ describe('probe-remote-control (slice 151a)', () => {
       expect(d.queries).toBe(0)
     })
 
-    it('--live inside a Claunes session or a Claude Code session is refused with a non-zero code and spawns nothing', async () => {
-      for (const marker of [{ CLAUNES_AGENTS_SESSION: '1' }, { CLAUDECODE: '1' }]) {
+    it('--live inside a Dozer session or a Claude Code session is refused with a non-zero code and spawns nothing', async () => {
+      for (const marker of [{ DOZER_SESSION: '1' }, { CLAUDECODE: '1' }]) {
         const d = deps()
         const code = await run(['--live', scratch], { ...marker, PROBE_CONFIG_DIR: cfg }, d as never)
         expect(code).not.toBe(0)
@@ -205,7 +205,7 @@ describe('probe-remote-control (slice 151a)', () => {
       const d = deps()
       expect(await run(['--live', join(homedir(), '.claude', 'x')], { PROBE_CONFIG_DIR: cfg }, d as never)).toBe(2)
       expect(await run(['--live', scratch], { PROBE_CONFIG_DIR: join(homedir(), '.claude') }, d as never)).toBe(2)
-      expect(await run(['--live', scratch], { PROBE_CONFIG_DIR: join(homedir(), '.claunes', 'accounts', 'x') }, d as never)).toBe(2)
+      expect(await run(['--live', scratch], { PROBE_CONFIG_DIR: join(homedir(), '.dozer', 'accounts', 'x') }, d as never)).toBe(2)
       expect(d.queries).toBe(0)
     })
 

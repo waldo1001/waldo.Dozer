@@ -10,7 +10,7 @@ import type { SessionSummary } from '../src/shared/contracts'
 
 /**
  * Slice 47 (decisions 358-365): the VS Code launch and the service method behind the Overview tab's button. A recording runner and a recording
- * dep stand in for `/usr/bin/open`: no test starts it, and so none starts VS Code. Everything lives in a temp dir with a FAKE home and CLAUNES_HOME.
+ * dep stand in for `/usr/bin/open`: no test starts it, and so none starts VS Code. Everything lives in a temp dir with a FAKE home and DOZER_HOME.
  */
 
 const LS_FAIL = 'LSCopyApplicationURLsForBundleIdentifier() failed while trying to determine the application with bundle identifier com.microsoft.VSCode'
@@ -43,15 +43,15 @@ describe('openFolderInVsCode', () => {
   })
 
   it('empty environment: the options are exactly an empty env and a 10 s timeout', async () => {
-    process.env.CLAUNES_PROBE_SECRET = 'sekrit'
+    process.env.DOZER_PROBE_SECRET = 'sekrit'
     try {
       const { run, calls } = runner()
       await openFolderInVsCode('/p', run)
       expect(calls[0]?.options).toEqual({ env: {}, timeout: 10_000 })
       expect(JSON.stringify(calls[0]?.options)).not.toContain('sekrit')
-      expect(calls[0]?.options.env).not.toHaveProperty('CLAUNES_PROBE_SECRET')
+      expect(calls[0]?.options.env).not.toHaveProperty('DOZER_PROBE_SECRET')
     } finally {
-      delete process.env.CLAUNES_PROBE_SECRET
+      delete process.env.DOZER_PROBE_SECRET
     }
   })
 
@@ -79,15 +79,15 @@ describe('openFolderInVsCode', () => {
 describe('FilesService.openInVsCode', () => {
   let root: string
   let home: string
-  let claunesHome: string
+  let dozerHome: string
   let opened: string[]
 
   beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-files-vscode-')))
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-files-vscode-')))
     home = join(root, 'home')
-    claunesHome = join(root, 'claunes')
+    dozerHome = join(root, 'dozer')
     mkdirSync(home, { recursive: true })
-    mkdirSync(join(claunesHome, 'accounts', 'a1', 'claude'), { recursive: true })
+    mkdirSync(join(dozerHome, 'accounts', 'a1', 'claude'), { recursive: true })
     opened = []
   })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
@@ -98,7 +98,7 @@ describe('FilesService.openInVsCode', () => {
       manager: { list: () => [summary], loadEvents: async () => [] },
       accounts: () => [],
       home,
-      claunesHome,
+      dozerHome,
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: nodeFs,
       watch: () => ({ close: () => undefined }),
@@ -141,7 +141,7 @@ describe('FilesService.openInVsCode', () => {
   })
 
   it('a project in a refused location rejects with not part of this session', async () => {
-    const project = join(claunesHome, 'accounts', 'a1', 'claude')
+    const project = join(dozerHome, 'accounts', 'a1', 'claude')
     await expect(service(project).openInVsCode('s1')).rejects.toThrow('not part of this session')
     expect(opened).toEqual([])
   })

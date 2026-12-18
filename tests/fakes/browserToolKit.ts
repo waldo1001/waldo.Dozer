@@ -7,7 +7,7 @@ import { browserTools } from '../../src/main/browser/tools'
 // Runtime.evaluate of its own that these tests step over.
 export const REZOOM_FRAMES = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'
 // Slice 142b: click, type and press_key take a snapshot of the page before and after (withEffects); the tests that count what a tool sends step over those too.
-export const isSnapshotEvaluate = (s: { method: string; params: Record<string, unknown> }): boolean => s.method === 'Runtime.evaluate' && String(s.params['expression']).includes('claunes-snapshot')
+export const isSnapshotEvaluate = (s: { method: string; params: Record<string, unknown> }): boolean => s.method === 'Runtime.evaluate' && String(s.params['expression']).includes('dozer-snapshot')
 export const onlyTheFrameWait = (view: { sent: Array<{ method: string; params: Record<string, unknown> }> }, start: number): boolean =>
   view.sent.slice(start).every((s) => isSnapshotEvaluate(s) || (s.method === 'Runtime.evaluate' && s.params['expression'] === REZOOM_FRAMES))
 

@@ -48,7 +48,7 @@ function deadPid(): number {
 function run(s: Setup) {
   return spawnSync('/bin/zsh', [s.script, String(deadPid()), s.staged, s.target, '0.9.9', '1', s.target], {
     encoding: 'utf8',
-    env: { PATH: `${s.bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: process.env['HOME'] ?? '', CLAUNES_UPDATE_TEAM: 'not set', CLAUNES_UPDATE_SKIP_GATEKEEPER: '1', CLAUNES_UPDATE_NO_OPEN: '1' }
+    env: { PATH: `${s.bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: process.env['HOME'] ?? '', DOZER_UPDATE_TEAM: 'not set', DOZER_UPDATE_SKIP_GATEKEEPER: '1', DOZER_UPDATE_NO_OPEN: '1' }
   })
 }
 

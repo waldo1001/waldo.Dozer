@@ -4,7 +4,7 @@ import { basename, isAbsolute, join } from 'node:path'
 import { getDb, projectsRepo, sessionsRepo } from '../db'
 import { isChatPath } from '../../shared/chat'
 import { currentDataPath, isLinkSync, legacyHomes } from '../platform/legacyPath'
-import { claunesHome, paths } from '../platform/paths'
+import { dozerHome, paths } from '../platform/paths'
 import { getProfileStore } from '../profiles/instance'
 import { moveToTrash } from '../profiles/trash'
 import { scheduleRuntime } from '../schedules/instance'
@@ -39,12 +39,12 @@ export function spacesService(): SpacesService {
 let deleter: DeleteSpace | undefined
 
 /**
- * Slice 90 (P17): the one trash function. In a test copy (`CLAUNES_TEST_COPY=1`) with `CLAUNES_TRASH_DIR` set to an absolute path, "the Trash" is that
+ * Slice 90 (P17): the one trash function. In a test copy (`DOZER_TEST_COPY=1`) with `DOZER_TRASH_DIR` set to an absolute path, "the Trash" is that
  * folder (a rename), so a smoke run never touches the macOS Trash; in any other launch the variable is ignored.
  */
 export function trashFunction(env: NodeJS.ProcessEnv = process.env, native: (path: string) => Promise<void> = moveToTrash): (path: string) => Promise<void> {
-  const dir = env['CLAUNES_TRASH_DIR']
-  if (env['CLAUNES_TEST_COPY'] === '1' && dir !== undefined && isAbsolute(dir)) return async (path) => renameSync(path, join(dir, basename(path)))
+  const dir = env['DOZER_TRASH_DIR']
+  if (env['DOZER_TEST_COPY'] === '1' && dir !== undefined && isAbsolute(dir)) return async (path) => renameSync(path, join(dir, basename(path)))
   return native
 }
 
@@ -60,13 +60,13 @@ export function deleteSpace(): DeleteSpace {
       archiveFilesOf: (id) => (files.all(id) as { archive_path: string }[]).map((row) => row.archive_path),
       transaction: (fn) => getDb().transaction(fn),
       archiveRoot: paths.archive(),
-      stagingRoot: join(claunesHome(), 'trash-staging'),
+      stagingRoot: join(dozerHome(), 'trash-staging'),
       refusal: (path) =>
         trashRefusal(path, {
           home: homedir(),
           // Slice 190c (P1): both data folders, and the data folder where it really is while `~/.claunes` is a link to `~/.dozer`.
-          protectedDirs: [claunesHome(), currentDataPath(claunesHome(), legacyHomes().oldHome, legacyHomes().newHome, isLinkSync), legacyHomes().oldHome, legacyHomes().newHome, join(homedir(), '.claude'), join(homedir(), '.codex'), join(homedir(), '.copilot'), join(homedir(), '.clauth'), chatFolder()],
-          appPaths: [process.env['CLAUNES_AGENTS_APP'], process.execPath].filter((p): p is string => typeof p === 'string' && p !== '')
+          protectedDirs: [dozerHome(), currentDataPath(dozerHome(), legacyHomes().oldHome, legacyHomes().newHome, isLinkSync), legacyHomes().oldHome, legacyHomes().newHome, join(homedir(), '.claude'), join(homedir(), '.codex'), join(homedir(), '.copilot'), join(homedir(), '.clauth'), chatFolder()],
+          appPaths: [process.env['DOZER_APP'], process.execPath].filter((p): p is string => typeof p === 'string' && p !== '')
         }),
       moveToTrash: trashFunction()
     })

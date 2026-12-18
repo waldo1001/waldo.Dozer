@@ -50,8 +50,8 @@ export function planNotification(
   viewedId: SessionId | null,
   prefs: NotificationPrefs
 ): NotificationPlan | null {
-  if (!prefs.enabled || next.origin !== 'claunes' || !previous || next.id === viewedId) return null
-  const title = next.title || 'Claunes Agents'
+  if (!prefs.enabled || next.origin !== 'dozer' || !previous || next.id === viewedId) return null
+  const title = next.title || 'Dozer'
   const plan = (kind: NotificationKind, body: string): NotificationPlan => ({ sessionId: next.id, kind, title, body, silent: kind !== 'waiting' })
 
   if (next.status === 'waiting' && previous.status !== 'waiting') {

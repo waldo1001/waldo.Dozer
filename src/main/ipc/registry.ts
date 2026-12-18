@@ -1,10 +1,10 @@
 import { BrowserWindow, ipcMain } from 'electron'
-import type { ClaunesApi, ClaunesEvents } from '../../shared/contracts'
+import type { DozerApi, DozerEvents } from '../../shared/contracts'
 import { EVENT_CHANNEL_PREFIX, channelFor, type ApiGroup } from '../../shared/ipc'
 import { log } from '../platform/log'
 import { apiRouter, type ApiHandler } from './router'
 
-type Handlers<G extends ApiGroup> = ClaunesApi[G]
+type Handlers<G extends ApiGroup> = DozerApi[G]
 
 /** Registers one method as "<group>:<method>": in the router, and as the IPC handler a window's call reaches (slice 122, B1.3). */
 export function registerMethod(group: ApiGroup, method: string, handler: ApiHandler): void {
@@ -46,7 +46,7 @@ function send(windows: BrowserWindow[], event: string, payload: unknown): void {
 }
 
 /** Sends one event to every open window. Main-side code never touches `webContents` directly. */
-export function emitEvent<E extends keyof ClaunesEvents>(windows: () => BrowserWindow[], event: E, payload: ClaunesEvents[E]): void {
+export function emitEvent<E extends keyof DozerEvents>(windows: () => BrowserWindow[], event: E, payload: DozerEvents[E]): void {
   for (const sink of [...sinks]) {
     try {
       sink(event, payload)

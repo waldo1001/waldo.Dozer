@@ -40,9 +40,9 @@ describe('createAuthService with a Copilot account', () => {
   afterEach(() => vi.useRealTimers())
 
   const setup = (withCopilot = true) => {
-    const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
-    const codexAccount = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
-    const copilotAccount = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot' })
+    const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
+    const codexAccount = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
+    const copilotAccount = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot' })
     const cli = new FakeCli()
     const { copilot, pending } = stubCopilot()
     const codex = { check: vi.fn(async () => status('test-codex@example.com')), startLogin: vi.fn(), logout: vi.fn() } as unknown as CodexAuth & { check: ReturnType<typeof vi.fn> }

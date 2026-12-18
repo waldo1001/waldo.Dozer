@@ -14,7 +14,7 @@ import { createFakeSdk } from './fakes/fakeSdk'
 
 // Slice 81a, B1 and B2: the Copilot plan usage (`account.getQuota`) of an idle account and of a running session. Fakes only.
 const NOW = Date.parse('2026-11-17T12:00:00.000Z')
-const account = { id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot' } as Account
+const account = { id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot' } as Account
 
 /** The L-4 shape of the probe: premium requests metered, chat unlimited. */
 function l4(overrides: Record<string, unknown> = {}): unknown {
@@ -110,7 +110,7 @@ describe('askCopilotUsage (B1.3, P3)', () => {
 describe('askUsageOnce on a Copilot account (B1.4)', () => {
   function run(deps: { openCopilot?: (a: Account) => CopilotAccountClient }) {
     const { client, runs } = createFakeSdk()
-    const root = mkdtempSync(join(tmpdir(), 'claunes-copilot-usage-run-'))
+    const root = mkdtempSync(join(tmpdir(), 'dozer-copilot-usage-run-'))
     const done = askUsageOnce({ sdk: client, claudePath: '/opt/claude', getAccount: (id) => (id === 'k1' ? account : undefined), runFiles: createRunFiles({ root }), cwd: () => '/fixture/chat-cwd', ...deps }, 'k1').finally(() => rmSync(root, { recursive: true, force: true }))
     return { done, runs }
   }

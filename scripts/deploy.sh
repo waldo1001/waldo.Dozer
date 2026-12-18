@@ -1,19 +1,19 @@
 #!/bin/zsh
-# Installs Claunes Agents on this Mac from the signed, notarized GitHub release (decisions 81 and 82).
+# Installs Dozer on this Mac from the signed, notarized GitHub release (decisions 81 and 82).
 #
 #   scripts/deploy.sh [--version X.Y.Z] [--zip <file>] [--local] [--dest <dir>] [--builds-dir <dir>]
 #                     [--quit] [--no-launch] [--prune-only] [--dry-run]
 #
-#   source        default: the latest release of waldo1001/waldo.Claunes.Agents (through `gh`: the repo is private).
+#   source        default: the latest release of waldo1001/waldo.Dozer (through `gh`: the repo is private).
 #                 --version X.Y.Z names a release (or a staged one under builds/release-X.Y.Z, then no download).
 #                 --zip <file> uses a local release zip (and its sibling .sha256 when present), no network.
 #                 --local builds with scripts/build-app-copy.sh (Developer ID, not notarized) and installs that.
 #   verify        SHA-256, team id, codesign, Gatekeeper (release and --zip), the version when one was named.
-#   stage         the verified bundle goes to <builds>/release-<version>/<mac-arm64 or mac>/Claunes Agents.app first.
-#   install       <dest>/Claunes Agents.app (default /Applications). The previous install goes to the Trash (Finder).
+#   stage         the verified bundle goes to <builds>/release-<version>/<mac-arm64 or mac>/Dozer.app first.
+#   install       <dest>/Dozer.app (default /Applications). The previous install goes to the Trash (Finder).
 #                 When a copy runs from the target: exit 3 with the quit-and-rerun instruction. --quit asks the app
-#                 politely once (AppleScript) and waits up to 60 s; it is refused inside a Claunes session
-#                 (CLAUNES_AGENTS_SESSION=1). This script never kills a process and never overwrites a running bundle.
+#                 politely once (AppleScript) and waits up to 60 s; it is refused inside a Dozer session
+#                 (DOZER_SESSION=1). This script never kills a process and never overwrites a running bundle.
 #   launch        `open` the target, unless --no-launch, inside a session, or while any copy of the app runs (then the
 #                 command is printed instead).
 #   prune         release-* folders under builds/ other than the one just installed go to the Trash when nothing runs from them.
@@ -23,8 +23,8 @@
 # are refused (exit 2) when --dest is /Applications or ~/Applications.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-REPO=waldo1001/waldo.Claunes.Agents
-APP_NAME="Claunes Agents.app"
+REPO=waldo1001/waldo.Dozer
+APP_NAME="Dozer.app"
 TEAM_ID=92A2K3Q7NH
 ARCH=${DEPLOY_ARCH:-$(uname -m)}
 case "$ARCH" in
@@ -59,7 +59,7 @@ DEST=${DEST:a}
 [ "$LOCAL" = "0" ] || [ -z "$ZIPFILE" ] || { echo "--local and --zip exclude each other" >&2; exit 2; }
 TARGET="$DEST/$APP_NAME"
 IN_SESSION=0
-[ "${CLAUNES_AGENTS_SESSION:-}" = "1" ] && IN_SESSION=1
+[ "${DOZER_SESSION:-}" = "1" ] && IN_SESSION=1
 
 # The test switches weaken the checks: never for a real install location.
 if [ "$DEST" = "/Applications" ] || [ "$DEST" = "${HOME:a}/Applications" ]; then
@@ -87,7 +87,7 @@ running_from() {
 }
 
 # True when any copy of the app runs, wherever it lives.
-any_copy_running() { pgrep -f -- 'Claunes Agents\.app/Contents/MacOS/Claunes Agents' >/dev/null 2>&1; }
+any_copy_running() { pgrep -f -- 'Dozer\.app/Contents/MacOS/Dozer' >/dev/null 2>&1; }
 
 # Finder delete (moves to the Trash). The caller has already checked what may go.
 finder_trash() {
@@ -106,7 +106,7 @@ trash_release() {
   finder_trash "$folder"
 }
 
-# Only <dest>/Claunes Agents.app, never a symlink; the caller has checked that nothing runs from it.
+# Only <dest>/Dozer.app, never a symlink; the caller has checked that nothing runs from it.
 trash_install() {
   [ "${1:t}" = "$APP_NAME" ] || { echo "refusing to trash $1: not a $APP_NAME" >&2; return 1; }
   [ -L "$1" ] && { echo "refusing to trash $1: it is a symlink" >&2; return 1; }
@@ -126,9 +126,9 @@ prune() {
 
 if [ "$PRUNE_ONLY" = "1" ]; then prune; exit 0; fi
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/claunes-deploy.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/dozer-deploy.XXXXXX")
 # The one hard delete here: our own mktemp folder (a download and an extraction), nothing else.
-cleanup() { case "$WORK" in */claunes-deploy.??????) rm -rf -- "$WORK" ;; esac; }
+cleanup() { case "$WORK" in */dozer-deploy.??????) rm -rf -- "$WORK" ;; esac; }
 trap cleanup EXIT
 
 plist_version() { plutil -extract CFBundleShortVersionString raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
@@ -181,7 +181,7 @@ else
       verify_app "$STAGED" 1
       APP=$STAGED STAGED_ALREADY=1
     else
-      ZIPNAME="waldo.Claunes.Agents-$VERSION$ZIP_SUFFIX.zip"
+      ZIPNAME="waldo.Dozer-$VERSION$ZIP_SUFFIX.zip"
       echo "==> download $ZIPNAME from $REPO"
       gh release download "v$VERSION" -R "$REPO" -p "$ZIPNAME" -p "$ZIPNAME.sha256" -D "$WORK" \
         || { echo "could not download $ZIPNAME (and its .sha256) for v$VERSION from $REPO"; exit 1; }
@@ -219,18 +219,18 @@ fi
 
 # A copy runs from the target: ask once (--quit, outside a session) or stop with the instruction. Never kill.
 not_free() {
-  echo "Claunes Agents is running from $TARGET. Quit it (Cmd+Q; it asks about working sessions), then run: scripts/deploy.sh --version $VERSION"
+  echo "Dozer is running from $TARGET. Quit it (Cmd+Q; it asks about working sessions), then run: scripts/deploy.sh --version $VERSION"
   exit 3
 }
 if running_from "$TARGET"; then
   if [ "$QUIT" = "1" ] && [ "$IN_SESSION" = "1" ]; then
-    echo "--quit is refused inside a Claunes session: it would end this session."
+    echo "--quit is refused inside a Dozer session: it would end this session."
     not_free
   elif [ "$QUIT" = "1" ]; then
     if [ "$DRY_RUN" = "1" ]; then
       echo "would quit"
     else
-      echo "==> asking Claunes Agents to quit (up to 60 s; it may show its quit guard)"
+      echo "==> asking Dozer to quit (up to 60 s; it may show its quit guard)"
       # By path, never by bundle id: a test copy shares the id (decision 84).
       osascript -e "tell application \"$TARGET\" to quit" >/dev/null 2>&1 || true
       for ((i = 0; i < 120; i++)); do running_from "$TARGET" || break; sleep 0.5; done
@@ -266,7 +266,7 @@ echo "installed $(plist_version "$TARGET") to $TARGET"
 if [ "$LAUNCH" = "1" ]; then
   if [ "$IN_SESSION" = "1" ] || any_copy_running; then
     echo
-    echo "A copy of Claunes Agents is running (or this is a Claunes session), so nothing was launched."
+    echo "A copy of Dozer is running (or this is a Dozer session), so nothing was launched."
     echo "Quit the running app, then open the new copy (your sessions resume):"
     echo "  open \"$TARGET\""
   else

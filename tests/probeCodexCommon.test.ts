@@ -11,7 +11,7 @@ const FIXTURE = join(process.cwd(), 'scripts', 'probe-codex-mcp-fixture.mjs')
 describe('probe-codex-common', () => {
   let tmp: string
   beforeEach(() => {
-    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-probe-codex-test-')))
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-probe-codex-test-')))
   })
   afterEach(() => rmSync(tmp, { recursive: true, force: true }))
 

@@ -12,7 +12,7 @@ import type {
   WaitingKind
 } from '../../shared/contracts'
 import { sep } from 'node:path'
-import type { ClaunesDb } from './database'
+import type { DozerDb } from './database'
 import { getDb } from './singleton'
 
 // ---- sessions ---------------------------------------------------------------------------------------------------
@@ -126,7 +126,7 @@ function toSummary(r: SessionRow): SessionSummary {
   }
 }
 
-export function makeSessionsRepo(cdb: ClaunesDb) {
+export function makeSessionsRepo(cdb: DozerDb) {
   const { db } = cdb
   return {
     upsert(s: SessionSummary): void {
@@ -186,18 +186,18 @@ export function makeSessionsRepo(cdb: ClaunesDb) {
       return r ? toSummary(r) : undefined
     },
 
-    /** Slice 77a (decision 813): the session that owns a Codex thread; the Claunes session first, then an indexed `codex-<thread id>` row. */
+    /** Slice 77a (decision 813): the session that owns a Codex thread; the Dozer session first, then an indexed `codex-<thread id>` row. */
     findByCodexThread(threadId: string): SessionSummary | undefined {
       const r = db
-        .prepare(`SELECT ${SESSION_COLUMNS} FROM sessions WHERE codex_thread_id = ? ORDER BY CASE origin WHEN 'claunes' THEN 0 ELSE 1 END, started_at, id LIMIT 1`)
+        .prepare(`SELECT ${SESSION_COLUMNS} FROM sessions WHERE codex_thread_id = ? ORDER BY CASE origin WHEN 'dozer' THEN 0 ELSE 1 END, started_at, id LIMIT 1`)
         .get(threadId) as SessionRow | undefined
       return r ? toSummary(r) : undefined
     },
 
-    /** Slice 80a (B2.3): the session that owns a Copilot session id; the Claunes session first, then an indexed `copilot-<id>` row. */
+    /** Slice 80a (B2.3): the session that owns a Copilot session id; the Dozer session first, then an indexed `copilot-<id>` row. */
     findByCopilotSession(copilotSessionId: string): SessionSummary | undefined {
       const r = db
-        .prepare(`SELECT ${SESSION_COLUMNS} FROM sessions WHERE copilot_session_id = ? ORDER BY CASE origin WHEN 'claunes' THEN 0 ELSE 1 END, started_at, id LIMIT 1`)
+        .prepare(`SELECT ${SESSION_COLUMNS} FROM sessions WHERE copilot_session_id = ? ORDER BY CASE origin WHEN 'dozer' THEN 0 ELSE 1 END, started_at, id LIMIT 1`)
         .get(copilotSessionId) as SessionRow | undefined
       return r ? toSummary(r) : undefined
     },
@@ -272,13 +272,13 @@ export interface ProjectRecord extends ProjectRow {
   hiddenAt: IsoDate | null
   /** Decision 88: the pinned default profile (may point at a deleted profile; `buildSpaces` filters). */
   defaultProfileId: string | null
-  /** Slice 90: set by Remove and Trash; `buildSpaces` skips the space; `touch` (a session started from Claunes) clears it. */
+  /** Slice 90: set by Remove and Trash; `buildSpaces` skips the space; `touch` (a session started from Dozer) clears it. */
   removedAt: IsoDate | null
   /** Slice 102: when the space was made a favorite; null when it is none. */
   favoriteAt: IsoDate | null
 }
 
-export function makeProjectsRepo(cdb: ClaunesDb) {
+export function makeProjectsRepo(cdb: DozerDb) {
   const { db } = cdb
   return {
     /**
@@ -326,7 +326,7 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
          ON CONFLICT(path) DO UPDATE SET hidden_at = excluded.hidden_at`
       ).run({ path, at })
     },
-    /** Slice 90 (B2.3): takes a space out of Claunes (`at` = a timestamp). A folder with no row yet gets one that is not a recent project. */
+    /** Slice 90 (B2.3): takes a space out of Dozer (`at` = a timestamp). A folder with no row yet gets one that is not a recent project. */
     setRemoved(path: string, at: IsoDate | null): void {
       db.prepare(
         `INSERT INTO projects (path, last_used_at, removed_at) VALUES (@path, '', @at)
@@ -355,7 +355,7 @@ export function makeProjectsRepo(cdb: ClaunesDb) {
 }
 
 /** Slice 135 (P4): the folder on another Mac remembered for a local space. Upsert only; no row is deleted. */
-export function makeSpaceLinksRepo(cdb: ClaunesDb) {
+export function makeSpaceLinksRepo(cdb: DozerDb) {
   const { db } = cdb
   return {
     list(): SpaceLink[] {
@@ -408,7 +408,7 @@ interface ArchiveFileDbRow {
   copied_at: string
 }
 
-export function makeArchiveFilesRepo(cdb: ClaunesDb) {
+export function makeArchiveFilesRepo(cdb: DozerDb) {
   const { db } = cdb
   return {
     /** Same (source_path, version) replaces the row; a new version adds one (archive copies are never overwritten). */
@@ -459,7 +459,7 @@ export function makeArchiveFilesRepo(cdb: ClaunesDb) {
 
 // ---- default repositories on the singleton ----------------------------------------------------------------------
 // Other slices call `sessionsRepo.upsert(summary)` etc. The repo binds to `getDb()` on every call, so it follows
-// `closeDb()` and `CLAUNES_HOME`. Tests build their own with `make*Repo(openDatabase(tempFile))`.
+// `closeDb()` and `DOZER_HOME`. Tests build their own with `make*Repo(openDatabase(tempFile))`.
 
 export const sessionsRepo: ReturnType<typeof makeSessionsRepo> = {
   upsert: (...a) => makeSessionsRepo(getDb()).upsert(...a),

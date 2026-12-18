@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/renderer/src/lib/api', () => ({ api: { on: () => () => undefined } }))
 vi.mock('../src/renderer/src/overview/OverviewProvider', () => ({ useOverview: () => ({}) }))
 
-import type { Account, BrainSnapshot, ClaunesApi, SessionSummary } from '../src/shared/contracts'
+import type { Account, BrainSnapshot, DozerApi, SessionSummary } from '../src/shared/contracts'
 import { chooseView } from '../src/renderer/src/brain/actions'
 import { alphaColor, drawFrame, satellites, SATELLITE_MAX, type FrameView } from '../src/renderer/src/brain/frame'
 import { build, spawn } from '../src/renderer/src/brain/layout'
@@ -135,7 +135,7 @@ describe('what the clicks do', () => {
   })
   it('3D saves brain3d through settings.update', async () => {
     const update = vi.fn(async () => ({}))
-    const api = { settings: { update } } as unknown as ClaunesApi
+    const api = { settings: { update } } as unknown as DozerApi
     await chooseView(api, true)
     expect(update).toHaveBeenCalledWith({ brain3d: true })
     await chooseView(api, false)

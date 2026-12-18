@@ -53,12 +53,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   }
   const report = JSON.parse(readFileSync(reportPath, 'utf8'))
   process.stdout.write(formatKnownFailuresBlock(failedFilesFromReport(report, process.cwd())))
-  // Package and smoke after the test report; a failed build skips the smoke. Both run with a scratch CLAUNES_HOME (B9).
+  // Package and smoke after the test report; a failed build skips the smoke. Both run with a scratch DOZER_HOME (B9).
   const buildStatus = run(steps[4])
   let smokeStatus = 0
   let packageStatus = 0
   if (buildStatus === 0) {
-    process.env.CLAUNES_HOME = join(process.env.RUNNER_TEMP || tmpdir(), 'claunes-smoke')
+    process.env.DOZER_HOME = join(process.env.RUNNER_TEMP || tmpdir(), 'dozer-smoke')
     iconProbe()
     smokeStatus = run(steps[5])
     packageStatus = run(steps[6])

@@ -10,7 +10,7 @@
  * FIXTURE MODE (no login, no network, no model call; safe in a session). Scratch HOME and CLAUDE_CONFIG_DIR, a STUB `security` first on
  * PATH (`probe-panel-common.ts`, decision 114), refused unless both are set ON THE COMMAND to `<scratch>/home` and `<scratch>/account`:
  *
- *   S=$(mktemp -d /tmp/claunes-chrome-probe.XXXXXX)      # must be empty (or made by a probe): the probe wipes and rebuilds it
+ *   S=$(mktemp -d /tmp/dozer-chrome-probe.XXXXXX)      # must be empty (or made by a probe): the probe wipes and rebuilds it
  *   HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/chrome.mjs --fixture "$S"    # from the repo root
  *
  * Two runs of `query()` with `extraArgs: { 'mcp-config': <file> }`, the second with `chrome: null` too. Expected, as recorded in
@@ -22,8 +22,8 @@
  *
  *   node out/probe/chrome.mjs [--live] --config-dir <account dir> [--second-config-dir <another account dir>] [--model haiku]
  *
- * It REFUSES to start when `CLAUNES_AGENTS_SESSION=1` or `CLAUDECODE` is set. Both dirs must exist and must not be, or lie inside,
- * `~/.claude`, `~/.clauth` or `~/.claude.json` (an account dir of the real `~/.claunes/accounts/<id>/claude` is what this mode is for).
+ * It REFUSES to start when `DOZER_SESSION=1` or `CLAUDECODE` is set. Both dirs must exist and must not be, or lie inside,
+ * `~/.claude`, `~/.clauth` or `~/.claude.json` (an account dir of the real `~/.dozer/accounts/<id>/claude` is what this mode is for).
  * It runs with the real HOME, PATH and `security` (the login lives there) and prints structure only (counts, names, statuses, error
  * text cut to 200 characters and redacted): never a token, an email, a tab title or a URL. This run DOES rewrite the global native
  * messaging manifest (SDK-FACTS, "Each start rewrites the native host"); the probe prints the manifest `path` before and after.
@@ -143,7 +143,7 @@ const flag = (name: string): string | undefined => {
 // ---------------------------------------------------------------------------------------------------------------------------------
 async function fixtureMode(rootArg: string): Promise<number> {
   const realHome = userInfo().homedir
-  const realPaths = ['.claude', '.claunes', '.clauth', '.claude.json'].map((n) => join(realHome, n))
+  const realPaths = ['.claude', '.dozer', '.clauth', '.claude.json'].map((n) => join(realHome, n))
   const where: Where = { scratchRoots: defaultWhere().scratchRoots, real: [...new Set([...realPaths, ...realPaths.map(realResolve)])] }
   const root = checkFixtureRoot(rootArg, where)
   for (const [name, expected] of [['HOME', join(root, 'home')], ['CLAUDE_CONFIG_DIR', join(root, 'account')]] as const) {

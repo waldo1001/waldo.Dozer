@@ -13,7 +13,7 @@ import { scriptThreads, type ThreadScript, type ThreadsHandle } from './fakes/fa
 const account: Account = {
   id: 'x1',
   label: 'Test-Codex',
-  configDir: '/tmp/claunes-test/accounts/x1/codex',
+  configDir: '/tmp/dozer-test/accounts/x1/codex',
   provider: 'codex',
   lastAccountEmail: null,
   lastAuthState: 'logged_in',
@@ -66,7 +66,7 @@ function makeHost(initial: Partial<SessionSummary> = {}) {
     projectPath: '/tmp/project',
     title: 'T',
     titleSource: 'first_message',
-    origin: 'claunes',
+    origin: 'dozer',
     status: 'working',
     waitingKind: null,
     unread: false,
@@ -147,7 +147,7 @@ describe('B3: threads and turns', () => {
     await r.runner.send(text('hello'))
     const { fake, threads } = r.first()
     expect(fake.received.filter((m) => m.kind !== 'response').map((m) => m.method)).toEqual(['initialize', 'initialized', 'thread/start', 'turn/start'])
-    expect(fake.received.find((m) => m.method === 'initialize')?.params).toMatchObject({ clientInfo: { name: 'claunes_agents', version: '9.9.9' }, capabilities: { experimentalApi: true } })
+    expect(fake.received.find((m) => m.method === 'initialize')?.params).toMatchObject({ clientInfo: { name: 'dozer', version: '9.9.9' }, capabilities: { experimentalApi: true } })
     expect(threads.threadStarts[0]).toEqual({ cwd: '/tmp/project', sandbox: 'workspace-write', approvalPolicy: 'on-request' })
     expect(r.log.updates[0]).toEqual({ codexThreadId: 'thr-1', model: null })
     expect(threads.turnStarts[0]).toMatchObject({
@@ -976,7 +976,7 @@ describe('B5: server requests', () => {
     const answered = r.first().threads.ask([{ id: 'q1', header: 'Key', question: 'Token?', isOther: true, isSecret: true, options: null }])
     await expect(answered).resolves.toEqual({ answers: {} })
     expect(r.log.permissions).toHaveLength(0)
-    expect(r.log.notices).toContainEqual({ level: 'warn', text: 'Codex asked for a secret; Claunes does not pass secrets on.' })
+    expect(r.log.notices).toContainEqual({ level: 'warn', text: 'Codex asked for a secret; Dozer does not pass secrets on.' })
     await r.runner.close()
   })
 
@@ -989,7 +989,7 @@ describe('B5: server requests', () => {
     })
     await expect(answered).resolves.toEqual({ permissions: {}, scope: 'turn' })
     expect(r.log.permissions).toHaveLength(0)
-    expect(r.log.notices).toContainEqual({ level: 'info', text: 'Codex asked for more access (network); Claunes declines this in Codex sessions.' })
+    expect(r.log.notices).toContainEqual({ level: 'info', text: 'Codex asked for more access (network); Dozer declines this in Codex sessions.' })
     await r.runner.close()
   })
 
@@ -1000,8 +1000,8 @@ describe('B5: server requests', () => {
     await r.runner.send(text('x'))
     await new Promise((resolve) => setTimeout(resolve, 10))
     // Slice 78a: `item/tool/call` is answered now (a runner without link tools says it knows no tool); anything else is still refused.
-    await expect(r.first().fake.ask('item/tool/call', { tool: 'x', arguments: {} })).resolves.toEqual({ contentItems: [{ type: 'inputText', text: 'Claunes has no tool x.' }], success: false })
-    await expect(r.first().fake.ask('item/unknown/request', {})).rejects.toMatchObject({ code: -32601, message: 'Claunes does not handle item/unknown/request.' })
+    await expect(r.first().fake.ask('item/tool/call', { tool: 'x', arguments: {} })).resolves.toEqual({ contentItems: [{ type: 'inputText', text: 'Dozer has no tool x.' }], success: false })
+    await expect(r.first().fake.ask('item/unknown/request', {})).rejects.toMatchObject({ code: -32601, message: 'Dozer does not handle item/unknown/request.' })
     await r.runner.close()
   })
 

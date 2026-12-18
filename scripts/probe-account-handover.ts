@@ -2,8 +2,8 @@
  * Decision 90 probe: can a session that ran on account A be continued on account B by copying its transcript files into
  * B's config dir and resuming there with `resume` + `forkSession`?
  *
- * Needs two logged-in TEST accounts in a SCRATCH Claunes home (never `~/.claude`, never the real `~/.claunes`): create
- * them in a test copy (`scripts/smoke.sh` style, `CLAUNES_HOME=<scratch>`), log in to two different subscriptions, and pass
+ * Needs two logged-in TEST accounts in a SCRATCH Dozer home (never `~/.claude`, never the real `~/.dozer`): create
+ * them in a test copy (`scripts/smoke.sh` style, `DOZER_HOME=<scratch>`), log in to two different subscriptions, and pass
  * their config dirs (`<scratch>/accounts/<id>/claude`). Costs two tiny turns on A and one on B (model `haiku` by default).
  *
  *   node_modules/.bin/rolldown scripts/probe-account-handover.ts --platform node --format esm \
@@ -43,7 +43,7 @@ const dirB = resolve(argB)
 const work = resolve(argWork)
 if (dirA === dirB) throw new Error('A and B are the same config dir')
 for (const p of [dirA, dirB, work]) {
-  for (const real of [join(homedir(), '.claude'), join(homedir(), '.claunes')]) {
+  for (const real of [join(homedir(), '.claude'), join(homedir(), '.dozer')]) {
     if (p === real || p.startsWith(real + sep) || real.startsWith(p + sep)) throw new Error(`refusing ${p}: it overlaps ${real}`)
   }
 }

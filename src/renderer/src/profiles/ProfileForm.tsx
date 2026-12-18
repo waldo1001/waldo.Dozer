@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { BROWSER_MODES, PERMISSION_MODES, SHARED_ITEMS, type Account, type AccountProvider, type BrowserMode, type CodexMode, type CopilotMode, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
 import { ACCOUNT_LABEL_MAX, validateAccountLabel } from '../accounts/labels'
 import { LocalAddForm } from '../accounts/LocalAddForm'
-import { BLANK_CODEX_DEFAULTS, BLANK_COPILOT_DEFAULTS, CLAUNES_TOOLS_HINT, PROVIDER_CHOICES, accountOptionText, formModelsRequest, hiddenProfileFields, profileSaveBody, providerMoveNote, resetForProviderChange, showsClaunesTools, type CodexDefaults, type CopilotDefaults } from '../accounts/provider'
+import { BLANK_CODEX_DEFAULTS, BLANK_COPILOT_DEFAULTS, DOZER_TOOLS_HINT, PROVIDER_CHOICES, accountOptionText, formModelsRequest, hiddenProfileFields, profileSaveBody, providerMoveNote, resetForProviderChange, showsDozerTools, type CodexDefaults, type CopilotDefaults } from '../accounts/provider'
 import { BROWSER_MODE_LABELS } from '../../../shared/browser'
 import { providerOf } from '../../../shared/provider'
 import { CODEX_MODE_OPTIONS } from '../chat/codex/codexModes'
@@ -64,7 +64,7 @@ function initial(profile: Profile | undefined, accounts: readonly Account[], pre
     browserMode: profile.browserMode ?? 'standard',
     defaultModel: profile.defaultModel ?? '',
     defaultPermissionMode: profile.defaultPermissionMode,
-    claunesTools: profile.claunesTools ?? true // slice 186c (B11.1): absent = on
+    dozerTools: profile.dozerTools ?? true // slice 186c (B11.1): absent = on
   }
 }
 
@@ -368,12 +368,12 @@ export function ProfileForm({
         </label>
       ) : null}
 
-      {showsClaunesTools(providerOfForm) ? (
+      {showsDozerTools(providerOfForm) ? (
         <label className="field row">
-          <input type="checkbox" role="switch" checked={values.claunesTools ?? true} onChange={(e) => set('claunesTools', e.target.checked)} />
+          <input type="checkbox" role="switch" checked={values.dozerTools ?? true} onChange={(e) => set('dozerTools', e.target.checked)} />
           <span>
-            <span className="label inline">Claunes tools</span>
-            <span className="hint block">{CLAUNES_TOOLS_HINT}</span>
+            <span className="label inline">Dozer tools</span>
+            <span className="hint block">{DOZER_TOOLS_HINT}</span>
           </span>
         </label>
       ) : null}

@@ -28,7 +28,7 @@ afterEach(() => {
 
 describe('copyFolder (Windows stage copy)', () => {
   it('copies a folder holding resources/app.asar as a plain file, byte for byte', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'claunes-copy-'))
+    const root = mkdtempSync(join(tmpdir(), 'dozer-copy-'))
     dirs.push(root)
     const from = join(root, 'from')
     mkdirSync(join(from, 'resources'), { recursive: true })

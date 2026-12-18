@@ -4,7 +4,7 @@ import { ChatPane } from './ChatPane'
 import { FIXTURE_DRAFT_KEY } from './drafts'
 import { CHAT_FIXTURE } from './fixtures'
 
-/** True when the app was opened with `?fixture=chat` (the main process adds it when CLAUNES_FIXTURE=chat is set). */
+/** True when the app was opened with `?fixture=chat` (the main process adds it when DOZER_FIXTURE=chat is set). */
 export function chatFixtureRequested(): boolean {
   return new URLSearchParams(window.location.search).get('fixture') === 'chat'
 }

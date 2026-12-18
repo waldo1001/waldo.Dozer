@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { dirname } from 'node:path'
 import { log } from '../platform/log'
 
-/** Slice 152c (C5): `<CLAUNES_HOME>/assistant.json`, `{ "accountId": string }`. Missing, unreadable or foreign content reads as no account. */
+/** Slice 152c (C5): `<DOZER_HOME>/assistant.json`, `{ "accountId": string }`. Missing, unreadable or foreign content reads as no account. */
 
 export function readAssistantAccount(file: string): string | null {
   try {

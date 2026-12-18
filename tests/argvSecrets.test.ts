@@ -44,7 +44,7 @@ function content(over: { telemetry?: boolean; purpose?: SetupContentInput['purpo
 }
 
 function deliver(over: Parameters<typeof content>[0] = {}) {
-  const root = join(mkdtempSync(join(tmpdir(), 'claunes-argv-')), 'run')
+  const root = join(mkdtempSync(join(tmpdir(), 'dozer-argv-')), 'run')
   const runFiles = createRunFiles({ root })
   const options = sessionSetupOptions({ ...content(over), sessionId: 'sess-1', runFiles })
   return { options, root, read: (name: string): unknown => JSON.parse(readFileSync(join(root, 'sess-1', name), 'utf8')) }
@@ -164,7 +164,7 @@ describe('an account server (slice 19b, decision 113)', () => {
   const accountServers = { acct: { type: 'stdio', command: 'acct-tool', env: { ACCT_TOKEN: ACCOUNT_SECRET } }, acctHttp: { type: 'http', url: 'https://acct.invalid/mcp', headers: { Authorization: `Bearer ${ACCOUNT_SECRET}` } } }
 
   it('passes UNMODIFIED: argvExposure needs no change, the secret is in the 0600 file and in no argument', () => {
-    const root = join(mkdtempSync(join(tmpdir(), 'claunes-argv-acct-')), 'run')
+    const root = join(mkdtempSync(join(tmpdir(), 'dozer-argv-acct-')), 'run')
     const options = sessionSetupOptions({ ...content({ names: [] }), accountMcpConfigs: () => accountServers, sessionId: 'sess-2', runFiles: createRunFiles({ root }) })
     expect(secretsInArgv(options, [ACCOUNT_SECRET])).toEqual([])
     expect(argvExposure(options).join(' ')).not.toContain(ACCOUNT_SECRET)
@@ -187,7 +187,7 @@ describe('a saved plugin option of an account plugin (slice 19c, decision 115)',
   }
 
   it('travels in the 0600 settings run file and in no argument', () => {
-    const root = join(mkdtempSync(join(tmpdir(), 'claunes-argv-plugin-')), 'run')
+    const root = join(mkdtempSync(join(tmpdir(), 'dozer-argv-plugin-')), 'run')
     const base = content({ names: [] })
     const options = sessionSetupOptions({ ...base, readJson: (path) => files[fwd(path)] ?? base.readJson(path), sessionId: 'sess-3', runFiles: createRunFiles({ root }) })
     expect(secretsInArgv(options, [OPTION_SECRET])).toEqual([])
@@ -266,7 +266,7 @@ describe('the SDK mapping this model mirrors', () => {
     expect(code).toContain('function Soe(e,t,n){e.push(...HC(`--${t}`,n))}')
     expect(code).toContain('else if(this.options.managedSettings)z.push(...HC("--managed-settings"')
     // Per-option "initialize" delivery: mcpServersDelivery defaults to initialize (0.3.333), settingsDelivery has no default (deprecated when unset, 0.3.345), the others default to argv.
-    // Claunes sets SDK_DELIVERY on every builder (argvExposure throws on an unclassified option).
+    // Dozer sets SDK_DELIVERY on every builder (argvExposure throws on an unclassified option).
     expect(code).toContain('pluginDelivery:Ya="argv",managedSettingsDelivery:Md="argv",settingsDelivery:fo,disallowedToolsDelivery:qa="argv",additionalDirectoriesDelivery:Ti="argv",mcpServersDelivery:_u="initialize",')
   })
 })

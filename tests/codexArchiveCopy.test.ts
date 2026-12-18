@@ -218,12 +218,12 @@ describe('review round 1: pictures are never gzipped', () => {
 })
 
 describe('B1: archiveRoots', () => {
-  const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
-  const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
-  const copilot = makeAccount({ id: 'p1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/p1/copilot', provider: 'copilot' })
+  const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
+  const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
+  const copilot = makeAccount({ id: 'p1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/p1/copilot', provider: 'copilot' })
 
   it('has the Codex account with layout codex, the Claude account without a layout, and the Copilot account with layout copilot (slice 80a)', () => {
-    const roots = archiveRoots({ CLAUNES_HOME: '/tmp/claunes-test' }, () => [claude, codex, copilot])
+    const roots = archiveRoots({ DOZER_HOME: '/tmp/dozer-test' }, () => [claude, codex, copilot])
     expect(roots).toEqual([
       { profileId: 'c1', configDir: claude.configDir },
       { profileId: 'x1', configDir: codex.configDir, layout: 'codex' },

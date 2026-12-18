@@ -31,8 +31,8 @@ describe('parsePanelState (T29)', () => {
   it('keeps a valid state', () => {
     expect(parsePanelState('{"open":true,"width":400,"tab":"terminal"}')).toEqual({ open: true, width: 400, tab: 'terminal' })
   })
-  it('the storage key is claunes.panel', () => {
-    expect(PANEL_STORAGE_KEY).toBe('claunes.panel')
+  it('the storage key is dozer.panel', () => {
+    expect(PANEL_STORAGE_KEY).toBe('dozer.panel')
   })
 })
 

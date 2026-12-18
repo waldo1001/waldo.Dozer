@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { migration010 } from '../src/main/db/migrations/010_session_parent'
 import { makeSessionsRepo } from '../src/main/db/repositories'
@@ -19,10 +19,10 @@ import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessions
 import { summary } from './overviewHelpers'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-nested-mgr-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-nested-mgr-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()
@@ -34,7 +34,7 @@ const DENY_TEXT = 'The user did not allow this nested session.'
 const CAP_TEXT = 'This session already has 5 open nested or linked sessions. Ask the user to mark one Done first.'
 
 function setup() {
-  const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha' }), makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/claunes-test/accounts/b1/claude' })]
+  const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha' }), makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/dozer-test/accounts/b1/claude' })]
   const profiles = [makeProfile({ id: 'p1', name: 'Test-On-Alpha', accountId: 'a1' }), makeProfile({ id: 'pb', name: 'Test-On-Beta', accountId: 'b1' }), makeProfile({ id: 'pgone', name: 'Test-Gone', accountId: 'a1' })]
   const holder: { manager?: SessionManager } = {}
   const grants: LinkGrants = makeLinkGrants(cdb)
@@ -100,7 +100,7 @@ describe('the launch (B2, B5)', () => {
     const h = setup()
     const parent = await workingParent(h)
     const options = runOf(h, parent.id).options
-    expect(NEST_TOOL).toBe('mcp__claunes-links__start_session')
+    expect(NEST_TOOL).toBe('mcp__dozer-links__start_session')
     expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS])
     const decision = await runOf(h, parent.id).requestPermission(NEST_TOOL, { title: 't', prompt: 'p' })
     expect(decision).toMatchObject({ behavior: 'allow' })
@@ -131,7 +131,7 @@ describe('startNested: the card and the child (B6-B10)', () => {
     const out = await promise
     const child = childrenOf(h, parent.id)[0]!
     expect(out).toEqual({
-      text: `Started nested session "Fix tests": claunes://session/${child.id}. You get a message when this task ends. Watch it with read_session or wait_for_session.`,
+      text: `Started nested session "Fix tests": dozer://session/${child.id}. You get a message when this task ends. Watch it with read_session or wait_for_session.`,
       isError: false
     })
     expect(child).toMatchObject({
@@ -143,7 +143,7 @@ describe('startNested: the card and the child (B6-B10)', () => {
       parentSessionId: parent.id,
       title: 'Fix tests',
       titleSource: 'manual',
-      origin: 'claunes',
+      origin: 'dozer',
       status: 'working'
     })
     expect(h.repository.get(child.id)).toMatchObject({ parentSessionId: parent.id })
@@ -275,7 +275,7 @@ describe('the done notice (B11-B18)', () => {
     const got = fromChild(h, parent.id)
     expect(got).toHaveLength(1)
     expect(got[0]!.from).toEqual({ direction: 'child', sessionId: child.id, title: 'Fix tests' })
-    expect(got[0]!.text).toBe(`[Claunes] From nested session "Fix tests" claunes://session/${child.id}\nThe task you gave it finished.\nLast reply:\nTests pass.`)
+    expect(got[0]!.text).toBe(`[Dozer] From nested session "Fix tests" dozer://session/${child.id}\nThe task you gave it finished.\nLast reply:\nTests pass.`)
     expect(get(h, parent.id).status).toBe('working')
     expect(runOf(h, parent.id).sentPrompts).toHaveLength(sent + 1)
     // the notice is not a typed link: the parent got no "can now read" notice
@@ -450,7 +450,7 @@ describe('handovers (B19, B20)', () => {
     const continuation = await h.manager.continueOnAccount(child.id, 'pb')
     await settle()
     const texts = fromChild(h, parent.id).map((m) => m.text.split('\n')[1])
-    expect(texts.at(-1)).toBe(`The task you gave it was continued as claunes://session/${continuation.id}.`)
+    expect(texts.at(-1)).toBe(`The task you gave it was continued as dozer://session/${continuation.id}.`)
   })
 })
 
@@ -459,10 +459,10 @@ describe('migration 10 and the repository (B-sql)', () => {
     expect(ALL_MIGRATIONS.find((m) => m.version === 10)).toMatchObject({ version: 10, name: 'session_parent' })
     const file = join(dir, 'migrate.db')
     const old = openDatabase(file, ALL_MIGRATIONS.filter((m) => m.version < 10))
-    const columns = (c: ClaunesDb): string[] => (c.db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).map((x) => x.name)
+    const columns = (c: DozerDb): string[] => (c.db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).map((x) => x.name)
     expect(columns(old)).not.toContain('parent_session_id')
     old.db
-      .prepare("INSERT INTO sessions (id, project_path, title, title_source, origin, status, permission_mode, started_at) VALUES ('old', '/work/a', 't', 'first_message', 'claunes', 'idle', 'default', '2026-11-05T10:00:00.000Z')")
+      .prepare("INSERT INTO sessions (id, project_path, title, title_source, origin, status, permission_mode, started_at) VALUES ('old', '/work/a', 't', 'first_message', 'dozer', 'idle', 'default', '2026-11-05T10:00:00.000Z')")
       .run()
     old.close()
     const migrated = openDatabase(file)

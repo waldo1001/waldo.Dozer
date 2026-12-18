@@ -1,17 +1,17 @@
 /**
  * Slice 183a fixture probe: what a newer Claude Agent SDK puts on the command line of the `claude` child when the delivery options
- * of Claunes' `Options` are set or left out (`mcpServersDelivery`, `settingsDelivery`; decision 80). It is the evidence for the section
+ * of Dozer' `Options` are set or left out (`mcpServersDelivery`, `settingsDelivery`; decision 80). It is the evidence for the section
  * "Re-read for SDK <v>" of docs/SDK-FACTS.md and the check that the settings 183b makes (`SDK_DELIVERY`) behave as the spec says.
  *
  * It runs the SDK that sits next to the built file (the repo's `node_modules`, or a scratch install when the bundle is written there)
  * and its bundled `claude`, on fixtures only: a scratch HOME, CLAUDE_CONFIG_DIR and cwd, an empty account (no login, no network, no
  * model call: the prompt iterable never yields), and a STUB `security` first on PATH (decision 114; `probe-panel-common.ts`), so the
  * real keychain is never called. A fixture stdio MCP server carries a FAKE secret in its `env`; a fixture settings FILE (a path, as
- * Claunes passes it to sessions) carries another. Runs, each a fresh `claude` child started through `spawnClaudeCodeProcess` (a plain
+ * Dozer passes it to sessions) carries another. Runs, each a fresh `claude` child started through `spawnClaudeCodeProcess` (a plain
  * `child_process.spawn`, so the pid is known; the command line is read with `ps -ww -o args= -p <that pid>`, only searched, never printed):
  *
- * (A to C put an external stdio server in `options.mcpServers` on purpose, to exercise the option: Claunes' own builders never do, `options.mcpServers`
- * holds only in-process `sdk` servers there and the external ones travel as a file, run F. So both delivery options are no-ops for Claunes today and
+ * (A to C put an external stdio server in `options.mcpServers` on purpose, to exercise the option: Dozer' own builders never do, `options.mcpServers`
+ * holds only in-process `sdk` servers there and the external ones travel as a file, run F. So both delivery options are no-ops for Dozer today and
  * guard future code.)
  *
  *   A  no delivery options (what an app gets that sets none).
@@ -19,7 +19,7 @@
  *   C  `mcpServersDelivery: 'argv'` (control: the probe can see a leak).
  *   E  inline `settings` object, `settingsDelivery: 'argv'`: no deprecation warning.
  *   D  inline `settings` object, `settingsDelivery` unset: one DeprecationWarning per process (E runs first, the SDK warns only once).
- *      E and D are not shapes Claunes has today (every builder goes through `sessionSetupOptions`, which writes the settings to a file); they show the
+ *      E and D are not shapes Dozer has today (every builder goes through `sessionSetupOptions`, which writes the settings to a file); they show the
  *      deprecation of an unset `settingsDelivery`, which only INLINE settings trigger, for any future code that passes an object.
  *
  * It refuses to run unless HOME and CLAUDE_CONFIG_DIR are set ON THE COMMAND to `<scratch>/home` and `<scratch>/account` and the scratch
@@ -27,7 +27,7 @@
  *
  *   node_modules/.bin/rolldown scripts/probe-sdk-delivery.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/sdk-delivery.mjs
- *   S=$(mktemp -d /tmp/claunes-sdk-delivery.XXXXXX)
+ *   S=$(mktemp -d /tmp/dozer-sdk-delivery.XXXXXX)
  *   HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/sdk-delivery.mjs "$S"      (from the repo root)
  *
  * To read a SDK version that is not installed in the repo, install it in a scratch folder (`npm install --save-exact`) and write the
@@ -48,7 +48,7 @@ const rootArg = process.argv[2]
 if (!rootArg) throw new Error('usage: HOME=<scratch>/home CLAUDE_CONFIG_DIR=<scratch>/account node probe-sdk-delivery.mjs <scratch>')
 // HOME is the scratch folder on purpose, so `homedir()` (which follows HOME) cannot name the real home: ask the user database.
 const realHome = userInfo().homedir
-const realPaths = ['.claude', '.claunes', '.clauth', '.claude.json'].map((n) => join(realHome, n))
+const realPaths = ['.claude', '.dozer', '.clauth', '.claude.json'].map((n) => join(realHome, n))
 const where: Where = { scratchRoots: defaultWhere().scratchRoots, real: [...new Set([...realPaths, ...realPaths.map(realResolve)])] }
 const root = checkFixtureRoot(rootArg, where)
 for (const [name, expected] of [['HOME', join(root, 'home')], ['CLAUDE_CONFIG_DIR', join(root, 'account')]] as const) {
@@ -194,7 +194,7 @@ check('B: the servers went over initialize (--await-initialize, mcp_servers_appl
 check('B: the stdio MCP server connects, with its env', connected(seenB) && seenB.marker?.['hasMcpEnv'] === true)
 check('B: the settings file loads (output style Explanatory)', seenB.outputStyle === 'Explanatory')
 const connectedNamed = (s: Seen, name: string): boolean => Array.isArray(s.mcp) && s.mcp.some((m) => m.name === name && m.status === 'connected')
-// F: the shape Claunes' sessions have (decision 80): nothing inline, the file of external servers still works next to the initialize delivery.
+// F: the shape Dozer' sessions have (decision 80): nothing inline, the file of external servers still works next to the initialize delivery.
 check('F (session shape): no FAKE secret on the command line, --mcp-config is the file path, --settings the file path', !seenF.secretInArgv && !seenF.mcpConfigInline && seenF.mcpConfigWithPath && seenF.settingsFlagWithPath)
 check('F: the stdio server of the mcp-config file connects with its env, and the in-process (sdk) server connects', connectedNamed(seenF, 'probe-mcp') && seenF.marker?.['hasMcpEnv'] === true && connectedNamed(seenF, 'probe-sdk'))
 check('F: an sdk-only mcpServers needs no --await-initialize and gives no deprecation warning', !seenF.awaitInitialize && seenF.hostWarnings.length === 0)

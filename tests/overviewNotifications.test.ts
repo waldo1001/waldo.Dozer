@@ -67,14 +67,14 @@ describe('loadNotificationPrefs', () => {
   })
 
   it('defaults to everything on when the file is missing or broken', () => {
-    dir = mkdtempSync(join(tmpdir(), 'claunes-notif-'))
+    dir = mkdtempSync(join(tmpdir(), 'dozer-notif-'))
     expect(loadNotificationPrefs(join(dir, 'missing.json'))).toEqual(DEFAULT_NOTIFICATION_PREFS)
     writeFileSync(join(dir, 'bad.json'), '{nope')
     expect(loadNotificationPrefs(join(dir, 'bad.json'))).toEqual(DEFAULT_NOTIFICATION_PREFS)
   })
 
   it('reads known boolean switches and ignores everything else', () => {
-    dir = mkdtempSync(join(tmpdir(), 'claunes-notif-'))
+    dir = mkdtempSync(join(tmpdir(), 'dozer-notif-'))
     writeFileSync(join(dir, 'n.json'), JSON.stringify({ finished: false, waiting: 'no', extra: 1 }))
     expect(loadNotificationPrefs(join(dir, 'n.json'))).toEqual({ ...DEFAULT_NOTIFICATION_PREFS, finished: false })
   })

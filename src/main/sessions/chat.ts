@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
-import { claunesHome, paths } from '../platform/paths'
+import { dozerHome, paths } from '../platform/paths'
 
 /**
  * Slice 45 (decisions 317-344): a plain chat is a `claude` process on an account with no profile, no setup, and no folder of the user's.
- * It runs in one folder of Claunes' own (P17) with three built-in tools only.
+ * It runs in one folder of Dozer' own (P17) with three built-in tools only.
  */
 
 /** B6: the built-in tools of a chat (P3). `ToolSearch` is there because connector tools may be deferred behind it; it reads tool descriptions only. */
@@ -24,11 +24,11 @@ export const CHAT_SYSTEM_PROMPT = [
 const known = new Map<string, string>()
 
 /**
- * B1: `<CLAUNES_HOME>/chat-cwd`, made (0700, recursive) when missing, as its real path. The real path matters because the CLI writes the
- * resolved cwd into its transcripts and the archive indexes that value. Remembered per Claunes home; made again if it was removed meanwhile.
+ * B1: `<DOZER_HOME>/chat-cwd`, made (0700, recursive) when missing, as its real path. The real path matters because the CLI writes the
+ * resolved cwd into its transcripts and the archive indexes that value. Remembered per Dozer home; made again if it was removed meanwhile.
  */
 export function chatFolder(env: NodeJS.ProcessEnv = process.env): string {
-  const home = claunesHome(env)
+  const home = dozerHome(env)
   const remembered = known.get(home)
   if (remembered !== undefined && existsSync(remembered)) return remembered
   const folder = paths.chatCwd(env)

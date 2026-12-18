@@ -3,7 +3,7 @@
  * `src/main/codex/{binary,env,startArgs,rpc,process}.ts` (so it also proves those). The facts land in `docs/CODEX-FACTS.md`.
  *
  *   node_modules/.bin/rolldown scripts/probe-codex.ts --platform node --format cjs --file out/probe/codex.cjs
- *   S=$(mktemp -d /tmp/claunes-codex-probe.XXXXXX)      # empty (or made by a probe): the probe wipes and rebuilds it
+ *   S=$(mktemp -d /tmp/dozer-codex-probe.XXXXXX)      # empty (or made by a probe): the probe wipes and rebuilds it
  *   node out/probe/codex.cjs "$S"                       # DEFAULT MODE: no login, run by the coder; from the repo root
  *   node out/probe/codex.cjs --live "$S"                # LIVE MODE (M1): waldo, once, from a normal Terminal, on his ChatGPT login
  *   node out/probe/codex.cjs --live-sessions "$S"                 # SESSION PROBE (slice 67): waldo, once, from a normal Terminal
@@ -14,9 +14,9 @@
  * (`--selftest-signout <S>` is a throwaway check of the Ctrl+C sign-out path, no login: it kills a server with SIGINT, then signs out on a fresh one.)
  *
  * Both modes run the app-server on a scratch HOME (`<S>/home`) and a scratch CODEX_HOME (`<S>/codex-home`); neither touches the real
- * `~/.codex`, `~/.claude`, `~/.claunes` or `~/.clauth`, never reads `auth.json` (existence and size only), never prints a token, an
+ * `~/.codex`, `~/.claude`, `~/.dozer` or `~/.clauth`, never reads `auth.json` (existence and size only), never prints a token, an
  * e-mail address in full or an answer longer than 40 characters. The default mode never starts a login, so port 1455 is never used.
- * The Claunes log (`rpc.ts` writes to it) goes to `<S>/claunes-home`, not to `~/.claunes`.
+ * The Dozer log (`rpc.ts` writes to it) goes to `<S>/dozer-home`, not to `~/.dozer`.
  */
 import { spawn, execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -90,10 +90,10 @@ const home = join(root, 'home')
 const codexHome = join(root, 'codex-home')
 const work = join(root, 'work')
 const fx = join(root, 'fx')
-for (const dir of [root, home, codexHome, work, fx, join(root, 'claunes-home')]) mkdirSync(dir, { recursive: true })
+for (const dir of [root, home, codexHome, work, fx, join(root, 'dozer-home')]) mkdirSync(dir, { recursive: true })
 writeFileSync(join(root, FIXTURE_MARKER), 'made by scripts/probe-codex.ts\n')
-// rpc.ts logs through paths.logs(): keep that out of ~/.claunes.
-process.env['CLAUNES_HOME'] = join(root, 'claunes-home')
+// rpc.ts logs through paths.logs(): keep that out of ~/.dozer.
+process.env['DOZER_HOME'] = join(root, 'dozer-home')
 
 const binary = resolveCodexBinary((request) => join(process.cwd(), 'node_modules', request))
 const sc = (text: string): string => scrub(text, root)
@@ -838,7 +838,7 @@ async function liveMode(): Promise<void> {
   } finally {
     await signOut.signOutOnce('the finally block')
     await s.server.stop().catch(() => undefined)
-    console.log('Paste the lines above into the Claunes session, or send the file.')
+    console.log('Paste the lines above into the Dozer session, or send the file.')
   }
 }
 

@@ -3,7 +3,16 @@
 import { createHash } from 'node:crypto'
 
 /** Marker at the end of every comment or review the watch posts, so a reader (and a later run) can tell them apart. */
-export const MARKER = '<!-- claunes-watch -->'
+export const MARKER = '<!-- dozer-watch -->'
+
+/** The marker before the rename (slice 190e, rule 8): comments posted earlier still carry it, and both count as the watch's own. */
+export const OLD_MARKER = '<!-- claunes-watch -->' // old name
+
+/** Is this comment or review text one the watch posted (either marker)? */
+export function isWatchComment(body) {
+  const text = String(body ?? '')
+  return text.includes(MARKER) || text.includes(OLD_MARKER)
+}
 
 /** The GitHub Actions bot that opens the agents-bump PRs. */
 export const BUMP_BOT = 'app/github-actions'
@@ -50,7 +59,7 @@ export function itemName(kind, number) {
 }
 
 /**
- * Validates an item name; returns { kind, number }. The only way a path under .claunes-watch is formed.
+ * Validates an item name; returns { kind, number }. The only way a path under .dozer-watch is formed.
  * `flake-<12 hex>` (slice 187) is a ledger name only: kind `flake`, no number.
  */
 export function parseItemName(name) {
@@ -63,7 +72,7 @@ export function parseItemName(name) {
 
 /** A root that lies inside a watch worktree is a PR's copy of this script: refuse it. */
 export function isWorktreeCopy(root) {
-  return /[\\/]\.claunes-watch[\\/]wt[\\/]/.test(String(root).replace(/\\/g, '/') + '/')
+  return /[\\/]\.(dozer|claunes)-watch[\\/]wt[\\/]/.test(String(root).replace(/\\/g, '/') + '/')
 }
 
 export function emptyState() {
@@ -149,7 +158,7 @@ export function selectItems({ issues, prs, state, self }) {
     const author = login(row.author)
     const skip = (why) => skipped.push({ name, why })
     if (!(updated > since)) return skip('not updated since the watermark')
-    if (kind === 'pr' && author === self) return skip('own PR (bypasses the ruleset; claunes-reviewer already ran)')
+    if (kind === 'pr' && author === self) return skip('own PR (bypasses the ruleset; dozer-reviewer already ran)')
     // The bump bot opens its PRs as drafts and never marks them ready: those are reviewed as they are.
     if (kind === 'pr' && row.isDraft && author !== BUMP_BOT) return skip('draft PR (reviewed when it is marked ready)')
     if (entry?.seenUpdatedAt && !(updated > Date.parse(entry.seenUpdatedAt))) return skip('no activity since we handled it')
@@ -185,14 +194,14 @@ export function followUps(state) {
 
 /**
  * The whole environment of a contained run: nothing of the caller's environment is passed on, so no token, no
- * config dir and no session variable reaches worktree code. HOME, TMPDIR, CLAUNES_HOME and the gh config are scratch folders.
+ * config dir and no session variable reaches worktree code. HOME, TMPDIR, DOZER_HOME and the gh config are scratch folders.
  */
 export function containedEnv({ pathDirs, scratch, cache, lang }) {
   return {
     PATH: [...new Set(pathDirs)].join(':'),
     HOME: `${scratch}/home`,
     TMPDIR: `${scratch}/t`,
-    CLAUNES_HOME: `${scratch}/claunes`,
+    DOZER_HOME: `${scratch}/dozer`,
     GH_CONFIG_DIR: `${scratch}/gh`,
     GIT_CONFIG_NOSYSTEM: '1',
     LANG: lang || 'en_US.UTF-8',
@@ -239,10 +248,10 @@ function sb(path) {
   return `"${p}"`
 }
 
-// The repo's tests make short-path scratch folders straight under /tmp (unix sockets), all named claunes-* or cl-*.
-const TESTS_TMP = '(regex #"^/private/tmp/(claunes|cl)-")'
+// The repo's tests make short-path scratch folders straight under /tmp (unix sockets), all named dozer-* or cl-*.
+const TESTS_TMP = '(regex #"^/private/tmp/(dozer|cl)-")'
 // Not the folders of a smoke run: a test copy of the app may be living there.
-const SMOKE_TMP = '(regex #"^/private/tmp/claunes-smoke")'
+const SMOKE_TMP = '(regex #"^/private/tmp/dozer-smoke")'
 
 // The helper's file name in any letter case (the volume ignores case), as a profile regex.
 const HELPER_NAME_RE = HELPER_PATH.split('/')
@@ -457,7 +466,7 @@ export function selectRechecks({ rows, state, self }) {
         bump: row.kind === 'pr' && author === BUMP_BOT
       })
     if (row.state !== 'OPEN') skip('closed')
-    else if (row.kind === 'pr' && author === self) skip('own PR (bypasses the ruleset; claunes-reviewer already ran)')
+    else if (row.kind === 'pr' && author === self) skip('own PR (bypasses the ruleset; dozer-reviewer already ran)')
     else if (row.kind === 'pr' && row.isDraft && author !== BUMP_BOT) skip('draft PR (reviewed when it is marked ready)')
     else if (!entry?.seenUpdatedAt) item('retry')
     else if (entry.verdict?.startsWith('WAIT x64') && checksReady('WAIT x64', row.statusCheckRollup ?? [])) item('checks finished')

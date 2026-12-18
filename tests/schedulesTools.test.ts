@@ -2,17 +2,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { createScheduleStore, type ScheduleRecord, type ScheduleStore } from '../src/main/schedules/store'
 import { REPORT_RUN_TOOL, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL, createScheduleHandlers, scheduleToolNames, type ScheduleToolDeps } from '../src/main/schedules/tools'
 import type { SessionSummary } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 let store: ScheduleStore
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-schedules-tools-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-schedules-tools-'))
   cdb = openDatabase(join(dir, 'c.db'))
   store = createScheduleStore(cdb.db)
 })
@@ -77,9 +77,9 @@ const record = (over: Partial<ScheduleRecord> = {}): ScheduleRecord => ({
 
 describe('tool names', () => {
   it('has the three names and offers them by flag', () => {
-    expect(SCHEDULE_TOOL).toBe('mcp__claunes-links__schedule_prompt')
-    expect(UPDATE_SCHEDULE_TOOL).toBe('mcp__claunes-links__update_schedule')
-    expect(REPORT_RUN_TOOL).toBe('mcp__claunes-links__report_run')
+    expect(SCHEDULE_TOOL).toBe('mcp__dozer-links__schedule_prompt')
+    expect(UPDATE_SCHEDULE_TOOL).toBe('mcp__dozer-links__update_schedule')
+    expect(REPORT_RUN_TOOL).toBe('mcp__dozer-links__report_run')
     expect(scheduleToolNames({ create: true, update: true, report: false })).toEqual([SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL])
     expect(scheduleToolNames({ create: false, update: true, report: true })).toEqual([UPDATE_SCHEDULE_TOOL, REPORT_RUN_TOOL])
     expect(scheduleToolNames({ create: false, update: false, report: false })).toEqual([])
@@ -104,7 +104,7 @@ describe('schedule_prompt (B5)', () => {
       toolName: SCHEDULE_TOOL,
       input: { name: 'Watch', cron: '0 8 * * *', prompt: 'say hi', mode: 'default', model: null },
       decisionReason:
-        'Creates the schedule "Watch": Daily at 08:00 (next run 19 Nov 2026 08:00), in default mode on the default model. Each run is a new session on this profile, in this folder, while Claunes is running.'
+        'Creates the schedule "Watch": Daily at 08:00 (next run 19 Nov 2026 08:00), in default mode on the default model. Each run is a new session on this profile, in this folder, while Dozer is running.'
     })
   })
 

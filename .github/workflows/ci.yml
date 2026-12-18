@@ -4,7 +4,7 @@ name: CI
 # Decision 494: no artifact upload (nothing consumed it; ~285 MB per push filled the account's Actions storage).
 # Nothing here signs with a real identity or touches a secret.
 # Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md). The smoke
-# launches the test copy in waldo's GUI session there, on a scratch CLAUNES_HOME, and stops only its own pid.
+# launches the test copy in waldo's GUI session there, on a scratch DOZER_HOME, and stops only its own pid.
 # The x64 leg lives in ci-x64.yml: optional, so an offline Intel runner never holds up this workflow or a PR.
 
 on:

@@ -1,8 +1,8 @@
 /**
  * Slice 34 probe (decision 179, P9): what does `forwardSubagentText` really deliver, and what does `claude` write to disk for subagents?
  *
- * Needs one logged-in TEST account in a SCRATCH Claunes home (never `~/.claude`, `~/.claunes` or `~/.clauth`): create it in a test copy
- * (`scripts/smoke.sh` style, `CLAUNES_HOME=<scratch>`), log in, and pass its config dir (`<scratch>/accounts/<id>/claude`) and a scratch
+ * Needs one logged-in TEST account in a SCRATCH Dozer home (never `~/.claude`, `~/.dozer` or `~/.clauth`): create it in a test copy
+ * (`scripts/smoke.sh` style, `DOZER_HOME=<scratch>`), log in, and pass its config dir (`<scratch>/accounts/<id>/claude`) and a scratch
  * work folder. Costs two tiny turns (model `haiku` by default). Run by waldo, never by a session.
  *
  *   node_modules/.bin/rolldown scripts/probe-subagent-text.ts --platform node --format esm \
@@ -53,7 +53,7 @@ function real(path: string): string {
 /** `a` is `b` or inside `b` (a root `b` contains everything). */
 const within = (a: string, b: string): boolean => a === b || a.startsWith(b.endsWith(sep) ? b : b + sep)
 for (const p of [configDir, work]) {
-  for (const protectedDir of [join(homedir(), '.claude'), join(homedir(), '.claunes'), join(homedir(), '.clauth')]) {
+  for (const protectedDir of [join(homedir(), '.claude'), join(homedir(), '.dozer'), join(homedir(), '.clauth')]) {
     for (const [a, b] of [
       [p, protectedDir],
       [real(p), real(protectedDir)]

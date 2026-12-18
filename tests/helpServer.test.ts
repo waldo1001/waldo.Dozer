@@ -3,7 +3,7 @@ import type { Guide, GuidePage } from '../src/main/help/guide'
 import { helpHandlersOf, helpInstructions, helpServer } from '../src/main/help/server'
 import { READ_MAX } from '../src/shared/help'
 
-// Slice 152b (B5, B6): the three tools of the claunes-help server, through the handlers the dev fake SDK uses.
+// Slice 152b (B5, B6): the three tools of the dozer-help server, through the handlers the dev fake SDK uses.
 
 function page(id: string, title: string, sections: Array<[string, string]>): GuidePage {
   const list = sections.map(([heading, text]) => ({ heading, text }))
@@ -27,7 +27,7 @@ describe('search_docs', () => {
   })
 
   it('no hit names the query and the page ids', () => {
-    expect(handlers().search({ query: 'zebra' })).toEqual({ text: 'Nothing in the Claunes guide matches "zebra". Pages: accounts, schedules.', isError: false })
+    expect(handlers().search({ query: 'zebra' })).toEqual({ text: 'Nothing in the Dozer guide matches "zebra". Pages: accounts, schedules.', isError: false })
   })
 
   it('a hit is "<n>. <page> > <heading>", the excerpt indented by 3 spaces, blocks separated by an empty line, and the closing line', () => {
@@ -87,9 +87,9 @@ describe('read_doc', () => {
 })
 
 describe('a guide without pages', () => {
-  it('answers "The Claunes guide is not part of this build." for search and read', () => {
+  it('answers "The Dozer guide is not part of this build." for search and read', () => {
     const h = handlers({ pages: [], changelog: null })
-    const error = { text: 'The Claunes guide is not part of this build.', isError: true }
+    const error = { text: 'The Dozer guide is not part of this build.', isError: true }
     expect(h.search({ query: 'schedule' })).toEqual(error)
     expect(h.read({ page: 'schedules' })).toEqual(error)
   })
@@ -97,12 +97,12 @@ describe('a guide without pages', () => {
 
 describe('helpInstructions (B6)', () => {
   const BASE =
-    'For a question about the Claunes app itself (this app: sessions, chats, spaces, schedules, links between sessions, accounts, profiles, settings), call search_docs and read_doc and answer from them. whats_new lists what changed between versions. If the guide does not cover it, say so.'
-  const SENTENCE = ' A session works in its own folder; the Claunes Assistant (its icon is in the Chats header) can start sessions and schedules in any space.'
+    'For a question about the Dozer app itself (this app: sessions, chats, spaces, schedules, links between sessions, accounts, profiles, settings), call search_docs and read_doc and answer from them. whats_new lists what changed between versions. If the guide does not cover it, say so.'
+  const SENTENCE = ' A session works in its own folder; the Dozer Assistant (its icon is in the Chats header) can start sessions and schedules in any space.'
 
   it('the Assistant gets the base text only; a project session gets the extra sentence at the end', () => {
     expect(helpInstructions(true)).toBe(BASE)
     expect(helpInstructions(false)).toBe(BASE + SENTENCE)
-    expect(helpInstructions(true)).not.toContain('Claunes Assistant')
+    expect(helpInstructions(true)).not.toContain('Dozer Assistant')
   })
 })

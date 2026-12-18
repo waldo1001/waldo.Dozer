@@ -1,7 +1,7 @@
 name: CI Windows
 
 # Slice 113 (P7, P9): report only. No secrets, no artifact upload (decision 494).
-# Decision 1402: its own workflow, never a job in ci.yml. claunes-release and dev-loop wait on the CI run with
+# Decision 1402: its own workflow, never a job in ci.yml. dozer-release and dev-loop wait on the CI run with
 # `gh run watch`; a Windows job queued while its runner is offline would hold that run open for up to 24 hours. Mac builds
 # and releases never wait on Windows.
 # Runs on a self-hosted Windows runner on Gunter's machine (the default labels GitHub gives a Windows x64 runner). The repo is

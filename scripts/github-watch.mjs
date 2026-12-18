@@ -23,7 +23,8 @@
 //   node scripts/github-watch.mjs wt list
 // Exit codes: 2 wrong place to run from, 3 a pull request (its code never runs here), 4 no sandbox on this platform,
 // 5 a folder of the watch is not what the helper made (a link, moved, or still being written), 6 the stub cap of the run is
-// reached, 7 the stub branch exists on origin.
+// reached, 7 the stub branch exists on origin. Also 6: a folder .claunes-watch (the name before the rename to Dozer) still holds checkouts
+// under wt/, so it is not renamed to .dozer-watch; remove them first (slice 190e, rule 8).
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir, userInfo } from 'node:os'
@@ -60,16 +61,16 @@ import {
   stubsLeft
 } from './lib/githubWatch.mjs'
 
-const ROOT = resolve(process.env.CLAUNES_WATCH_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..'))
-const GH = process.env.CLAUNES_WATCH_GH || 'gh'
-const WATCH_DIR = join(ROOT, '.claunes-watch')
+const ROOT = resolve(process.env.DOZER_WATCH_ROOT || join(dirname(fileURLToPath(import.meta.url)), '..'))
+const GH = process.env.DOZER_WATCH_GH || 'gh'
+const WATCH_DIR = join(ROOT, '.dozer-watch')
 const STATE_FILE = join(WATCH_DIR, 'state.json')
 const LOCK_DIR = join(WATCH_DIR, 'state.lock')
 const WT_DIR = join(WATCH_DIR, 'wt')
 const GIT_DIRS = join(WATCH_DIR, 'git')
 const CACHE_DIR = join(WATCH_DIR, 'cache')
 // Short on purpose: unix socket paths under TMPDIR must stay below 104 characters.
-const SCRATCH_BASE = process.env.CLAUNES_WATCH_SCRATCH || `/private/tmp/ghwatch-${userInfo().uid}`
+const SCRATCH_BASE = process.env.DOZER_WATCH_SCRATCH || `/private/tmp/ghwatch-${userInfo().uid}`
 // Git commands on a checkout never take hooks or a file-system monitor from anywhere.
 const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null']
 // And no configuration but the clone's own, which only the helper writes: a .gitconfig in the scratch home could name a filter.
@@ -82,6 +83,22 @@ function fail(message, code = 1) {
 
 if (isWorktreeCopy(ROOT)) fail(`refusing to run from a watch worktree (${ROOT}); run the repo's own copy`, 2)
 if (!existsSync(join(ROOT, '.git'))) fail(`not a git checkout: ${ROOT}`, 2)
+
+// Slice 190e (rule 8): the folder of the watch was `.claunes-watch`. It moves to `.dozer-watch` unless a checkout under wt/ would be carried along
+// (a clone's git folder and scratch folders name the old path), and never when `.dozer-watch` exists already.
+{
+  const OLD_WATCH_DIR = join(ROOT, '.claunes-watch') // old name
+  if (existsSync(OLD_WATCH_DIR) && !existsSync(WATCH_DIR)) {
+    let checkouts = []
+    try {
+      checkouts = readdirSync(join(OLD_WATCH_DIR, 'wt'))
+    } catch {
+      checkouts = []
+    }
+    if (checkouts.length > 0) fail('the watch folder .claunes-watch still holds checkouts (wt/); remove the watch checkouts first, then run the watch again', 6) // old name
+    renameSync(OLD_WATCH_DIR, WATCH_DIR)
+  }
+}
 
 /** Like `run`, but throws instead of exiting, for steps that must clean up after a failure. */
 function runOrThrow(file, args, opts = {}) {
@@ -346,14 +363,14 @@ function sweep(folders) {
 function contained(co, name, cmd, args, { network = false, gitWrite = false, cwd = co.dir, quiet = false, extraEnv = {} } = {}) {
   if (process.platform !== 'darwin') fail('checkout code runs only on macOS (sandbox-exec); nothing was run', 4)
   const scratch = ownDir(scratchBase(), name, 0o700)
-  for (const d of ['home', 't', 'claunes', 'gh', 'npm-logs']) ownDir(scratch, d, 0o700)
+  for (const d of ['home', 't', 'dozer', 'gh', 'npm-logs']) ownDir(scratch, d, 0o700)
   const cache = watchDir('cache')
   for (const d of ['npm', 'gyp', 'electron']) ownDir(cache, d)
   const gitconfig = join(scratch, 'home', '.gitconfig')
   const gst = lstatOrNull(gitconfig)
   if (gst && !gst.isFile()) fail(`${gitconfig} is not a plain file; refusing to go on`, 5)
   // 'wx' never writes through a link.
-  if (!gst) writeFileSync(gitconfig, '[user]\n\tname = claunes-watch\n\temail = claunes-watch@localhost\n[init]\n\tdefaultBranch = main\n', { flag: 'wx' })
+  if (!gst) writeFileSync(gitconfig, '[user]\n\tname = dozer-watch\n\temail = dozer-watch@localhost\n[init]\n\tdefaultBranch = main\n', { flag: 'wx' })
   const node = realpathSync(which('node'))
   const npm = which('npm')
   const profile = sandboxProfile({
@@ -421,7 +438,7 @@ function wtAdd(name, args) {
   const gitDir = join(gitRoot, name)
   if (lstatOrNull(dir) || lstatOrNull(gitDir)) fail(`checkout ${name} exists; wt rm ${name} first`)
   // A clone of its own with one commit of main: the checkout's code never sees the repo's git folder.
-  const headRef = `refs/claunes-watch/${name}-head`
+  const headRef = `refs/dozer-watch/${name}-head`
   git(['update-ref', headRef, 'origin/main'])
   const source = pathToFileURL(realpathSync(git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim())).href
   run('git', ['init', '--quiet', `--separate-git-dir=${gitDir}`, dir])
@@ -520,14 +537,14 @@ function gitIn(dir, args) {
   return runOrThrow('git', [...SAFE_GIT, ...args], { cwd: dir })
 }
 
-/** The text of `.claunes-watch/items/<item>/stub.md`; refuses a link, and a folder that is not the helper's (exit 5). */
+/** The text of `.dozer-watch/items/<item>/stub.md`; refuses a link, and a folder that is not the helper's (exit 5). */
 function readStub(item) {
   const itemsDir = join(WATCH_DIR, 'items')
-  if (!lstatOrNull(join(itemsDir, item))) fail(`no stub for ${item}: .claunes-watch/items/${item}/stub.md is missing`)
+  if (!lstatOrNull(join(itemsDir, item))) fail(`no stub for ${item}: .dozer-watch/items/${item}/stub.md is missing`)
   const dir = checkedDir(checkedDir(WATCH_DIR, 'items'), item)
   const file = join(dir, 'stub.md')
   const st = lstatOrNull(file)
-  if (!st) fail(`no stub for ${item}: .claunes-watch/items/${item}/stub.md is missing`)
+  if (!st) fail(`no stub for ${item}: .dozer-watch/items/${item}/stub.md is missing`)
   if (!st.isFile() || st.isSymbolicLink()) fail(`${file} is not a plain file; refusing to read it`, 5)
   return readFileSync(file, 'utf8')
 }
@@ -598,12 +615,12 @@ function stubOpen(args) {
     gitIn(wt, ['add', '--', file])
     gitIn(wt, ['commit', '--quiet', '-m', subject])
     gitIn(wt, ['push', '--quiet', '-u', 'origin', branch])
-    bodyDir = mkdtempSync(join(tmpdir(), 'claunes-stub-'))
+    bodyDir = mkdtempSync(join(tmpdir(), 'dozer-stub-'))
     const body = join(bodyDir, 'body.md')
     writeFileSync(
       body,
       `Spec stub opened by the GitHub watch from ${source}. Not approved.\n\n` +
-        'waldo grills it with `claunes-spec` before it is approved; until then the dev-loop does not take it (the stub has no frontmatter).\n\n' +
+        'waldo grills it with `dozer-spec` before it is approved; until then the dev-loop does not take it (the stub has no frontmatter).\n\n' +
         '🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'
     )
     const printed = ghOrThrow(['pr', 'create', '--base', 'main', '--head', branch, '--title', subject, '--body-file', body])

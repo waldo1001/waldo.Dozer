@@ -8,7 +8,7 @@ import { paths } from '../src/main/platform/paths'
 
 const INIT = '/fixture/home/terminal/init'
 const BASE = { HOME: '/h', USER: 'u', SHELL: '/bin/zsh', PATH: '/usr/bin', ANTHROPIC_API_KEY: 'sk-leak', CLAUDE_CODE_X: '1', CLAUDE_CONFIG_DIR: '/x' }
-const SOURCE_MESSAGE = 'Claunes does not run sessions on ~/.claude: it is the setup source for your profiles, not an account.'
+const SOURCE_MESSAGE = 'Dozer does not run sessions on ~/.claude: it is the setup source for your profiles, not an account.'
 
 describe('buildShellEnv (T1)', () => {
   it('scrubs credentials, sets the account dir and the terminal names, ZDOTDIR only for zsh', () => {
@@ -16,12 +16,12 @@ describe('buildShellEnv (T1)', () => {
     expect(env['ANTHROPIC_API_KEY']).toBeUndefined()
     expect(env['CLAUDE_CODE_X']).toBeUndefined()
     expect(env['CLAUDE_CONFIG_DIR']).toBe('/fixture/acc/claude')
-    expect(env['CLAUNES_CONFIG_DIR']).toBe('/fixture/acc/claude')
+    expect(env['DOZER_CONFIG_DIR']).toBe('/fixture/acc/claude')
     expect(env['TERM']).toBe('xterm-256color')
     expect(env['COLORTERM']).toBe('truecolor')
-    expect(env['TERM_PROGRAM']).toBe('ClaunesAgents')
-    expect(env['CLAUNES_TERMINAL']).toBe('1')
-    expect(env['CLAUNES_AGENTS_SESSION']).toBe('1')
+    expect(env['TERM_PROGRAM']).toBe('Dozer')
+    expect(env['DOZER_TERMINAL']).toBe('1')
+    expect(env['DOZER_SESSION']).toBe('1')
     expect(env['ZDOTDIR']).toBe(`${INIT}/zsh`)
     expect(env['LANG']).toBe('en_US.UTF-8')
     expect(buildShellEnv({ base: BASE, configDir: '/fixture/acc/claude', initDir: INIT, shellName: 'bash' })['ZDOTDIR']).toBeUndefined()
@@ -32,7 +32,7 @@ describe('buildShellEnv (T1)', () => {
     expect(env['LANG']).toBe('nl_BE.UTF-8')
     expect(env['PATH']).toBe('/opt/bin:/usr/bin')
     expect(Object.keys(env).sort()).toEqual(
-      ['CLAUDE_CONFIG_DIR', 'CLAUNES_AGENTS_APP', 'CLAUNES_AGENTS_SESSION', 'CLAUNES_CONFIG_DIR', 'CLAUNES_TERMINAL', 'COLORTERM', 'HOME', 'LANG', 'PATH', 'SHELL', 'TERM', 'TERM_PROGRAM', 'USER'].sort()
+      ['CLAUDE_CONFIG_DIR', 'DOZER_APP', 'DOZER_SESSION', 'DOZER_CONFIG_DIR', 'DOZER_TERMINAL', 'COLORTERM', 'HOME', 'LANG', 'PATH', 'SHELL', 'TERM', 'TERM_PROGRAM', 'USER'].sort()
     )
   })
 })
@@ -47,13 +47,13 @@ describe('buildShellEnv refuses ~/.claude (T2)', () => {
   })
 
   it('refuses it, a folder inside it and a symlink to it, with the manager message', () => {
-    const home = mkdtempSync(join(tmpdir(), 'claunes-home-'))
+    const home = mkdtempSync(join(tmpdir(), 'dozer-home-'))
     process.env['HOME'] = home
     process.env['USERPROFILE'] = home
     const source = paths.defaultClaudeDir()
     expect(source).toBe(join(home, '.claude'))
     mkdirSync(join(source, 'sub'), { recursive: true })
-    const other = mkdtempSync(join(tmpdir(), 'claunes-links-'))
+    const other = mkdtempSync(join(tmpdir(), 'dozer-links-'))
     symlinkSync(source, join(other, 'link'))
     for (const dir of [source, join(source, 'sub'), join(other, 'link')]) {
       expect(() => buildShellEnv({ base: BASE, configDir: dir, initDir: INIT, shellName: 'zsh' })).toThrow(SOURCE_MESSAGE)
@@ -74,7 +74,7 @@ describe('pickShell and shellArgs (T3, T4)', () => {
     expect(pickShell('/usr/local/bin/zsh', () => true)).toEqual({ path: '/usr/local/bin/zsh', name: 'zsh' })
   })
 
-  it('zsh is a login shell, bash reads the Claunes rc file', () => {
+  it('zsh is a login shell, bash reads the Dozer rc file', () => {
     expect(shellArgs('zsh', '/d')).toEqual(['-l'])
     expect(shellArgs('bash', '/d')).toEqual(['--rcfile', '/d/bash/bashrc', '-i'])
   })

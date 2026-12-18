@@ -26,7 +26,7 @@ const strip = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').re
 
 const space = (path: string, name: string): Space => ({ path, name, lastActivityAt: '', lastProfileId: null }) as unknown as Space
 const tab = (id: string, projectPath: string): SessionSummary =>
-  ({ id, profileId: 'p1', projectPath, title: `Test-${id}`, origin: 'claunes', status: 'idle', startedAt: '2026-12-10T10:00:00.000Z' }) as unknown as SessionSummary
+  ({ id, profileId: 'p1', projectPath, title: `Test-${id}`, origin: 'dozer', status: 'idle', startedAt: '2026-12-10T10:00:00.000Z' }) as unknown as SessionSummary
 
 interface Rig {
   selected: Route[]

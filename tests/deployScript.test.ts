@@ -15,7 +15,7 @@ afterEach(() => {
 })
 
 function scratch(): string {
-  const d = mkdtempSync(join(tmpdir(), 'claunes-deploy-'))
+  const d = mkdtempSync(join(tmpdir(), 'dozer-deploy-'))
   dirs.push(d)
   return d
 }
@@ -33,7 +33,7 @@ function setup(version = '1.2.3'): Setup {
   const dest = join(root, 'dest')
   const builds = join(root, 'builds')
   mkdirSync(dest)
-  const { zip, sha } = writeFakeRelease(join(root, 'dl'), version)
+  const { zip, sha } = writeFakeRelease(join(root, 'dl'), version, 'Dozer')
   return { root, dest, builds, zip, sha }
 }
 
@@ -76,7 +76,7 @@ async function sleeperFrom(path: string): Promise<ChildProcess> {
 describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
   it('1: a corrupted .sha256 stops with a SHA-256 message and installs nothing', () => {
     const s = setup()
-    writeFileSync(s.sha, `${'0'.repeat(64)}  waldo.Claunes.Agents-1.2.3.zip\n`)
+    writeFileSync(s.sha, `${'0'.repeat(64)}  waldo.Dozer-1.2.3.zip\n`)
     const r = run([...common(s), '--zip', s.zip, '--no-launch'])
     expect(r.status).toBe(1)
     expect(out(r)).toContain('SHA-256')
@@ -86,9 +86,9 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
 
   it('1b: a .sha256 that names another existing file does not vouch for the zip', () => {
     const s = setup()
-    const other = writeFakeRelease(join(s.root, 'other'), '7.7.7')
+    const other = writeFakeRelease(join(s.root, 'other'), '7.7.7', 'Dozer')
     // The sibling .sha256 of the zip lists the hash of a different, valid file that sits next to it.
-    const otherName = 'waldo.Claunes.Agents-7.7.7.zip'
+    const otherName = 'waldo.Dozer-7.7.7.zip'
     writeFileSync(join(s.root, 'dl', otherName), readFileSync(other.zip))
     writeFileSync(s.sha, readFileSync(other.sha, 'utf8'))
     const r = run([...common(s), '--zip', s.zip, '--no-launch'])
@@ -107,12 +107,12 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
 
   it('3: happy path installs, stages, and prints the open line inside a session', () => {
     const s = setup('1.2.3')
-    const r = run([...common(s), '--zip', s.zip], { CLAUNES_AGENTS_SESSION: '1' })
+    const r = run([...common(s), '--zip', s.zip], { DOZER_SESSION: '1' })
     expect(r.status).toBe(0)
-    const plist = readFileSync(join(s.dest, 'Claunes Agents.app/Contents/Info.plist'), 'utf8')
+    const plist = readFileSync(join(s.dest, 'Dozer.app/Contents/Info.plist'), 'utf8')
     expect(plist).toContain('<string>1.2.3</string>')
-    expect(existsSync(join(s.builds, 'release-1.2.3/mac-arm64/Claunes Agents.app/Contents/Info.plist'))).toBe(true)
-    expect(r.stdout).toContain(`open "${join(s.dest, 'Claunes Agents.app')}"`)
+    expect(existsSync(join(s.builds, 'release-1.2.3/mac-arm64/Dozer.app/Contents/Info.plist'))).toBe(true)
+    expect(r.stdout).toContain(`open "${join(s.dest, 'Dozer.app')}"`)
     expect(r.stdout).not.toContain('would launch')
   })
 
@@ -127,16 +127,16 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
 
   it('4: a copy running from the target stops with exit 3, the stage stays, and a re-run installs from the stage', async () => {
     const s = setup('1.2.3')
-    const target = join(s.dest, 'Claunes Agents.app')
-    const sleeper = await sleeperFrom(join(target, 'Contents/MacOS/Claunes Agents'))
+    const target = join(s.dest, 'Dozer.app')
+    const sleeper = await sleeperFrom(join(target, 'Contents/MacOS/Dozer'))
     const r = run([...common(s), '--zip', s.zip, '--no-launch'])
     expect(r.status).toBe(3)
     expect(out(r)).toContain('Quit it')
     expect(out(r)).not.toContain('would trash')
     expect(existsSync(target)).toBe(false)
-    expect(existsSync(join(s.builds, 'release-1.2.3/mac-arm64/Claunes Agents.app'))).toBe(true)
+    expect(existsSync(join(s.builds, 'release-1.2.3/mac-arm64/Dozer.app'))).toBe(true)
     sleeper.kill()
-    await waitGone(join(target, 'Contents/MacOS/Claunes Agents'))
+    await waitGone(join(target, 'Contents/MacOS/Dozer'))
     const again = run([...common(s), '--version', '1.2.3', '--no-launch'])
     expect(again.status).toBe(0)
     expect(readFileSync(join(target, 'Contents/Info.plist'), 'utf8')).toContain('<string>1.2.3</string>')
@@ -144,9 +144,9 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
 
   it('5: --quit inside a session is refused with exit 3; --quit --dry-run outside plans the quit', async () => {
     const s = setup()
-    const target = join(s.dest, 'Claunes Agents.app')
-    await sleeperFrom(join(target, 'Contents/MacOS/Claunes Agents'))
-    const inside = run([...common(s), '--zip', s.zip, '--quit', '--no-launch'], { CLAUNES_AGENTS_SESSION: '1' })
+    const target = join(s.dest, 'Dozer.app')
+    await sleeperFrom(join(target, 'Contents/MacOS/Dozer'))
+    const inside = run([...common(s), '--zip', s.zip, '--quit', '--no-launch'], { DOZER_SESSION: '1' })
     expect(inside.status).toBe(3)
     expect(out(inside)).not.toContain('would quit')
     expect(out(inside)).toContain('Quit it')
@@ -158,8 +158,8 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
 
   it('6: --dry-run with a previous install plans the trash and the install and touches nothing', () => {
     const s = setup('1.2.3')
-    const target = join(s.dest, 'Claunes Agents.app')
-    writeFakeApp(s.dest, '0.9.0')
+    const target = join(s.dest, 'Dozer.app')
+    writeFakeApp(s.dest, '0.9.0', 'Dozer')
     const r = run([...common(s), '--zip', s.zip, '--dry-run', '--no-launch'])
     expect(r.status).toBe(0)
     expect(r.stdout).toContain(`would trash: ${target}`)
@@ -172,7 +172,7 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
     const root = scratch()
     const builds = join(root, 'builds')
     for (const d of ['release-1.0.0', 'release-1.0.1', '20261105-090000', 'notes']) mkdirSync(join(builds, d), { recursive: true })
-    await sleeperFrom(join(builds, 'release-1.0.0/mac-arm64/Claunes Agents.app/Contents/MacOS/Claunes Agents'))
+    await sleeperFrom(join(builds, 'release-1.0.0/mac-arm64/Dozer.app/Contents/MacOS/Dozer'))
     const r = run(['--prune-only', '--dry-run', '--builds-dir', builds, '--dest', join(root, 'dest')])
     expect(r.status).toBe(0)
     const trashed = r.stdout.split('\n').filter((l) => l.startsWith('would trash: '))
@@ -183,7 +183,7 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
     const root = scratch()
     const r = run(['--dry-run', '--version', '9.9.9', '--dest', join(root, 'dest'), '--builds-dir', join(root, 'builds')])
     expect(r.status).toBe(1)
-    expect(out(r)).toContain('waldo.Claunes.Agents-9.9.9.zip')
+    expect(out(r)).toContain('waldo.Dozer-9.9.9.zip')
   })
 
   it('5b: the test switches are refused for a real install location, and nothing is created', () => {
@@ -199,7 +199,7 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
     const s = setup('1.2.3')
     const r = run([...common(s), '--zip', s.zip, '--no-launch'], { DEPLOY_ARCH: 'x86_64' })
     expect(r.status).toBe(0)
-    expect(existsSync(join(s.builds, 'release-1.2.3/mac/Claunes Agents.app/Contents/Info.plist'))).toBe(true)
+    expect(existsSync(join(s.builds, 'release-1.2.3/mac/Dozer.app/Contents/Info.plist'))).toBe(true)
     expect(existsSync(join(s.builds, 'release-1.2.3/mac-arm64'))).toBe(false)
   })
 
@@ -207,7 +207,7 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
     const root = scratch()
     const r = run(['--dry-run', '--version', '1.2.3', '--dest', join(root, 'dest'), '--builds-dir', join(root, 'builds')], { DEPLOY_ARCH: 'x86_64' })
     expect(r.status).toBe(1)
-    expect(out(r)).toContain('waldo.Claunes.Agents-1.2.3-intel.zip')
+    expect(out(r)).toContain('waldo.Dozer-1.2.3-intel.zip')
   })
 
   it('9c: an unknown DEPLOY_ARCH exits 2', () => {
@@ -235,7 +235,7 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
     const text = readFileSync(SCRIPT, 'utf8')
     expect(text).not.toMatch(/(^|[\s;&|(])(kill|pkill|killall)\s/m)
     expect(text).not.toMatch(/rm\s+-[a-z]*r[a-z]*f?\s+["$]*(TARGET|DEST|STAGE)/)
-    expect(text).toContain('CLAUNES_AGENTS_SESSION')
+    expect(text).toContain('DOZER_SESSION')
     expect(text).toContain('92A2K3Q7NH')
   })
 })

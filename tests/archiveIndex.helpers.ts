@@ -3,24 +3,24 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { afterAll, beforeAll } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 
 /** Every value here is synthetic. No real transcript text or token is used in tests. */
 
-export function useDb(): { cdb: () => ClaunesDb; dir: () => string } {
+export function useDb(): { cdb: () => DozerDb; dir: () => string } {
   let dir = ''
-  let cdb: ClaunesDb | undefined
+  let cdb: DozerDb | undefined
   let previous: string | undefined
   beforeAll(() => {
-    dir = mkdtempSync(join(tmpdir(), 'claunes-index-test-'))
-    previous = process.env['CLAUNES_HOME']
-    process.env['CLAUNES_HOME'] = join(dir, 'home')
+    dir = mkdtempSync(join(tmpdir(), 'dozer-index-test-'))
+    previous = process.env['DOZER_HOME']
+    process.env['DOZER_HOME'] = join(dir, 'home')
     cdb = openDatabase(join(dir, 'test.db'))
   })
   afterAll(() => {
     cdb?.close()
-    if (previous === undefined) delete process.env['CLAUNES_HOME']
-    else process.env['CLAUNES_HOME'] = previous
+    if (previous === undefined) delete process.env['DOZER_HOME']
+    else process.env['DOZER_HOME'] = previous
     rmSync(dir, { recursive: true, force: true })
   })
   return { cdb: () => cdb!, dir: () => dir }

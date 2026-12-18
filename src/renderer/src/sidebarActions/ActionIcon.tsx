@@ -2,7 +2,7 @@ import './sidebarActions.css'
 
 export type ActionIconKind = 'session' | 'chat' | 'assistant'
 
-/** Slice 51: line icons for New session (terminal window, `>_`, plus badge) and New chat (speech bubble, plus); slice 152e: the Claunes Assistant (the speech bubble with a question mark). Inline SVG like KindIcon. */
+/** Slice 51: line icons for New session (terminal window, `>_`, plus badge) and New chat (speech bubble, plus); slice 152e: the Dozer Assistant (the speech bubble with a question mark). Inline SVG like KindIcon. */
 export function ActionIcon({ kind }: { kind: ActionIconKind }): React.JSX.Element {
   return (
     <svg className="action-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

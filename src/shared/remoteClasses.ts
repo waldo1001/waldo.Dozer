@@ -1,12 +1,12 @@
 /**
- * Slice 122, B4: where a call or an event runs while the window shows a remote host. Every method of `ClaunesApi` and every key of
- * `ClaunesEvents` is listed here on purpose: `tests/remoteClassesComplete.test.ts` reads `contracts.ts` and fails for a name that is
+ * Slice 122, B4: where a call or an event runs while the window shows a remote host. Every method of `DozerApi` and every key of
+ * `DozerEvents` is listed here on purpose: `tests/remoteClassesComplete.test.ts` reads `contracts.ts` and fails for a name that is
  * in no list, so a later slice must put its method in `FORWARDED`, or in one of the other lists. `<group>:*` stands for a whole group.
  */
 export type RemoteClass = 'forwarded' | 'local' | 'off' | 'variant'
 export type RemoteEventClass = 'forwarded' | 'local' | 'off'
 
-const LOCAL: readonly string[] = ['remote:*', 'settings:*', 'updates:*', 'help:*', 'sessions:confirmQuit', 'sessions:cancelQuit', 'sessions:setViewed', 'sessions:setVisible', 'sessions:pickFilesByValue', 'sessions:assistantStatus', 'sessions:setAssistantAccount', 'sessions:openAssistant']
+const LOCAL: readonly string[] = ['remote:*', 'settings:*', 'updates:*', 'help:*', 'app:*', 'sessions:confirmQuit', 'sessions:cancelQuit', 'sessions:setViewed', 'sessions:setVisible', 'sessions:pickFilesByValue', 'sessions:assistantStatus', 'sessions:setAssistantAccount', 'sessions:openAssistant']
 
 const OFF: readonly string[] = [
   'files:open', 'files:reveal', 'files:openInVsCode', 'files:revealSpace', 'files:openSpaceInVsCode', 'files:write', 'git:openFile',
@@ -52,7 +52,7 @@ function listed(list: readonly string[], channel: string): boolean {
   return method !== undefined && rest.length === 0 && list.includes(`${group}:*`)
 }
 
-/** Throws `No remote class for <channel>` for a name no list holds (not a method of `ClaunesApi`). */
+/** Throws `No remote class for <channel>` for a name no list holds (not a method of `DozerApi`). */
 export function classOf(channel: string): RemoteClass {
   if (listed(LOCAL, channel)) return 'local'
   if (listed(OFF, channel)) return 'off'

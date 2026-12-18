@@ -2,19 +2,19 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// Slice 132b: the workflow text (dev-loop, claunes-slice, claunes-coder) claims first and lands through a pull request.
+// Slice 132b: the workflow text (dev-loop, dozer-slice, dozer-coder) claims first and lands through a pull request.
 // These pin the sentences the claim flow rests on, so a later edit cannot quietly bring back a push to main.
 const read = (p: string): string => readFileSync(resolve(__dirname, '..', p), 'utf8')
 const devLoop = read('.claude/skills/dev-loop/SKILL.md')
-const slice = read('.claude/skills/claunes-slice/SKILL.md')
-const coder = read('.claude/agents/claunes-coder.md')
+const slice = read('.claude/skills/dozer-slice/SKILL.md')
+const coder = read('.claude/agents/dozer-coder.md')
 const status = read('docs/slices/STATUS.md')
-const files = { 'dev-loop': devLoop, 'claunes-slice': slice, 'claunes-coder': coder }
+const files = { 'dev-loop': devLoop, 'dozer-slice': slice, 'dozer-coder': coder }
 
 describe('claim first, review before the PR (slice 132b)', () => {
   it('T15: dev-loop claims before it creates the worktree', () => {
     const claim = devLoop.indexOf('slice-queue.mjs claim <id> --branch feat/loop-<id>')
-    const worktree = devLoop.indexOf('create the worktree `../waldo.Claunes.Agents-wt/loop-<id>`')
+    const worktree = devLoop.indexOf('create the worktree `../waldo.Dozer-wt/loop-<id>`')
     expect(claim).toBeGreaterThan(-1)
     expect(worktree).toBeGreaterThan(-1)
     expect(claim).toBeLessThan(worktree)
@@ -35,7 +35,7 @@ describe('claim first, review before the PR (slice 132b)', () => {
     }
   })
 
-  it('T18: claunes-slice always claims', () => {
+  it('T18: dozer-slice always claims', () => {
     expect(slice).not.toContain('If you picked it yourself')
     expect(slice).toContain('slice-queue.mjs claim')
   })
@@ -81,7 +81,7 @@ describe('claim first, review before the PR (slice 132b)', () => {
     }
   })
 
-  it('FIX1 L2: the claunes-slice description lands through a PR; the coder notes the by-hand branch name', () => {
+  it('FIX1 L2: the dozer-slice description lands through a PR; the coder notes the by-hand branch name', () => {
     const description = /^description: (.*)$/m.exec(slice)?.[1] ?? ''
     expect(description).toContain('land through a PR')
     expect(description).not.toContain('commit on main')

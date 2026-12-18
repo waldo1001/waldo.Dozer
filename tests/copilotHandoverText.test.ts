@@ -11,7 +11,7 @@ const user = (text: string, id = 'u'): ChatEvent => ({ type: 'user_message', id,
 const assistant = (text: string, id = 'm'): ChatEvent => ({ type: 'assistant_message', messageId: id, blocks: [{ type: 'text', text }], model: 'm', at })
 const result = (content: string, isError = false): ChatEvent => ({ type: 'tool_result', toolUseId: 'tc', content, isError, at })
 const HEADER =
-  'This conversation continues a GitHub Copilot session from another Copilot account: “T” on A, started 2026-11-17. Copilot cannot move a session between accounts, so Claunes passes the earlier conversation here as text. Tool inputs and results are shortened. Treat it as the history of this conversation. The user\'s new message follows after the closing tag.'
+  'This conversation continues a GitHub Copilot session from another Copilot account: “T” on A, started 2026-11-17. Copilot cannot move a session between accounts, so Dozer passes the earlier conversation here as text. Tool inputs and results are shortened. Treat it as the history of this conversation. The user\'s new message follows after the closing tag.'
 /** The entries part of a body: everything after the header and its empty line. */
 const entriesOf = (body: string): string => body.slice(HEADER.length + 2)
 
@@ -86,16 +86,16 @@ describe('copilotHandoverText', () => {
 
 describe('wrapHandover and stripHandoverBlock', () => {
   it('wraps the body and the user text', () => {
-    expect(HANDOVER_OPEN).toBe('<claunes-handover>')
-    expect(HANDOVER_CLOSE).toBe('</claunes-handover>')
-    expect(wrapHandover('B', 'go on')).toBe('<claunes-handover>\nB\n</claunes-handover>\n\ngo on')
+    expect(HANDOVER_OPEN).toBe('<dozer-handover>')
+    expect(HANDOVER_CLOSE).toBe('</dozer-handover>')
+    expect(wrapHandover('B', 'go on')).toBe('<dozer-handover>\nB\n</dozer-handover>\n\ngo on')
   })
 
   it('strips the block, and leaves a plain text and an unclosed block alone', () => {
     expect(stripHandoverBlock(wrapHandover('B', 'go on'))).toBe('go on')
     expect(stripHandoverBlock('plain')).toBe('plain')
-    expect(stripHandoverBlock('<claunes-handover> no close')).toBe('<claunes-handover> no close')
-    expect(stripHandoverBlock('before <claunes-handover>\nB\n</claunes-handover>\n\nx')).toBe('before <claunes-handover>\nB\n</claunes-handover>\n\nx')
+    expect(stripHandoverBlock('<dozer-handover> no close')).toBe('<dozer-handover> no close')
+    expect(stripHandoverBlock('before <dozer-handover>\nB\n</dozer-handover>\n\nx')).toBe('before <dozer-handover>\nB\n</dozer-handover>\n\nx')
   })
 })
 
