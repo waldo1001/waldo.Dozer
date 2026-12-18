@@ -16,14 +16,15 @@ const ALLOWED: ReadonlyArray<readonly [string, string]> = [
   // Papers: history keeps the old name (P3); the guide and the other papers speak Dozer (190f).
   ['DECISIONS.md', 'old decisions keep the old name (P3)'],
   ['docs/slices/', 'finished specs, STATUS and the slice template keep the old name (P3)'],
-  ['docs/SDK-FACTS.md', 'verified facts and probe evidence of the time keep the old name; the Dozer move section names the old folder'],
+  ['docs/SDK-FACTS.md', 'dated observations, probe output, old version strings and the Dozer move evidence keep the old name (190f)'],
   ['docs/HANDOFF.md', 'a hand-off note of an earlier session keeps the old name (P3)'],
   ['docs/CODEX-ROADMAP.md', 'a roadmap of an earlier time keeps the old name (P3)'],
   ['docs/COPILOT-ROADMAP.md', 'a roadmap of an earlier time keeps the old name (P3)'],
   ['docs/COPILOT-TEST-SCRIPT.md', 'a manual test script of an earlier time keeps the old name (P3)'],
   ['docs/WINDOWS-ROADMAP.md', 'a roadmap of an earlier time keeps the old name (P3)'],
   ['docs/ci-runner.md', 'the self-hosted runner label and name are machine-side settings and keep their name; slice 191 reworks the runners'],
-  ['docs/CODEX-FACTS.md', 'probe evidence keeps what the app was called and which folder it used when it was observed (190f)'],
+  ['docs/CODEX-FACTS.md', 'dated observations and probe output keep the old name (190f)'],
+  ['docs/COPILOT-FACTS.md', 'dated observations keep the old name (190f)'],
   ['docs/user/getting-started.md', 'the section Coming from Claunes Agents names the former app and its folder on purpose (190f)'],
   ['CHANGELOG.md', 'the entries of the releases before 1.0.0 keep the old name (190f)'],
   ['TRADEMARK.md', 'names Claunes and Claunes Agents as former names of the marks (190f)'],
@@ -164,6 +165,7 @@ describe('the guide for people coming from the old app (slice 190f)', () => {
     const text = read('docs/user/getting-started.md')
     const start = text.indexOf('### Coming from Claunes Agents')
     expect(start).toBeGreaterThan(-1)
+    expect(text.slice(0, start)).not.toMatch(NAME) // the rest of the page, which is allowed as a whole file, says Dozer only
     const section = text.slice(start)
     expect(section).toContain('~/.dozer')
     expect(section).toContain('~/.claunes') // the link that must stay
@@ -180,7 +182,7 @@ describe('the guide for people coming from the old app (slice 190f)', () => {
     expect(text).not.toMatch(NAME)
   })
 
-  it('the changelog says Dozer, keeps the old name only in earlier entries, and has the three lines of the rename under Unreleased', () => {
+  it('the changelog title says Dozer and Unreleased has the three lines of the rename', () => {
     const text = read('CHANGELOG.md')
     expect(text.split('\n')[0]).toBe('# What is new in Dozer')
     const unreleased = text.slice(text.indexOf('## Unreleased'), text.indexOf('## 0.'))

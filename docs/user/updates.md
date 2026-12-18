@@ -29,7 +29,7 @@ The state line can also read:
 - You need `gh` installed and logged in (`gh auth login`) with access to the repository of Dozer.
 - On Windows the app is not signed. Dozer checks the SHA-256 of the downloaded zip and that the version of the app inside is the release's. An update downloads about 417 MB and needs about three times the app size free on the disk while it installs. If the folder may not be written (for example `C:\Program Files`), Windows asks once for administrator permission.
 - Quitting while sessions work asks first, as always.
-- An older version of the app installs Dozer 1.0.0 beside itself and moves the old app to the Trash once the new one is in place. If another app named Dozer already sits in /Applications, nothing is downloaded and the state line asks you to move that app first.
+- Version 0.31.0 installs Dozer 1.0.0; an older copy cannot find the Dozer release files. On a Mac the update puts Dozer beside the old app in `/Applications` and moves the old app to the Trash once Dozer is in place. If another app named Dozer already sits in `/Applications`, nothing is downloaded and the state line reads `Could not check: Another app named Dozer is in /Applications. Move or remove it, then press Check now.`
 - On Windows the update keeps the folder of the app, but the program inside is now `Dozer.exe`. A Start menu entry, a taskbar pin or a desktop shortcut that pointed to the old program stops working after 1.0.0: make a new shortcut to `Dozer.exe`.
 
 ## Tips

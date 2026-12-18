@@ -329,7 +329,7 @@ Every event: `{id, parentId, timestamp, type, data, ephemeral?, agentId?}`. Key 
     to disabled on create and cold resume, not persisted. `saveToDisk` "Defaults to true" (an `images` folder under the session-state directory). So the
     line above ("Defaults to true") is the CLI's own config setting; an SDK session gets no image generation unless its config says `enabled: true`.
     Dozer sends `imageGeneration: { enabled: true }` on create and on every resume and leaves `watermark` and `saveToDisk` unset (decisions 918, 924).
-  - Slice 85fix2 (2026-11-17): Dozer now also sends `saveToDisk: false` (decision 963, amending 924): waldo's manual test (B7) saw the runtime save every picture a second time under `session-state/<id>/images/` and tell the model its path (`saved_to:`), while Reveal in Finder opens Dozer's own copy. `watermark` stays unset.
+  - Slice 85fix2 (2026-11-17): Claunes now also sends `saveToDisk: false` (decision 963, amending 924): waldo's manual test (B7) saw the runtime save every picture a second time under `session-state/<id>/images/` and tell the model its path (`saved_to:`), while Reveal in Finder opens Claunes' own copy. `watermark` stays unset.
   - [npm] `session.binary_asset` data: `{ assetId ("sha256:..."), byteLength, data (base64), description?, metadata?, mimeType, type: 'image' | 'resource' }`
     (`generated/session-events.d.ts:10939-11005`); a user attachment has its own asset (`AttachmentFile.assetId`, `AttachmentBlob.assetId`). A tool result
     may carry inline images in `result.contents` (`{ type: 'image', data, mimeType }`) and `binaryResultsForLlm`.
@@ -539,11 +539,11 @@ M1 of slice 72, run by waldo from Terminal.app, all sixteen checks, default mode
   not in `assistant.turn_start`. Each model call reported `assistant.usage.cost` 1 with `aiCreditsStatus` `complete`. So decision 714
   has a source (decision 759): per-model prices and a price category, not a multiplier.
 - **Autopilot (S-9):** with `agentMode: 'autopilot'` the permission handler WAS asked (one `write`); rejecting it left both files
-  uncreated in one turn. No `session_limits_exhausted` or `auto_mode_switch` request. Autopilot does not bypass Dozer's handler.
+  uncreated in one turn. No `session_limits_exhausted` or `auto_mode_switch` request. Autopilot does not bypass Claunes' handler.
 - **Questions (S-10):** `onUserInputRequest` gets `question`, `choices` (`Red`, `Blue`), `allowFreeform: true`; the answer reaches the model.
 - **MCP (S-11):** a `mcp` permission request carries `args`, `readOnly`, `serverName`, `toolName`, `toolTitle`, `toolCallId`; the
   server's secret reached no file and no command line.
-- **gh and credentials (S-12, S-13):** in a session's shell the first PATH entry and `gh` are Dozer's stand-in (exit 127);
+- **gh and credentials (S-12, S-13):** in a session's shell the first PATH entry and `gh` are Claunes' stand-in (exit 127);
   `GH_TOKEN`/`GITHUB_TOKEN` empty; git's credential helper is the user's own `osxkeychain` (the normal git setup, decision 760); sandbox
   enforcement not required, not blocked; no credential-proxy process.
 - **Live shell output (S-14):** `tool.shell_output` (`sequence`, `stream`, `text`, `toolCallId`) and `tool.execution_partial_result`
@@ -750,7 +750,7 @@ Slice 84 M1 step 1, `--live-handover`, about 3 premium requests; web login and c
   Save as, Use in next message, reopen, archive and export all work. The model `gpt-image-2.5-flare`; one picture cost about
   11.5 AI credits in a chat. The runtime also saves the picture under the account's
   `copilot/session-state/<id>/images/image-<hash>.png` (P7 left `saveToDisk` unset) and its tool result tells the model that
-  path (`saved_to: ...`), so the model shows the Copilot-home path to the user while Reveal in Finder opens Dozer's own copy.
+  path (`saved_to: ...`), so the model shows the Copilot-home path to the user while Reveal in Finder opens Claunes' own copy.
 
 ## Remote hosts (slice 122)
 

@@ -353,7 +353,7 @@ Slice 68 fix, history of a reopened session: `thread/resume`'s `initialTurnsPage
 (`sortDirection` defaults to descending) and `itemsView` is `TurnItemsView` `"notLoaded" | "summary" | "full"`, **defaulting to `summary`** [generated types
 0.169.0, `v2/ThreadResumeInitialTurnsPageParams.ts`, `v2/TurnItemsView.ts`, `codex app-server generate-ts --experimental` on a scratch home]. Without `itemsView`
 the resume answered only the user messages plus the last agent message of each turn: after a quit and reopen a session showed no plan, no earlier agent
-text and no Bash card [observed 0.8.0, Go, waldo's M1]. Dozer now sends `itemsView: 'full'`. One resume answer with 30 full turns can be large; a line past
+text and no Bash card [observed 0.8.0, Go, waldo's M1]. Claunes now sends `itemsView: 'full'`. One resume answer with 30 full turns can be large; a line past
 64 MiB (`MAX_LINE_BYTES`) closes the transport, the history then fails with its notice (B8.3) and the next send resumes without a page [by the code, not observed].
 
 Slice 68 follow-up (decision 703), Stop and running commands: `turn/interrupt` ends the turn, not the shell command it started: on a real Go account a
