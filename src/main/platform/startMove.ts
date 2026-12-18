@@ -50,6 +50,7 @@ export function runStartMove(ctx: MoveContext, deps: Pick<MoveDeps, 'platform' |
     return moveDataFolder({ oldHome: ctx.oldHome, newHome: ctx.newHome, oldAppData: ctx.oldAppData, ...deps })
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
+    // P23, decision 2198: this is the text of an unexpected error in steps 5 to 8 of the move; the start stops with exit 78 and the box "Dozer did not start".
     return { kind: 'refused', text: `The data folder could not be moved: ${reason}. Dozer tries again at the next start.` }
   }
 }

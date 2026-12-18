@@ -60,6 +60,8 @@ DEST=${DEST:a}
 TARGET="$DEST/$APP_NAME"
 IN_SESSION=0
 [ "${DOZER_SESSION:-}" = "1" ] && IN_SESSION=1
+# Decision 2197 (P22): until waldo has switched to Dozer (M5) his sessions run in Claunes Agents 0.31.0, which sets the old variable. Remove after M5.
+[ "${CLAUNES_AGENTS_SESSION:-}" = "1" ] && IN_SESSION=1 # old name
 
 # The test switches weaken the checks: never for a real install location.
 if [ "$DEST" = "/Applications" ] || [ "$DEST" = "${HOME:a}/Applications" ]; then

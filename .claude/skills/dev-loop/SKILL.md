@@ -19,7 +19,7 @@ on `origin/main`. Claims and blocked notes are not in it: they live in `claims.m
 
 ## Before the first part
 
-1. When `DOZER_SESSION=1` is set you run inside Dozer: the rules of CLAUDE.md "Working on Dozer from inside Dozer" apply to every
+1. When `DOZER_SESSION=1` is set (until waldo has switched to Dozer, M5, also `CLAUNES_AGENTS_SESSION=1`) you run inside Dozer: the rules of CLAUDE.md "Working on Dozer from inside Dozer" apply to every
    agent prompt you write.
 2. `git fetch origin` (it fetches `origin/slice-claims` too, which `next` and `validate` read). All work bases on `origin/main`, never on a local `main` that has diverged.
 3. Recreate a fresh detached worktree of `origin/main` at `../waldo.Dozer-wt/loop-base` (remove the old one first) and run

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 // Slice 190e (P3, decision 2139): after the rename, the old name `claunes` (any case) appears only where the app reads or guards an old
-// thing on purpose. Every tracked file (and every new file git does not ignore) is searched, contents and names. A hit in a file that is
+// thing on purpose. Every tracked file is searched (a file git does not track yet, like an untracked note in a checkout, is not), contents and names. A hit in a file that is
 // not on this list fails the test. One entry is one path, or a folder when it ends in `/`, and says why. An entry that matches no hit fails too,
 // so the list never keeps a reason that is gone. 190f takes `docs/user/` and the papers off it.
 
@@ -37,7 +37,13 @@ const ALLOWED: ReadonlyArray<readonly [string, string]> = [
   ['src/shared/sessionLinks.ts', 'reads old claunes:// links in old messages (190e)'],
   ['src/shared/nestedSessions.ts', 'reads the old first line of a nested session (190e)'],
   ['src/renderer/src/shell/oldKeys.ts', 'copies the old window layout keys (190c)'],
-  ['src/main/db/migrations/', 'old migrations name the old values of their time; 021 turns the old origin into the new one'],
+  ['src/main/db/migrations/001_initial.ts', 'the first migration defaults the origin to the old value of its time'],
+  ['src/main/db/migrations/006_project_spaces.ts', 'an old migration names the old value of its time'],
+  ['src/main/db/migrations/011_codex_session.ts', 'an old migration names the old value of its time'],
+  ['src/main/db/migrations/012_copilot_session.ts', 'an old migration names the old value of its time'],
+  ['src/main/db/migrations/014_space_removal.ts', 'an old migration names the old value of its time'],
+  ['src/main/db/migrations/018_session_assistant.ts', 'an old migration names the old value of its time'],
+  ['src/main/db/migrations/021_dozer.ts', 'turns the old origin value into the new one (190e)'],
   // The updater: the old bundle and the old zip are still handled until version 1.0.0 is installed (190b).
   ['src/main/updates/appNames.ts', 'the names of the versions before 1.0.0 (190b)'],
   ['src/main/updates/asset.ts', 'the old zip name before 1.0.0 (190b)'],
@@ -50,7 +56,16 @@ const ALLOWED: ReadonlyArray<readonly [string, string]> = [
   ['scripts/lib/githubWatch.mjs', 'the old comment marker and the old watch folder (190e)'],
   ['.claude/skills/github-watch/posting.md', 'says the old comment marker still counts (190e)'],
   ['.gitignore', 'keeps the old watch folder out of git (190e)'],
-  ['.github/workflows/', 'the self-hosted runner labels and names are machine-side settings and keep their name; slice 191 reworks the runners'],
+  ['.github/workflows/agents-bump.yml', 'the self-hosted runner label and name are machine-side settings and keep their name; slice 191 reworks the runners'],
+  ['.github/workflows/ci-x64.yml', 'the self-hosted runner label and name are machine-side settings and keep their name; slice 191 reworks the runners'],
+  ['.github/workflows/ci.yml', 'the self-hosted runner label and name are machine-side settings and keep their name; slice 191 reworks the runners'],
+  ['.github/workflows/release.yml', 'the self-hosted runner label and name are machine-side settings and keep their name; slice 191 reworks the runners'],
+  ['scripts/deploy.sh', 'counts the old session variable as a session until waldo has switched to Dozer, M5 (decision 2197)'],
+  ['.claude/skills/dozer-deploy/SKILL.md', 'names the old session variable until M5 (decision 2197)'],
+  ['.claude/skills/dozer-release/SKILL.md', 'names the old session variable until M5 (decision 2197)'],
+  ['.claude/skills/dev-loop/SKILL.md', 'names the old session variable until M5 (decision 2197)'],
+  ['.claude/agents/dozer-coder.md', 'names the old app variable until M5 (decision 2197)'],
+  ['tests/deployScript.test.ts', 'tests that the old session variable counts as a session (decision 2197)'],
   ['scripts/smoke.sh', 'refuses a home that overlaps the old data folder'],
   ['scripts/slice-queue.mjs', 'the registry folder claunes-slice-numbers keeps its name'],
   ['scripts/probe-dozer-move.ts', 'the probe of the move (190a) names the folders it moves'],
@@ -100,7 +115,7 @@ const ALLOWED: ReadonlyArray<readonly [string, string]> = [
 const NAME = /claunes/i
 
 function listed(): string[] {
-  const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+  const out = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   return out.split('\0').filter((path) => path !== '' && existsSync(join(ROOT, path)))
 }
 
