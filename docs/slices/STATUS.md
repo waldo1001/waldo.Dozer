@@ -312,7 +312,7 @@ Rows here change only through pull requests. Claims and blocked notes live in cl
 | 190b Rename to Dozer: bridge | done (see git log: Slice 190b) | Spec `190-rename-to-dozer.md`: the updater of Claunes Agents can install Dozer 1.0.0 (`Dozer.app` beside the old bundle, a foreign `Dozer.app` is never touched) and the app refuses to start once `~/.dozer` exists. Ships as its own release (M2, waldo's). |
 | 190c Rename to Dozer: data move | done (see git log: Slice 190c) | After the bridge release (M2): move code, old paths, old chats, old names; not called yet. |
 | 190d Rename to Dozer: logo | done (see git log: Slice 190d) | Spec `190-rename-to-dozer.md`: the D in `resources/dozer/` (icon and the six seasonal icons, built by `scripts/build-dozer-icons.sh`); the app keeps its C until 190e puts them in place. |
-| 190e Rename to Dozer: the rename | todo | After 190d: everything in code, scripts, tests, CI and skills; the move is switched on. Nothing beside it, no release before 190f. |
+| 190e Rename to Dozer: the rename | done (see git log: Slice 190e) | After 190d: everything in code, scripts, tests, CI and skills; the move is switched on. Nothing beside it, no release before 190f. |
 | 190f Rename to Dozer: guide | todo | After 190e: guide, trademark, changelog. Then 1.0.0. |
 | 191 GitHub-hosted runners when public | todo | Spec `191-hosted-runners-public.md`: PRs on a public repo run on free hosted runners, main stays on our own; a manual start can pick hosted. Waits for waldo's decision to go public (2126). |
 | 192 Copy link on right-click | done (see git log: Slice 192) | Spec `192-copy-link-right-click.md` (decisions 2165-2168): right-click a web or session link anywhere Markdown renders, `Copy link`. Renderer only, one part. |
