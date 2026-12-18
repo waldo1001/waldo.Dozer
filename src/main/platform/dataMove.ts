@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 
 /**
@@ -38,6 +38,11 @@ const RUNNING = 'Claunes Agents is still running. Quit it, then open Dozer again
 const BOTH = 'Both ~/.claunes and ~/.dozer exist. Nothing was changed. Move one of them away, then open Dozer again.'
 const OTHER_LINK = '~/.claunes is a link to another folder. Nothing was changed.'
 const OTHER_DISK = '~/.claunes is on another disk. Nothing was changed.'
+/** P18: `~/.claunes` links to a `~/.dozer` that is gone (the Trash, a rename). The text names the folders as the platform writes them. */
+const dangling = (platform: NodeJS.Platform): MoveResult =>
+  platform === 'win32'
+    ? { kind: 'refused', text: 'The data folder could not be moved: %USERPROFILE%\\.claunes links to %USERPROFILE%\\.dozer, which is missing. Put %USERPROFILE%\\.dozer back from the Recycle Bin, then open Dozer again.' }
+    : { kind: 'refused', text: 'The data folder could not be moved: ~/.claunes links to ~/.dozer, which is missing. Put ~/.dozer back from the Trash, then open Dozer again.' }
 const couldNot = (reason: string): MoveResult => ({ kind: 'refused', text: `The data folder could not be moved: ${reason}. Nothing was changed.` })
 
 type Kind = 'missing' | 'link' | 'dir' | 'other'
@@ -67,8 +72,9 @@ export function moveDataFolder(deps: MoveDeps): MoveResult {
   const marker = join(newHome, 'moved.json')
 
   if (oldKind === 'link') {
-    // A link to a place that is not `NEW`, or a link whose `NEW` is gone, is not ours to touch.
-    if (linkTarget(oldHome) !== resolve(newHome) || newKind !== 'dir') return { kind: 'refused', text: OTHER_LINK }
+    // A link to a place that is not `NEW` is not ours to touch; a link to a `NEW` that is gone or no folder has its own text (P18).
+    if (linkTarget(oldHome) !== resolve(newHome)) return { kind: 'refused', text: OTHER_LINK }
+    if (newKind !== 'dir') return dangling(deps.platform)
     if (existsSync(marker)) return { kind: 'done' }
     finish(deps)
     return { kind: 'moved' }
@@ -79,11 +85,16 @@ export function moveDataFolder(deps: MoveDeps): MoveResult {
     return moveAndFinish(deps)
   }
   // `OLD` is missing.
-  if (newKind !== 'dir') return newKind === 'missing' ? { kind: 'fresh' } : { kind: 'done' }
+  if (newKind === 'missing') return { kind: 'fresh' }
+  // P19: a plain file where the data folder should be; the app would start and fail later. (A link at `NEW` is the user's own setup.)
+  if (newKind === 'other') return couldNot('~/.dozer is not a folder')
+  if (newKind !== 'dir') return { kind: 'done' }
   if (!interrupted(deps)) return { kind: 'done' }
   // A move that stopped after the rename (step 3): the data is at `NEW`, the link is missing.
-  const linked = makeLink(deps)
-  if (linked !== null) return { kind: 'refused', text: `The data folder could not be moved: ${linked}. Nothing was changed.` }
+  // P20: nothing is renamed back here, the data is already at `NEW`; the next start tries the link again.
+  if (makeLink(deps) !== null) {
+    return { kind: 'refused', text: 'The data folder could not be linked: your data is in ~/.dozer, but ~/.claunes could not be made to point to it. Nothing was lost; Dozer tries again at the next start.' }
+  }
   deps.inject?.afterStep?.(4)
   if (existsSync(marker)) return { kind: 'done' }
   finish(deps)
@@ -231,6 +242,13 @@ function rewriteDatabase(file: string, oldPrefix: string, newPrefix: string, old
       prefixed('archive_files', 'archive_path')
       prefixed('retros', 'note_path')
       if (has('sessions')) db.prepare('UPDATE sessions SET project_path = ? WHERE project_path = ?').run(newChat, oldChat)
+      // P21: a schedule made from a chat keeps its chat folder, so its runs stay chats; a remote folder follows its space.
+      if (has('schedules')) db.prepare('UPDATE schedules SET project_path = ? WHERE project_path = ?').run(newChat, oldChat)
+      // OR IGNORE: a space that already has a row under the new path keeps it; the old row then stays and is harmless.
+      if (has('space_remote_folders')) {
+        db.prepare('UPDATE OR IGNORE space_remote_folders SET space_path = @to || substr(space_path, @from) WHERE substr(space_path, 1, @len) = @old').run({ to: newPrefix, from: length + 1, len: length, old: oldPrefix })
+        db.prepare('UPDATE OR IGNORE space_remote_folders SET space_path = ? WHERE space_path = ?').run(newChat, oldChat)
+      }
       if (has('projects')) {
         if (db.prepare('SELECT 1 FROM projects WHERE path = ?').get(newChat) !== undefined) db.prepare('DELETE FROM projects WHERE path = ?').run(oldChat)
         else db.prepare('UPDATE projects SET path = ? WHERE path = ?').run(newChat, oldChat)
@@ -274,19 +292,19 @@ function rewriteManifest(file: string, oldPrefix: string, newPrefix: string): vo
  * Slice 190c (P7): before Electron is ready, copies the window layout (`Local Storage`, where `claunes.*` keys sit) from the old app data folder
  * to the new one, when the new one has none. No cookies and nothing else: the website logins do not come along. The old folder is left as it is (P17).
  */
-export function copyLayout(oldAppData: string, newAppData: string): 'copied' | 'skipped' {
+export function copyLayout(oldAppData: string, newAppData: string, inject: { cp?: (from: string, to: string) => void } = {}): 'copied' | 'skipped' {
   const from = join(oldAppData, 'Local Storage')
   const to = join(newAppData, 'Local Storage')
   if (kindOf(from) !== 'dir' || existsSync(to)) return 'skipped'
   const tmp = join(newAppData, `Local Storage.copying-${process.pid}`)
   try {
     mkdirSync(newAppData, { recursive: true })
-    cpSync(from, tmp, { recursive: true })
+    ;(inject.cp ?? ((a, b) => cpSync(a, b, { recursive: true })))(from, tmp)
     renameSync(tmp, to)
     return 'copied'
   } catch {
-    // The layout is a convenience: a failed copy must not stop the app. Our own half-made temp copy goes; it holds no data of the user's.
-    rmSync(tmp, { recursive: true, force: true })
+    // The layout is a convenience: a failed copy must not stop the app. The half-made `.copying` folder stays (nothing is deleted); `to` does not
+    // exist, so the next start copies again into it and renames it into place.
     return 'skipped'
   }
 }
