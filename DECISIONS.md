@@ -2823,6 +2823,7 @@ waldo, 2026-12-17: "When there is an issue or PR - it needs to handle it." Since
 | 2197 | Sessions inside the old app during the switch (slice 190, P22) | Until waldo switches to Dozer (M5), `CLAUNES_AGENTS_SESSION=1` and `CLAUNES_AGENTS_APP` count as `DOZER_SESSION` and `DOZER_APP` in CLAUDE.md and `scripts/deploy.sh`. Removed after M5. | The sessions that finish the rename still run inside Claunes Agents 0.31 and must keep the never-quit rule. | waldo, 2026-12-18 |
 | 2198 | Unexpected move error (slice 190, P23) | An unexpected error in steps 5-8 of the data move: exit 78, error box `Dozer did not start`, text `The data folder could not be moved: <reason>. Dozer tries again at the next start.` | A clean stop instead of a crash; every start retries. | waldo, 2026-12-18 |
 | 2199 | Old watch folder exit code (slice 190, P24) | The GitHub watch's refusal of an old `.claunes-watch` that still holds a checkout exits 8 (6 stays 'stub cap reached'); `wt list` and `wt rm` skip that refusal. | 6 was taken, and `wt rm` is the only allowed way to remove a watch checkout. | session for waldo, 2026-12-18 |
+| 2200 | Christmas hat on the upright (slice 195, P1) | The Santa hat sits on the teal upright of the D, like the Sinterklaas mitre, in the sidebar mark and the Dock icon, so the curves of the D stay visible. | At 22 px the old place hid most of the D; it is the first icon users see of Dozer in December. | waldo, 2026-12-18 |
 
 ## Copy link on right-click (slice 192; waldo, 2026-12-17)
 
