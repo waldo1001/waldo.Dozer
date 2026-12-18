@@ -53,7 +53,7 @@ describe('sessionSetupContent: the Assistant flag (F1)', () => {
 })
 
 describe('sessionSetupOptions: the run file (F1)', () => {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-setups-assistant-')))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-setups-assistant-')))
   afterAll(() => rmSync(root, { recursive: true, force: true }))
 
   it('writes a settings file holding "disableClaudeAiConnectors": true and returns its path, never an object', () => {

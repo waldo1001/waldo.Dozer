@@ -2,7 +2,7 @@ import type { CopilotMode } from '../../../shared/contracts'
 import { answerLinkCall, linkToolSpecs, type CodexLinks, type DynamicToolAnswer } from '../codex/linkTools'
 
 /**
- * Slice 83a, B2 and B3.1 (decisions 640, 818 to 827; P1, P2, P3, P13): Claunes' session link tools for a Copilot session, as SDK `tools` of
+ * Slice 83a, B2 and B3.1 (decisions 640, 818 to 827; P1, P2, P3, P13): Dozer' session link tools for a Copilot session, as SDK `tools` of
  * `createSession` and `resumeSession` (`SessionConfigBase.tools`, SDK 1.0.34 types: `Tool { name, description, parameters, skipPermission, handler }`;
  * the SDK runs the handler in the main process when the runtime asks for the tool). [Not verified live: a call of a custom tool was never seen.]
  * Pure: the service behind it is the `CodexLinks` the manager builds (nothing in it is Codex specific) and the instruction text is Codex' too.
@@ -19,7 +19,7 @@ export interface CopilotTool {
   handler: (args: unknown, invocation: { signal?: AbortSignal }) => Promise<CopilotToolResult>
 }
 
-export const LINK_TOOLS_OFF_NOTICE = "Copilot could not load Claunes' session tools; links from this session are off."
+export const LINK_TOOLS_OFF_NOTICE = "Copilot could not load Dozer' session tools; links from this session are off."
 
 /** B2.3: the answer of 78a's `answerToolCall` as the SDK's tool result. */
 export function toToolResult(answer: DynamicToolAnswer): CopilotToolResult {

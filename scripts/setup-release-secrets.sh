@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Puts the release signing + notarization credentials for waldo.Claunes.Agents into the GitHub repository secrets used by
-# .github/workflows/release.yml (repo waldo1001/waldo.Claunes.Agents). Re-run it to rotate the certificate or the API key.
+# Puts the release signing + notarization credentials for waldo.Dozer into the GitHub repository secrets used by
+# .github/workflows/release.yml (repo waldo1001/waldo.Dozer). Re-run it to rotate the certificate or the API key.
 #
 #   scripts/setup-release-secrets.sh <issuer-id> <path/to/AuthKey_KEYID.p8> [repo]
 #
@@ -13,7 +13,7 @@ set -euo pipefail
 unset EXPORT_PASS P12_PASS   # decision 97: a password exported by the calling shell must not survive into any child
 ISSUER=${1:?usage: setup-release-secrets.sh <issuer-id> <AuthKey_KEYID.p8> [repo]}
 P8=${2:?path to AuthKey_KEYID.p8 required}
-REPO=${3:-waldo1001/waldo.Claunes.Agents}
+REPO=${3:-waldo1001/waldo.Dozer}
 OPENSSL=/usr/bin/openssl   # LibreSSL: writes 3DES/SHA1 PKCS#12, which `security import` reliably reads
 
 [[ -f $P8 ]] || { echo "no such file: $P8"; exit 1; }

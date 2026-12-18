@@ -23,7 +23,7 @@ describe('decideNavigation', () => {
   })
 
   it('lets a packaged app reload its own file', () => {
-    const file = 'file:///Applications/Claunes%20Agents.app/Contents/Resources/app.asar/out/renderer/index.html'
+    const file = 'file:///Applications/Dozer.app/Contents/Resources/app.asar/out/renderer/index.html'
     expect(decideNavigation(file + '?fixture=chat', file)).toEqual({ allow: true, openExternal: null })
     expect(decideNavigation('file:///etc/passwd', file)).toEqual({ allow: false, openExternal: null })
   })

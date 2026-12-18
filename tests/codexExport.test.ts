@@ -18,7 +18,7 @@ const profiles = { get: (id: string) => (id === 'px' ? { name: 'Test-On-Codex' }
 
 let base = ''
 beforeAll(() => {
-  base = mkdtempSync(join(tmpdir(), 'claunes-79-'))
+  base = mkdtempSync(join(tmpdir(), 'dozer-79-'))
 })
 afterAll(() => rmSync(base, { recursive: true, force: true }))
 let counter = 0

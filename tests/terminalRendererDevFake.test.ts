@@ -29,7 +29,7 @@ describe('dev fake "script" keyword', () => {
     const text = reply?.type === 'assistant_message' && reply.blocks[0]?.type === 'text' ? reply.blocks[0].text : ''
     const fences = [...text.matchAll(/```(\w*)\n([\s\S]*?)```/g)].map((m) => ({ lang: m[1] || null, body: m[2] ?? '' }))
     expect(fences.map((f) => f.lang)).toEqual(['bash', 'console', 'bash', 'ts'])
-    expect(fences[0]!.body).toContain('echo claunes-run-ok "$CLAUNES_AGENTS_SESSION" && pwd && echo "cfg=$CLAUDE_CONFIG_DIR"')
+    expect(fences[0]!.body).toContain('echo dozer-run-ok "$DOZER_SESSION" && pwd && echo "cfg=$CLAUDE_CONFIG_DIR"')
     expect(commandText('console', fences[1]!.body)).toBe('echo console-ok')
     expect(fences[2]!.body.trim()).toBe('sleep 5')
     expect(fences.map((f) => isRunnableLang(f.lang))).toEqual([true, true, true, false])

@@ -5,7 +5,7 @@ import { useShell } from '../shell/ShellProvider'
 import { AssistantCardView, saveAssistantAccount } from './AssistantCardView'
 import { assistantAccounts } from './model'
 
-/** Slice 152e (E8): the Claunes Assistant card of Settings, after the message suggestions. */
+/** Slice 152e (E8): the Dozer Assistant card of Settings, after the message suggestions. */
 export function AssistantCard(): React.JSX.Element {
   const { state } = useShell()
   const options = useMemo(() => assistantAccounts(state.accounts, state.authByAccount), [state.accounts, state.authByAccount])

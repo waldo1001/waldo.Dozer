@@ -35,7 +35,7 @@ export interface CopilotReplayInput {
   summary: SessionSummary
   /** The live account of the session, or undefined when it is gone: the archive copy is used then. Only a Copilot account is read. */
   account: Account | undefined
-  /** `<CLAUNES_HOME>/archive`. */
+  /** `<DOZER_HOME>/archive`. */
   archiveRoot: string
   /** The limits of the Claude replay by default (`REPLAY_MAX_TOOL_OUTPUT`, `REPLAY_MAX_EVENTS`); the export passes `EXPORT_REPLAY_LIMITS`. */
   limits?: ReplayOptions
@@ -113,7 +113,7 @@ export async function copilotReplay(input: CopilotReplayInput): Promise<ChatEven
     const event = copilotEventLine(raw)
     if (event) events.push(event)
   }
-  // Slice 85a (B6.1, P6, P8): the pictures of the file are shown from Claunes' own folder, and one that is missing there is written once. Nothing is
+  // Slice 85a (B6.1, P6, P8): the pictures of the file are shown from Dozer' own folder, and one that is missing there is written once. Nothing is
   // written into the Copilot home or the archive.
   const root = paths.copilotPictures(summary.accountId ?? '')
   const pictures = createCopilotPictures({ dir: () => (summary.accountId && SESSION_DIR.test(summary.accountId) ? copilotPictureDir(root, summary.copilotSessionId) : null), root })

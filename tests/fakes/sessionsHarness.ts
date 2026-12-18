@@ -1,5 +1,5 @@
 /** Shared setup for the session manager tests: fake SDK, profile stubs, in-memory repository, collected emits. */
-import type { Account, ChatEvent, ClaunesEvents, PermissionRequest, Profile, SessionSummary } from '../../src/shared/contracts'
+import type { Account, ChatEvent, DozerEvents, PermissionRequest, Profile, SessionSummary } from '../../src/shared/contracts'
 import { SessionManager, type SessionManagerDeps } from '../../src/main/sessions/manager'
 import { InMemorySessionRepository } from '../../src/main/sessions/repository'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
@@ -24,7 +24,7 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
     name: 'Test-One',
     color: '#d97757',
     icon: 'T',
-    configDir: '/tmp/claunes-test/p1/claude',
+    configDir: '/tmp/dozer-test/p1/claude',
     accountId: 'a1',
     mcpServerNames: [],
     isDefault: false,
@@ -46,7 +46,7 @@ export function makeAccount(overrides: Partial<Account> = {}): Account {
   return {
     id: 'a1',
     label: 'Test-Account',
-    configDir: '/tmp/claunes-test/accounts/a1/claude',
+    configDir: '/tmp/dozer-test/accounts/a1/claude',
     lastAccountEmail: null,
     lastAuthState: 'logged_in',
     lastAuthCheckedAt: null,
@@ -56,8 +56,8 @@ export function makeAccount(overrides: Partial<Account> = {}): Account {
   }
 }
 
-export const TEST_SOURCE_DIR = '/tmp/claunes-test/source'
-export const testSetupDir = (profileId: string): string => `/tmp/claunes-test/profiles/${profileId}/setup`
+export const TEST_SOURCE_DIR = '/tmp/dozer-test/source'
+export const testSetupDir = (profileId: string): string => `/tmp/dozer-test/profiles/${profileId}/setup`
 
 /**
  * The account and setup half of the manager's deps (decisions 62/63), faked: accounts from a list, JSON files from a
@@ -87,8 +87,8 @@ export function fakeSetupDeps(accounts: Account[] = [makeAccount()], files: Reco
 }
 
 export interface Emitted {
-  event: keyof ClaunesEvents
-  payload: ClaunesEvents[keyof ClaunesEvents]
+  event: keyof DozerEvents
+  payload: DozerEvents[keyof DozerEvents]
 }
 
 /** `extra` (slice 22a, add-only): further manager deps, e.g. `handover`. */
@@ -96,7 +96,7 @@ export function createHarness(profiles: Profile[] = [makeProfile()], accounts: A
   const setup = fakeSetupDeps(accounts)
   const { client, runs } = createFakeSdk()
   // Decision 80: the files that carry settings and MCP configs live in a scratch folder of their own.
-  const runRoot = join(mkdtempSync(join(tmpdir(), 'claunes-harness-run-')), 'run')
+  const runRoot = join(mkdtempSync(join(tmpdir(), 'dozer-harness-run-')), 'run')
   const emitted: Emitted[] = []
   const repository = new InMemorySessionRepository()
   let clock = Date.parse('2026-11-05T12:00:00.000Z')
@@ -117,7 +117,7 @@ export function createHarness(profiles: Profile[] = [makeProfile()], accounts: A
     ...extra
   })
   const events = (sessionId: string): ChatEvent[] =>
-    emitted.filter((e) => e.event === 'session:event' && (e.payload as ClaunesEvents['session:event']).sessionId === sessionId).map((e) => (e.payload as ClaunesEvents['session:event']).event)
+    emitted.filter((e) => e.event === 'session:event' && (e.payload as DozerEvents['session:event']).sessionId === sessionId).map((e) => (e.payload as DozerEvents['session:event']).event)
   const summaries = (sessionId: string): SessionSummary[] =>
     emitted.filter((e) => e.event === 'session:summary' && (e.payload as SessionSummary).id === sessionId).map((e) => e.payload as SessionSummary)
   const requests = (sessionId: string): PermissionRequest[] =>

@@ -251,7 +251,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
   /** A text for a refusal, the same words the attach connection uses (122d). */
   function refusedText(e: Entry, frame: Extract<RemoteFrame, { t: 'refused' }>): string {
     const host = e.host.name
-    if (frame.reason === 'versions differ') return `This ${deps.device ?? 'Mac'} runs Claunes ${deps.appVersion}, ${host} runs ${frame.appVersion}. Update both to the same version.`
+    if (frame.reason === 'versions differ') return `This ${deps.device ?? 'Mac'} runs Dozer ${deps.appVersion}, ${host} runs ${frame.appVersion}. Update both to the same version.`
     if (frame.reason === 'too many clients') return `${host} already has 4 computers attached.`
     return deps.testCopy ? `${host} is not a test copy.` : `${host} is a test copy.`
   }
@@ -476,7 +476,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
     c.phase = 'live'
     e.failures = 0
     e.sessions = new Map()
-    for (const s of value.sessions) if (isSummary(s) && s.origin === 'claunes' && s.status !== 'done') e.sessions.set(s.id, s)
+    for (const s of value.sessions) if (isSummary(s) && s.origin === 'dozer' && s.status !== 'done') e.sessions.set(s.id, s)
     e.baseMore = typeof value.more === 'number' && value.more > 0 ? Math.floor(value.more) : 0
     e.state = 'open'
     e.known = new Set(e.sessions.keys())
@@ -489,7 +489,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
   }
 
   function applySummary(e: Entry, next: SessionSummary, notify = true): void {
-    if (next.origin !== 'claunes') return
+    if (next.origin !== 'dozer') return
     const previous = e.sessions.get(next.id)
     // A session the list did not hold came out of the host's cut: it is no longer counted in `more` (once per id).
     if (!e.known.has(next.id)) {

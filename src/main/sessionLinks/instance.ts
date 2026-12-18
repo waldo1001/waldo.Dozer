@@ -68,7 +68,7 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
       for (const id of findSessionLinks(text)) {
         if (id === reader.id) continue
         const target = deps.getSummary(id)
-        if (!target || target.origin !== 'claunes') continue
+        if (!target || target.origin !== 'dozer') continue
         const isNew = deps.grants.add(reader.id, id, new Date(now()).toISOString())
         if (isNew) deps.brainChanged?.()
         out.push({ target, isNew })

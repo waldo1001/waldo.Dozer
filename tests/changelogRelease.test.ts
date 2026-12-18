@@ -12,7 +12,7 @@ afterEach(() => {
 })
 
 const FIXTURE = [
-  '# What is new in Claunes Agents',
+  '# What is new in Dozer',
   '',
   '## Unreleased',
   '',
@@ -78,7 +78,7 @@ describe('scripts/changelog-release.mjs', () => {
   })
 
   it('exits 1 for a missing file', () => {
-    const d = mkdtempSync(join(tmpdir(), 'claunes-chlog-'))
+    const d = mkdtempSync(join(tmpdir(), 'dozer-chlog-'))
     dirs.push(d)
     const r = run([d, '1.2.3', '2026-01-02'])
     expect(r.status).toBe(1)
@@ -86,7 +86,7 @@ describe('scripts/changelog-release.mjs', () => {
   })
 
   it('rewrites the file on the happy path and prints the line', () => {
-    const d = mkdtempSync(join(tmpdir(), 'claunes-chlog-'))
+    const d = mkdtempSync(join(tmpdir(), 'dozer-chlog-'))
     dirs.push(d)
     writeFileSync(join(d, 'CHANGELOG.md'), FIXTURE)
     const r = run([d, '1.2.3', '2026-01-02'])

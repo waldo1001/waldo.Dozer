@@ -10,7 +10,7 @@ import { PLUGIN_ID, readJsonFile } from '../setups/options'
 
 /**
  * Slice 19c (decisions 62, 63, 69, 80, 115, 116): marketplace plugins of one ACCOUNT. Every change is made by `claude plugin ...` itself, run with
- * `CLAUDE_CONFIG_DIR` = the account's config dir: only `claude` writes there, Claunes only reads `installed_plugins.json`, `known_marketplaces.json`
+ * `CLAUDE_CONFIG_DIR` = the account's config dir: only `claude` writes there, Dozer only reads `installed_plugins.json`, `known_marketplaces.json`
  * and `settings.json` (no network, no CLI call for a listing). The facts behind every line are in `docs/SDK-FACTS.md`, "Account extensions (slice 19a)".
  *
  * Rules kept here: the env is `buildSessionEnv()` (it scrubs `CLAUDECODE*`; otherwise `--accept-command` is ignored); `--json` on every command and the
@@ -118,7 +118,7 @@ export interface AccountPluginsDeps {
   loginShellPath?: () => Promise<string | undefined>
   readJson?: (path: string) => unknown
   /**
-   * The working folder of every command: an empty folder of Claunes (created 0700), never the cwd of the app. `claude` reads project settings from its cwd,
+   * The working folder of every command: an empty folder of Dozer (created 0700), never the cwd of the app. `claude` reads project settings from its cwd,
    * and `plugin list` would show them.
    */
   neutralCwd: string

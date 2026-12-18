@@ -9,7 +9,7 @@ import { makeAccount } from './fakes/sessionsHarness'
 
 // Slice 70a, B3: the Copilot client of an account and the check. No runtime, no browser, no port.
 const NOW = new Date('2026-11-15T10:00:00.000Z')
-const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot' })
+const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot' })
 const USER = { isAuthenticated: true, authType: 'user', host: 'https://github.com', login: 'waldo' }
 
 describe('copilotStatusOf (B3.4)', () => {
@@ -135,8 +135,8 @@ describe('connection (B3.1, B3.2)', () => {
   let home: string
   let env: NodeJS.ProcessEnv
   beforeEach(() => {
-    home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-copilot-conn-')))
-    env = { CLAUNES_HOME: home }
+    home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-copilot-conn-')))
+    env = { DOZER_HOME: home }
   })
   afterEach(() => rmSync(home, { recursive: true, force: true }))
   const own = (id = 'k9') => makeAccount({ id, label: 'Test-Own', configDir: join(home, 'accounts', id, 'copilot'), provider: 'copilot' })

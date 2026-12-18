@@ -157,7 +157,7 @@ export function SettingsScreen(): React.JSX.Element {
       <header className="screen-head">
         <div className="screen-title">
           <h1>Settings</h1>
-          <p className="muted">{diagnostics ? `Claunes Agents ${diagnostics.appVersion}, Electron ${diagnostics.electron}` : 'Checking…'}</p>
+          <p className="muted">{diagnostics ? `Dozer ${diagnostics.appVersion}, Electron ${diagnostics.electron}` : 'Checking…'}</p>
         </div>
       </header>
       <ProfilesCard />

@@ -3,7 +3,7 @@ import { basename, dirname } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { createGunzip } from 'node:zlib'
 import type { SessionOrigin, SessionSummary, TitleSource } from '../../../shared/contracts'
-import type { ClaunesDb } from '../../db/database'
+import type { DozerDb } from '../../db/database'
 import { makeSessionsRepo } from '../../db/repositories'
 import { mapLegacy, type LegacyOption } from '../../platform/legacyPath'
 import { SESSION_DIR } from '../copy/copilotLayout'
@@ -46,7 +46,7 @@ export interface IndexOptions {
   onSlice?: (ms: number) => void
   /** Checked after every committed slice; the pass ends there (progress is saved) when it says true. */
   shouldStop?: () => boolean
-  /** Slice 190c (P1): a folder the transcript names under `~/.claunes` is stored as `~/.dozer/...` while `~/.claunes` is the link. Absent: as written. Wired by slice 190e. */
+  /** Slice 190c (P1): a folder the transcript names under `~/.claunes` is stored as `~/.dozer/...` while `~/.claunes` is the link. Absent: as written. Wired in `src/main/index.ts`. */
   legacy?: LegacyOption
 }
 
@@ -96,13 +96,13 @@ function withLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
 }
 
 /** Drops the whole index (a schema or redaction change). The caller re-queues every source. */
-export function resetIndex(cdb: ClaunesDb): void {
+export function resetIndex(cdb: DozerDb): void {
   cdb.transaction(() => {
     cdb.db.exec('DELETE FROM session_fts; DELETE FROM index_state;')
   })
 }
 
-export function indexFile(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions = {}): Promise<IndexResult> {
+export function indexFile(cdb: DozerDb, target: IndexTarget, options: IndexOptions = {}): Promise<IndexResult> {
   return withLock(target.sourcePath, () => run(cdb, target, options))
 }
 
@@ -127,13 +127,13 @@ async function* readFrom(path: string, start: number, gz: boolean): AsyncGenerat
   }
 }
 
-async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): Promise<IndexResult> {
+async function run(cdb: DozerDb, target: IndexTarget, options: IndexOptions): Promise<IndexResult> {
   const { db } = cdb
   const sliceMs = options.sliceMs ?? DEFAULT_SLICE_MS
   const yieldFn = options.yield ?? yieldLoop
   const maxLine = options.maxLineBytes ?? DEFAULT_MAX_LINE
   const sessions = makeSessionsRepo(cdb)
-  // Slice 77a (B2.3): a rollout of a thread Claunes knows indexes into that session; an unknown thread is `codex-<thread id>`.
+  // Slice 77a (B2.3): a rollout of a thread Dozer knows indexes into that session; an unknown thread is `codex-<thread id>`.
   const threadId = target.layout === 'codex' ? rolloutThreadId(basename(target.archivePath)) : null
   // Slice 80a (B2.3): the same for the events.jsonl of a Copilot session folder (the folder name is the Copilot session id).
   const folder = target.layout === 'copilot' ? basename(dirname(target.archivePath)) : ''
@@ -197,7 +197,7 @@ async function run(cdb: ClaunesDb, target: IndexTarget, options: IndexOptions): 
     const delta = parser.take()
     cdb.transaction(() => {
       const existing = sessions.get(sessionId)
-      const liveRow = existing?.origin === 'claunes' ? existing : undefined
+      const liveRow = existing?.origin === 'dozer' ? existing : undefined
       const base = mergeExisting ? existing : undefined
       let title = ''
       if (liveRow) {
@@ -358,14 +358,14 @@ function composeSession(sessionId: string, target: IndexTarget, base: SessionSum
   const origin: SessionOrigin = base?.origin ?? (target.attribution === 'mixed' ? 'import' : 'external')
   return {
     id: sessionId,
-    // A session Claunes started keeps its profile; a transcript from outside has only the root it was found in.
+    // A session Dozer started keeps its profile; a transcript from outside has only the root it was found in.
     profileId: base?.profileId || target.profileId,
     accountId: base?.accountId ?? target.accountId ?? target.profileId,
     projectPath: base?.projectPath || mapLegacy(d.cwd, legacy) || '',
     title,
     titleSource,
     origin,
-    // Decisions 27/28: sessions from outside Claunes are archive-only; 'done' keeps them out of the live tree and Needs me.
+    // Decisions 27/28: sessions from outside Dozer are archive-only; 'done' keeps them out of the live tree and Needs me.
     status: base?.status ?? 'done',
     waitingKind: base?.waitingKind ?? null,
     unread: base?.unread ?? false,

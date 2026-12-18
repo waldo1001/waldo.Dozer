@@ -34,7 +34,7 @@ import { createRunFiles } from '../src/main/setups/runFiles'
 
 const root = resolve(process.argv[2] ?? '')
 if (!process.argv[2]) throw new Error('usage: probe-argv-secrets <scratch-folder>')
-for (const real of [join(homedir(), '.claude'), join(homedir(), '.claunes')]) {
+for (const real of [join(homedir(), '.claude'), join(homedir(), '.dozer')]) {
   if (root === real || root.startsWith(real + sep) || real.startsWith(root + sep)) throw new Error(`refusing to use ${root}: it overlaps ${real}`)
 }
 rmSync(root, { recursive: true, force: true })
@@ -42,8 +42,8 @@ rmSync(root, { recursive: true, force: true })
 const source = join(root, 'source') // stands in for ~/.claude
 const account = join(root, 'account')
 const home = join(root, 'home')
-const claunesHome = join(root, 'claunes-home')
-const runRoot = join(claunesHome, 'run')
+const dozerHome = join(root, 'dozer-home')
+const runRoot = join(dozerHome, 'run')
 const cwd = join(root, 'cwd')
 const bin = join(process.cwd(), 'node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude')
 const SECRET_MCP = 'FAKE-SECRET-MCP-ENV-123'
@@ -54,7 +54,7 @@ const write = (path: string, text: string): void => {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, text)
 }
-for (const d of [home, cwd, claunesHome, account]) mkdirSync(d, { recursive: true })
+for (const d of [home, cwd, dozerHome, account]) mkdirSync(d, { recursive: true })
 
 // A STUB `security` first on the child's PATH (decision 114, like `makeFixture` in probe-panel-common.ts). The CLI runs `security` through PATH for its
 // secure storage; the stub exits 44 (item not found) and logs the sub-command only (`$1`), so the real keychain is never called. The child PATH is
@@ -68,8 +68,8 @@ chmodSync(join(stubs, 'security'), 0o755)
 const childBase = { HOME: home, PATH: `${stubs}:/usr/bin:/bin` }
 const childEnv = buildSessionEnv({ base: childBase, configDir: account })
 if (!existsSync(join(stubs, 'security')) || (childEnv['PATH'] ?? '').split(':')[0] !== stubs) {
-  // Always fatal; stated for a Claunes session (CLAUNES_AGENTS_SESSION=1) as well: there the real keychain belongs to the running app.
-  console.error(`refusing: the stub security is not in place and first on the child PATH${process.env['CLAUNES_AGENTS_SESSION'] === '1' ? ' (this runs inside a Claunes session)' : ''}`)
+  // Always fatal; stated for a Dozer session (DOZER_SESSION=1) as well: there the real keychain belongs to the running app.
+  console.error(`refusing: the stub security is not in place and first on the child PATH${process.env['DOZER_SESSION'] === '1' ? ' (this runs inside a Dozer session)' : ''}`)
   process.exit(1)
 }
 const stubCalls = (): number => (existsSync(stubLog) ? readFileSync(stubLog, 'utf8').split('\n').filter(Boolean).length : 0)
@@ -112,7 +112,7 @@ const mcpConfigs = {
 }
 
 const profile = { id: 'probe-profile', sharedItems: ['skills', 'commands', 'plugins', 'settings.json'] as ('skills' | 'commands' | 'plugins' | 'settings.json')[], telemetryEnabled: false, mcpServerNames: ['probe-mcp', 'probe-http'] }
-const setupDir = ensureSetupDir({ id: profile.id, sharedItems: [...profile.sharedItems] }, source, { CLAUNES_HOME: claunesHome })
+const setupDir = ensureSetupDir({ id: profile.id, sharedItems: [...profile.sharedItems] }, source, { DOZER_HOME: dozerHome })
 const content = {
   profile,
   account: { id: 'probe-account', configDir: account },

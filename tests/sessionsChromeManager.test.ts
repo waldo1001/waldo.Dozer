@@ -23,7 +23,7 @@ afterEach(() => {
 })
 
 function setup(opts: { chromeEnabled?: boolean; extra?: Partial<SessionManagerDeps> } = {}) {
-  const chat = join(realpathSync(mkdtempSync(join(tmpdir(), 'claunes-chrome-mgr-'))), 'chat-cwd')
+  const chat = join(realpathSync(mkdtempSync(join(tmpdir(), 'dozer-chrome-mgr-'))), 'chat-cwd')
   mkdirSync(chat)
   const profile = makeProfile({ id: 'p1', chromeEnabled: opts.chromeEnabled ?? true, mcpServerNames: ['srv'] })
   const account = makeAccount({ id: 'a1', lastAccountEmail: EMAIL })

@@ -17,7 +17,7 @@ afterEach(async () => {
 })
 
 const tmp = (): string => {
-  const dir = mkdtempSync('/tmp/claunes-rs-')
+  const dir = mkdtempSync('/tmp/dozer-rs-')
   folders.push(dir)
   return dir
 }

@@ -6,7 +6,7 @@ import { OpenSessionLinkContext, sessionLinkAnchor } from '../src/renderer/src/s
 import { remarkSessionLinks } from '../src/renderer/src/sessionLinks/remarkSessionLinks'
 
 const ID = '0a1b2c3d-0000-4000-8000-000000000001'
-const LINK = `claunes://session/${ID}`
+const LINK = `dozer://session/${ID}`
 
 function html(text: string, withContext = true): string {
   const md = createElement(Markdown, { text })
@@ -51,8 +51,8 @@ describe('session links in Markdown (48b)', () => {
     expect(web).toContain('target="_blank"')
   })
   it('an uppercase or short id is not a link', () => {
-    expect(html('claunes://session/ABC')).not.toContain('<a ')
-    expect(html(`claunes://session/${ID.toUpperCase()}`)).not.toContain('<a ')
+    expect(html('dozer://session/ABC')).not.toContain('<a ')
+    expect(html(`dozer://session/${ID.toUpperCase()}`)).not.toContain('<a ')
   })
 })
 

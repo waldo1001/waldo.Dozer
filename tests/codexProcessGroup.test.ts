@@ -24,7 +24,7 @@ async function gone(pid: number, ms = 5000): Promise<boolean> {
 }
 
 function startFake(script: string) {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-codex-group-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-codex-group-'))
   const file = join(dir, 'server.js')
   writeFileSync(file, script)
   const server = startCodexServer({ binary: process.execPath, args: [file], env: { CODEX_HOME: dir, PATH: '/usr/bin:/bin', ELECTRON_RUN_AS_NODE: '1' }, cwd: dir })

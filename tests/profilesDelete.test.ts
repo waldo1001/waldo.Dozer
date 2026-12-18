@@ -14,8 +14,8 @@ const trash = async (p: string) => {
 }
 
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-delete-')))
-  env = { CLAUNES_HOME: home }
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-delete-')))
+  env = { DOZER_HOME: home }
   store = new ProfileStore(join(home, 'profiles.json'), { env, sourceDir: join(home, 'fake-dot-claude') })
   trashed.length = 0
 })
@@ -103,7 +103,7 @@ describe('deleteAccount (decision 62)', () => {
     expect(trashed).toEqual([join(home, 'accounts', a.id)])
   })
 
-  it('refuses a config dir outside the Claunes home', async () => {
+  it('refuses a config dir outside the Dozer home', async () => {
     const a = store.createAccount({ label: 'Test-Acc' })
     ;(store as unknown as { data: { accounts: Array<{ configDir: string }> } }).data.accounts[0]!.configDir = join(tmpdir(), 'somewhere-real')
     await expect(deleteAccount(a.id, accountDeps())).rejects.toThrow(/outside/i)

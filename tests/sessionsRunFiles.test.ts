@@ -40,7 +40,7 @@ describe('a session start', () => {
   it('the bare resume of a session whose profile is gone keeps the telemetry override off the command line too', async () => {
     const h = secretHarness()
     h.repository.upsert({
-      id: 'old-1', profileId: 'gone', accountId: 'a1', projectPath: '/tmp/project', title: 'Old', titleSource: 'first_message', origin: 'claunes', status: 'interrupted',
+      id: 'old-1', profileId: 'gone', accountId: 'a1', projectPath: '/tmp/project', title: 'Old', titleSource: 'first_message', origin: 'dozer', status: 'interrupted',
       waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-11-05T09:00:00.000Z', endedAt: null, turns: 1
     })
     await h.manager.send('old-1', 'continue')
@@ -95,12 +95,12 @@ describe('the files are removed when the process ends', () => {
 })
 
 describe('the title run', () => {
-  const base = (sdk: ReturnType<typeof createFakeSdk>['client'], runFiles = createRunFiles({ root: join(mkdtempSync(join(tmpdir(), 'claunes-title-run-')), 'run') })) => ({
+  const base = (sdk: ReturnType<typeof createFakeSdk>['client'], runFiles = createRunFiles({ root: join(mkdtempSync(join(tmpdir(), 'dozer-title-run-')), 'run') })) => ({
     sdk, profile: makeProfile({ telemetryEnabled: false }), account: makeAccount(), claudePath: '/opt/claude', projectPath: '/work/p', loginShellPath: async () => '/usr/bin', runFiles
   })
 
   it('gets its telemetry override as a file path, and the file is gone afterwards', async () => {
-    const root = join(mkdtempSync(join(tmpdir(), 'claunes-title-run-')), 'run')
+    const root = join(mkdtempSync(join(tmpdir(), 'dozer-title-run-')), 'run')
     const { client, runs } = createFakeSdk()
     const pending = generateTitle(base(client, createRunFiles({ root })), 'Fix the build', 'Done.')
     await vi.waitFor(() => expect(runs).toHaveLength(1))
@@ -116,7 +116,7 @@ describe('the title run', () => {
   })
 
   it('cleans up when the SDK throws', async () => {
-    const root = join(mkdtempSync(join(tmpdir(), 'claunes-title-run-')), 'run')
+    const root = join(mkdtempSync(join(tmpdir(), 'dozer-title-run-')), 'run')
     const throwing = { start: () => { throw new Error('spawn failed') } }
     expect(await generateTitle(base(throwing, createRunFiles({ root })), 'a', 'b')).toBeNull()
     expect(existsSync(root) ? readdirSync(root) : []).toEqual([])

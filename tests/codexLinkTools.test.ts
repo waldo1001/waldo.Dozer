@@ -6,7 +6,7 @@ import { translateItem } from '../src/main/sessions/codex/translate'
 import type { ChatEvent } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
 
-// Slice 78a, B2: Claunes' link tools as Codex dynamic tools ([not verified live], CODEX-FACTS). Pure: no process, no fake.
+// Slice 78a, B2: Dozer' link tools as Codex dynamic tools ([not verified live], CODEX-FACTS). Pure: no process, no fake.
 const deps = (over: Partial<Parameters<typeof answerToolCall>[1]> = {}): Parameters<typeof answerToolCall>[1] => ({
   read: async () => ({ text: 'read text', isError: false }),
   wait: async () => ({ text: 'wait text', isError: false }),
@@ -32,7 +32,7 @@ describe('linkToolSpecs and linkInstruction', () => {
   })
 
   it('the instruction names the link form; start_session only when nesting is on', () => {
-    expect(linkInstruction({ nest: true })).toContain('claunes://session/<id>')
+    expect(linkInstruction({ nest: true })).toContain('dozer://session/<id>')
     expect(linkInstruction({ nest: true })).toContain('start_session')
     expect(linkInstruction({ nest: false })).toContain('wait_for_session')
     expect(linkInstruction({ nest: false })).not.toContain('start_session')
@@ -42,18 +42,18 @@ describe('linkToolSpecs and linkInstruction', () => {
 describe('answerToolCall (B2.2)', () => {
   it('read_session calls read with the link and the cursor and answers one inputText', async () => {
     const seen: unknown[] = []
-    const out = await answerToolCall(call('read_session', { link: 'claunes://session/x', after: 3 }), deps({ read: async (link, opts) => (seen.push([link, opts]), { text: 'the read', isError: false }) }))
+    const out = await answerToolCall(call('read_session', { link: 'dozer://session/x', after: 3 }), deps({ read: async (link, opts) => (seen.push([link, opts]), { text: 'the read', isError: false }) }))
     expect(out).toEqual({ contentItems: [{ type: 'inputText', text: 'the read' }], success: true })
-    expect(seen).toEqual([['claunes://session/x', { after: 3 }]])
+    expect(seen).toEqual([['dozer://session/x', { after: 3 }]])
   })
 
   it('an error answer gives success: false', async () => {
-    const out = await answerToolCall(call('read_session', { link: 'claunes://session/x' }), deps({ read: async () => ({ text: 'no access', isError: true }) }))
+    const out = await answerToolCall(call('read_session', { link: 'dozer://session/x' }), deps({ read: async () => ({ text: 'no access', isError: true }) }))
     expect(out).toEqual({ contentItems: [{ type: 'inputText', text: 'no access' }], success: false })
   })
 
   it('wait_for_session and start_session call their deps', async () => {
-    expect(await answerToolCall(call('wait_for_session', { link: 'claunes://session/y' }), deps())).toEqual({ contentItems: [{ type: 'inputText', text: 'wait text' }], success: true })
+    expect(await answerToolCall(call('wait_for_session', { link: 'dozer://session/y' }), deps())).toEqual({ contentItems: [{ type: 'inputText', text: 'wait text' }], success: true })
     const started: unknown[] = []
     const out = await answerToolCall(call('start_session', { title: 'Fix', prompt: 'do it' }), deps({ start: async (t, p) => (started.push([t, p]), { text: 'started', isError: false }) }))
     expect(out).toEqual({ contentItems: [{ type: 'inputText', text: 'started' }], success: true })
@@ -61,7 +61,7 @@ describe('answerToolCall (B2.2)', () => {
   })
 
   it('an unknown tool answers the B2.2 text', async () => {
-    expect(await answerToolCall(call('rm_rf', {}), deps())).toEqual({ contentItems: [{ type: 'inputText', text: 'Claunes has no tool rm_rf.' }], success: false })
+    expect(await answerToolCall(call('rm_rf', {}), deps())).toEqual({ contentItems: [{ type: 'inputText', text: 'Dozer has no tool rm_rf.' }], success: false })
   })
 
   it('arguments of the wrong shape are an error answer, and a throwing dep too, never a throw', async () => {
@@ -70,16 +70,16 @@ describe('answerToolCall (B2.2)', () => {
     expect(bad.contentItems[0]!.text).toContain('link')
     const noStart = await answerToolCall(call('start_session', { title: 'x' }), deps())
     expect(noStart.success).toBe(false)
-    const boom = await answerToolCall(call('wait_for_session', { link: 'claunes://session/y' }), deps({ wait: async () => Promise.reject(new Error('kaput')) }))
+    const boom = await answerToolCall(call('wait_for_session', { link: 'dozer://session/y' }), deps({ wait: async () => Promise.reject(new Error('kaput')) }))
     expect(boom).toEqual({ contentItems: [{ type: 'inputText', text: 'kaput' }], success: false })
   })
 })
 
 describe('B2.5: a dynamicToolCall item', () => {
-  const item = (extra: Record<string, unknown>) => ({ type: 'dynamicToolCall', id: 'dt-1', namespace: null, tool: 'read_session', arguments: { link: 'claunes://session/x' }, status: 'inProgress', contentItems: null, success: null, ...extra })
+  const item = (extra: Record<string, unknown>) => ({ type: 'dynamicToolCall', id: 'dt-1', namespace: null, tool: 'read_session', arguments: { link: 'dozer://session/x' }, status: 'inProgress', contentItems: null, success: null, ...extra })
 
-  it('started shows a ClaunesLink tool use with the tool and the link', () => {
-    expect(translateItem(item({}) as never, 'started')).toMatchObject([{ type: 'assistant_message', messageId: 'dt-1', blocks: [{ type: 'tool_use', id: 'dt-1', name: 'ClaunesLink', input: { tool: 'read_session', link: 'claunes://session/x' } }] }])
+  it('started shows a DozerLink tool use with the tool and the link', () => {
+    expect(translateItem(item({}) as never, 'started')).toMatchObject([{ type: 'assistant_message', messageId: 'dt-1', blocks: [{ type: 'tool_use', id: 'dt-1', name: 'DozerLink', input: { tool: 'read_session', link: 'dozer://session/x' } }] }])
     const nested = translateItem(item({ tool: 'start_session', arguments: { title: 'Fix', prompt: 'a'.repeat(900) } }) as never, 'started')
     expect(nested[0]).toMatchObject({ blocks: [{ input: { tool: 'start_session', title: 'Fix' } }] })
     expect(JSON.stringify(nested[0])).not.toContain('aaaa') // the prompt is not part of the card input
@@ -95,7 +95,7 @@ describe('B2.5: a dynamicToolCall item', () => {
   })
 
   it('a link longer than 300 characters is cut in the card input', () => {
-    const out = translateItem(item({ arguments: { link: 'claunes://session/' + 'b'.repeat(500) } }) as never, 'started')
+    const out = translateItem(item({ arguments: { link: 'dozer://session/' + 'b'.repeat(500) } }) as never, 'started')
     const input = (out[0] as unknown as { blocks: Array<{ input: { link: string } }> }).blocks[0]!.input
     expect(input.link).toHaveLength(300)
   })

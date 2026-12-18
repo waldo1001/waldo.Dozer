@@ -11,8 +11,8 @@ let store: ProfileStore
 const status: AccountStatus = { state: 'needs_login', email: null, organization: null, subscriptionType: null, checkedAt: '2026-11-05T10:00:00.000Z', accountChanged: false, warnings: [] }
 
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-acc-api-')))
-  store = new ProfileStore(join(home, 'profiles.json'), { env: { CLAUNES_HOME: home } })
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-acc-api-')))
+  store = new ProfileStore(join(home, 'profiles.json'), { env: { DOZER_HOME: home } })
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
@@ -33,7 +33,7 @@ function api(overrides: { busy?: boolean } = {}) {
     isBusy: () => overrides.busy ?? false,
     trash: async (p) => void trashed.push(p),
     mcpServers: () => mcp,
-    env: { CLAUNES_HOME: home }
+    env: { DOZER_HOME: home }
   })
   return { accounts, auth, trashed, mcp }
 }

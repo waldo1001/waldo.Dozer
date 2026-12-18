@@ -7,14 +7,14 @@ import { deleteAccount } from '../src/main/profiles/delete'
 import { ProfileStore } from '../src/main/profiles/store'
 import { isCodexAccount, providerOf } from '../src/shared/provider'
 
-// Slice 66a, B1, B2, B8: the provider of an account. Temp CLAUNES_HOME only; nothing starts.
+// Slice 66a, B1, B2, B8: the provider of an account. Temp DOZER_HOME only; nothing starts.
 let home: string
 let env: NodeJS.ProcessEnv
 let file: string
 
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-provider-')))
-  env = { CLAUNES_HOME: home }
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-provider-')))
+  env = { DOZER_HOME: home }
   file = join(home, 'profiles.json')
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))

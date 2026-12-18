@@ -4,7 +4,7 @@ import type { PanelState, PanelTab } from './panelState'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import './panel.css'
 
-const PANEL_EVENT = 'claunes:panel-state'
+const PANEL_EVENT = 'dozer:panel-state'
 interface PanelBroadcast {
   from: object
   state: PanelState
@@ -31,7 +31,7 @@ export interface PanelController {
 }
 
 /**
- * State and behaviour of the right panel frame (slice 24b, B9.1, P1, P2): persisted in `claunes.panel`, Cmd+\ toggles it, the narrow rule
+ * State and behaviour of the right panel frame (slice 24b, B9.1, P1, P2): persisted in `dozer.panel`, Cmd+\ toggles it, the narrow rule
  * hides it when the session view (`containerRef`) is too small for chat and panel. `shortcuts.ts` is not touched: the listener is here.
  */
 export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enabled: boolean, shortcutsActive = true): PanelController {
@@ -54,7 +54,7 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
     latest.current = { ...latest.current, state: next }
     setState(next)
     if (persist) savePanelState(next)
-    // Slice 21b: `claunes.panel` is one global state, so every mounted pane follows (the sender ignores its own event).
+    // Slice 21b: `dozer.panel` is one global state, so every mounted pane follows (the sender ignores its own event).
     window.dispatchEvent(new CustomEvent<PanelBroadcast>(PANEL_EVENT, { detail: { from: self, state: next } }))
   }, [self])
 

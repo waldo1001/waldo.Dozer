@@ -1,4 +1,4 @@
-import type { Account, AccountId, ClaunesApi, LoginCommandsResult } from '../../shared/contracts'
+import type { Account, AccountId, DozerApi, LoginCommandsResult } from '../../shared/contracts'
 import { AccountServersCorruptError, addAccountServer, listAccountServers, readAccountServerConfigs, removeAccountServer } from '../mcp/accountServers'
 import { LoginCommandsError, loginCommandBlock, toLoginResult } from '../mcp/loginCommands'
 import { log } from '../platform/log'
@@ -20,7 +20,7 @@ export interface ExtensionsApiDeps {
   writeClipboard?: (text: string) => Promise<void> | void
 }
 
-/** Account ids are ids Claunes made (uuids): a path never comes from the renderer, only an id that names a live account. */
+/** Account ids are ids Dozer made (uuids): a path never comes from the renderer, only an id that names a live account. */
 const SAFE_ID = /^[A-Za-z0-9_-]{1,100}$/
 
 /**
@@ -48,7 +48,7 @@ async function electronClipboard(text: string): Promise<void> {
 }
 
 /** The handlers of `api.extensions` (slices 19b and 19c), free of Electron so tests can drive them. */
-export function createExtensionsApi(deps: ExtensionsApiDeps): ClaunesApi['extensions'] {
+export function createExtensionsApi(deps: ExtensionsApiDeps): DozerApi['extensions'] {
   const plugins = deps.plugins
   return {
     mcpServers: async (accountId: AccountId) => listAccountServers(mcpFileOf(deps, accountId)),
@@ -86,7 +86,7 @@ export function createExtensionsApi(deps: ExtensionsApiDeps): ClaunesApi['extens
       try {
         await (deps.writeClipboard ?? electronClipboard)(block.text)
       } catch {
-        return { ok: false, error: 'Claunes could not write to the clipboard.' }
+        return { ok: false, error: 'Dozer could not write to the clipboard.' }
       }
       return { ok: true, secrets: block.secrets }
     }

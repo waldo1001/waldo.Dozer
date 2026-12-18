@@ -7,7 +7,7 @@ export function summary(overrides: Partial<SessionSummary> = {}): SessionSummary
     projectPath: '/work/alpha',
     title: 'A session',
     titleSource: 'first_message',
-    origin: 'claunes',
+    origin: 'dozer',
     status: 'idle',
     waitingKind: null,
     unread: false,

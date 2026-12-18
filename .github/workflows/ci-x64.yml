@@ -4,7 +4,7 @@ name: CI x64
 # Decision 494: no artifact upload (nothing consumed it; ~285 MB per push filled the account's Actions storage).
 # Nothing here signs with a real identity or touches a secret.
 # Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md). The smoke
-# launches the test copy in waldo's GUI session there, on a scratch CLAUNES_HOME, and stops only its own pid.
+# launches the test copy in waldo's GUI session there, on a scratch DOZER_HOME, and stops only its own pid.
 # Slice 53c: runs on Gunter's Intel Mac (self-hosted runner gunter-intel-claunes, label claunes-x64; docs/ci-runner.md).
 # OPTIONAL: its own workflow, so when that runner is offline the check stays pending without blocking the PR or the arm64 CI.
 # Never add "CI x64 / build" to the required checks.

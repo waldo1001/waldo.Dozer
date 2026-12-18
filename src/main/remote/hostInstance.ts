@@ -17,12 +17,12 @@ export function remoteSupported(platform: NodeJS.Platform = process.platform): b
 }
 
 /**
- * B2.2 (P14): a normal copy serves when `remoteHost` is true and ignores CLAUNES_REMOTE_HOST; a test copy serves only with
- * CLAUNES_REMOTE_HOST=1, whatever the setting.
+ * B2.2 (P14): a normal copy serves when `remoteHost` is true and ignores DOZER_REMOTE_HOST; a test copy serves only with
+ * DOZER_REMOTE_HOST=1, whatever the setting.
  */
 export function shouldServe(settings: { remoteHost: boolean }, env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform): boolean {
   if (!remoteSupported(platform)) return false
-  return isTestCopy(env) ? env['CLAUNES_REMOTE_HOST'] === '1' : settings.remoteHost
+  return isTestCopy(env) ? env['DOZER_REMOTE_HOST'] === '1' : settings.remoteHost
 }
 
 let host: RemoteHost | null = null

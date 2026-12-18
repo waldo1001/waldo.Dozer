@@ -64,7 +64,7 @@ describe('the pointer (T12, T13, T14)', () => {
     const { pages, view, tools } = await setup()
     pages.setBounds('s1', 'panel', { x: 0, y: 0, width: 640, height: 500 })
     view.answers.set('Runtime.evaluate', (params: Record<string, unknown>) => {
-      if (String(params['expression']).includes('claunes.pointer')) throw new Error('boom')
+      if (String(params['expression']).includes('dozer.pointer')) throw new Error('boom')
       return { result: {} }
     })
     const start = view.sent.length

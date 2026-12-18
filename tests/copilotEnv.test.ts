@@ -10,7 +10,7 @@ let cacheHome: string
 let homes: string[]
 
 beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), 'claunes-copilot-env-'))
+  tmp = mkdtempSync(join(tmpdir(), 'dozer-copilot-env-'))
   copilotHome = join(tmp, 'copilot')
   cacheHome = join(tmp, 'cache')
   mkdirSync(copilotHome)
@@ -50,8 +50,8 @@ describe('buildCopilotEnv (slice 69a, B2)', () => {
       GH_PROMPT_DISABLED: '1'
     })
     for (const [key, value] of Object.entries(COPILOT_FIXED_ENV)) expect(env[key]).toBe(value)
-    expect(env['CLAUNES_AGENTS_SESSION']).toBe('1')
-    expect(env['CLAUNES_AGENTS_APP']).toBe('/A.app')
+    expect(env['DOZER_SESSION']).toBe('1')
+    expect(env['DOZER_APP']).toBe('/A.app')
     for (const gone of ['FOO', 'GH_TOKEN', 'GITHUB_TOKEN', 'COPILOT_GITHUB_TOKEN', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'CLAUDE_CONFIG_DIR'])
       expect(env).not.toHaveProperty(gone)
   })
@@ -116,8 +116,8 @@ describe('assertCopilotHome', () => {
 
   it('refuses the vendor folders, around and inside, and accepts the neighbours', () => {
     for (const bad of [h('.copilot'), h('.copilot', 'x'), h(), h('.COPILOT'), h('.config', 'gh'), h('Library', 'Caches', 'copilot', 'pkg'), h('.codex', 'y'), h('.claude', 'y')])
-      expect(() => assertCopilotHome(bad, homes), bad).toThrow(/Refusing to run Copilot on .*is not a Claunes Copilot folder/)
-    for (const ok of [h('.claunes', 'accounts', 'a', 'copilot'), h('.claunes', 'copilot-cache'), h('.copilot2')])
+      expect(() => assertCopilotHome(bad, homes), bad).toThrow(/Refusing to run Copilot on .*is not a Dozer Copilot folder/)
+    for (const ok of [h('.dozer', 'accounts', 'a', 'copilot'), h('.dozer', 'copilot-cache'), h('.copilot2')])
       expect(() => assertCopilotHome(ok, homes), ok).not.toThrow()
   })
 

@@ -119,7 +119,7 @@ describe('remote client, lost connection (122f, B6.1, B6.2)', () => {
       state: 'failed',
       showsHost: false,
       hostId: null,
-      error: 'This Mac runs Claunes 0.1.0, Mini runs 0.2.0. Update both to the same version.'
+      error: 'This Mac runs Dozer 0.1.0, Mini runs 0.2.0. Update both to the same version.'
     })
     expect(s.saved[s.saved.length - 1]).toBeNull()
     expect(s.onSwitch).toHaveBeenCalledTimes(2) // the window goes back to this Mac

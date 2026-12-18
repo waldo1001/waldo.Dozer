@@ -3,7 +3,7 @@ import { isInside } from './approvals'
 
 /**
  * Slice 82b, B4 (P10, P12, P17): the skills Copilot reports (`session.rpc.skills.list`) as rows of the `/` menu, the names of its built-in
- * slash commands (never run from Claunes), and the slash token of a message.
+ * slash commands (never run from Dozer), and the slash token of a message.
  */
 export const GROUP_YOURS = 'Your skills'
 export const GROUP_PROJECT = 'Project skills'
@@ -11,9 +11,9 @@ export const GROUP_COPILOT = 'Copilot skills'
 const GROUP_ORDER = [GROUP_YOURS, GROUP_PROJECT, GROUP_COPILOT]
 
 export const SKILLS_AFTER_FIRST_MESSAGE_COPILOT = 'Skills appear after the first message.'
-export const builtinRefusedText = (name: string): string => `Copilot's own /${name} command does not run in Claunes.`
-export const oauthHintText = (server: string): string => `MCP server ${server} needs a login, which Claunes cannot do for Copilot yet; its tools will fail until then.`
-export const needsWindowText = (name: string): string => `Copilot's /${name} needs a window Claunes does not have; nothing was run.`
+export const builtinRefusedText = (name: string): string => `Copilot's own /${name} command does not run in Dozer.`
+export const oauthHintText = (server: string): string => `MCP server ${server} needs a login, which Dozer cannot do for Copilot yet; its tools will fail until then.`
+export const needsWindowText = (name: string): string => `Copilot's /${name} needs a window Dozer does not have; nothing was run.`
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 

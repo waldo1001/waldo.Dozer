@@ -28,7 +28,7 @@ import { codeBlockOf, RunScriptContext, StreamingContext } from './runScript'
  * - links never navigate the app window: http(s) links carry target="_blank", which the main process turns into
  *   shell.openExternal (setWindowOpenHandler); any other link kind is inert (a click is swallowed);
  * - a right-click on an http(s) or session link offers Copy link (slice 192); it writes to the clipboard only on a click, never on render;
- * - a session link `claunes://session/<id>` (slice 48b) survives `urlTransform` and is clickable only where `OpenSessionLinkContext` is set; it only selects a session.
+ * - a session link `dozer://session/<id>` (slice 48b) survives `urlTransform` and is clickable only where `OpenSessionLinkContext` is set; it only selects a session.
  */
 /** A fenced block: a Copy button on every non-empty block, plus a Run button on shell blocks of a live session. */
 function CodeBlock({ node, children }: { node: unknown; children: React.ReactNode }): React.JSX.Element {

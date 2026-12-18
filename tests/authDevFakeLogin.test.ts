@@ -3,7 +3,7 @@ import { createFakeLoginCli } from '../src/main/auth/devFakeLogin'
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-describe('dev fake login (CLAUNES_FAKE_LOGIN=1)', () => {
+describe('dev fake login (DOZER_FAKE_LOGIN=1)', () => {
   it('prints a URL and the paste prompt, waits for a line on stdin, then exits 0 and echoes it', async () => {
     const cli = createFakeLoginCli({ run: async () => ({ code: 0, stdout: '', stderr: '' }), start: () => { throw new Error('real start') } })
     const child = cli.start(['auth', 'login', '--claudeai'], { PATH: process.env['PATH'] ?? '' })

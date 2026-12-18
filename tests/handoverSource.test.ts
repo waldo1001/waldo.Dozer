@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { makeArchiveFilesRepo } from '../src/main/db/repositories'
 import { archiveFilesForSession, locateHandoverSource, type ArchiveFileForHandover } from '../src/main/handover/source'
 
@@ -12,7 +12,7 @@ const T1 = '2026-11-01T10:00:00.000Z'
 const T2 = '2026-11-02T10:00:00.000Z'
 let root: string
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'claunes-handover-source-'))
+  root = mkdtempSync(join(tmpdir(), 'dozer-handover-source-'))
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
@@ -138,11 +138,11 @@ describe('locateHandoverSource: the archive', () => {
 })
 
 describe('archiveFilesForSession', () => {
-  let cdb: ClaunesDb
+  let cdb: DozerDb
   afterEach(() => cdb?.close())
 
   it('returns only rows of the given session AND account', () => {
-    cdb = openDatabase(join(root, 'claunes.db'))
+    cdb = openDatabase(join(root, 'dozer.db'))
     const repo = makeArchiveFilesRepo(cdb)
     const row = (sessionId: string, accountId: string, sourcePath: string, version = 1) => ({
       sessionId, profileId: accountId, accountId, sourcePath, archivePath: `/arch/${sourcePath}.${version}`, version, bytesCopied: 1, sourceSize: 1, sourceMtime: '2026-11-05T10:00:00.000Z', compressed: false, copiedAt: '2026-11-05T10:00:00.000Z'

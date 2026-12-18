@@ -34,6 +34,6 @@ describe('resumeState for a chat (B20, P15)', () => {
     expect(state.kind === 'disabled' && state.reason).toMatch(/account/i)
   })
   it('an open chat answers open', () => {
-    expect(resumeState(hit(), [makeProfile({ id: 'p', accountId: 'a1' })], accounts, [{ id: 'c1', origin: 'claunes' } as SessionSummary], FOLDER)).toEqual({ kind: 'open', sessionId: 'c1' })
+    expect(resumeState(hit(), [makeProfile({ id: 'p', accountId: 'a1' })], accounts, [{ id: 'c1', origin: 'dozer' } as SessionSummary], FOLDER)).toEqual({ kind: 'open', sessionId: 'c1' })
   })
 })

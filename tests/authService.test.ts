@@ -10,7 +10,7 @@ const tick = () => new Promise((resolve) => setImmediate(resolve))
 describe('createAuthService', () => {
   let dir: string
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'claunes-auth-svc-'))
+    dir = mkdtempSync(join(tmpdir(), 'dozer-auth-svc-'))
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 

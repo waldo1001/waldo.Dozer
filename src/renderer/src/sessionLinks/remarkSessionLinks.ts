@@ -1,4 +1,4 @@
-import { SESSION_LINK_PREFIX, findSessionLinks, sessionLinkOf } from '../../../shared/sessionLinks'
+import { SESSION_LINK_PREFIX, findSessionLinks, indexOfLinkPrefix, linkPrefixAt } from '../../../shared/sessionLinks'
 
 /** Slice 48b (B23): a minimal mdast node; the walk needs nothing more. */
 interface MdNode {
@@ -15,17 +15,18 @@ const SKIP: ReadonlySet<string> = new Set(['code', 'inlineCode', 'link', 'linkRe
 /** The links in `value` as `[start, end, link]`. `src/shared/sessionLinks.ts` stays the only place that knows the form (and the rule about ids that run on). */
 function linksIn(value: string): Array<[number, number, string]> {
   const found: Array<[number, number, string]> = []
-  let from = value.indexOf(SESSION_LINK_PREFIX)
+  let from = indexOfLinkPrefix(value, 0)
   while (from !== -1) {
+    const prefix = linkPrefixAt(value, from) ?? SESSION_LINK_PREFIX
     // A window one character past the longest link, so the "id must not run on" rule of `findSessionLinks` sees the next character.
-    const window = value.slice(from, from + sessionLinkOf('0'.repeat(36)).length + 1)
+    const window = value.slice(from, from + prefix.length + '0'.repeat(36).length + 1)
     const id = findSessionLinks(window)[0]
-    const link = id === undefined ? null : sessionLinkOf(id)
+    const link = id === undefined ? null : `${prefix}${id}`
     if (link !== null && window.startsWith(link)) {
       found.push([from, from + link.length, link])
-      from = value.indexOf(SESSION_LINK_PREFIX, from + link.length)
+      from = indexOfLinkPrefix(value, from + link.length)
     } else {
-      from = value.indexOf(SESSION_LINK_PREFIX, from + SESSION_LINK_PREFIX.length)
+      from = indexOfLinkPrefix(value, from + prefix.length)
     }
   }
   return found

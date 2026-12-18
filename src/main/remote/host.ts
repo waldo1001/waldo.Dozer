@@ -42,12 +42,12 @@ const SILENCE_MS = 45_000
 /** Slice 127a: the one method a watch connection may invoke. */
 const WATCH_CHANNEL = 'sessions:listOpen'
 
-const isClaunesSummary = (value: unknown): boolean => typeof value === 'object' && value !== null && (value as { origin?: unknown }).origin === 'claunes'
+const isDozerSummary = (value: unknown): boolean => typeof value === 'object' && value !== null && (value as { origin?: unknown }).origin === 'dozer'
 
 interface Client {
   socket: net.Socket
   attached: boolean
-  /** Slice 127a (decision 1497): hello said `role: 'watch'`: only `sessions:listOpen` and `session:summary` of Claunes sessions. */
+  /** Slice 127a (decision 1497): hello said `role: 'watch'`: only `sessions:listOpen` and `session:summary` of Dozer sessions. */
   watch: boolean
   lastSeen: number
   closed: boolean
@@ -184,8 +184,8 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
     if (cls !== 'forwarded') return answer({ t: 'result', id: frame.id, ok: false, error: 'Not available from another computer.' })
     try {
       let value = await deps.dispatch(frame.channel, frame.args)
-      // Slice 127a (decision 1490): the attach list is the Claunes sessions only; imported ones (94,891 on the real mini) never cross.
-      if (frame.channel === 'sessions:list' && Array.isArray(value)) value = value.filter(isClaunesSummary)
+      // Slice 127a (decision 1490): the attach list is the Dozer sessions only; imported ones (94,891 on the real mini) never cross.
+      if (frame.channel === 'sessions:list' && Array.isArray(value)) value = value.filter(isDozerSummary)
       // Slice 134 (P5): the open list gets the repo identity of each session; nothing else is decorated.
       if (frame.channel === 'sessions:listOpen' && typeof value === 'object' && value !== null && Array.isArray((value as { sessions?: unknown }).sessions)) {
         value = { ...(value as { sessions: SessionSummary[] }), sessions: (value as { sessions: SessionSummary[] }).sessions.map(safeDecorate) }
@@ -287,15 +287,15 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
       const targets = [...all].filter((c) => c.attached)
       if (targets.length === 0) return
       // Slice 134: only with a client to send to (the decorate reads a file), and before encoding.
-      if (event === 'session:summary' && isClaunesSummary(payload)) payload = safeDecorate(payload as SessionSummary)
+      if (event === 'session:summary' && isDozerSummary(payload)) payload = safeDecorate(payload as SessionSummary)
       let line: string
       try {
         line = encodeFrame({ t: 'event', event, payload })
       } catch {
         return // a payload JSON cannot hold is dropped, never thrown into the emitter
       }
-      // A watch client sees only the summaries of Claunes sessions (decision 1497); everything else is dropped for it.
-      const watchSees = event === 'session:summary' && isClaunesSummary(payload)
+      // A watch client sees only the summaries of Dozer sessions (decision 1497); everything else is dropped for it.
+      const watchSees = event === 'session:summary' && isDozerSummary(payload)
       for (const client of targets) if (!client.watch || watchSees) write(client, line)
     },
 

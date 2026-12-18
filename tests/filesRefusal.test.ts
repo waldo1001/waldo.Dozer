@@ -8,14 +8,14 @@ import type { ChatEvent, SessionSummary } from '../src/shared/contracts'
 
 /**
  * Slice 17b, review round 2 (F1, F2): the refusal of decision 136 holds against every other spelling of the same file. Everything
- * lives in a temp dir with a FAKE home and a FAKE CLAUNES_HOME: no real ~/.ssh, ~/.claude or account folder is ever read.
+ * lives in a temp dir with a FAKE home and a FAKE DOZER_HOME: no real ~/.ssh, ~/.claude or account folder is ever read.
  * A test that needs a case-insensitive or normalization-insensitive volume, /.vol or a firmlink skips itself where the volume lacks it.
  */
 
 const NOT_PART = 'not part of this session'
 let root: string
 let home: string
-let claunesHome: string
+let dozerHome: string
 let project: string
 let accountDir: string
 let calls: string[]
@@ -24,18 +24,18 @@ const NFC_HOME = 'héme'
 const NFD_HOME = 'héme'
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-files-refusal-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-files-refusal-')))
   home = join(root, 'home')
-  claunesHome = join(root, 'claunes')
+  dozerHome = join(root, 'dozer')
   project = join(root, 'proj')
   accountDir = join(project, 'acct', 'claude')
-  for (const dir of [join(home, '.ssh'), join(home, '.claude'), join(claunesHome, 'accounts', 'a1', 'claude'), join(claunesHome, 'run', 's1'), accountDir, join(root, NFC_HOME, '.ssh')]) {
+  for (const dir of [join(home, '.ssh'), join(home, '.claude'), join(dozerHome, 'accounts', 'a1', 'claude'), join(dozerHome, 'run', 's1'), accountDir, join(root, NFC_HOME, '.ssh')]) {
     mkdirSync(dir, { recursive: true })
   }
   writeFileSync(join(home, '.ssh', 'id_rsa'), 'PRIVATE-KEY\n')
   writeFileSync(join(home, '.claude', '.credentials.json'), 'TOKEN\n')
-  writeFileSync(join(claunesHome, 'accounts', 'a1', 'claude', 'settings.json'), 'ACCOUNT-SETTINGS\n')
-  writeFileSync(join(claunesHome, 'run', 's1', 'settings.json'), 'RUN-SECRET\n')
+  writeFileSync(join(dozerHome, 'accounts', 'a1', 'claude', 'settings.json'), 'ACCOUNT-SETTINGS\n')
+  writeFileSync(join(dozerHome, 'run', 's1', 'settings.json'), 'RUN-SECRET\n')
   writeFileSync(join(accountDir, 'settings.json'), 'PROJECT-ACCOUNT-SETTINGS\n')
   writeFileSync(join(project, '.credentials.json'), 'PROJECT-TOKEN\n')
   writeFileSync(join(root, NFC_HOME, '.ssh', 'id_rsa'), 'UNICODE-KEY\n')
@@ -55,9 +55,9 @@ function service(mentions: string[] = [], homeDir = home): FilesService {
   const summary = { id: 's1', projectPath: project } as SessionSummary
   return createFilesService({
     manager: { list: () => [summary], loadEvents: async () => (mentions.length ? [assistant(...mentions)] : []) },
-    accounts: () => [{ configDir: accountDir }, { configDir: join(claunesHome, 'accounts', 'a1', 'claude') }],
+    accounts: () => [{ configDir: accountDir }, { configDir: join(dozerHome, 'accounts', 'a1', 'claude') }],
     home: homeDir,
-    claunesHome,
+    dozerHome,
     shell: { openPath: async (p) => (calls.push(`open:${p}`), ''), showItemInFolder: (p) => void calls.push(`reveal:${p}`) },
     fs: nodeFs,
     watch: () => ({ close: () => undefined }),
@@ -117,9 +117,9 @@ describe('F1: case variants of a refused location', () => {
     const path = join(home, '.claude', '.CREDENTIALS.JSON')
     await refuses(service([path]), path)
   })
-  it('a mentioned <claunesHome>/ACCOUNTS/a1/claude/settings.json is refused', async (ctx) => {
-    if (!sameFile(join(claunesHome, 'accounts'), join(claunesHome, 'ACCOUNTS'))) return missing(ctx, 'the same file under another spelling')
-    const path = join(claunesHome, 'ACCOUNTS', 'a1', 'claude', 'settings.json')
+  it('a mentioned <dozerHome>/ACCOUNTS/a1/claude/settings.json is refused', async (ctx) => {
+    if (!sameFile(join(dozerHome, 'accounts'), join(dozerHome, 'ACCOUNTS'))) return missing(ctx, 'the same file under another spelling')
+    const path = join(dozerHome, 'ACCOUNTS', 'a1', 'claude', 'settings.json')
     await refuses(service([path]), path)
   })
   it('a mentioned file literally in an upper-case spelling of a refused root name is refused (any volume)', async () => {
@@ -138,7 +138,7 @@ describe('F1: other spellings of the same file', () => {
     await refuses(service([path]), path)
   })
   it('a mentioned /.vol/<dev>/<ino> of an account file is refused', async (ctx) => {
-    const file = join(claunesHome, 'accounts', 'a1', 'claude', 'settings.json')
+    const file = join(dozerHome, 'accounts', 'a1', 'claude', 'settings.json')
     const st = statSync(file, { bigint: true })
     const path = `/.vol/${st.dev}/${st.ino}`
     if (!sameFile(file, path)) return missing(ctx, 'the same file under another spelling')
@@ -171,7 +171,7 @@ describe('F1: identity, not spelling (a hard link sees only a root that is itsel
     expect(listing.entries.find((e) => e.name === 'notes.txt')?.locked).toBe(true)
   })
   it("a hard link in the project to an account's <configDir>/.credentials.json is refused: read, open, reveal, watch and the tree", async () => {
-    const token = join(claunesHome, 'accounts', 'a1', 'claude', '.credentials.json')
+    const token = join(dozerHome, 'accounts', 'a1', 'claude', '.credentials.json')
     writeFileSync(token, 'ACCOUNT-TOKEN\n')
     const link = join(project, 'acct-token.txt')
     linkSync(token, link)
@@ -181,9 +181,9 @@ describe('F1: identity, not spelling (a hard link sees only a root that is itsel
   })
 })
 
-describe('F2: <CLAUNES_HOME>/run is refused', () => {
+describe('F2: <DOZER_HOME>/run is refused', () => {
   it('a mentioned run file (settings and MCP configs with secrets) is refused, with and without a mention', async () => {
-    const path = join(claunesHome, 'run', 's1', 'settings.json')
+    const path = join(dozerHome, 'run', 's1', 'settings.json')
     await refuses(service([path]), path)
     await refuses(service(), path)
   })

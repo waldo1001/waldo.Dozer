@@ -9,7 +9,7 @@ let base: string
 let root: string
 let folder: string
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-copilot-reads-')))
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-copilot-reads-')))
   root = join(base, 'skills')
   folder = join(base, 'project')
   mkdirSync(join(root, 's'), { recursive: true })

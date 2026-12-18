@@ -6,7 +6,7 @@ import { log } from '../../platform/log'
 
 /**
  * Slice 75a (decisions 790-798): the pictures Codex makes. They stay where Codex saved them (`<Codex home>/generated_images/<thread id>/`);
- * Claunes writes nothing there and keeps only the path of each item id, for the life of the session. Nothing else of a Codex home is read, listed
+ * Dozer writes nothing there and keeps only the path of each item id, for the life of the session. Nothing else of a Codex home is read, listed
  * or opened here (decision 136: the Files panel stays locked; this is a separate, narrow route by item id).
  */
 
@@ -243,7 +243,7 @@ export function defaultPictureName(now: Date, ext: string, prefix: 'codex' | 'co
 
 /**
  * B3.2: asks where to put a copy (the dialog asks before it replaces a file) and writes the picture there. Cancel saves nothing. Smoke tests only: with
- * CLAUNES_FAKE_SDK=1, CLAUNES_FAKE_PICTURE_SAVE=<absolute path> stands in for the dialog, which cannot be driven from a script.
+ * DOZER_FAKE_SDK=1, DOZER_FAKE_PICTURE_SAVE=<absolute path> stands in for the dialog, which cannot be driven from a script.
  */
 export async function savePictureCopy(
   source: string,
@@ -260,9 +260,9 @@ export async function savePictureCopy(
   }
 ): Promise<{ saved: boolean; path: string | null }> {
   let target: string | undefined
-  if (deps.env['CLAUNES_FAKE_SDK'] === '1' && deps.env['CLAUNES_FAKE_PICTURE_SAVE']) {
-    target = deps.env['CLAUNES_FAKE_PICTURE_SAVE']
-    log('warn', 'codex', 'CLAUNES_FAKE_PICTURE_SAVE: the save dialog is replaced by a fixed path')
+  if (deps.env['DOZER_FAKE_SDK'] === '1' && deps.env['DOZER_FAKE_PICTURE_SAVE']) {
+    target = deps.env['DOZER_FAKE_PICTURE_SAVE']
+    log('warn', 'codex', 'DOZER_FAKE_PICTURE_SAVE: the save dialog is replaced by a fixed path')
   } else {
     const result = await deps.showSaveDialog({
       title: 'Save picture',

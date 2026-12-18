@@ -14,8 +14,8 @@ import { createHarness, makeAccount, makeProfile } from './fakes/sessionsHarness
 import { summary as baseSummary } from './overviewHelpers'
 
 // Slice 74a, B1, B6, B9: a Copilot account in the session manager, and what a Copilot session must never reach. Fakes and temp folders only.
-const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
-const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude', lastAuthState: 'logged_in' })
+const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude', lastAuthState: 'logged_in' })
 const profiles = [makeProfile({ id: 'pk', name: 'Test-On-Copilot', accountId: 'k1' }), makeProfile({ id: 'pc', name: 'Test-On-Claude', accountId: 'c1' })]
 
 async function until(condition: () => boolean, what: string): Promise<void> {
@@ -49,15 +49,15 @@ describe('B1: a Copilot account starts sessions and chats through the Copilot ru
   })
 
   it('startChat no longer throws: a chat runs in the chat folder with no mode, and answers', async () => {
-    const h = copilotHarness({ extra: { chatFolder: () => '/tmp/claunes-test/chat-cwd' } })
+    const h = copilotHarness({ extra: { chatFolder: () => '/tmp/dozer-test/chat-cwd' } })
     const chat = await h.manager.startChat({ accountId: 'k1', firstMessage: 'hi chat' })
-    expect(chat).toMatchObject({ accountId: 'k1', profileId: '', projectPath: '/tmp/claunes-test/chat-cwd' })
+    expect(chat).toMatchObject({ accountId: 'k1', profileId: '', projectPath: '/tmp/dozer-test/chat-cwd' })
     expect(chat.copilotMode ?? null).toBeNull()
     await until(() => h.current(chat.id).turns === 1, 'the end of the chat turn')
-    expect(h.fake.sessions[0]!.config).toMatchObject({ workingDirectory: '/tmp/claunes-test/chat-cwd' })
+    expect(h.fake.sessions[0]!.config).toMatchObject({ workingDirectory: '/tmp/dozer-test/chat-cwd' })
     expect(h.fake.sessions[0]!.sent[0]).toMatchObject({ agentMode: 'interactive' })
     // a write request is refused by the chat rule, without a card
-    expect(await h.fake.sessions[0]!.request('write', { fileName: '/tmp/claunes-test/chat-cwd/a.txt', diff: '', canOfferSessionApproval: false })).toEqual({ kind: 'reject', feedback: 'This is a read-only chat: it does not change files.' })
+    expect(await h.fake.sessions[0]!.request('write', { fileName: '/tmp/dozer-test/chat-cwd/a.txt', diff: '', canOfferSessionApproval: false })).toEqual({ kind: 'reject', feedback: 'This is a read-only chat: it does not change files.' })
   })
 
   it('a session starts with the mode, model and effort of the request, then of the profile', async () => {
@@ -95,16 +95,16 @@ describe('B1: a Copilot account starts sessions and chats through the Copilot ru
   })
 
   it('resumeSessionId on a Copilot account (slice 80b, B4): refused without a Copilot session, refused without its folder, else kept and resumed', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'claunes-80b-home-'))
+    const home = mkdtempSync(join(tmpdir(), 'dozer-80b-home-'))
     try {
       const own = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: home, provider: 'copilot', lastAuthState: 'logged_in' })
       const fake: FakeCopilotSessions = createFakeCopilotSessions()
-      const h = createHarness(profiles.map((p) => ({ ...p })), [own, claude], { openCopilot: fake.open, chatFolder: () => '/tmp/claunes-test/chat-cwd' })
+      const h = createHarness(profiles.map((p) => ({ ...p })), [own, claude], { openCopilot: fake.open, chatFolder: () => '/tmp/dozer-test/chat-cwd' })
       const stored = (over: Partial<SessionSummary>): SessionSummary => baseSummary({ profileId: '', accountId: 'k1', origin: 'external', projectPath: '/tmp/p', ...over })
       h.repository.upsert(stored({ id: 'copilot-s1', copilotSessionId: 's1' }))
       h.repository.upsert(stored({ id: 'copilot-nosession' }))
-      h.repository.upsert(stored({ id: 'copilot-chatnosession', projectPath: '/tmp/claunes-test/chat-cwd' }))
-      h.repository.upsert(stored({ id: 'copilot-chatgone', copilotSessionId: 'gone', projectPath: '/tmp/claunes-test/chat-cwd' }))
+      h.repository.upsert(stored({ id: 'copilot-chatnosession', projectPath: '/tmp/dozer-test/chat-cwd' }))
+      h.repository.upsert(stored({ id: 'copilot-chatgone', copilotSessionId: 'gone', projectPath: '/tmp/dozer-test/chat-cwd' }))
       const nothing = 'This Copilot conversation has no Copilot session to resume.'
       const gone = 'Copilot no longer has this session, so it cannot be resumed. The archive copy stays readable.'
       await expect(h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi', resumeSessionId: 'copilot-nosession' })).rejects.toThrow(nothing)
@@ -114,7 +114,7 @@ describe('B1: a Copilot account starts sessions and chats through the Copilot ru
       await expect(h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi', resumeSessionId: 'copilot-s1' })).rejects.toThrow(gone)
       await expect(h.manager.startChat({ accountId: 'k1', firstMessage: 'hi', resumeSessionId: 'copilot-chatgone' })).rejects.toThrow(gone)
       // a symlinked session folder is not Copilot's folder: refused
-      const elsewhere = mkdtempSync(join(tmpdir(), 'claunes-80b-link-'))
+      const elsewhere = mkdtempSync(join(tmpdir(), 'dozer-80b-link-'))
       try {
         writeFileSync(join(elsewhere, 'events.jsonl'), '{}\n')
         mkdirSync(join(home, 'session-state'), { recursive: true })
@@ -130,14 +130,14 @@ describe('B1: a Copilot account starts sessions and chats through the Copilot ru
       // with it
       writeFileSync(join(home, 'session-state', 's1', 'events.jsonl'), '{}\n')
       const resumed = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'carry on', resumeSessionId: 'copilot-s1' })
-      expect(resumed).toMatchObject({ id: 'copilot-s1', accountId: 'k1', copilotSessionId: 's1', origin: 'claunes' })
+      expect(resumed).toMatchObject({ id: 'copilot-s1', accountId: 'k1', copilotSessionId: 's1', origin: 'dozer' })
       await until(() => h.repository.get('copilot-s1')?.turns === 1, 'the end of the turn')
       expect(fake.clientCalls.filter((c) => c === 'resumeSession')).toHaveLength(1)
       expect(fake.sessions.map((s) => s.sessionId)).toEqual(['s1']) // the session Copilot kept, resumed by its id
       expect(fake.clientCalls).not.toContain('createSession')
       expect(h.events('copilot-s1').find((e) => e.type === 'assistant_message')).toMatchObject({ blocks: [{ type: 'text', text: 'Fake Copilot reply to: carry on' }] })
       // a chat follows the same rules
-      h.repository.upsert(stored({ id: 'copilot-c1', copilotSessionId: 'c1', projectPath: '/tmp/claunes-test/chat-cwd' }))
+      h.repository.upsert(stored({ id: 'copilot-c1', copilotSessionId: 'c1', projectPath: '/tmp/dozer-test/chat-cwd' }))
       mkdirSync(join(home, 'session-state', 'c1'), { recursive: true })
       writeFileSync(join(home, 'session-state', 'c1', 'events.jsonl'), '{}\n')
       const chat = await h.manager.startChat({ accountId: 'k1', firstMessage: 'chat on', resumeSessionId: 'copilot-c1' })
@@ -151,7 +151,7 @@ describe('B1: a Copilot account starts sessions and chats through the Copilot ru
   })
 
   it('the earlier conversation is loaded before the first turn of a resume', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'claunes-80b-home-'))
+    const home = mkdtempSync(join(tmpdir(), 'dozer-80b-home-'))
     try {
       const own = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: home, provider: 'copilot', lastAuthState: 'logged_in' })
       const fake: FakeCopilotSessions = createFakeCopilotSessions()
@@ -269,7 +269,7 @@ describe('B6: modes, model and effort', () => {
   })
 
   it('setPermissionMode and setCodexMode on a Copilot session reject with the Copilot mode text; setCopilotMode on a chat rejects', async () => {
-    const h = copilotHarness({ extra: { chatFolder: () => '/tmp/claunes-test/chat-cwd' } })
+    const h = copilotHarness({ extra: { chatFolder: () => '/tmp/dozer-test/chat-cwd' } })
     const started = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/p' })
     await expect(h.manager.setPermissionMode(started.id, 'plan')).rejects.toThrow('Use the Copilot mode for this session.')
     await expect(h.manager.setCodexMode(started.id, 'readOnly')).rejects.toThrow('Use the Copilot mode for this session.')
@@ -305,10 +305,10 @@ describe('B9: what a Copilot session does not do yet', () => {
   })
 
   it('a Copilot session\'s preview lists Copilot targets only (slice 84a, B2); a Codex or Claude target is refused', async () => {
-    const other = makeAccount({ id: 'k2', label: 'Test-Copilot-2', configDir: '/tmp/claunes-test/accounts/k2/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+    const other = makeAccount({ id: 'k2', label: 'Test-Copilot-2', configDir: '/tmp/dozer-test/accounts/k2/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
     const own = [...profiles.map((p) => ({ ...p })), makeProfile({ id: 'pk2', name: 'Test-On-Copilot-2', accountId: 'k2' })]
     const handover: HandoverDeps = { listProfiles: () => own, listAccounts: () => [copilot, claude, other], locate: async () => undefined, copy: async () => ({ bytes: 0, from: 'account', files: [] }) as never }
-    const h = copilotHarness({ own, extra: { handover, chatFolder: () => '/tmp/claunes-test/chat-cwd' } })
+    const h = copilotHarness({ own, extra: { handover, chatFolder: () => '/tmp/dozer-test/chat-cwd' } })
     const started = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/p', firstMessage: 'hi' })
     await until(() => h.current(started.id).turns === 1, 'the turn')
     const preview = await h.manager.handoverPreview(started.id)
@@ -333,7 +333,7 @@ describe('B9: what a Copilot session does not do yet', () => {
         return { bytes: 0, from: 'account', files: [] } as never
       }
     }
-    const h = copilotHarness({ extra: { handover, chatFolder: () => '/tmp/claunes-test/chat-cwd' } })
+    const h = copilotHarness({ extra: { handover, chatFolder: () => '/tmp/dozer-test/chat-cwd' } })
     const session = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/p', firstMessage: 'hi' })
     const chat = await h.manager.startChat({ accountId: 'c1', firstMessage: 'hi chat' })
     await expect(h.manager.continueOnAccount(session.id, 'pk')).rejects.toThrow('A Copilot account can only take over a Copilot session.')
@@ -351,11 +351,11 @@ describe('B9: what a Copilot session does not do yet', () => {
 
 describe('B6.2: migration 012 and the repository', () => {
   it('adds the two columns once, guarded, and the repository maps them', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-copilot-migration-'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-copilot-migration-'))
     try {
       expect(ALL_MIGRATIONS).toContain(migration012)
       expect(migration012).toMatchObject({ version: 12, name: 'copilot_session' })
-      const cdb = openDatabase(join(dir, 'claunes.db'))
+      const cdb = openDatabase(join(dir, 'dozer.db'))
       migration012.up(cdb.db) // a second run changes nothing
       const columns = (cdb.db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).map((c) => c.name)
       expect(columns).toContain('copilot_session_id')

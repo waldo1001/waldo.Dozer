@@ -155,12 +155,12 @@ app.whenReady().then(async () => {
     const shared = await evaluate(c, "document.getElementById('c').textContent")
     check('control: a view on the same partition shares the jar', shared === 'who=A', shared)
     // Control: the embedded page has no Node and no preload bridge.
-    const leak = await evaluate(c, "typeof require + ',' + typeof process + ',' + typeof window.claunes")
+    const leak = await evaluate(c, "typeof require + ',' + typeof process + ',' + typeof window.dozer")
     check('control: no Node, no app bridge in the page', leak === 'undefined,undefined,undefined', leak)
 
     // --- Part 2: what the slice builds on beyond the parallel case ---
     // 2a. A jar that is a persistent partition: `persist:` partitions live under userData and are kept on disk (session.fromPath outside userData wrote no Cookies file).
-    const jar = session.fromPartition('persist:claunes-browser-probe')
+    const jar = session.fromPartition('persist:dozer-browser-probe')
     const d = new WebContentsView({ webPreferences: { session: jar, sandbox: true, contextIsolation: true, nodeIntegration: false } })
     window.contentView.addChildView(d)
     d.setBounds({ x: 0, y: 0, width: 512, height: 320 })
@@ -174,7 +174,7 @@ app.whenReady().then(async () => {
     if (jarRun !== '2') await jar.cookies.set({ url: 'https://example.com', name: 'kept', value: 'yes', expirationDate: Date.now() / 1000 + 3600 })
     await jar.cookies.flushStore()
     await new Promise((r) => setTimeout(r, 500))
-    const partitionDir = join(app.getPath('userData'), 'Partitions', 'claunes-browser-probe')
+    const partitionDir = join(app.getPath('userData'), 'Partitions', 'dozer-browser-probe')
     check('2a: a Cookies file exists under userData/Partitions', existsSync(join(partitionDir, 'Cookies')), partitionDir)
     check('2a: storagePath is that partition folder', jar.storagePath === partitionDir, String(jar.storagePath))
     // 2b. A 1280x800 page in a 512x320 view, by zoom factor.

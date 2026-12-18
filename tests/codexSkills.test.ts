@@ -77,7 +77,7 @@ const text = (value: string): UserInput[] => [{ type: 'text', text: value, text_
 
 function rig() {
   const summary: SessionSummary = {
-    id: 's1', profileId: 'p1', accountId: 'x1', projectPath: '/tmp/project', title: 'T', titleSource: 'first_message', origin: 'claunes', status: 'working',
+    id: 's1', profileId: 'p1', accountId: 'x1', projectPath: '/tmp/project', title: 'T', titleSource: 'first_message', origin: 'dozer', status: 'working',
     waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', codexMode: 'workspace', startedAt: '2026-11-14T10:00:00.000Z', endedAt: null, turns: 0
   }
   const host: CodexHost = {

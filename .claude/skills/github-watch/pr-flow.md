@@ -2,7 +2,7 @@
 
 waldo's own PRs and draft PRs are skipped by the scan (decision 2013); the bump bot's PRs are drafts by design and are not
 skipped. Every other PR passes **V1, does it fix a real problem** and **V2, is this the right solution**, judged by an analyst
-and an independent verifier. The dossier is `.claunes-watch/items/pr-<n>/`.
+and an independent verifier. The dossier is `.dozer-watch/items/pr-<n>/`.
 
 **The code of a pull request is never fetched or run here** (decision 2023): not its branch, not its tests, not one file of it
 copied into a checkout. The helper refuses `wt ... pr-<n>` (exit 3). A PR is verified from CI and by reading
@@ -37,7 +37,7 @@ All must hold for `VERIFIED`; one missing gives `PARTIAL` (FIX), one wrong gives
    `verification.md`) with the run links, and a `stub.md` (decision 2133). A failure of `CI Windows` that main owns goes on one line
    `windows on main: <file> > <name>; ...` of `analysis.md` and `verification.md`, with no key and no stub; the report shows it as
    `Also failing on main (Windows): <file> > <name>; ...`. A failure that is not in `failures`, or whose file the diff touches, counts against the PR. For each `CI x64` flake key write
-   `.claunes-watch/items/<key>/stub.md` when that folder has none yet (decision 2111): first line `# Slice NN: Flaky test <file> > <name>`
+   `.dozer-watch/items/<key>/stub.md` when that folder has none yet (decision 2111): first line `# Slice NN: Flaky test <file> > <name>`
    (at most 80 characters after `NN: `, shortened when needed), no frontmatter, then the run links, the failing lines, and
    "fails on main in <k> of the last 20 finished runs". The run opens it (SKILL.md, Turn 1 step 4). Never rerun CI.
 2. The tests cover the change, by reading the diff: a test asserts the fixed or new behaviour and would fail without the change
@@ -68,8 +68,8 @@ who can act on a review. It gets one of these verdicts instead of LAND, FIX or B
 | `READY` | V1 notes read, `CI` passes, the x64 rule below holds, no recorded fact is broken | `run the live probes <the PR body's list> on a test copy, then gh pr merge <n> --rebase --delete-branch --admin` |
 | `WAIT x64` | a Codex bump whose `CI x64` check did not pass on the last commit (the bundle check was skipped or failed) | `gh run rerun <x64 run id> --failed` |
 | `WAIT CI` | a check is still `pending` | `nothing: the next run looks again` |
-| `BREAKS <fact>` | a recorded fact or decision is broken (as #73 and #74 were) | `grill the stub PR <url> with claunes-spec` |
-| `BREAKS <the failing test or error>` | the bump's own `CI` is red (typecheck, a test, the bundle check), or a non-Codex bump whose `CI x64` failure is not main's (decision 2122) | `grill the stub PR <url> with claunes-spec` |
+| `BREAKS <fact>` | a recorded fact or decision is broken (as #73 and #74 were) | `grill the stub PR <url> with dozer-spec` |
+| `BREAKS <the failing test or error>` | the bump's own `CI` is red (typecheck, a test, the bundle check), or a non-Codex bump whose `CI x64` failure is not main's (decision 2122) | `grill the stub PR <url> with dozer-spec` |
 
 - **Codex bump x64 rule** (decision 2110): `CI x64` must be `pass` on the last commit (`gh pr checks <n> --json workflow,bucket`). The shared
   composite runs `Bundle check` only after `test` passes, so a red or skipped x64 means the Codex binary was never checked; the flake rule
@@ -79,7 +79,7 @@ who can act on a review. It gets one of these verdicts instead of LAND, FIX or B
   it gets a turn-1 stub like any `BREAKS`. A failing `CI x64` of a Claude bump follows the flake rule of V2 point 1: main's failure does not
   change the verdict, any other is `BREAKS`. For a Codex bump a red or skipped `CI x64` is `WAIT x64` (decision 2110), never `BREAKS`.
 - `READY` with fact follow-ups (a line of `docs/SDK-FACTS.md` or `docs/CODEX-FACTS.md` that is now stale) and `BREAKS` both write
-  `.claunes-watch/items/pr-<n>/stub.md` (`# Slice NN: <title>`, no frontmatter, the fact, the evidence, what must change); the run opens
+  `.dozer-watch/items/pr-<n>/stub.md` (`# Slice NN: <title>`, no frontmatter, the fact, the evidence, what must change); the run opens
   it (decision 2117) and the report's `Opened:` line gives its PR. For `BREAKS` that PR is the next step.
 - A bump gets no `draft-*.md` with a review and no "post N" item; the `Your next step` line is its whole output for waldo.
 
@@ -88,7 +88,7 @@ who can act on a review. It gets one of these verdicts instead of LAND, FIX or B
 The item session does these steps itself (SKILL.md, "The item session", step 1):
 
 ```
-You are the ANALYST for PR #<n> "<title>" (<url>) by <author> of waldo.Claunes.Agents in a GitHub watch run.
+You are the ANALYST for PR #<n> "<title>" (<url>) by <author> of waldo.Dozer in a GitHub watch run.
 Read .claude/skills/github-watch/SKILL.md (Hard rules) and .claude/skills/github-watch/pr-flow.md first; they bind you.
 Reason: <new|updated|retry|checks finished>; last verdict: <lastVerdict or none>; bump: <true|false>.
 The PR's code is never fetched or run: no git fetch, no checkout, no copy of its files into any folder. You read it.
@@ -98,9 +98,9 @@ The PR's code is never fetched or run: no git fetch, no checkout, no copy of its
 2. Find the problem it claims to fix: linked issue (node scripts/github-watch.mjs ledger get issue-<m>), slice spec
    (docs/slices), or the description. Read the DECISIONS that apply and main's version of the files it changes.
 3. V1 and V2 per pr-flow.md.
-4. Write .claunes-watch/items/pr-<n>/evidence.md: ONLY artefacts (files and lines read, decisions, CI state with run links,
+4. Write .dozer-watch/items/pr-<n>/evidence.md: ONLY artefacts (files and lines read, decisions, CI state with run links,
    the diff hunks that matter, every command with its exit code). No verdicts.
-5. Write .claunes-watch/items/pr-<n>/analysis.md: V1 and V2 verdicts with reasons and the verdict (LAND, FIX, BLOCK or SUPERSEDED;
+5. Write .dozer-watch/items/pr-<n>/analysis.md: V1 and V2 verdicts with reasons and the verdict (LAND, FIX, BLOCK or SUPERSEDED;
    for a bump READY, WAIT x64, WAIT CI or BREAKS <fact or error>, with its "Your next step" line), the line `flakes: <keys>` when main
    owns a `CI x64` failure and the line `windows on main: ...` when it owns a `CI Windows` failure (V2 point 1), and the drafts per verdict: draft-1.md the review body (format in posting.md), for SUPERSEDED
    draft-1.md the thank-you comment; none for a bump. A stub.md where this file says so (flake, BREAKS, fact follow-up). Do not
@@ -113,18 +113,18 @@ The prompt of the one verifier subagent the item session starts (SKILL.md, "The 
 so it makes the final judgement itself:
 
 ```
-You are the VERIFIER for PR #<n> "<title>" (<url>) by <author> of waldo.Claunes.Agents in a GitHub watch run.
+You are the VERIFIER for PR #<n> "<title>" (<url>) by <author> of waldo.Dozer in a GitHub watch run.
 Read .claude/skills/github-watch/SKILL.md (Hard rules) and .claude/skills/github-watch/pr-flow.md first; they bind you.
-You must NOT read .claunes-watch/items/pr-<n>/analysis.md, any draft-*.md or any stub.md: you judge independently.
+You must NOT read .dozer-watch/items/pr-<n>/analysis.md, any draft-*.md or any stub.md: you judge independently.
 The PR's code is never fetched or run: no git fetch, no checkout, no copy of its files into any folder. You read it.
 
 1. Read the PR yourself (gh pr view <n> --comments, gh pr diff <n>, gh pr checks <n> --json workflow,bucket,link, one per Bash
-   call) and .claunes-watch/items/pr-<n>/evidence.md. Check each artefact against what you read: does the cited line say that,
+   call) and .dozer-watch/items/pr-<n>/evidence.md. Check each artefact against what you read: does the cited line say that,
    is the CI state of the last commit, does the named test assert what is claimed?
 2. Judge point 3 of V2 (cause versus symptom, scope, DECISIONS, safety rules) and, for a bump, point 4 and the verdicts of "Bump PRs"
    yourself. Ask main yourself too (node scripts/github-watch.mjs main-failures --workflow ci-x64.yml, or ci-windows.yml) for every CI
    failure the evidence calls main's; do not take its word.
-3. Write .claunes-watch/items/pr-<n>/verification.md: V1, V2, the verdict (LAND, FIX, BLOCK or SUPERSEDED, or for a bump READY,
+3. Write .dozer-watch/items/pr-<n>/verification.md: V1, V2, the verdict (LAND, FIX, BLOCK or SUPERSEDED, or for a bump READY,
    WAIT x64, WAIT CI or BREAKS <fact or error>), the line `flakes: <keys>` of the `CI x64` failures you found main owns, the line `windows on main: ...` of the `CI Windows` ones, and every point where the evidence
    did not hold. Last line: V1, V2, verdict.
 ```

@@ -7,7 +7,7 @@ import { createHarness, flush } from './fakes/sessionsHarness'
 let dir = ''
 const at = (name: string): string => join(dir, name)
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-sess-attach-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-sess-attach-'))
   writeFileSync(at('notes.md'), '# hi')
   writeFileSync(at('a.zip'), Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]))
 })

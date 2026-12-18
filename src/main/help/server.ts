@@ -5,7 +5,7 @@ import { whatsNewText } from './changelog'
 import type { Guide, GuidePage } from './guide'
 import { searchGuide } from './search'
 
-/** Slice 152b (B5, B6): the in-process `claunes-help` server with three read-only tools. One per launch, shaped like the link server. */
+/** Slice 152b (B5, B6): the in-process `dozer-help` server with three read-only tools. One per launch, shaped like the link server. */
 
 export type HelpResult = { text: string; isError: boolean }
 export interface HelpHandlers {
@@ -18,21 +18,21 @@ export interface HelpPort {
   serverFor(opts: { assistant: boolean }): McpSdkServerConfigWithInstance | undefined
 }
 
-const NO_GUIDE: HelpResult = { text: 'The Claunes guide is not part of this build.', isError: true }
+const NO_GUIDE: HelpResult = { text: 'The Dozer guide is not part of this build.', isError: true }
 const INTRODUCTION = '(introduction)'
 
 const BASE_INSTRUCTIONS =
-  'For a question about the Claunes app itself (this app: sessions, chats, spaces, schedules, links between sessions, accounts, profiles, settings), call search_docs and read_doc and answer from them. whats_new lists what changed between versions. If the guide does not cover it, say so.'
-const PROJECT_SENTENCE = ' A session works in its own folder; the Claunes Assistant (its icon is in the Chats header) can start sessions and schedules in any space.'
+  'For a question about the Dozer app itself (this app: sessions, chats, spaces, schedules, links between sessions, accounts, profiles, settings), call search_docs and read_doc and answer from them. whats_new lists what changed between versions. If the guide does not cover it, say so.'
+const PROJECT_SENTENCE = ' A session works in its own folder; the Dozer Assistant (its icon is in the Chats header) can start sessions and schedules in any space.'
 
 export function helpInstructions(assistant: boolean): string {
   return assistant ? BASE_INSTRUCTIONS : `${BASE_INSTRUCTIONS}${PROJECT_SENTENCE}`
 }
 
-const SEARCH_DESCRIPTION = 'Search the Claunes user guide by keywords. Returns the best matching sections with a short excerpt; then read one with read_doc.'
-const READ_DESCRIPTION = 'Read a page of the Claunes user guide, or one section of it. Page ids come from search_docs; "changelog" is the list of what is new.'
-const WHATS_NEW_DESCRIPTION = 'List what changed in Claunes between versions. Without sinceVersion: what is new since the version that ran before this one.'
-const SEARCH_HINT = 'claunes app help guide documentation how to what is new'
+const SEARCH_DESCRIPTION = 'Search the Dozer user guide by keywords. Returns the best matching sections with a short excerpt; then read one with read_doc.'
+const READ_DESCRIPTION = 'Read a page of the Dozer user guide, or one section of it. Page ids come from search_docs; "changelog" is the list of what is new.'
+const WHATS_NEW_DESCRIPTION = 'List what changed in Dozer between versions. Without sinceVersion: what is new since the version that ran before this one.'
+const SEARCH_HINT = 'dozer app help guide documentation how to what is new'
 
 const pageIds = (guide: Guide): string[] => [...guide.pages.map((p) => p.id), ...(guide.changelog ? [guide.changelog.id] : [])]
 const stringOf = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined)
@@ -42,7 +42,7 @@ function search(guide: Guide, input: unknown): HelpResult {
   const query = (stringOf((input as { query?: unknown } | null)?.query) ?? '').trim()
   if (query.length < 1 || query.length > QUERY_MAX) return { text: 'Give a query of 1 to 200 characters.', isError: true }
   const hits = searchGuide(guide, query)
-  if (hits.length === 0) return { text: `Nothing in the Claunes guide matches "${query}". Pages: ${pageIds(guide).join(', ')}.`, isError: false }
+  if (hits.length === 0) return { text: `Nothing in the Dozer guide matches "${query}". Pages: ${pageIds(guide).join(', ')}.`, isError: false }
   const blocks = hits.map((h, i) => `${i + 1}. ${h.page} > ${h.heading === '' ? INTRODUCTION : h.heading}\n   ${h.excerpt}`)
   return { text: `${blocks.join('\n\n')}\n\nRead more with read_doc(page, section).`, isError: false }
 }

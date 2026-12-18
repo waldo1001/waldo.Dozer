@@ -28,14 +28,14 @@ export interface PickFilesDeps {
 
 /**
  * Opens the dialog (multiple selection) and returns what was picked, each file inspected. A picked path that is not a
- * readable regular file is left out. Smoke tests only: with CLAUNES_FAKE_SDK=1, CLAUNES_FAKE_PICK=<comma-separated
+ * readable regular file is left out. Smoke tests only: with DOZER_FAKE_SDK=1, DOZER_FAKE_PICK=<comma-separated
  * absolute paths> stands in for the dialog, which cannot be driven from a script.
  */
 export async function pickFiles({ env, showOpenDialog }: PickFilesDeps): Promise<PickedFile[]> {
   let chosen: string[]
-  if (env['CLAUNES_FAKE_SDK'] === '1' && env['CLAUNES_FAKE_PICK']) {
-    chosen = env['CLAUNES_FAKE_PICK'].split(',').map((path) => path.trim()).filter((path) => path !== '')
-    log('warn', 'sessions', 'CLAUNES_FAKE_PICK: the file dialog is replaced by a fixed list', { count: chosen.length })
+  if (env['DOZER_FAKE_SDK'] === '1' && env['DOZER_FAKE_PICK']) {
+    chosen = env['DOZER_FAKE_PICK'].split(',').map((path) => path.trim()).filter((path) => path !== '')
+    log('warn', 'sessions', 'DOZER_FAKE_PICK: the file dialog is replaced by a fixed list', { count: chosen.length })
   } else {
     const result = await showOpenDialog({ properties: ['openFile', 'multiSelections'], title: 'Attach files' })
     chosen = result.canceled ? [] : result.filePaths

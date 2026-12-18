@@ -10,7 +10,7 @@ export function makeProfile(overrides: Partial<Profile> = {}): Profile {
     name: 'Test-One',
     color: '#d97757',
     icon: 'T',
-    configDir: '/tmp/claunes-test/p1/claude',
+    configDir: '/tmp/dozer-test/p1/claude',
     isDefault: false,
     shareFromId: null,
     sharedItems: [],
@@ -30,7 +30,7 @@ export function makeAccount(overrides: Partial<Account> = {}): Account {
   return {
     id: 'a1',
     label: 'Test-Acc-One',
-    configDir: '/tmp/claunes-test/a1/claude',
+    configDir: '/tmp/dozer-test/a1/claude',
     lastAccountEmail: null,
     lastAuthState: 'unknown',
     lastAuthCheckedAt: null,

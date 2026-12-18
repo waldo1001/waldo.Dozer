@@ -116,7 +116,7 @@ export function HiddenSpaceRow({ space, hint, state, openPath, onOpen, onUnhide,
         <button className="sp-act icon" aria-label="Unhide" title="Unhide" onClick={onUnhide}>
           <UiIcon name="unhide" />
         </button>
-        <button className="sp-act icon" aria-label="Remove" title={removeBlock ?? 'Remove from Claunes (folder stays)'} disabled={state === null || removeBlock !== null} onClick={() => open('remove')}>
+        <button className="sp-act icon" aria-label="Remove" title={removeBlock ?? 'Remove from Dozer (folder stays)'} disabled={state === null || removeBlock !== null} onClick={() => open('remove')}>
           <UiIcon name="remove" />
         </button>
         <button className="sp-act icon" aria-label="Move to Trash" title={trashBlock ?? 'Move to Trash'} disabled={state === null || trashBlock !== null} onClick={() => open('trash')}>
@@ -144,7 +144,7 @@ export function HiddenSpaceRow({ space, hint, state, openPath, onOpen, onUnhide,
         </>
       ) : (
         <>
-          <div className="sp-confirm-text">{action === 'remove' ? `Remove ${name} from Claunes? The folder and its history stay.` : trashQuestion(name, state ?? { sessions: 0, folderExists: true })}</div>
+          <div className="sp-confirm-text">{action === 'remove' ? `Remove ${name} from Dozer? The folder and its history stay.` : trashQuestion(name, state ?? { sessions: 0, folderExists: true })}</div>
           {warning !== null && <div className="sp-warning">{warning}</div>}
           <div className="sp-confirm-buttons">
             <button className="sp-act text" disabled={working} onClick={() => run(action)}>

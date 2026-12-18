@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { CHAT_TOOLS } from '../src/main/sessions/chat'
 import type { SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
@@ -12,10 +12,10 @@ import { REPORT_RUN_TOOL, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL, type ScheduleHand
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-sched-gate-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-sched-gate-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()
@@ -65,7 +65,7 @@ describe('the launch gate for the schedule tools (B4.2, B4.4)', () => {
     const h = setup()
     const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/project', firstMessage: 'hello' })
     const run = h.runs.find((r) => r.options.sessionId === s.id)!
-    const decision = await run.requestPermission('mcp__claunes-links__schedule_prompt', { name: 'x' })
+    const decision = await run.requestPermission('mcp__dozer-links__schedule_prompt', { name: 'x' })
     expect(decision).toMatchObject({ behavior: 'allow' })
     expect(h.requests(s.id)).toHaveLength(0)
   })

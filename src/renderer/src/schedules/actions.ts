@@ -1,10 +1,10 @@
-import type { ClaunesApi, ScheduleDetail, ScheduleId } from '../../../shared/contracts'
+import type { DozerApi, ScheduleDetail, ScheduleId } from '../../../shared/contracts'
 import { friendlyError } from '../shell/errors'
 import { patchOf, type ScreenAction, type ScreenState } from './screenState'
 
 /** Slice 88c: what the buttons of the schedule screen do. Each returns the reducer action for its outcome; none throws. */
 
-type Schedules = ClaunesApi['schedules']
+type Schedules = DozerApi['schedules']
 
 /** B9.3: opening the screen clears the schedule's attention first, then loads it. */
 export async function openSchedule(api: Pick<Schedules, 'markSeen' | 'get'>, id: ScheduleId): Promise<ScheduleDetail> {

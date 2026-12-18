@@ -5,18 +5,18 @@
  * (`probe-panel-common.ts`, decision 114), so the real keychain is never called.
  *
  * It refuses to run unless HOME and CLAUDE_CONFIG_DIR are set ON THE COMMAND to `<scratch>/home` and `<scratch>/account`, and the
- * scratch folder is strictly inside the temp dir and overlaps none of ~/.claude, ~/.claunes, ~/.clauth (`checkFixtureRoot`):
+ * scratch folder is strictly inside the temp dir and overlaps none of ~/.claude, ~/.dozer, ~/.clauth (`checkFixtureRoot`):
  *
  *   node_modules/.bin/rolldown scripts/probe-session-links.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --external zod --file out/probe/session-links.mjs
- *   S=$(mktemp -d /tmp/claunes-links-probe.XXXXXX)      # must be empty (or made by a probe): the probe wipes and rebuilds it
+ *   S=$(mktemp -d /tmp/dozer-links-probe.XXXXXX)      # must be empty (or made by a probe): the probe wipes and rebuilds it
  *   HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/session-links.mjs "$S"    # from the repo root
  *
  * Checks: A the link server beside a stdio fixture server in `mcp-config`, `settings: <path>` and `pluginDelivery: 'initialize'`
  * (`mcpServerStatus()` lists both connected); B `system/init.tools` holds the two exact names of LINK_TOOLS (or they are deferred
  * and ToolSearch is present: recorded which); C the same with the chat options (and no Bash, Read, Write, Edit); D where the server
  * instruction text is reported and its token count (recorded); E the command line of the probe's own child, read with
- * `ps -ww -o args= -p <that pid>` (only searched, never printed), holds no `claunes-links` server inside a `--mcp-config` JSON;
+ * `ps -ww -o args= -p <that pid>` (only searched, never printed), holds no `dozer-links` server inside a `--mcp-config` JSON;
  * F a `resume` on the same fixture gets a new server instance and lists the same tools (recorded).
  * Prints one line per observation and PASS/FAIL per check; exits 1 when a check A, B, C or E fails.
  */
@@ -36,7 +36,7 @@ const rootArg = process.argv[2]
 if (!rootArg) throw new Error('usage: HOME=<scratch>/home CLAUDE_CONFIG_DIR=<scratch>/account node probe.mjs <scratch>')
 // HOME is the scratch folder on purpose, so `homedir()` (which follows HOME) cannot name the real home: ask the user database.
 const realHome = userInfo().homedir
-const realPaths = ['.claude', '.claunes', '.clauth', '.claude.json'].map((n) => join(realHome, n))
+const realPaths = ['.claude', '.dozer', '.clauth', '.claude.json'].map((n) => join(realHome, n))
 const where: Where = { scratchRoots: defaultWhere().scratchRoots, real: [...new Set([...realPaths, ...realPaths.map(realResolve)])] }
 const root = checkFixtureRoot(rootArg, where)
 for (const [name, expected] of [['HOME', join(root, 'home')], ['CLAUDE_CONFIG_DIR', join(root, 'account')]] as const) {
@@ -218,9 +218,9 @@ say('--- A/B/D/E: a session run (settings file, mcp-config file, pluginDelivery 
     else {
       const cmd = execFileSync('ps', ['-ww', '-o', 'args=', '-p', String(pid)], { encoding: 'utf8' })
       const quoted = cmd.includes(`"${LINK_SERVER}"`)
-      const flagged = /--mcp-config[ =]\{[^ ]*claunes-links/.test(cmd)
+      const flagged = /--mcp-config[ =]\{[^ ]*dozer-links/.test(cmd)
       say(`E1 command line: ${cmd.length} characters; names of the tools in --allowedTools: ${cmd.includes(LINK_TOOLS[0]) ? 'yes' : 'no'}; "${LINK_SERVER}" as a JSON key: ${quoted ? 'yes' : 'no'}; inline --mcp-config JSON: ${/--mcp-config[ =]\{/.test(cmd) ? 'yes' : 'no'}`)
-      check('E: the command line holds no claunes-links server inside any --mcp-config JSON', !quoted && !flagged)
+      check('E: the command line holds no dozer-links server inside any --mcp-config JSON', !quoted && !flagged)
     }
 
     const from = h.frames.length

@@ -11,7 +11,7 @@ import type { CopilotEvent } from './translate'
 
 /**
  * Slice 85a (P1 to P11): the pictures a Copilot session makes. Copilot sends the bytes inline (a `session.binary_asset`, and/or the result of the
- * `image_generation` tool); Claunes writes them itself into `<CLAUNES_HOME>/pictures/<account id>/<Copilot session id>/<sha256>.<ext>`, never into a
+ * `image_generation` tool); Dozer writes them itself into `<DOZER_HOME>/pictures/<account id>/<Copilot session id>/<sha256>.<ext>`, never into a
  * Copilot home (decisions 62, 63), and shows them through the generic picture route. No base64 ever goes into a `ChatEvent`, the log or IPC.
  */
 

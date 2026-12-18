@@ -5,7 +5,7 @@ import './pickers.css'
 interface Props<M extends string> {
   mode: M
   onChange: (mode: M) => void
-  /** Slice 68c: the entries to show (a Codex session passes its three modes); absent: the permission modes Claunes offers. */
+  /** Slice 68c: the entries to show (a Codex session passes its three modes); absent: the permission modes Dozer offers. */
   options?: readonly (Omit<ModeMenuEntry, 'value'> & { value: M })[]
   style?: 'compact' | 'default'
   disabled?: boolean
@@ -13,7 +13,7 @@ interface Props<M extends string> {
   label?: string
 }
 
-/** A menu of the permission modes Claunes offers (never bypassPermissions); with `options` it is the menu of any mode set. */
+/** A menu of the permission modes Dozer offers (never bypassPermissions); with `options` it is the menu of any mode set. */
 export function ModePicker<M extends string = PermissionMode>({ mode, onChange, options, style = 'compact', disabled = false, id, label = 'Permission mode' }: Props<M>): React.JSX.Element {
   const entries = options ?? (modeOptions(mode as PermissionMode) as unknown as readonly (Omit<ModeMenuEntry, 'value'> & { value: M })[])
   return (

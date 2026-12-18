@@ -50,7 +50,7 @@ const mainSha = () => {
 }
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), 'claunes-cq-cli-'))
+  root = mkdtempSync(join(tmpdir(), 'dozer-cq-cli-'))
   origin = join(root, 'origin.git')
   git(root, 'init', '-q', '--bare', '-b', 'main', origin)
   const seed = join(root, 'seed')
@@ -217,15 +217,15 @@ describe('slice-queue claim and release against a scratch origin', () => {
     expect(r.code).toBe(1)
     expect(r.err).toContain('push rejected 3 times')
     expect(r.err).toContain('nope-from-hook')
-    expect(git(e, 'worktree', 'list')).not.toContain('claunes-claim-')
+    expect(git(e, 'worktree', 'list')).not.toContain('dozer-claim-')
   })
 
-  it('T13: no claunes-claim- worktree remains in any clone', () => {
-    for (const dir of Object.values(clones)) expect(git(dir, 'worktree', 'list')).not.toContain('claunes-claim-')
+  it('T13: no dozer-claim- worktree remains in any clone', () => {
+    for (const dir of Object.values(clones)) expect(git(dir, 'worktree', 'list')).not.toContain('dozer-claim-')
   })
 
   it('next --today lists stale claims with a text line', () => {
-    const d = mkdtempSync(join(tmpdir(), 'claunes-cq-next-'))
+    const d = mkdtempSync(join(tmpdir(), 'dozer-cq-next-'))
     cpSync(FIXTURE, d, { recursive: true })
     const file = join(d, 'STATUS.md')
     const text = readFileSync(file, 'utf8').replace('| 30a Alpha one | todo |', `| 30a Alpha one | ${CLAIM_A} |`)

@@ -9,7 +9,7 @@ import { helpPaths } from '../src/main/help/paths'
 
 let dir: string
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-help-guide-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-help-guide-'))
 })
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
@@ -22,7 +22,7 @@ function fixture(): { guideDir: string; changelogFile: string } {
   writeFileSync(join(guideDir, 'accounts.md'), 'No title here.\n\n## What it is\n\nAn account is a login.\n')
   writeFileSync(join(guideDir, 'notes.txt'), 'not a page')
   const changelogFile = join(dir, 'CHANGELOG.md')
-  writeFileSync(changelogFile, '# What is new in Claunes Agents\n\n## Unreleased\n\n- One.\n\n## 1.0.0 (2026-01-01)\n\n- First.\n')
+  writeFileSync(changelogFile, '# What is new in Dozer\n\n## Unreleased\n\n- One.\n\n## 1.0.0 (2026-01-01)\n\n- First.\n')
   return { guideDir, changelogFile }
 }
 
@@ -71,9 +71,9 @@ describe('loadGuide (B3)', () => {
 describe('helpPaths (B1)', () => {
   const base = { isPackaged: false, resourcesPath: resolve('/res'), mainDir: resolve('/app/out/main') }
 
-  it('CLAUNES_HELP_DIR (absolute) wins: <it>/user and <it>/CHANGELOG.md', () => {
+  it('DOZER_HELP_DIR (absolute) wins: <it>/user and <it>/CHANGELOG.md', () => {
     const helpDir = resolve('/tmp/help-dir')
-    expect(helpPaths({ ...base, isPackaged: true, env: { CLAUNES_HELP_DIR: helpDir } })).toEqual({ guideDir: join(helpDir, 'user'), changelogFile: join(helpDir, 'CHANGELOG.md') })
+    expect(helpPaths({ ...base, isPackaged: true, env: { DOZER_HELP_DIR: helpDir } })).toEqual({ guideDir: join(helpDir, 'user'), changelogFile: join(helpDir, 'CHANGELOG.md') })
   })
 
   it('packaged: <resourcesPath>/help/user and <resourcesPath>/help/CHANGELOG.md', () => {
@@ -84,7 +84,7 @@ describe('helpPaths (B1)', () => {
     expect(helpPaths({ ...base, env: {} })).toEqual({ guideDir: resolve(base.mainDir, '../../docs/user'), changelogFile: resolve(base.mainDir, '../../CHANGELOG.md') })
   })
 
-  it('a relative CLAUNES_HELP_DIR is ignored', () => {
-    expect(helpPaths({ ...base, env: { CLAUNES_HELP_DIR: 'relative/dir' } }).guideDir).toBe(resolve(base.mainDir, '../../docs/user'))
+  it('a relative DOZER_HELP_DIR is ignored', () => {
+    expect(helpPaths({ ...base, env: { DOZER_HELP_DIR: 'relative/dir' } }).guideDir).toBe(resolve(base.mainDir, '../../docs/user'))
   })
 })

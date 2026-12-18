@@ -1,7 +1,7 @@
-/** Right panel frame state (slice 24b, B9.1, P1): persisted in localStorage `claunes.panel`. Pure. */
+/** Right panel frame state (slice 24b, B9.1, P1): persisted in localStorage `dozer.panel`. Pure. */
 import { isWindowsRenderer, primaryKey } from '../lib/platformKeys'
 
-export const PANEL_STORAGE_KEY = 'claunes.panel'
+export const PANEL_STORAGE_KEY = 'dozer.panel'
 export const PANEL_MIN = 260
 export const PANEL_DEFAULT = 340
 /** The chat keeps at least this much when the panel is shown; the panel may take the rest of the session view. */

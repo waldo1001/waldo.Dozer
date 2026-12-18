@@ -28,7 +28,7 @@ const pwsh = process.platform === 'win32' ? undefined : findPwsh()
 
 /** A pwsh with the init, a scratch HOME holding `profile`; runs each step after the previous prompt and returns the whole output. */
 async function session(profile: string, steps: string[], noHistory = false): Promise<{ out: string; markers: number; statuses: string[] }> {
-  const home = mkdtempSync(join(tmpdir(), 'claunes-ps-'))
+  const home = mkdtempSync(join(tmpdir(), 'dozer-ps-'))
   const profileFile = join(home, '.config', 'powershell', 'profile.ps1')
   mkdirSync(dirname(profileFile), { recursive: true })
   writeFileSync(profileFile, profile)
@@ -37,7 +37,7 @@ async function session(profile: string, steps: string[], noHistory = false): Pro
     PATH: `${dirname(pwsh!)}:/usr/bin:/bin`,
     TERM: 'xterm-256color',
     LANG: 'en_US.UTF-8',
-    CLAUNES_CONFIG_DIR: '/acct/a1',
+    DOZER_CONFIG_DIR: '/acct/a1',
     CLAUDE_CONFIG_DIR: '/acct/a1'
   }
   const pty = realSpawnPty(pwsh!, shellArgs('pwsh', '/unused', { noHistory }), { name: 'xterm-256color', cols: 200, rows: 40, cwd: home, env })
@@ -77,7 +77,7 @@ async function session(profile: string, steps: string[], noHistory = false): Pro
   } catch {
     // gone
   }
-  return { out, markers: count(), statuses: [...out.matchAll(/claunes-status;(\d+)\x07/g)].map((m) => m[1]!) }
+  return { out, markers: count(), statuses: [...out.matchAll(/dozer-status;(\d+)\x07/g)].map((m) => m[1]!) }
 }
 
 describe.skipIf(pwsh === undefined)('the real PowerShell init (slice 116, B3, B8)', () => {
@@ -99,7 +99,7 @@ describe.skipIf(pwsh === undefined)('the real PowerShell init (slice 116, B3, B8
     const r = await session(profile, [
       '"A=[$env:ANTHROPIC_API_KEY] B=[$env:CLAUDE_CODE_X] C=[$env:claudecode] D=[$env:CLAUDE_CONFIG_DIR]"',
       'pwsh -NoProfile -Command exit 3',
-      'Set-Variable -Name ClaunesConfigDir -Value x -Scope Global -ErrorAction SilentlyContinue; "K=[$global:ClaunesConfigDir]"',
+      'Set-Variable -Name DozerConfigDir -Value x -Scope Global -ErrorAction SilentlyContinue; "K=[$global:DozerConfigDir]"',
       '"é──"'
     ])
     expect(r.out).toContain('A=[] B=[] C=[] D=[/acct/a1]')

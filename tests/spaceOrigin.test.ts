@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { makeProjectsRepo, makeSessionsRepo } from '../src/main/db/repositories'
 import { originUrlOf, spaceOriginKey } from '../src/main/spaces/origin'
 import { createSpacesService } from '../src/main/spaces/service'
@@ -10,9 +10,9 @@ import { makeProfile } from './fakes/sessionsHarness'
 import { summary } from './overviewHelpers'
 
 let dir: string
-let cdb: ClaunesDb | undefined
+let cdb: DozerDb | undefined
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-origin-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-origin-'))
 })
 afterEach(() => {
   cdb?.close()
@@ -91,7 +91,7 @@ describe('spaceOriginKey', () => {
 describe('the spaces service origin', () => {
   const profiles = [makeProfile({ id: 'p1', name: 'Test-A' })]
   function service(readOrigin?: (p: string) => string | null): ReturnType<typeof createSpacesService> {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     const sessions = makeSessionsRepo(cdb)
     sessions.upsert(summary({ id: 's1', profileId: 'p1', projectPath: '/w/repo', status: 'done', startedAt: '2026-11-01T10:00:00.000Z', endedAt: '2026-11-01T11:00:00.000Z' }))
     sessions.upsert(summary({ id: 's2', profileId: 'p1', projectPath: '/w/other', status: 'done', startedAt: '2026-11-02T10:00:00.000Z', endedAt: '2026-11-02T11:00:00.000Z' }))

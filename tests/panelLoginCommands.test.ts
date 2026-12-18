@@ -44,7 +44,7 @@ describe('panel.copyLoginCommands (B2.6)', () => {
     const write = vi.fn(() => {
       throw new Error('no clipboard')
     })
-    expect(await handlers({ loginCommandBlock: () => BLOCK }, write).copyLoginCommands('s1', 'srv')).toEqual({ ok: false, error: 'Claunes could not write to the clipboard.' })
+    expect(await handlers({ loginCommandBlock: () => BLOCK }, write).copyLoginCommands('s1', 'srv')).toEqual({ ok: false, error: 'Dozer could not write to the clipboard.' })
   })
 
   it('a LoginCommandsError becomes its message, nothing is written', async () => {
@@ -64,7 +64,7 @@ describe('panel.copyLoginCommands (B2.6)', () => {
         throw new Error('x-HEADER-VALUE')
       }
     }
-    expect(await handlers(manager, vi.fn()).copyLoginCommands('s1', 'srv')).toEqual({ ok: false, error: 'Claunes could not build the login commands.' })
+    expect(await handlers(manager, vi.fn()).copyLoginCommands('s1', 'srv')).toEqual({ ok: false, error: 'Dozer could not build the login commands.' })
     expect(logged).toHaveLength(1)
     expect(logged[0]!.slice(0, 3)).toEqual(['warn', 'sessions', 'login commands failed'])
     expect(logged[0]![3]).toEqual({ sessionId: 's1' })
@@ -96,11 +96,11 @@ describe('SessionManager.loginCommandBlock (B2.1 to B2.5)', () => {
     const block = h.manager.loginCommandBlock(s.id, 'srv')
     expect(block.text).toBe(
       [
-        'CLAUDE_CONFIG_DIR=/tmp/claunes-test/accounts/a1/claude claude mcp remove srv --scope user 2>/dev/null',
-        "CLAUDE_CONFIG_DIR=/tmp/claunes-test/accounts/a1/claude claude mcp add-json srv - --scope user <<'CLAUNES_MCP_JSON'",
+        'CLAUDE_CONFIG_DIR=/tmp/dozer-test/accounts/a1/claude claude mcp remove srv --scope user 2>/dev/null',
+        "CLAUDE_CONFIG_DIR=/tmp/dozer-test/accounts/a1/claude claude mcp add-json srv - --scope user <<'DOZER_MCP_JSON'",
         JSON.stringify(CFG),
-        'CLAUNES_MCP_JSON',
-        'CLAUDE_CONFIG_DIR=/tmp/claunes-test/accounts/a1/claude claude mcp login srv',
+        'DOZER_MCP_JSON',
+        'CLAUDE_CONFIG_DIR=/tmp/dozer-test/accounts/a1/claude claude mcp login srv',
         ''
       ].join('\n')
     )
@@ -140,10 +140,10 @@ describe('extensions.copyLoginCommands (B3)', () => {
   let accounts: Account[]
   const acct = (over: Partial<Account> = {}): Account => ({ id: 'acc-1', label: 'Test-Acc', configDir: '', lastAccountEmail: null, lastAuthState: 'logged_in', lastAuthCheckedAt: null, createdAt: '2026-11-06T00:00:00.000Z', deletedAt: null, ...over })
   const written: string[] = []
-  const api = () => createExtensionsApi({ getAccount: (id) => accounts.find((a) => a.id === id), env: { CLAUNES_HOME: home }, plugins: {} as never, writeClipboard: (text) => void written.push(text) })
+  const api = () => createExtensionsApi({ getAccount: (id) => accounts.find((a) => a.id === id), env: { DOZER_HOME: home }, plugins: {} as never, writeClipboard: (text) => void written.push(text) })
 
   beforeEach(() => {
-    home = mkdtempSync(join(tmpdir(), 'claunes-login-ext-'))
+    home = mkdtempSync(join(tmpdir(), 'dozer-login-ext-'))
     accounts = [acct({ configDir: join(home, 'accounts', 'acc-1', 'claude') })]
     written.length = 0
   })
@@ -177,14 +177,14 @@ describe('extensions.copyLoginCommands (B3)', () => {
     await api().addMcpServer('acc-1', { name: 'srv', transport: 'http', url: 'https://x/mcp', headers: { TenantId: 'x-HEADER-VALUE' } })
     const broken = createExtensionsApi({
       getAccount: (id) => accounts.find((a) => a.id === id),
-      env: { CLAUNES_HOME: home },
+      env: { DOZER_HOME: home },
       plugins: {} as never,
       writeClipboard: () => undefined
     })
     // A config dir that cannot be turned into text makes the block builder throw a plain TypeError.
     accounts[0] = { ...accounts[0]!, configDir: Symbol('not-a-path') as never }
     logged.length = 0 // the add above logged its own line
-    expect(await broken.copyLoginCommands('acc-1', 'srv')).toEqual({ ok: false, error: 'Claunes could not build the login commands.' })
+    expect(await broken.copyLoginCommands('acc-1', 'srv')).toEqual({ ok: false, error: 'Dozer could not build the login commands.' })
     expect(logged).toHaveLength(1)
     expect(logged[0]!.slice(0, 3)).toEqual(['warn', 'mcp', 'login commands failed'])
     expect(logged[0]![3]).toEqual({ accountId: 'acc-1' })
@@ -201,20 +201,20 @@ describe('extensions.copyLoginCommands (B3)', () => {
     await api().addMcpServer('acc-1', { name: 'srv', transport: 'http', url: 'https://x/mcp' })
     const failing = createExtensionsApi({
       getAccount: (id) => accounts.find((a) => a.id === id),
-      env: { CLAUNES_HOME: home },
+      env: { DOZER_HOME: home },
       plugins: {} as never,
       writeClipboard: () => {
         throw new Error('x')
       }
     })
-    expect(await failing.copyLoginCommands('acc-1', 'srv')).toEqual({ ok: false, error: 'Claunes could not write to the clipboard.' })
+    expect(await failing.copyLoginCommands('acc-1', 'srv')).toEqual({ ok: false, error: 'Dozer could not write to the clipboard.' })
   })
 })
 
 describe('a real RunFiles feeds the manager', () => {
   // The Mac block is darwin and linux only: on Windows loginCommandBlock refuses until part 154c (decisions P8 and P11 of slice 154).
   it.skipIf(process.platform === 'win32')('the session\'s own mcp.json is the source (B4 through B2)', async () => {
-    const runRoot = mkdtempSync(join(tmpdir(), 'claunes-login-run-'))
+    const runRoot = mkdtempSync(join(tmpdir(), 'dozer-login-run-'))
     try {
       const runFiles = createRunFiles({ root: join(runRoot, 'run') })
       const h = createHarness(undefined, undefined, { runFiles })

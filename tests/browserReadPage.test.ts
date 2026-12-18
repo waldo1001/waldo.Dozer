@@ -172,7 +172,7 @@ describe('the scripts (T6)', () => {
     expect(() => new Function('return ' + SIGN_IN_SCRIPT)).not.toThrow()
   })
   it('READ_PAGE_SCRIPT holds the limits and selectors of the spec', () => {
-    for (const part of ["Symbol.for('claunes.read')", '300', '20000', '[role="checkbox"]', 'alertdialog', 'type="password"']) expect(READ_PAGE_SCRIPT).toContain(part)
+    for (const part of ["Symbol.for('dozer.read')", '300', '20000', '[role="checkbox"]', 'alertdialog', 'type="password"']) expect(READ_PAGE_SCRIPT).toContain(part)
   })
 })
 

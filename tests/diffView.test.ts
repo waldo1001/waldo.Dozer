@@ -115,7 +115,7 @@ describe('DiffBody', () => {
 
 describe('diffLayout setting', () => {
   it('P5 defaults to unified and rejects other values', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-difflayout-'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-difflayout-'))
     const f = join(dir, 'app-settings.json')
     writeFileSync(f, '{"usageMeter":false}')
     expect(loadAppSettings(f).diffLayout).toBe('unified')

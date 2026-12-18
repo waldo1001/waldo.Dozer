@@ -15,7 +15,7 @@ let lockedInside: string
 let shellCalls: string[]
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-files-boundary-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-files-boundary-')))
   project = join(root, 'proj')
   outside = join(root, 'out')
   vault = join(root, 'vault')
@@ -90,7 +90,7 @@ function service() {
     manager: { list: () => [summary], loadEvents: async () => [] },
     accounts: () => [{ configDir: lockedInside }, { configDir: vault }],
     home: join(root, 'home'),
-    claunesHome: join(root, 'claunes-home'),
+    dozerHome: join(root, 'dozer-home'),
     shell: { openPath: async (p) => (shellCalls.push(`open:${p}`), ''), showItemInFolder: (p) => void shellCalls.push(`reveal:${p}`) },
     fs: nodeFs,
     watch: () => ({ close: () => undefined }),

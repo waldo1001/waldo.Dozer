@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDevFakeCopilot } from '../src/main/copilot/devFakeCopilot'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
 import { translateCopilotEvent } from '../src/main/sessions/copilot/translate'
@@ -14,15 +14,15 @@ import { sessionLinkOf } from '../src/shared/sessionLinks'
 import { createHarness, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 // Slice 121b (B11): the message tools for a Copilot sender, on the dev fake Copilot. Fakes and temp folders only.
-const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
-const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
+const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
 const profiles = [makeProfile({ id: 'pk', name: 'Test-On-Copilot', accountId: 'k1' }), makeProfile({ id: 'pc', name: 'Test-On-Claude', accountId: 'c1' })]
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-session-messages-copilot-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-session-messages-copilot-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()
@@ -41,12 +41,12 @@ function setup() {
   const holder: { manager?: SessionManager } = {}
   const links = createSessionLinks({ grants: makeLinkGrants(cdb), getSummary: (id) => holder.manager!.list().find((s) => s.id === id), manager: () => holder.manager!, now: () => Date.now() })
   const handover: HandoverDeps = { listProfiles: () => profiles, listAccounts: () => [copilot, claude], locate: async () => undefined, copy: async () => ({ bytes: 0, from: 'account', files: [] }) as never }
-  const dev = createDevFakeCopilot({ loginMs: 1, env: { CLAUNES_HOME: join(dir, 'home') } })
+  const dev = createDevFakeCopilot({ loginMs: 1, env: { DOZER_HOME: join(dir, 'home') } })
   const h = createHarness(profiles.map((p) => ({ ...p })), [copilot, claude], {
     sessionLinks: links,
     handover,
     archiveRoot: () => join(dir, 'archive'),
-    chatFolder: () => '/tmp/claunes-test/chat-cwd',
+    chatFolder: () => '/tmp/dozer-test/chat-cwd',
     openCopilot: ((account: never) => dev.open(account)) as never
   })
   holder.manager = h.manager
@@ -71,7 +71,7 @@ describe('a Copilot session and the message tools (B11)', () => {
     const last = h.events(receiver.id).flatMap((e) => (e.type === 'user_message' ? [e] : [])).at(-1)!
     expect(last.from).toMatchObject({ direction: 'peer', sessionId: s.id })
     expect(last.text).toBe(`${nestedHeader({ direction: 'peer', sessionId: s.id, title: h.current(s.id).title })}\nhello there friend`)
-    expect(h.events(s.id).some((e) => e.type === 'assistant_message' && e.blocks.some((b) => b.type === 'tool_use' && b.name === 'ClaunesLink' && (b.input as { tool?: string }).tool === 'send_to_session'))).toBe(true)
+    expect(h.events(s.id).some((e) => e.type === 'assistant_message' && e.blocks.some((b) => b.type === 'tool_use' && b.name === 'DozerLink' && (b.input as { tool?: string }).tool === 'send_to_session'))).toBe(true)
   })
 
   it('T29: call-list answers the B9 text', async () => {
@@ -79,7 +79,7 @@ describe('a Copilot session and the message tools (B11)', () => {
     const other = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'claude task' })
     const s = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/project', firstMessage: 'call-list' })
     await until(() => h.said(s.id).includes('(tool:'), 'the reply with the list')
-    expect(h.said(s.id)).toContain('(tool: Open Claunes sessions (1). Listing them gives no access to read them.')
+    expect(h.said(s.id)).toContain('(tool: Open Dozer sessions (1). Listing them gives no access to read them.')
     expect(h.said(s.id)).toContain(`- "claude task" ${sessionLinkOf(other.id)}`)
     expect(h.requests(s.id)).toHaveLength(0) // listing raises no card
   })
@@ -121,9 +121,9 @@ describe('what the chat shows of a message tool call (B11.4)', () => {
     const [sent] = start('send_to_session', { link: 'x'.repeat(400), message: 'a secret message' })
     expect(sent).toMatchObject({ type: 'assistant_message' })
     const block = (sent as Extract<ChatEvent, { type: 'assistant_message' }>).blocks[0]
-    expect(block).toEqual({ type: 'tool_use', id: 't1', name: 'ClaunesLink', input: { tool: 'send_to_session', link: 'x'.repeat(300) } })
+    expect(block).toEqual({ type: 'tool_use', id: 't1', name: 'DozerLink', input: { tool: 'send_to_session', link: 'x'.repeat(300) } })
     const [listed] = start('list_sessions', {})
-    expect((listed as Extract<ChatEvent, { type: 'assistant_message' }>).blocks[0]).toEqual({ type: 'tool_use', id: 't1', name: 'ClaunesLink', input: { tool: 'list_sessions' } })
+    expect((listed as Extract<ChatEvent, { type: 'assistant_message' }>).blocks[0]).toEqual({ type: 'tool_use', id: 't1', name: 'DozerLink', input: { tool: 'list_sessions' } })
   })
 })
 

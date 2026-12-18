@@ -13,7 +13,7 @@ let dir = ''
 const at = (name: string): string => join(dir, name)
 
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-attach-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-attach-'))
   writeFileSync(at('pic.png'), PNG)
   writeFileSync(at('doc.pdf'), PDF)
   writeFileSync(at('notes.md'), '# Notes\nhello\n')

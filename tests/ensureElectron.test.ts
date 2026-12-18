@@ -46,7 +46,7 @@ describe('ensureElectron', () => {
 
   // A symlink needs rights Windows does not give by default.
   it.skipIf(process.platform === 'win32')('E6: the CLI part also runs when argv[1] is a path through a symlink', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-ee-'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-ee-'))
     try {
       const link = join(dir, 'scripts-link')
       symlinkSync(resolve(root, 'scripts'), link)

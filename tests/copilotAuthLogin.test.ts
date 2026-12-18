@@ -7,7 +7,7 @@ import { makeAccount } from './fakes/sessionsHarness'
 // Slice 70a, B4: the browser and device-code login, the cancel and the logout, on a scripted client. No runtime, no browser.
 const ADDRESS = 'https://github.com/login/oauth/authorize?x=1'
 const USER = { isAuthenticated: true, authType: 'user', host: 'https://github.com', login: 'waldo' }
-const accountOf = (id: string, label: string) => makeAccount({ id, label, configDir: `/tmp/claunes-test/accounts/${id}/copilot`, provider: 'copilot' })
+const accountOf = (id: string, label: string) => makeAccount({ id, label, configDir: `/tmp/dozer-test/accounts/${id}/copilot`, provider: 'copilot' })
 const A = accountOf('ka', 'Test-A')
 const B = accountOf('kb', 'Test-B')
 const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -73,7 +73,7 @@ function setup(script: Script = {}, over: { loginTimeoutMs?: number; openUrl?: (
   const open = vi.fn(() => makeClient().client)
   const openUrl = vi.fn(over.openUrl ?? (() => undefined))
   const log = vi.fn()
-  const auth = createCopilotAuth({ open, openUrl, now: () => new Date('2026-11-15T10:00:00.000Z'), log, loginTimeoutMs: over.loginTimeoutMs, confirmPollMs: 1, env: { CLAUNES_HOME: '/tmp/claunes-test' } })
+  const auth = createCopilotAuth({ open, openUrl, now: () => new Date('2026-11-15T10:00:00.000Z'), log, loginTimeoutMs: over.loginTimeoutMs, confirmPollMs: 1, env: { DOZER_HOME: '/tmp/dozer-test' } })
   return { auth, open, openUrl, clients, log }
 }
 
@@ -91,7 +91,7 @@ describe('startLogin, the browser flow (B4)', () => {
     expect(clients[0]!.inputs).toEqual([undefined, 'allow'])
     expect(clients[0]!.raw.stop).toHaveBeenCalledTimes(1)
     const config = clients[0]!.raw.createSession.mock.calls[0]![0] as { workingDirectory: string; onPermissionRequest: () => unknown }
-    expect(config.workingDirectory).toBe(join('/tmp/claunes-test', 'copilot-cwd'))
+    expect(config.workingDirectory).toBe(join('/tmp/dozer-test', 'copilot-cwd'))
     expect(config).toMatchObject({ enableConfigDiscovery: false }) // slice 82b (P18): the login session discovers nothing either
     expect(config).not.toHaveProperty('trustWorkingDirectory')
     expect(config.onPermissionRequest()).toEqual({ kind: 'reject' })
@@ -145,7 +145,7 @@ describe('startLogin, the browser flow (B4)', () => {
     const { auth, clients } = setup({ advances: [consent, { kind: 'completed', result: { status: 'needs-account-selection' } }], users: [{ selectionId: 'u1' }] })
     const status = await auth.startLogin(A, vi.fn()).done
     expect(status.state).toBe('error')
-    expect(status.warnings).toEqual(['Copilot asks to pick an account, which Claunes does not support yet. Log out of the other GitHub account in your browser and try again.'])
+    expect(status.warnings).toEqual(['Copilot asks to pick an account, which Dozer does not support yet. Log out of the other GitHub account in your browser and try again.'])
     expect(clients[0]!.login.cancel).toHaveBeenCalledWith({ flowId: 'F' })
     expect(clients[0]!.accountRpc.logout).toHaveBeenCalledWith({ selectionId: 'u1' })
   })
@@ -204,7 +204,7 @@ describe('startLogin, timeout and strange steps (B4.9)', () => {
   it('input-required is refused with its kind and the flow is cancelled', async () => {
     const { auth, clients } = setup({ begin: { flowId: 'F', step: { kind: 'input-required', prompt: 'host?' } } })
     const status = await auth.startLogin(A, vi.fn()).done
-    expect(status.warnings).toEqual(['Copilot asked for something Claunes does not support (input-required).'])
+    expect(status.warnings).toEqual(['Copilot asked for something Dozer does not support (input-required).'])
     expect(clients[0]!.login.cancel).toHaveBeenCalledTimes(1)
   })
 
@@ -215,7 +215,7 @@ describe('startLogin, timeout and strange steps (B4.9)', () => {
     expect((await without.auth.startLogin(A, vi.fn()).done).warnings).toEqual(['The login did not finish.'])
   })
 
-  it('a rejected call is a plain failure with its text, never "stopped" while Claunes did not stop the client', async () => {
+  it('a rejected call is a plain failure with its text, never "stopped" while Dozer did not stop the client', async () => {
     const { auth } = setup({ advances: [() => Promise.reject(new Error('Connection is closed.'))] })
     const status = await auth.startLogin(A, vi.fn()).done
     expect(status.warnings).toEqual(['Copilot login failed: Connection is closed.'])

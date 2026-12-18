@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { createScheduleApi, createScheduleChecker } from '../src/main/schedules/instance'
 import { createScheduleStore, type ScheduleRecord, type ScheduleStore } from '../src/main/schedules/store'
 import type { Profile, SessionSummary } from '../src/shared/contracts'
@@ -10,10 +10,10 @@ import { summary } from './overviewHelpers'
 import { makeProfile } from './fakes/sessionsHarness'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 let store: ScheduleStore
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-sched-inst-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-sched-inst-'))
   cdb = openDatabase(join(dir, 'c.db'))
   store = createScheduleStore(cdb.db)
 })
@@ -44,7 +44,7 @@ const record = (over: Partial<ScheduleRecord> = {}): ScheduleRecord => ({
 })
 
 describe('check (B8.4)', () => {
-  const folder = join(tmpdir(), 'claunes-sched-inst-missing-folder')
+  const folder = join(tmpdir(), 'dozer-sched-inst-missing-folder')
   function checker(opts: { profile?: Profile | undefined; state?: string }) {
     return createScheduleChecker({
       getProfile: () => opts.profile,

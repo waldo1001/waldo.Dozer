@@ -1,5 +1,5 @@
 import type { ChatEvent, SessionStatus, SessionSummary } from '../../shared/contracts'
-import { nestedHeader } from '../../shared/nestedSessions'
+import { HEADER_LEAD, LINK_SCHEME, nestedHeader } from '../../shared/nestedSessions'
 import { sessionLinkOf } from '../../shared/sessionLinks'
 import { redact } from '../archive/index/redact'
 
@@ -43,7 +43,7 @@ export function renderNotice(child: Pick<SessionSummary, 'id' | 'title'>, outcom
 
 /** The title and the outcome of a text made by `renderNotice`; null for any other text. */
 export function splitNotice(text: string): { title: string; outcome: string } | null {
-  const header = /^\[Claunes\] From nested session "(.*)" claunes:\/\/session\/[0-9a-f-]{36}\nThe task you gave it (.*)\.\n/.exec(text)
+  const header = new RegExp(`^${HEADER_LEAD}From nested session "(.*)" ${LINK_SCHEME}[0-9a-f-]{36}\\nThe task you gave it (.*)\\.\\n`).exec(text)
   return header ? { title: header[1] as string, outcome: header[2] as string } : null
 }
 

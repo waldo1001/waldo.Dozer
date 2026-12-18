@@ -35,11 +35,11 @@ describe('OutputTracker prompt marker (T10)', () => {
   it('sees a marker split across two chunks', () => {
     const t = new OutputTracker()
     expect(t.promptSeen).toBe(false)
-    t.push('\x1b]6973;claunes-')
+    t.push('\x1b]6973;dozer-')
     expect(t.promptSeen).toBe(false)
     t.push('prompt\x07')
     expect(t.promptSeen).toBe(true)
-    expect(PROMPT_MARKER).toBe('\x1b]6973;claunes-prompt\x07')
+    expect(PROMPT_MARKER).toBe('\x1b]6973;dozer-prompt\x07')
   })
 
   it('waitForPrompt resolves false after the timeout and true on a marker (also one already seen)', async () => {

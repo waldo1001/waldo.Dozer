@@ -30,8 +30,8 @@ describe('connectorHint per source (slice 96b, B5)', () => {
     expect(connectorHint(row({ source: 'dynamic' }), null, null, false, true)).toBe(NEEDS_AUTH_FALLBACK)
   })
   it('a plugin row gets the plugin text; a Codex row always the Codex text', () => {
-    expect(connectorHint(row({ source: 'plugin' }), '/cfg')).toBe('This server comes from a plugin. Claunes cannot sign in to it yet.')
-    expect(NEEDS_AUTH_PLUGIN).toBe('This server comes from a plugin. Claunes cannot sign in to it yet.')
+    expect(connectorHint(row({ source: 'plugin' }), '/cfg')).toBe('This server comes from a plugin. Dozer cannot sign in to it yet.')
+    expect(NEEDS_AUTH_PLUGIN).toBe('This server comes from a plugin. Dozer cannot sign in to it yet.')
     expect(connectorHint(row({ source: 'project' }), '/cfg', null, true)).toBe(NEEDS_AUTH_CODEX)
   })
 })

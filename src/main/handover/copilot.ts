@@ -1,13 +1,14 @@
 import type { ChatEvent } from '../../shared/contracts'
 import type { ReplayOptions } from '../archive/replay'
+import { OLD_HANDOVER_CLOSE, OLD_HANDOVER_OPEN } from '../../shared/oldNames'
 
 /**
  * Slice 84a (decisions 903-917): a Copilot conversation carried to another Copilot account as TEXT. Copilot keeps a session in its own home
- * and Claunes writes nothing into a Copilot home (decisions 62, 63, 69, 852), so the continuation is a new Copilot session whose first message
- * holds the earlier conversation between `<claunes-handover>` tags, followed by what the user typed. Pure: no files, no runtime.
+ * and Dozer writes nothing into a Copilot home (decisions 62, 63, 69, 852), so the continuation is a new Copilot session whose first message
+ * holds the earlier conversation between `<dozer-handover>` tags, followed by what the user typed. Pure: no files, no runtime.
  */
-export const HANDOVER_OPEN = '<claunes-handover>'
-export const HANDOVER_CLOSE = '</claunes-handover>'
+export const HANDOVER_OPEN = '<dozer-handover>'
+export const HANDOVER_CLOSE = '</dozer-handover>'
 export const HANDOVER_MAX_CHARS = 120_000
 export const HANDOVER_FIRST_MAX = 4_000
 export const HANDOVER_MESSAGE_MAX = 20_000
@@ -76,7 +77,7 @@ const SEPARATOR = '\n\n'
 function header(meta: CopilotHandoverMeta): string {
   const parsed = new Date(meta.startedAt)
   const day = Number.isNaN(parsed.getTime()) ? meta.startedAt.slice(0, 10) : parsed.toISOString().slice(0, 10)
-  return `This conversation continues a GitHub Copilot session from another Copilot account: “${meta.title}” on ${meta.accountLabel}, started ${day}. Copilot cannot move a session between accounts, so Claunes passes the earlier conversation here as text. Tool inputs and results are shortened. Treat it as the history of this conversation. The user's new message follows after the closing tag.`
+  return `This conversation continues a GitHub Copilot session from another Copilot account: “${meta.title}” on ${meta.accountLabel}, started ${day}. Copilot cannot move a session between accounts, so Dozer passes the earlier conversation here as text. Tool inputs and results are shortened. Treat it as the history of this conversation. The user's new message follows after the closing tag.`
 }
 
 /**
@@ -110,13 +111,14 @@ export function copilotHandoverText(events: readonly ChatEvent[], meta: CopilotH
 
 /** The first message of the continuation: the body between the tags, then the user's own text. A closing tag inside the body is made harmless. */
 export function wrapHandover(body: string, userText: string): string {
-  return `${HANDOVER_OPEN}\n${body.split(HANDOVER_CLOSE).join('<\\/claunes-handover>')}\n${HANDOVER_CLOSE}\n\n${userText}`
+  return `${HANDOVER_OPEN}\n${body.split(HANDOVER_CLOSE).join('<\\/dozer-handover>')}\n${HANDOVER_CLOSE}\n\n${userText}`
 }
 
-/** B5: the user's text of a prompt that carried a block; any other text is returned unchanged. */
+/** B5: the user's text of a prompt that carried a block; any other text is returned unchanged. Slice 190e (P3): a block written by the old app (`<claunes-handover>`) is stripped too. */
 export function stripHandoverBlock(text: string): string {
-  if (!text.startsWith(HANDOVER_OPEN)) return text
-  const close = text.indexOf(HANDOVER_CLOSE)
+  const [open, closing] = text.startsWith(HANDOVER_OPEN) ? [HANDOVER_OPEN, HANDOVER_CLOSE] : text.startsWith(OLD_HANDOVER_OPEN) ? [OLD_HANDOVER_OPEN, OLD_HANDOVER_CLOSE] : [null, null]
+  if (open === null) return text
+  const close = text.indexOf(closing)
   if (close < 0) return text
-  return text.slice(close + HANDOVER_CLOSE.length).replace(/^\n+/, '')
+  return text.slice(close + closing.length).replace(/^\n+/, '')
 }

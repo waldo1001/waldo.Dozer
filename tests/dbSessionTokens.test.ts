@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { migrate } from '../src/main/db/migrate'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { makeSessionsRepo } from '../src/main/db/repositories'
@@ -11,9 +11,9 @@ import Database from 'better-sqlite3'
 
 // Slice 97a, B1.4: migration 015 adds sessions.tokens.
 let dir: string
-let cdb: ClaunesDb | undefined
+let cdb: DozerDb | undefined
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-tokens-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-tokens-'))
 })
 afterEach(() => {
   cdb?.close()
@@ -27,7 +27,7 @@ const base: SessionSummary = {
   projectPath: '/work/a',
   title: 'Hello',
   titleSource: 'first_message',
-  origin: 'claunes',
+  origin: 'dozer',
   status: 'idle',
   waitingKind: null,
   unread: false,
@@ -41,7 +41,7 @@ const base: SessionSummary = {
 
 describe('sessions.tokens', () => {
   it('is stored and read back', () => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     const repo = makeSessionsRepo(cdb)
     repo.upsert({ ...base, tokens: 1234 })
     expect(repo.list().find((s) => s.id === 's1')?.tokens).toBe(1234)
@@ -53,7 +53,7 @@ describe('sessions.tokens', () => {
     const file = join(dir, 'old.db')
     const raw = new Database(file)
     migrate(raw, ALL_MIGRATIONS.filter((m) => m.version <= 14))
-    raw.exec(`INSERT INTO sessions (id, profile_id, project_path, origin, status, started_at) VALUES ('old', NULL, '/x', 'claunes', 'idle', '2026-11-05T10:00:00.000Z')`)
+    raw.exec(`INSERT INTO sessions (id, profile_id, project_path, origin, status, started_at) VALUES ('old', NULL, '/x', 'dozer', 'idle', '2026-11-05T10:00:00.000Z')`)
     raw.close()
     cdb = openDatabase(file)
     const row = makeSessionsRepo(cdb).get('old')
@@ -63,7 +63,7 @@ describe('sessions.tokens', () => {
   })
 
   it('migration 015 is idempotent', () => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     const m = ALL_MIGRATIONS.find((x) => x.version === 15)!
     expect(m.name).toBe('session_tokens')
     expect(() => m.up(cdb!.db)).not.toThrow()

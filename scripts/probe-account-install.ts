@@ -4,7 +4,7 @@
  *
  * Fixtures and a scratch folder only: a fixture marketplace (a local path, so no network), a fixture plugin, a fixture OAuth
  * `http` MCP server on a local port, a scratch HOME, a scratch TMPDIR and a scratch config dir. Never a real account, never
- * `~/.claude`, never `~/.claunes`. It refuses a scratch folder that overlaps them. No login is needed and no prompt is ever
+ * `~/.claude`, never `~/.dozer`. It refuses a scratch folder that overlaps them. No login is needed and no prompt is ever
  * sent to a model (the prompt iterable of a session never yields). Every run uses `buildSessionEnv()`, as the app does.
  *
  *   node_modules/.bin/rolldown scripts/probe-account-install.ts --platform node --format esm \
@@ -57,7 +57,7 @@ if (positional.length !== 1) throw new Error('usage: probe-account-install <scra
 const root = resolve(positional[0] as string)
 const port = Number(option('--port', '9401'))
 const realHome = flag('--real-home')
-const REAL_DIRS = [join(homedir(), '.claude'), join(homedir(), '.claunes'), join(homedir(), '.clauth')]
+const REAL_DIRS = [join(homedir(), '.claude'), join(homedir(), '.dozer'), join(homedir(), '.clauth')]
 for (const real of REAL_DIRS) {
   if (root === real || root.startsWith(real + sep) || real.startsWith(root + sep)) throw new Error(`refusing ${root}: it overlaps ${real}`)
 }

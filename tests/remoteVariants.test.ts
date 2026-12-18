@@ -11,7 +11,7 @@ const macOnly = process.platform === 'win32'
 
 let tmp: string
 beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), 'claunes-variants-'))
+  tmp = mkdtempSync(join(tmpdir(), 'dozer-variants-'))
 })
 afterEach(() => {
   rmSync(tmp, { recursive: true, force: true })

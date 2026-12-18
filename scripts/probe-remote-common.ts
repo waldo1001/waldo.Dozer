@@ -1,7 +1,7 @@
 /**
  * Shared helpers of the slice 122a probes (`scripts/probe-remote-*.ts`, `probe-claude-cloud.ts`, `probe-codex-cloud.ts`,
  * `probe-copilot-cloud.ts`). Not a probe itself; it is bundled into each one.
- * No probe touches the real `~/.codex`, `~/.copilot`, `~/.claude`, `~/.claunes` or `~/.clauth`: every folder is checked first.
+ * No probe touches the real `~/.codex`, `~/.copilot`, `~/.claude`, `~/.dozer` or `~/.clauth`: every folder is checked first.
  * No probe runs `claude auth status`, a login or a logout, and none prints a secret, a token, an address in full or a prompt.
  */
 import { mkdtempSync, rmSync } from 'node:fs'

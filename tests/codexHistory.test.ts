@@ -138,12 +138,12 @@ describe('a reopened Codex session shows its earlier messages', () => {
 
 describe('the dev fake Codex remembers its threads for a reopened session (smoke)', () => {
   it('thread/resume with initialTurnsPage answers the turns of an earlier app run, newest first', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'claunes-dev-fake-'))
-    const claunes = join(root, 'claunes-home') // CLAUNES_HOME of this test, passed through env
+    const root = mkdtempSync(join(tmpdir(), 'dozer-dev-fake-'))
+    const dozer = join(root, 'dozer-home') // DOZER_HOME of this test, passed through env
     const home = join(root, 'codex-home') // the account's Codex home: the fake must leave it alone
-    mkdirSync(claunes)
+    mkdirSync(dozer)
     mkdirSync(home)
-    const env = { CLAUNES_HOME: claunes }
+    const env = { DOZER_HOME: dozer }
     try {
       const account = { id: 'x9', label: 'Test-Codex', configDir: home, provider: 'codex' as const, lastAccountEmail: null, lastAuthState: 'logged_in' as const, lastAuthCheckedAt: null, createdAt: '2026-11-14T10:00:00.000Z', deletedAt: null }
       const open = async (fake: ReturnType<typeof createDevFakeCodex>) => {
@@ -158,10 +158,10 @@ describe('the dev fake Codex remembers its threads for a reopened session (smoke
       await first.peer.request('turn/start', { threadId: started.thread.id, input: [{ type: 'text', text: 'hello there', text_elements: [] }] })
       await completed
       await first.connection.stop()
-      // Safety (decisions 62, 63, 69): the fake keeps its memory under CLAUNES_HOME and writes nothing into the Codex home.
+      // Safety (decisions 62, 63, 69): the fake keeps its memory under DOZER_HOME and writes nothing into the Codex home.
       expect(readdirSync(home)).toEqual([])
-      expect(existsSync(join(claunes, 'fake-codex', 'x9.json'))).toBe(true)
-      const second = await open(createDevFakeCodex({ loginMs: 1, slowMs: 1, env })) // the app was restarted: a new fake, the same CLAUNES_HOME
+      expect(existsSync(join(dozer, 'fake-codex', 'x9.json'))).toBe(true)
+      const second = await open(createDevFakeCodex({ loginMs: 1, slowMs: 1, env })) // the app was restarted: a new fake, the same DOZER_HOME
       const resumed = await second.peer.request<{ initialTurnsPage: { data: Turn[]; nextCursor: string | null } }>('thread/resume', { threadId: started.thread.id, initialTurnsPage: { limit: 30, sortDirection: 'desc' } })
       expect(resumed.initialTurnsPage.nextCursor).toBeNull()
       const events = historyEvents([...resumed.initialTurnsPage.data].reverse(), false, { model: null })

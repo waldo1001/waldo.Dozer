@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
-import type { ClaunesApi, SpaceDiff } from '../../shared/contracts'
+import type { DozerApi, SpaceDiff } from '../../shared/contracts'
 import { spaceChanges } from '../git/changes'
 import { spaceDiff } from '../git/diff'
 import { openDiffWindow } from '../git/diffWindow'
@@ -38,7 +38,7 @@ function insideSpace(path: string, file: string): string | null {
 }
 
 /** B2: every git handler accepts a path only when it is a listed space (the chat folder is never one). Nothing runs for anything else. */
-export function gitHandlers(deps: GitDeps): ClaunesApi['git'] {
+export function gitHandlers(deps: GitDeps): DozerApi['git'] {
   const lastDiff = new Map<string, Set<string>>()
   const guard = (path: unknown): string => {
     if (typeof path !== 'string' || !deps.spaces().some((space) => space.path === path)) throw new Error('Not a space: the path is not in the Spaces list')

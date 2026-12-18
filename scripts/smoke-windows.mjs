@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Slice 117b (B8): launches a TEST COPY of the Windows build, minimises its window, prints the window text and stops only its own child.
-// Usage: CLAUNES_HOME=<scratch> node scripts/smoke-windows.mjs <exe|latest> <port>
+// Usage: DOZER_HOME=<scratch> node scripts/smoke-windows.mjs <exe|latest> <port>
 // Exit 0 ok, 1 the text never appeared, 2 refused, 3 the port never answered.
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
@@ -8,11 +8,11 @@ import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { childGone, latestBuildExe, mayKillChild } from './lib/windowsBuilds.mjs'
 
-const REFUSE = 'smoke-windows: set CLAUNES_HOME to a scratch folder'
-const home = process.env.CLAUNES_HOME
+const REFUSE = 'smoke-windows: set DOZER_HOME to a scratch folder'
+const home = process.env.DOZER_HOME
 const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p)
 const inside = (p, dir) => fold(p) === fold(dir) || fold(p).startsWith(fold(dir) + sep)
-if (!home || ['.claunes', '.claude', '.clauth'].some((d) => inside(resolve(home), join(homedir(), d)))) {
+if (!home || ['.dozer', '.claude', '.clauth'].some((d) => inside(resolve(home), join(homedir(), d)))) {
   console.error(REFUSE)
   process.exit(2)
 }
@@ -51,7 +51,7 @@ function appLogTail() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 mkdirSync(join(home, 'electron-user-data'), { recursive: true })
 const child = spawn(exe, [`--remote-debugging-port=${port}`, `--user-data-dir=${join(home, 'electron-user-data')}`], {
-  env: { ...process.env, CLAUNES_HOME: home, CLAUNES_TEST_COPY: '1', CLAUNES_FAKE_SDK: '1', CLAUNES_FAKE_LOGIN: '1' },
+  env: { ...process.env, DOZER_HOME: home, DOZER_TEST_COPY: '1', DOZER_FAKE_SDK: '1', DOZER_FAKE_LOGIN: '1' },
   stdio: ['ignore', 'ignore', 'pipe']
 })
 let errTail = ''

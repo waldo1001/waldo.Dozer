@@ -5,18 +5,18 @@ import { fileURLToPath } from 'node:url'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { knownFailureExcludes } from './scripts/lib/windowsKnownFailures.mjs'
 
-// Everything that resolves paths without an explicit env (the logger, for one) lands here, never in ~/.claunes.
+// Everything that resolves paths without an explicit env (the logger, for one) lands here, never in ~/.dozer.
 // Slice 113 (P5): test files that do not pass on Windows yet are skipped there only (tests/windows-known-failures.txt).
 const knownFailures = readFileSync(join(fileURLToPath(new URL('.', import.meta.url)), 'tests/windows-known-failures.txt'), 'utf8')
 
-const scratchHome = mkdtempSync(join(tmpdir(), 'claunes-test-home-'))
+const scratchHome = mkdtempSync(join(tmpdir(), 'dozer-test-home-'))
 
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     exclude: [...configDefaults.exclude, ...knownFailureExcludes(process.platform, knownFailures)],
     environment: 'node',
-    env: { CLAUNES_HOME: scratchHome },
+    env: { DOZER_HOME: scratchHome },
     // A ceiling for a hung test, not a speed check. CI run 42122730828: a ~16 s I/O and process-spawn stall on the hosted runner
     // made every I/O-bound test in flight fail at the 5 s default (tests/vitestConfig.test.ts). A real hang still fails, 30 s later.
     // Per-test timeouts and polling limits in the tests must not undercut it.

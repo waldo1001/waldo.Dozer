@@ -46,10 +46,10 @@ export type LinkResult = { text: string; isError: boolean }
 
 const refuse = (text: string): LinkResult => ({ text, isError: true })
 
-const NOT_A_LINK = 'That is not a session link. A link looks like claunes://session/<id>.'
+const NOT_A_LINK = 'That is not a session link. A link looks like dozer://session/<id>.'
 const OWN_LINK = 'That link is this session itself.'
 const NO_ACCESS = "This session has no access to that session. Only links the user typed or pasted into this session's own messages count. Ask the user to paste the link here."
-const GONE = 'That session no longer exists in Claunes.'
+const GONE = 'That session no longer exists in Dozer.'
 const READ_DENIED = 'The user did not allow reading that session.'
 const MESSAGES_OFF = 'Messages between sessions are not available.'
 const LINKED_OFF = 'Linked sessions are not available.'
@@ -71,7 +71,7 @@ export class LinkService {
       // Slice 152d (D8): an Assistant chat may read a session after a card; the session is looked up first, so no card is asked for a session that is gone.
       if (opts.readAsk !== true || !this.deps.askRead) return refuse(NO_ACCESS)
       const subject = this.deps.subject(id)
-      if (!subject || subject.summary.origin !== 'claunes') return refuse(GONE) // only this path: every other reader answers as before
+      if (!subject || subject.summary.origin !== 'dozer') return refuse(GONE) // only this path: every other reader answers as before
       if (!(await this.deps.askRead(readerId, id, signal))) return refuse(READ_DENIED)
     }
     return { id }

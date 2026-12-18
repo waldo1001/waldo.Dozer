@@ -23,7 +23,7 @@ const harness = (options: Parameters<typeof codexHarness>[0] = {}) =>
 const pictureEvents = (events: ChatEvent[]) => events.filter((e): e is Extract<ChatEvent, { type: 'codex_picture' }> => e.type === 'codex_picture')
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'claunes-codex-pictures-'))
+  home = mkdtempSync(join(tmpdir(), 'dozer-codex-pictures-'))
   account = { ...codexAccount, configDir: home }
   mkdirSync(join(home, 'generated_images', 'thr-1'), { recursive: true })
   writeFileSync(picturePath(), PNG)
@@ -140,9 +140,9 @@ describe('a reopened Codex session', () => {
 describe('the dev fake Codex (smoke)', () => {
   it('make-picture only reports a savedPath in the Codex home and writes nothing there; fail-picture is a failed picture', async () => {
     rmSync(join(home, 'generated_images'), { recursive: true }) // the home of this test has no picture folder at all
-    const claunesHome = mkdtempSync(join(tmpdir(), 'claunes-codex-pictures-home-'))
+    const dozerHome = mkdtempSync(join(tmpdir(), 'dozer-codex-pictures-home-'))
     try {
-      const dev = createDevFakeCodex({ env: { CLAUNES_HOME: claunesHome }, slowMs: 5 })
+      const dev = createDevFakeCodex({ env: { DOZER_HOME: dozerHome }, slowMs: 5 })
       const h = codexHarness({ accounts: [account, claudeAccount], extra: { connectCodex: (a) => dev.connect(a) } })
       const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'make-picture please' })
       await until(() => h.current(s.id).status === 'idle', 'the picture turn')
@@ -155,13 +155,13 @@ describe('the dev fake Codex (smoke)', () => {
       mkdirSync(join(home, 'generated_images', thread), { recursive: true }) // the smoke's own setup step, as Codex itself would
       writeFileSync(join(home, 'generated_images', thread, 'fake-picture.png'), PNG)
       expect(await h.manager.picture(s.id, pictureEvents(events)[0]!.itemId)).toMatchObject({ width: 16, height: 16 })
-      expect(existsSync(join(claunesHome, 'fake-codex'))).toBe(true)
+      expect(existsSync(join(dozerHome, 'fake-codex'))).toBe(true)
 
       await h.manager.send(s.id, 'fail-picture now')
       await until(() => h.current(s.id).status === 'idle', 'the failing turn')
       expect((await h.manager.loadEvents(s.id)).filter((e) => e.type === 'notice' && e.level === 'warning').map((e) => (e as { text: string }).text)).toContain('Codex could not make the picture: The fake picture was refused.')
     } finally {
-      rmSync(claunesHome, { recursive: true, force: true })
+      rmSync(dozerHome, { recursive: true, force: true })
     }
   })
 })

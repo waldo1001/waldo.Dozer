@@ -109,7 +109,7 @@ describe('scheduled groups (slice 166)', () => {
   })
 
   it('parseOpenGroups and serializeOpenGroups', () => {
-    expect(SCHEDULED_OPEN_KEY).toBe('claunes.sidebar.scheduledOpen')
+    expect(SCHEDULED_OPEN_KEY).toBe('dozer.sidebar.scheduledOpen')
     expect(parseOpenGroups(null).size).toBe(0)
     expect(parseOpenGroups('nope').size).toBe(0)
     expect(parseOpenGroups('{"a":1}').size).toBe(0)

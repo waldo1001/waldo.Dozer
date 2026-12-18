@@ -48,7 +48,7 @@ describe('scroll over a point (T10, T11)', () => {
     expect(await tools.scroll({ dy: 1, x: 1280, y: 5 })).toEqual({ text: 'Coordinates must be inside the 1280x800 page.', isError: true })
     expect(await tools.scroll({ dy: 5001 })).toEqual({ text: 'Scroll by at most 5,000 pixels.', isError: true })
     view.answers.set('Runtime.evaluate', (params: Record<string, unknown>) => {
-      if (String(params['expression']).includes('claunes.scroll')) throw new Error('boom')
+      if (String(params['expression']).includes('dozer.scroll')) throw new Error('boom')
       return { result: {} }
     })
     expect(await tools.scroll({ dy: 600 })).toEqual({ text: 'Nothing scrolled at (640, 400).' })

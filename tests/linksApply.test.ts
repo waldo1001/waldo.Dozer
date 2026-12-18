@@ -8,7 +8,7 @@ let root: string
 let source: string
 let config: string
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-links-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-links-')))
   source = join(root, 'source')
   config = join(root, 'config')
   mkdirSync(join(source, 'skills'), { recursive: true })

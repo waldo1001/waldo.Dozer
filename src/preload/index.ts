@@ -1,11 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { EVENT_CHANNEL_PREFIX, isApiChannel, type ClaunesBridge } from '../shared/ipc'
+import { EVENT_CHANNEL_PREFIX, isApiChannel, type DozerBridge } from '../shared/ipc'
 
 /**
  * Generic bridge. Slices never edit this file: they register handlers in main and use `api` in the renderer.
  * Only plain functions cross contextBridge; a Proxy cannot be cloned, so src/shared/ipc.ts builds the API in the renderer.
  */
-const bridge: ClaunesBridge = {
+const bridge: DozerBridge = {
   invoke(channel, ...args) {
     if (!isApiChannel(channel)) return Promise.reject(new Error(`Not an API channel: ${channel}`))
     return ipcRenderer.invoke(channel, ...args)
@@ -18,4 +18,4 @@ const bridge: ClaunesBridge = {
   }
 }
 
-contextBridge.exposeInMainWorld('claunesBridge', bridge)
+contextBridge.exposeInMainWorld('dozerBridge', bridge)

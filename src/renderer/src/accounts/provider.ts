@@ -40,8 +40,8 @@ export function accountSubtitle(account: Pick<Account, 'provider'>): string {
 /** B11.3: the row label and the note of the Folder card. The Claude note is the text the screen always had. */
 export function folderCard(account: Pick<Account, 'provider'>): { label: string; note: string } {
   if (isLocalAccount(account)) return { label: 'Config folder', note: 'Holds the transcripts claude writes. There is no login. MCP servers you add are kept beside it, in a file only you can read.' }
-  if (isCopilotAccount(account)) return { label: 'Copilot folder', note: 'Holds the login and the history Copilot writes. Claunes writes nothing into it.' }
-  if (isCodexAccount(account)) return { label: 'Codex folder', note: 'Holds the login, the history and the pictures Codex writes. Claunes writes nothing into it.' }
+  if (isCopilotAccount(account)) return { label: 'Copilot folder', note: 'Holds the login and the history Copilot writes. Dozer writes nothing into it.' }
+  if (isCodexAccount(account)) return { label: 'Codex folder', note: 'Holds the login, the history and the pictures Codex writes. Dozer writes nothing into it.' }
   return {
     label: 'Config folder',
     note: 'Holds the login, the transcripts and the plugins you install here (written by claude). MCP servers you add are kept beside it, in a file only you can read. Skills and settings come from ~/.claude per profile.'
@@ -63,12 +63,12 @@ export function hiddenProfileFields(provider: AccountProvider): readonly HiddenP
   return provider === 'codex' || provider === 'copilot' ? ['telemetryEnabled', 'chromeEnabled', 'browserMode'] : []
 }
 
-/** Slice 186c (B11.1): the Claunes tools switch is offered to every provider that runs Claude Code. */
-export function showsClaunesTools(provider: AccountProvider): boolean {
+/** Slice 186c (B11.1): the Dozer tools switch is offered to every provider that runs Claude Code. */
+export function showsDozerTools(provider: AccountProvider): boolean {
   return provider === 'claude' || provider === 'local'
 }
 
-export const CLAUNES_TOOLS_HINT = 'Nested sessions, messages between sessions and the Claunes guide. Each adds tool descriptions to every turn.'
+export const DOZER_TOOLS_HINT = 'Nested sessions, messages between sessions and the Dozer guide. Each adds tool descriptions to every turn.'
 
 /** B13.4: the note under the Account dropdown when an edit moves the profile to the other provider (main resets, B2). */
 export function providerMoveNote(saved: AccountProvider, selected: AccountProvider, editing: boolean): string | null {
@@ -118,12 +118,12 @@ export function resetForProviderChange(
   if (from === to) return { values, codex, copilot }
   let next: ProfileFormValues = { ...values, defaultModel: '', defaultPermissionMode: 'default' }
   // Item 5 of the review: the store sets the switch off on a move to a local account and deletes it on a move away; the form shows the same.
-  if (!creating && to === 'local') next = { ...next, claunesTools: false }
-  else if (!creating && from === 'local') next = { ...next, claunesTools: true }
-  if (creating && to === 'local') next = { ...next, sharedItems: [], mcpServerNames: [], browserMode: 'no', claunesTools: false }
+  if (!creating && to === 'local') next = { ...next, dozerTools: false }
+  else if (!creating && from === 'local') next = { ...next, dozerTools: true }
+  if (creating && to === 'local') next = { ...next, sharedItems: [], mcpServerNames: [], browserMode: 'no', dozerTools: false }
   else if (creating && from === 'local') {
     const ordinary = blankProfileValues(values.accountId)
-    next = { ...next, sharedItems: ordinary.sharedItems, browserMode: ordinary.browserMode, claunesTools: true }
+    next = { ...next, sharedItems: ordinary.sharedItems, browserMode: ordinary.browserMode, dozerTools: true }
   }
   return { values: next, codex: { ...BLANK_CODEX_DEFAULTS }, copilot: { ...BLANK_COPILOT_DEFAULTS } }
 }
@@ -153,9 +153,9 @@ export function profileSaveBody(values: ProfileFormValues, codex?: CodexDefaults
     defaultModel: values.defaultModel.trim() === '' ? null : values.defaultModel.trim(),
     defaultPermissionMode: values.defaultPermissionMode
   }
-  // Slice 186c (B11.1, B11.2): a profile on a local account has no model of its own (the account's is the only one) and sends its Claunes tools switch.
-  if (provider === 'local') return { ...body, defaultModel: null, claunesTools: values.claunesTools ?? false }
-  if (showsClaunesTools(provider)) body.claunesTools = values.claunesTools ?? true
+  // Slice 186c (B11.1, B11.2): a profile on a local account has no model of its own (the account's is the only one) and sends its Dozer tools switch.
+  if (provider === 'local') return { ...body, defaultModel: null, dozerTools: values.dozerTools ?? false }
+  if (showsDozerTools(provider)) body.dozerTools = values.dozerTools ?? true
   // Slice 74c (B12.6, decision 938): a Copilot profile stores its model, effort and mode; the Claude mode stays 'default'.
   if (provider === 'copilot') return { ...body, defaultPermissionMode: 'default', defaultEffort: copilot.defaultEffort, defaultCopilotMode: copilot.defaultCopilotMode }
   // Slice 68c: only a profile on a Codex account sends the Codex defaults; main clears them when a profile moves back to Claude.

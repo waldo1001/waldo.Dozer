@@ -10,12 +10,12 @@ import { createFakeCopilotSessions } from './fakes/fakeCopilotSessions'
 import { createHarness, fakeSetupDeps, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 // Slice 82b, B1 and B3 (P1, P3, P5, P7, P8, P9, P14, P18): what a Copilot session gets. Temp folders and fakes only; no real ~/.claude.
-const account = { id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot' } as Account
+const account = { id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot' } as Account
 
 let base: string
 let source: string
 beforeEach(() => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-copilot-setup-')))
+  base = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-copilot-setup-')))
   source = join(base, 'claude-home')
   mkdirSync(join(source, 'skills', 'probe-skill'), { recursive: true })
   writeFileSync(join(source, 'CLAUDE.md'), 'Line one.\nLine two.\n')
@@ -115,7 +115,7 @@ async function until(condition: () => boolean, what: string): Promise<void> {
 
 function rig(setup: (() => CopilotSetup) | undefined): Rig {
   const fake = createCopilotSessions()
-  const summary = { id: 's1', profileId: 'p1', accountId: 'k1', projectPath: join(base, 'project'), title: 't', titleSource: 'first_message', origin: 'claunes', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '', endedAt: null, turns: 0, effort: null, copilotMode: 'ask' } as SessionSummary
+  const summary = { id: 's1', profileId: 'p1', accountId: 'k1', projectPath: join(base, 'project'), title: 't', titleSource: 'first_message', origin: 'dozer', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '', endedAt: null, turns: 0, effort: null, copilotMode: 'ask' } as SessionSummary
   const r = { fake, notices: [], results: [], setupCalls: 0 } as unknown as Rig
   const host: CopilotHost = {
     summary: () => summary,
@@ -198,7 +198,7 @@ describe('B3: the runner hands the setup over', () => {
     const ask = (serverName: string): Promise<unknown> => handler({ requestId: 'r', serverName, serverUrl: 'u', reason: 'initial' }, { sessionId: 'x' })
     const before = r.notices.length
     await expect(ask('fxo')).resolves.toEqual({ kind: 'cancelled' })
-    expect(r.notices.slice(before)).toEqual([{ level: 'info', text: 'MCP server fxo needs a login, which Claunes cannot do for Copilot yet; its tools will fail until then.' }])
+    expect(r.notices.slice(before)).toEqual([{ level: 'info', text: 'MCP server fxo needs a login, which Dozer cannot do for Copilot yet; its tools will fail until then.' }])
     await expect(ask('fxo')).resolves.toEqual({ kind: 'cancelled' })
     expect(r.notices).toHaveLength(before + 1)
     await ask('fxp')
@@ -234,7 +234,7 @@ describe('B3: the runner hands the setup over', () => {
 // ---- the manager ----
 
 describe('B1.6: the manager builds the setup per session (decision 789)', () => {
-  const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+  const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
 
   function managerRig(profile = makeProfile({ id: 'pk', name: 'Test-On-Copilot', accountId: 'k1', sharedItems: ['CLAUDE.md', 'skills'], mcpServerNames: ['p'] })) {
     const fake = createFakeCopilotSessions()

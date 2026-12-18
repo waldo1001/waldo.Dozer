@@ -21,7 +21,7 @@ export function filesService(): FilesService {
     accounts: () => getProfileStore().listAccounts(),
     isChat: (path) => isChatPath(path, chatFolder()),
     home: homedir(),
-    claunesHome: paths.home(),
+    dozerHome: paths.home(),
     shell,
     openFolderInVsCode: (folder) => openFolderInVsCode(folder),
     fs,

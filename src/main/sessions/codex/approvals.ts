@@ -113,7 +113,7 @@ export function createServerRequestHandler(ctx: ServerRequestContext): (method: 
         const asked = params as ToolRequestUserInputParams
         const questions = Array.isArray(asked?.questions) ? asked.questions : []
         if (questions.some((q) => q.isSecret)) {
-          host.notice('warn', 'Codex asked for a secret; Claunes does not pass secrets on.')
+          host.notice('warn', 'Codex asked for a secret; Dozer does not pass secrets on.')
           return { answers: {} }
         }
         const input = questionInput({ ...asked, questions })
@@ -121,7 +121,7 @@ export function createServerRequestHandler(ctx: ServerRequestContext): (method: 
         return questionAnswers(input, answer)
       }
       case 'item/permissions/requestApproval':
-        host.notice('info', `Codex asked for more access (${accessWords(p['permissions'])}); Claunes declines this in Codex sessions.`)
+        host.notice('info', `Codex asked for more access (${accessWords(p['permissions'])}); Dozer declines this in Codex sessions.`)
         return { permissions: {}, scope: 'turn' }
       case 'mcpServer/elicitation/request': {
         // Slice 73a, B4.1: every MCP tool call asks (CODEX-FACTS X-1, X-2), in a session and in a chat. Missing `_meta` fields are null.
@@ -144,11 +144,11 @@ export function createServerRequestHandler(ctx: ServerRequestContext): (method: 
         return elicitationAnswer(ctx.epoch() !== epoch ? { kind: 'stop' } : answer)
       }
       case 'item/tool/call':
-        // Slice 78a, B2.2 (decision 821): a dynamic tool of Claunes' own; anything else is answered as unknown, never an RPC error. [Not verified live.]
+        // Slice 78a, B2.2 (decision 821): a dynamic tool of Dozer' own; anything else is answered as unknown, never an RPC error. [Not verified live.]
         return answerLinkCall(p, ctx.links?.(), ctx.callSignal?.())
       default:
         log('warn', 'codex', 'server request not handled', { method })
-        throw new RpcError(-32601, `Claunes does not handle ${method}.`)
+        throw new RpcError(-32601, `Dozer does not handle ${method}.`)
     }
   }
 }

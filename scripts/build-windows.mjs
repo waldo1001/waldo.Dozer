@@ -32,5 +32,5 @@ for (const name of oldBuilds(existsSync(builds) ? readdirSync(builds) : [])) {
   if (r.status !== 0 || existsSync(path)) console.log(`build-windows: kept ${path} (in use?)`)
 }
 
-console.log(`Built: ${join(out, 'win-unpacked', 'Claunes Agents.exe')}`)
-console.log(`Zip: ${join(out, `Claunes-Agents-${version}-win-x64.zip`)}`)
+console.log(`Built: ${join(out, 'win-unpacked', 'Dozer.exe')}`)
+console.log(`Zip: ${join(out, `Dozer-${version}-win-x64.zip`)}`)

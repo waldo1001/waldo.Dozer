@@ -6,13 +6,13 @@ import { createAccountsApi } from '../src/main/profiles/accountsApi'
 import { ProfileStore } from '../src/main/profiles/store'
 import { startFakeOllama, type FakeOllama } from './fakes/fakeOllama'
 
-// Slice 186a, B3: localModels, createLocal and updateLocal. Temp CLAUNES_HOME and the fake on 127.0.0.1 only.
+// Slice 186a, B3: localModels, createLocal and updateLocal. Temp DOZER_HOME and the fake on 127.0.0.1 only.
 let home: string
 let env: NodeJS.ProcessEnv
 let fake: FakeOllama | null = null
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-local-api-')))
-  env = { CLAUNES_HOME: home }
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-local-api-')))
+  env = { DOZER_HOME: home }
 })
 afterEach(async () => {
   await fake?.close()

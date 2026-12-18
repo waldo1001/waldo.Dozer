@@ -232,7 +232,7 @@ describe('check outcomes', () => {
     const r = rig({ tag: 'v0.7.2' })
     r.service.start()
     await r.service.check(true)
-    expect(apiCalls(r)[0]).toEqual(['api', 'repos/waldo1001/waldo.Claunes.Agents/releases/latest', '--jq', '.tag_name'])
+    expect(apiCalls(r)[0]).toEqual(['api', 'repos/waldo1001/waldo.Dozer/releases/latest', '--jq', '.tag_name'])
   })
   it('missing gives no-gh', async () => {
     const r = rig()
@@ -267,7 +267,7 @@ describe('download, verify, stage', () => {
     expect(r.statuses.map((s) => s.kind)).toEqual(['checking', 'downloading', 'ready'])
     expect(r.service.status()).toEqual({ kind: 'ready', current: '0.7.2', version: '0.7.3' })
     const call = downloadCalls(r)[0]!
-    expect(call.slice(0, 5)).toEqual(['release', 'download', 'v0.7.3', '-R', 'waldo1001/waldo.Claunes.Agents'])
+    expect(call.slice(0, 5)).toEqual(['release', 'download', 'v0.7.3', '-R', 'waldo1001/waldo.Dozer'])
     expect(call).toContain('waldo.Claunes.Agents-0.7.3.zip')
     expect(call).toContain('waldo.Claunes.Agents-0.7.3.zip.sha256')
     const dir = call[call.indexOf('-D') + 1]!
@@ -406,8 +406,8 @@ describe('restart and quit', () => {
     await service.check(true)
     service.onWillQuit(1)
     const env = spawnHelper.mock.calls[0]![0].env as Record<string, string>
-    expect(env).toMatchObject({ CLAUNES_UPDATE_TEAM: 'not set', CLAUNES_UPDATE_SKIP_GATEKEEPER: '1', CLAUNES_UPDATE_NO_OPEN: '1' })
-    expect(Object.keys(env).sort()).toEqual(['CLAUNES_UPDATE_NO_OPEN', 'CLAUNES_UPDATE_SKIP_GATEKEEPER', 'CLAUNES_UPDATE_TEAM', 'HOME', 'PATH', 'USER'].filter((k) => k in env).sort())
+    expect(env).toMatchObject({ DOZER_UPDATE_TEAM: 'not set', DOZER_UPDATE_SKIP_GATEKEEPER: '1', DOZER_UPDATE_NO_OPEN: '1' })
+    expect(Object.keys(env).sort()).toEqual(['DOZER_UPDATE_NO_OPEN', 'DOZER_UPDATE_SKIP_GATEKEEPER', 'DOZER_UPDATE_TEAM', 'HOME', 'PATH', 'USER'].filter((k) => k in env).sort())
   })
 
   it('onWillQuit outside ready spawns nothing', () => {

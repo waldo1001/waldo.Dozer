@@ -132,7 +132,7 @@ export function ScheduleScreenView({ state, profileName, sourceTitle, models, ha
                       {sourceTitle}
                     </button>
                   ) : (
-                    <code>{`claunes://session/${schedule.sourceSessionId}`}</code>
+                    <code>{`dozer://session/${schedule.sourceSessionId}`}</code>
                   )}
                 </dd>
               </>
@@ -251,7 +251,7 @@ export function ScheduleScreen({ scheduleId }: { scheduleId: string }): React.JS
     onDelete: () => run(removeAction(api.schedules, scheduleId)),
     onOpenRun: (row) => row.sessionId !== null && open(row.sessionId),
     onRunMenu: (event, row) => {
-      if (row.sessionId !== null) rowMenu.open(event, { id: row.sessionId, origin: 'claunes' })
+      if (row.sessionId !== null) rowMenu.open(event, { id: row.sessionId, origin: 'dozer' })
     },
     onOpenSource: () => sourceId !== null && open(sourceId)
   }

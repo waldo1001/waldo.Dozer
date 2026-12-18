@@ -1,4 +1,4 @@
-import type { ClaunesEvents, SessionId, SessionSummary } from '../../../shared/contracts'
+import type { DozerEvents, SessionId, SessionSummary } from '../../../shared/contracts'
 import type { RemoteOpenGroup, RemoteStatus } from '../../../shared/remote'
 import { LOCAL_TAG } from '../../../shared/provider'
 import { needsMeList } from '../../../main/overview/needsMe'
@@ -10,7 +10,7 @@ import { shownHostId, type OpenTarget } from './remoteSectionModel'
  */
 
 /** `remote:inline`: the state of the session open inline. */
-export type InlineStatus = ClaunesEvents['remote:inline']
+export type InlineStatus = DozerEvents['remote:inline']
 export type InlineState = InlineStatus['state']
 
 /** The detail route of an inline session. `hostId` null is This Mac (while the window shows another Mac, P7). */
@@ -153,9 +153,9 @@ export function needsMeEntries(own: readonly SessionSummary[], groups: readonly 
   return needsMeList(all).map((summary) => ({ summary, remote: labelled.get(summary) ?? null }))
 }
 
-/** Rule 10: what the quick switcher searches: the window's live Claunes sessions, then those of every `open` group, labelled. */
+/** Rule 10: what the quick switcher searches: the window's live Dozer sessions, then those of every `open` group, labelled. */
 export function switcherEntries(own: readonly SessionSummary[], groups: readonly RemoteOpenGroup[]): ListEntry[] {
-  const live = (s: SessionSummary): boolean => s.origin === 'claunes' && s.status !== 'done'
+  const live = (s: SessionSummary): boolean => s.origin === 'dozer' && s.status !== 'done'
   const entries: ListEntry[] = own.filter(live).map((summary) => ({ summary, remote: null }))
   for (const g of groups) {
     if (g.state !== 'open') continue

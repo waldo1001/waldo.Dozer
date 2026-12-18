@@ -51,7 +51,7 @@ const service = (over: { base?: NodeJS.ProcessEnv; loginShellPath?: () => Promis
   createAccountPlugins({ cli, base: over.base ?? { PATH: '/usr/bin', HOME: '/home/x' }, loginShellPath: over.loginShellPath, neutralCwd })
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-plugins-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-plugins-'))
   configDir = join(dir, 'claude')
   neutralCwd = join(dir, 'plugin-cwd')
   mkdirSync(configDir, { recursive: true })
@@ -460,7 +460,7 @@ describe('plugin options (docs/SDK-FACTS.md, P-4)', () => {
 })
 
 describe('the working folder of a command (round 1, item 3)', () => {
-  it('is an empty private folder of Claunes, never the cwd of the app: project settings of a folder cannot leak into `plugin list`', async () => {
+  it('is an empty private folder of Dozer, never the cwd of the app: project settings of a folder cannot leak into `plugin list`', async () => {
     cli.handler = (args) => (args[1] === 'install' ? installOk('p@m') : ok(jsonLine({ installed: [], available: [] })))
     const s = service()
     await s.install(account(), 'p@m')

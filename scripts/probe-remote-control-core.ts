@@ -1,6 +1,6 @@
 /**
  * Slice 151a (extended by 151d): the pure and file-making helpers of `probe-remote-control.ts` (a test imports them). No login, no spawn, no network here.
- * The five routes below answer, one run each, what a headless `claude` (the SDK `query()`, as Claunes runs it) does about the Remote Control bridge.
+ * The five routes below answer, one run each, what a headless `claude` (the SDK `query()`, as Dozer runs it) does about the Remote Control bridge.
  * Nothing here prints or keeps a prompt, an answer, a session address or a token.
  */
 import { existsSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -161,9 +161,9 @@ export function reduceMessage(message: unknown): Record<string, unknown> {
   return out
 }
 
-/** Why a live run is refused in this environment, or `undefined`. A live run uses the real HOME, PATH and keychain, so a Claunes or Claude Code session must not start one. */
+/** Why a live run is refused in this environment, or `undefined`. A live run uses the real HOME, PATH and keychain, so a Dozer or Claude Code session must not start one. */
 export function sessionRefusal(env: Record<string, string | undefined>): string | undefined {
-  const marked = [env['CLAUNES_AGENTS_SESSION'] === '1' ? 'CLAUNES_AGENTS_SESSION' : '', env['CLAUDECODE'] ? 'CLAUDECODE' : ''].filter(Boolean)
+  const marked = [env['DOZER_SESSION'] === '1' ? 'DOZER_SESSION' : '', env['CLAUDECODE'] ? 'CLAUDECODE' : ''].filter(Boolean)
   return marked.length > 0 ? `refusing: ${marked.join(' and ')} is set. Run this probe from a normal Terminal window, by hand.` : undefined
 }
 

@@ -6,7 +6,7 @@ import { listMcpServers, readMcpServerConfigs } from '../src/main/mcp/servers'
 
 let home: string
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'claunes-mcp-'))
+  home = mkdtempSync(join(tmpdir(), 'dozer-mcp-'))
   mkdirSync(join(home, '.claude'), { recursive: true })
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))

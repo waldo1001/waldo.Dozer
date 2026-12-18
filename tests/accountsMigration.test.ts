@@ -10,7 +10,7 @@ let file: string
 let defaultDir: string
 
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-migrate-')))
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-migrate-')))
   file = join(home, 'profiles.json')
   defaultDir = join(home, 'fake-dot-claude')
   mkdirSync(join(defaultDir, 'skills'), { recursive: true })
@@ -55,7 +55,7 @@ function writeV1(): { dirA: string; dirB: string } {
   return { dirA, dirB }
 }
 
-const open = () => new ProfileStore(file, { env: { CLAUNES_HOME: home }, sourceDir: defaultDir })
+const open = () => new ProfileStore(file, { env: { DOZER_HOME: home }, sourceDir: defaultDir })
 
 describe('migration v1 to v2 (decision 66)', () => {
   it('turns each live non-default profile into an account (same id and config dir) plus the same profile attached to it', () => {

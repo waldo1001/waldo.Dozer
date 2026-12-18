@@ -1,8 +1,8 @@
 /**
  * Slice 27 probe PU-1: what does the SDK's experimental usage call really answer, and how does it behave during a turn?
  *
- * Needs one logged-in TEST account in a SCRATCH Claunes home (never `~/.claude`, never the real `~/.claunes`): create it in a
- * test copy (`scripts/smoke.sh` style, `CLAUNES_HOME=<scratch>`), log in, and pass its config dir
+ * Needs one logged-in TEST account in a SCRATCH Dozer home (never `~/.claude`, never the real `~/.dozer`): create it in a
+ * test copy (`scripts/smoke.sh` style, `DOZER_HOME=<scratch>`), log in, and pass its config dir
  * (`<scratch>/accounts/<id>/claude`). Costs one tiny turn (model `haiku` by default). Run by waldo (M1), never by a session.
  *
  *   node_modules/.bin/rolldown scripts/probe-usage.ts --platform node --format esm \
@@ -33,7 +33,7 @@ if (!argDir || !argWork) throw new Error('usage: probe-usage <configDir> <work> 
 const configDir = resolve(argDir)
 const work = resolve(argWork)
 for (const p of [configDir, work]) {
-  for (const real of [join(homedir(), '.claude'), join(homedir(), '.claunes')]) {
+  for (const real of [join(homedir(), '.claude'), join(homedir(), '.dozer')]) {
     if (p === real || p.startsWith(real + sep) || real.startsWith(p + sep)) throw new Error(`refusing ${p}: it overlaps ${real}`)
   }
 }

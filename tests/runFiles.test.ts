@@ -9,7 +9,7 @@ let root: string
 const mode = (path: string): number => statSync(path).mode & 0o777
 
 beforeEach(() => {
-  root = join(mkdtempSync(join(tmpdir(), 'claunes-runfiles-')), 'run')
+  root = join(mkdtempSync(join(tmpdir(), 'dozer-runfiles-')), 'run')
 })
 afterEach(() => undefined)
 

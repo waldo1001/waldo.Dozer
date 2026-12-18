@@ -286,7 +286,7 @@ export function ThemeEditor({ draft, customs, selected, onClose }: ThemeEditorPr
   const send = (changes: Partial<AppSettings>): void => {
     setSaving(true)
     setSaveError(null)
-    window.claunes.settings.update(changes).then(onClose, (e: unknown) => {
+    window.dozer.settings.update(changes).then(onClose, (e: unknown) => {
       setSaving(false)
       setSaveError(message(e))
       setConfirming(false)

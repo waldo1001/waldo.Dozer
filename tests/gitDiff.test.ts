@@ -12,7 +12,7 @@ import { runGit } from '../src/main/git/run'
 
 const dirs: string[] = []
 function temp(): string {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-gitdiff-')))
+  const d = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-gitdiff-')))
   dirs.push(d)
   return d
 }

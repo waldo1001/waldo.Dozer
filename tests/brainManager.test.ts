@@ -13,14 +13,14 @@ import type { SessionSummary } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
 
 // Slice 97a, B1.3 and B4: the session manager counts tokens of Claude, Codex and Copilot sessions; the setting brain3d.
-const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
-const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
+const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
 const claude = makeAccount({ id: 'c1', label: 'Test-Claude' })
 const profiles = [makeProfile({ id: 'pc', name: 'Test-On-Claude', accountId: 'c1' }), makeProfile({ id: 'px', name: 'Test-On-Codex', accountId: 'x1' }), makeProfile({ id: 'pk', name: 'Test-On-Copilot', accountId: 'k1' })]
 
 let dir: string
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-brain-')))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-brain-')))
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -40,7 +40,7 @@ function setup(extra: Parameters<typeof createHarness>[2] = {}) {
   const copilots = createFakeCopilotSessions({})
   const h = createHarness(profiles.map((p) => ({ ...p })), [claude, codex, copilot], {
     archiveRoot: () => join(dir, 'archive'),
-    chatFolder: () => '/tmp/claunes-test/chat-cwd',
+    chatFolder: () => '/tmp/dozer-test/chat-cwd',
     openCopilot: copilots.open,
     connectCodex: () => {
       const fake = createFakeCodex()

@@ -30,7 +30,7 @@ const event = { preventDefault: () => undefined, clientX: 10, clientY: 20 }
 
 describe('Copy link to a scheduled run (follow-up of slice 88c)', () => {
   it('a right-click on a run row in the Scheduled section opens the session menu for that run', () => {
-    const run = summary({ id: 'run1', scheduleId: 'sch1', status: 'idle', origin: 'claunes' })
+    const run = summary({ id: 'run1', scheduleId: 'sch1', status: 'idle', origin: 'dozer' })
     const onRunMenu = vi.fn()
     const tree = ScheduledSectionView({
       entries: scheduledOf([schedule({ id: 'sch1' })], [run]),
@@ -43,7 +43,7 @@ describe('Copy link to a scheduled run (follow-up of slice 88c)', () => {
     const rows = findAll(tree, (p) => typeof p['className'] === 'string' && (p['className'] as string).split(' ').includes('sch-run'))
     expect(rows).toHaveLength(1)
     ;(rows[0]!['onContextMenu'] as (e: unknown) => void)(event)
-    expect(onRunMenu).toHaveBeenCalledWith(event, expect.objectContaining({ id: 'run1', origin: 'claunes' }))
+    expect(onRunMenu).toHaveBeenCalledWith(event, expect.objectContaining({ id: 'run1', origin: 'dozer' }))
   })
 
   it('a right-click on a run in the schedule screen opens the menu for its session; a row without a session has none', () => {

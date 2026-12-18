@@ -1,4 +1,15 @@
-/** Slice 62 (decisions 581-604): the fixed first line of a nested message. The only place that knows its form. Pure. */
+import { OLD_HEADER_PREFIX } from './oldNames'
+import { SESSION_LINK_PREFIXES } from './sessionLinks'
+
+/**
+ * Slice 62 (decisions 581-604): the fixed first line of a nested message. The only place that knows its form. Pure.
+ * Slice 190e (P3): the app writes `[Dozer] From ... dozer://session/<id>` and still reads the old first line (`[Claunes] ...`, `claunes://session/<id>`).
+ */
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+/** The start of a header line in a regular expression, written or old form; the regular expressions of the notices use it too. */
+export const HEADER_LEAD = `(?:${escaped('[Dozer] ')}|${escaped(OLD_HEADER_PREFIX)})`
+/** The scheme and path of a session link in a regular expression, written or old form. */
+export const LINK_SCHEME = `(?:${SESSION_LINK_PREFIXES.map(escaped).join('|')})`
 
 export const NESTED_MAX_OPEN = 5
 export const NESTED_TITLE_MAX = 80
@@ -18,12 +29,12 @@ export interface NestedFrom {
   title: string
 }
 
-const HEADER = /^\[Claunes\] From (parent session|nested session|session) "(.*)" claunes:\/\/session\/([0-9a-f-]{36})$/
+const HEADER = new RegExp(`^${HEADER_LEAD}From (parent session|nested session|session) "(.*)" ${LINK_SCHEME}([0-9a-f-]{36})$`)
 
 /** The header line. A title is one line: line breaks in it become a space, so the header stays the first line. */
 export function nestedHeader(from: NestedFrom): string {
   const who = from.direction === 'parent' ? 'parent session' : from.direction === 'child' ? 'nested session' : 'session'
-  return `[Claunes] From ${who} "${from.title.replace(/\s*[\r\n]+\s*/g, ' ')}" claunes://session/${from.sessionId}`
+  return `[Dozer] From ${who} "${from.title.replace(/\s*[\r\n]+\s*/g, ' ')}" dozer://session/${from.sessionId}`
 }
 
 /** B1: the header when the FIRST line of `text` is one, with the body after the first line break; else null. */

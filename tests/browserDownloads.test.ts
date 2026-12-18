@@ -42,7 +42,7 @@ describe('safeFileName and uniqueName (T25)', () => {
 
 let dir: string
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-browser-dl-')))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-browser-dl-')))
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 

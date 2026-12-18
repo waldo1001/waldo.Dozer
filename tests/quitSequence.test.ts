@@ -134,7 +134,7 @@ describe('quit sequence (T1-T7)', () => {
 
 describe('quit sequence with the real terminal service (T16)', () => {
   it('the update helper starts only after the shells ended', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-quitseq-'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-quitseq-'))
     const project = join(dir, 'proj')
     mkdirSync(project)
     const fake = createFakeSpawn()

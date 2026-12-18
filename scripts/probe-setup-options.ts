@@ -3,7 +3,7 @@
  * reads `initializationResult()`, `mcpServerStatus()` and `getContextUsage({ detail: 'summary' })`. No login is needed and
  * no prompt is ever sent: the prompt iterable never yields, so there is no model call. Everything lives in a scratch
  * folder: a fixture "~/.claude" (the source), a fixture account dir with items of its own, a fixture HOME. It refuses a
- * scratch folder that is, or is inside, the real ~/.claude or ~/.claunes.
+ * scratch folder that is, or is inside, the real ~/.claude or ~/.dozer.
  *
  *   node_modules/.bin/rolldown scripts/probe-setup-options.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file <scratch>/probe.mjs
@@ -20,7 +20,7 @@ import { sessionSetupOptions } from '../src/main/setups/options'
 
 const root = resolve(process.argv[2] ?? '')
 if (!process.argv[2]) throw new Error('usage: probe-setup-options <scratch-folder>')
-for (const real of [join(homedir(), '.claude'), join(homedir(), '.claunes')]) {
+for (const real of [join(homedir(), '.claude'), join(homedir(), '.dozer')]) {
   if (root === real || root.startsWith(real + sep) || real.startsWith(root + sep)) throw new Error(`refusing to use ${root}: it overlaps ${real}`)
 }
 rmSync(root, { recursive: true, force: true })
@@ -28,7 +28,7 @@ rmSync(root, { recursive: true, force: true })
 const source = join(root, 'source') // stands in for ~/.claude
 const account = join(root, 'account') // the account config dir: login and transcripts, plus items of its own to prove they stay out
 const home = join(root, 'home')
-const claunesHome = join(root, 'claunes-home')
+const dozerHome = join(root, 'dozer-home')
 const cwd = join(root, 'cwd')
 const bin = join(process.cwd(), 'node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude')
 
@@ -37,7 +37,7 @@ const write = (path: string, text: string): void => {
   writeFileSync(path, text)
 }
 const skill = (name: string): string => `---\nname: ${name}\ndescription: probe fixture ${name}\n---\nfixture\n`
-for (const d of [home, cwd, claunesHome]) mkdirSync(d, { recursive: true })
+for (const d of [home, cwd, dozerHome]) mkdirSync(d, { recursive: true })
 
 // source ("~/.claude")
 write(join(source, 'skills/shared-skill/SKILL.md'), skill('shared-skill'))
@@ -68,7 +68,7 @@ write(join(account, 'settings.json'), JSON.stringify({ outputStyle: 'Learning' }
 write(join(account, '.claude.json'), JSON.stringify({ mcpServers: { 'account-mcp': { type: 'stdio', command: '/usr/bin/true' } } }))
 
 const profile = { id: 'probe-profile', sharedItems: ['skills', 'agents', 'commands', 'CLAUDE.md', 'plugins', 'settings.json'] as const, telemetryEnabled: false, mcpServerNames: ['probe-mcp'] }
-const setupDir = ensureSetupDir({ id: profile.id, sharedItems: [...profile.sharedItems] }, source, { CLAUNES_HOME: claunesHome })
+const setupDir = ensureSetupDir({ id: profile.id, sharedItems: [...profile.sharedItems] }, source, { DOZER_HOME: dozerHome })
 const options = {
   cwd,
   pathToClaudeCodeExecutable: bin,
@@ -122,7 +122,7 @@ async function observe(label: string, runOptions: Options): Promise<Seen> {
 
 // A second profile on the same account that shares nothing and selects no server: `settings` is `{}`, only the setup plugin is passed.
 const bareProfile = { id: 'probe-bare', sharedItems: [] as never[], telemetryEnabled: true, mcpServerNames: [] as string[] }
-const bareSetupDir = ensureSetupDir(bareProfile, source, { CLAUNES_HOME: claunesHome })
+const bareSetupDir = ensureSetupDir(bareProfile, source, { DOZER_HOME: dozerHome })
 const bareOptions = {
   cwd,
   pathToClaudeCodeExecutable: bin,

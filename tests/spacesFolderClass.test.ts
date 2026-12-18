@@ -45,7 +45,7 @@ describe('classifyFolder: lexical rules (decision 112, slice 30)', () => {
 })
 
 describe('classifyFolder: the real filesystem', () => {
-  const base = mkdtempSync(join(tmpdir(), 'claunes-s30-'))
+  const base = mkdtempSync(join(tmpdir(), 'dozer-s30-'))
   afterAll(() => rmSync(base, { recursive: true, force: true }))
   const deps = { hasGitDir: hasGitDirectory, tempRoots: ['/nowhere'] }
 

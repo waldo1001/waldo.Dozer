@@ -89,6 +89,6 @@ describe('remembered fold', () => {
     expect(serializeFavoritesFolded(false)).toBe('0')
   })
   it('the key', () => {
-    expect(FAVORITES_FOLD_KEY).toBe('claunes.sidebar.favoritesFolded')
+    expect(FAVORITES_FOLD_KEY).toBe('dozer.sidebar.favoritesFolded')
   })
 })

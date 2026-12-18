@@ -7,9 +7,9 @@ import { openCopilotClient } from '../src/main/copilot/connection'
 import { buildCopilotEnv, COPILOT_GH_STUB, ensureCopilotGhStub } from '../src/main/copilot/env'
 import { makeAccount } from './fakes/sessionsHarness'
 
-// Decision 753 (slice 70 follow-up, waldo's M1): the runtime runs `gh auth token --user <login>` after a login; Claunes' refusing
+// Decision 753 (slice 70 follow-up, waldo's M1): the runtime runs `gh auth token --user <login>` after a login; Dozer' refusing
 // stand-in comes first on the PATH of every Copilot process, so the real gh (and the user's own token) is never reached.
-const temp = () => mkdtempSync(join(tmpdir(), 'claunes-nogh-'))
+const temp = () => mkdtempSync(join(tmpdir(), 'dozer-nogh-'))
 
 function realGhIn(dir: string): void {
   // A pretend "real" gh later on the PATH: it would print a token.
@@ -50,10 +50,10 @@ describe('the gh stand-in (decision 753)', () => {
     const run = spawnSync('/bin/sh', ['-c', 'gh auth token --user waldo --hostname github.com'], { env, encoding: 'utf8' })
     expect(run.status).toBe(127)
     expect(run.stdout).not.toContain('REAL-TOKEN')
-    expect(run.stderr).toContain('gh is not available in Claunes Copilot processes')
+    expect(run.stderr).toContain('gh is not available in Dozer Copilot processes')
   })
 
-  it('openCopilotClient makes the stand-in and passes a PATH that starts with <claunesHome>/copilot-bin', () => {
+  it('openCopilotClient makes the stand-in and passes a PATH that starts with <dozerHome>/copilot-bin', () => {
     const root = temp()
     const account = makeAccount({ id: 'a', label: 'Test-Copilot', configDir: join(root, 'accounts', 'a', 'copilot'), provider: 'copilot' })
     mkdirSync(account.configDir, { recursive: true })
@@ -61,7 +61,7 @@ describe('the gh stand-in (decision 753)', () => {
     const Client = vi.fn(function (this: unknown, options: { connection: { env: Record<string, string> } }) {
       seen.env = options.connection.env
     }) as unknown as NonNullable<Parameters<typeof openCopilotClient>[0]['Client']>
-    openCopilotClient({ account, runtimePath: '/x/copilot-runtime', baseEnv: { HOME: root, PATH: '/usr/bin' }, version: '0.0.0', env: { CLAUNES_HOME: root }, Client })
+    openCopilotClient({ account, runtimePath: '/x/copilot-runtime', baseEnv: { HOME: root, PATH: '/usr/bin' }, version: '0.0.0', env: { DOZER_HOME: root }, Client })
     expect(readFileSync(join(root, 'copilot-bin', 'gh'), 'utf8')).toBe(COPILOT_GH_STUB)
     expect(seen.env?.['PATH']?.split(delimiter)[0]).toBe(join(root, 'copilot-bin'))
   })
@@ -76,7 +76,7 @@ describe('the gh stand-in refuses what it must not write through (decision 753, 
     mkdirSync(real)
     realGhIn(real)
     symlinkSync(join(real, 'gh'), join(bin, 'gh'))
-    expect(() => ensureCopilotGhStub(bin)).toThrow(/is not Claunes' gh stand-in/)
+    expect(() => ensureCopilotGhStub(bin)).toThrow(/is not Dozer' gh stand-in/)
     expect(readFileSync(join(real, 'gh'), 'utf8')).toContain('REAL-TOKEN')
   })
 

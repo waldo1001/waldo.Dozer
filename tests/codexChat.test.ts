@@ -8,11 +8,11 @@ import { codexHarness, until } from './fakes/codexHarness'
 let dir: string
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-codex-chat-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-codex-chat-'))
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-const chatHarness = () => codexHarness({ extra: { chatFolder: () => '/tmp/claunes-test/chats' } })
+const chatHarness = () => codexHarness({ extra: { chatFolder: () => '/tmp/dozer-test/chats' } })
 const attach = (name: string, content: Buffer | string): { name: string; kind: 'other'; path: string } => {
   const path = join(dir, name)
   writeFileSync(path, content)
@@ -26,7 +26,7 @@ describe('a chat on a Codex account', () => {
     expect(h.fakes).toHaveLength(0)
     await h.manager.send(chat.id, 'hello')
     await until(() => h.current(chat.id).status === 'idle', 'the end of the turn')
-    expect(h.fakes[0]!.threads.threadStarts[0]).toMatchObject({ cwd: '/tmp/claunes-test/chats', sandbox: 'read-only', approvalPolicy: 'never' })
+    expect(h.fakes[0]!.threads.threadStarts[0]).toMatchObject({ cwd: '/tmp/dozer-test/chats', sandbox: 'read-only', approvalPolicy: 'never' })
     expect(h.fakes[0]!.threads.turnStarts[0]).toMatchObject({ approvalPolicy: 'never', sandboxPolicy: { type: 'readOnly', networkAccess: false }, collaborationMode: { mode: 'default' } })
     expect(h.sessionEvents(chat.id)).toContainEqual(expect.objectContaining({ type: 'assistant_message', blocks: [{ type: 'text', text: 'Fake Codex reply to: hello' }] }))
     expect(h.current(chat.id).codexMode).toBeUndefined()

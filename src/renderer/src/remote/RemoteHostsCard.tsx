@@ -32,7 +32,7 @@ export function RemoteHostsCard(): React.JSX.Element | null {
       <div className="card-head">
         <div>
           <h3>Remote hosts</h3>
-          <p className="muted small">Macs that run Claunes with Remote access on. Attaching shows that Mac&apos;s sessions in this window; this {device}&apos;s own sessions keep running.</p>
+          <p className="muted small">Macs that run Dozer with Remote access on. Attaching shows that Mac&apos;s sessions in this window; this {device}&apos;s own sessions keep running.</p>
           {isWindowsRenderer() ? <p className="muted small">{'Needs a key login: run ssh <target> once in PowerShell. See the README.'}</p> : null}
         </div>
       </div>

@@ -58,10 +58,10 @@ describe('renderSessionList (B9.3)', () => {
       row(3, {}, 'child')
     ]
     const lines = renderSessionList(rows, 3).split('\n')
-    expect(lines[0]).toBe('Open Claunes sessions (3). Listing them gives no access to read them.')
-    expect(lines[1]).toBe(`- "Session 1" claunes://session/${ID(1)} | idle | Test-Alpha (Claude) | /tmp/project`)
-    expect(lines[2]).toBe(`- "Two" claunes://session/${ID(2)} | waiting for the user: a question (Question: Which one?) | Test-Beta (Codex) | /tmp/two`)
-    expect(lines[3]).toBe(`- "Session 3" claunes://session/${ID(3)} | idle | Test-Alpha (Claude) | /tmp/project | nested under this session`)
+    expect(lines[0]).toBe('Open Dozer sessions (3). Listing them gives no access to read them.')
+    expect(lines[1]).toBe(`- "Session 1" dozer://session/${ID(1)} | idle | Test-Alpha (Claude) | /tmp/project`)
+    expect(lines[2]).toBe(`- "Two" dozer://session/${ID(2)} | waiting for the user: a question (Question: Which one?) | Test-Beta (Codex) | /tmp/two`)
+    expect(lines[3]).toBe(`- "Session 3" dozer://session/${ID(3)} | idle | Test-Alpha (Claude) | /tmp/project | nested under this session`)
     expect(lines).toHaveLength(4)
     expect(renderSessionList([row(4, {}, 'parent')], 1)).toContain('| /tmp/project | parent of this session')
     expect(renderSessionList([row(5, { provider: 'copilot' })], 1)).toContain('(Copilot)')
@@ -79,7 +79,7 @@ describe('renderSessionList (B9.3)', () => {
     const lines = renderSessionList(rows, 52).split('\n')
     expect(lines).toHaveLength(52)
     expect(lines.at(-1)).toBe('2 more not shown.')
-    expect(renderSessionList([], 0)).toBe('No other open Claunes sessions.')
+    expect(renderSessionList([], 0)).toBe('No other open Dozer sessions.')
   })
 })
 
@@ -88,10 +88,10 @@ describe('the sender notice (B8)', () => {
 
   it('T4: renderMessageNotice gives the header, the second line and the last reply; splitMessageNotice reads it back and refuses a task notice', () => {
     const text = renderMessageNotice({ id: ID(1), title: 'Spec 0010' }, 'peer', 'finished', [reply])
-    expect(text).toBe(`[Claunes] From session "Spec 0010" claunes://session/${ID(1)}\nThe turn after your message finished.\nLast reply:\nAll good.`)
+    expect(text).toBe(`[Dozer] From session "Spec 0010" dozer://session/${ID(1)}\nThe turn after your message finished.\nLast reply:\nAll good.`)
     expect(splitMessageNotice(text)).toEqual({ title: 'Spec 0010', outcome: 'finished' })
-    expect(renderMessageNotice({ id: ID(1), title: 'T' }, 'child', 'was stopped', []).startsWith('[Claunes] From nested session "T"')).toBe(true)
-    expect(renderMessageNotice({ id: ID(1), title: 'T' }, 'parent', 'failed: x', []).startsWith('[Claunes] From parent session "T"')).toBe(true)
+    expect(renderMessageNotice({ id: ID(1), title: 'T' }, 'child', 'was stopped', []).startsWith('[Dozer] From nested session "T"')).toBe(true)
+    expect(renderMessageNotice({ id: ID(1), title: 'T' }, 'parent', 'failed: x', []).startsWith('[Dozer] From parent session "T"')).toBe(true)
     expect(splitMessageNotice(renderMessageNotice({ id: ID(1), title: 'T' }, 'child', 'finished', []))).toEqual({ title: 'T', outcome: 'finished' })
     expect(splitMessageNotice(renderNotice({ id: ID(1), title: 'T' }, 'finished', [reply]))).toBeNull()
     expect(splitMessageNotice('hello')).toBeNull()

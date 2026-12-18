@@ -28,8 +28,8 @@ export interface StoredProfile {
   chromeEnabled?: boolean
   /** Slice 155 (P1, P6): the built-in browser. `load()` fills it from `browserEnabled` when it is absent. */
   browserMode?: BrowserMode
-  /** Slice 186 (P8): false = no Claunes guide and no link tools; absent = on. */
-  claunesTools?: boolean
+  /** Slice 186 (P8): false = no Dozer guide and no link tools; absent = on. */
+  dozerTools?: boolean
   /** Slice 112, legacy: only read (by `load()`), never written. */
   browserEnabled?: boolean
   cleanupOfferedAt?: string | null
@@ -53,7 +53,7 @@ export interface MigrationResult {
  * Decision 66, pure. Every live non-default profile becomes one account that KEEPS the profile's id, config dir, login
  * and transcripts, plus the same profile attached to it. The old default profile record (`~/.claude`) and deleted
  * profiles are dropped. Keeping the id keeps the archive folder `<archive>/<id>` and the session rows valid.
- * Items a profile shared from `~/.claude` stay selected; items it shared from another Claunes profile are not
+ * Items a profile shared from `~/.claude` stay selected; items it shared from another Dozer profile are not
  * carried over (the source is `~/.claude` now), nor is the chain.
  */
 export function migrateV1(doc: V1Document): MigrationResult {

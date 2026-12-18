@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createDevFakeCodex } from '../src/main/codex/devFakeCodex'
 import { RpcError } from '../src/main/codex/rpc'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
 import type { HandoverDeps, SessionManager, SessionManagerDeps } from '../src/main/sessions/manager'
@@ -16,15 +16,15 @@ import { createHarness, makeAccount, makeProfile } from './fakes/sessionsHarness
 
 // Slice 78a, B1-B3: links in both directions between Codex and Claude sessions, the link tools inside a Codex session, and nested Codex
 // sessions. Fakes and temp folders only; the live call path is [not verified live].
-const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
-const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
+const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
+const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
 const profiles = [makeProfile({ id: 'px', name: 'Test-On-Codex', accountId: 'x1' }), makeProfile({ id: 'pc', name: 'Test-On-Claude', accountId: 'c1' })]
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-codex-links-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-codex-links-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()
@@ -111,7 +111,7 @@ describe('B2: the link tools inside a Codex session', () => {
     await until(() => h.fakes[0]!.threads.threadStarts.length === 1, 'thread/start')
     const first = h.fakes[0]!.threads.threadStarts[0]!
     expect(names(first)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions']) // slice 175b: the space tools
-    expect(String(first['developerInstructions'])).toContain('claunes://session/<id>')
+    expect(String(first['developerInstructions'])).toContain('dozer://session/<id>')
     expect(s.id).toBeTruthy()
     const chat = await h.manager.startChat({ accountId: 'x1', firstMessage: 'chat' })
     await until(() => h.fakes[1]?.threads.threadStarts.length === 1, 'the chat thread/start')
@@ -134,7 +134,7 @@ describe('B2: the link tools inside a Codex session', () => {
     expect(refused.success).toBe(false)
     expect(refused.contentItems[0]!.text).toContain('This session has no access to that session.')
     const unknown = (await h.fakes[0]!.threads.toolCall('format_disk', {})) as { contentItems: Array<{ text: string }>; success: boolean }
-    expect(unknown).toEqual({ contentItems: [{ type: 'inputText', text: 'Claunes has no tool format_disk.' }], success: false })
+    expect(unknown).toEqual({ contentItems: [{ type: 'inputText', text: 'Dozer has no tool format_disk.' }], success: false })
     expect(s.id).toBeTruthy()
   })
 
@@ -152,8 +152,8 @@ describe('B2: the link tools inside a Codex session', () => {
     expect(starts).toHaveLength(2)
     expect(names(starts[0])).toHaveLength(7)
     expect(starts[1]).not.toHaveProperty('dynamicTools')
-    expect(String(starts[1]!['developerInstructions'] ?? '')).not.toContain('claunes://session/<id>')
-    expect(h.notices(s.id)).toContain("warning: Codex could not load Claunes' session tools; links from this session are off.")
+    expect(String(starts[1]!['developerInstructions'] ?? '')).not.toContain('dozer://session/<id>')
+    expect(h.notices(s.id)).toContain("warning: Codex could not load Dozer' session tools; links from this session are off.")
     expect(h.current(s.id).codexThreadId).toBe('thr-1')
   })
 
@@ -166,8 +166,8 @@ describe('B2: the link tools inside a Codex session', () => {
     )
     await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'hello' })
     await until(() => h.fakes[0]?.threads.activeTurnId() !== null, 'the turn')
-    const out = await h.fakes[0]!.threads.toolCall('read_session', { link: 'claunes://session/x' })
-    expect(out).toEqual({ contentItems: [{ type: 'inputText', text: 'Claunes has no tool read_session.' }], success: false })
+    const out = await h.fakes[0]!.threads.toolCall('read_session', { link: 'dozer://session/x' })
+    expect(out).toEqual({ contentItems: [{ type: 'inputText', text: 'Dozer has no tool read_session.' }], success: false })
   })
 })
 
@@ -187,12 +187,12 @@ describe('B3: a nested Codex session from a Codex parent', () => {
     await h.manager.answer(parent.id, card.id, { kind: 'allow_once' })
     const answer = (await call) as { contentItems: Array<{ text: string }>; success: boolean }
     expect(answer.success).toBe(true)
-    expect(answer.contentItems[0]!.text).toMatch(/^Started nested session "Fix tests": claunes:\/\/session\/[0-9a-f-]{36}\./)
+    expect(answer.contentItems[0]!.text).toMatch(/^Started nested session "Fix tests": dozer:\/\/session\/[0-9a-f-]{36}\./)
 
     const child = h.manager.list().find((s) => s.parentSessionId === parent.id)!
     expect(child).toMatchObject({ title: 'Fix tests', accountId: 'x1', profileId: 'px', projectPath: '/tmp/project', codexMode: 'readOnly', model: 'fake-codex-small', effort: 'high' })
     await until(() => h.fakes[1]?.threads.turnStarts.length === 1, 'the child turn')
-    expect(JSON.stringify(h.fakes[1]!.threads.turnStarts[0])).toContain('[Claunes] From parent session')
+    expect(JSON.stringify(h.fakes[1]!.threads.turnStarts[0])).toContain('[Dozer] From parent session')
     expect(names(h.fakes[1]!.threads.threadStarts[0])).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions']) // slice 175b: a nested session may start a linked one (a nested start without a space is refused), and message
     expect(h.grants.has(parent.id, child.id)).toBe(true)
 
@@ -202,7 +202,7 @@ describe('B3: a nested Codex session from a Codex parent', () => {
     h.fakes[1]!.threads.finishTurn()
     await until(() => h.fakes[0]!.threads.turnStarts.length === 2, 'the notice turn of the parent')
     const sent = JSON.stringify(h.fakes[0]!.threads.turnStarts[1])
-    expect(sent).toContain('[Claunes] From nested session \\"Fix tests\\"')
+    expect(sent).toContain('[Dozer] From nested session \\"Fix tests\\"')
     expect(sent).toContain('The task you gave it finished.')
     expect(h.runs).toHaveLength(0) // no Claude process was started for it
   })
@@ -290,7 +290,7 @@ describe('P-m: reading a Codex target that is not open starts no lasting process
     projectPath: '/tmp/project',
     title: 'Stored Codex work',
     titleSource: 'manual',
-    origin: 'claunes',
+    origin: 'dozer',
     status: 'idle',
     waitingKind: null,
     unread: false,
@@ -408,14 +408,14 @@ describe('the answers of start cards do not pile up, and a rehydrated parent get
 
 describe('the dev fake Codex (smoke): call-read and call-start', () => {
   it('call-read of a Claude link answers its content; call-start raises the card and starts a nested Codex session', async () => {
-    const dev = createDevFakeCodex({ loginMs: 1, slowMs: 1, env: { CLAUNES_HOME: join(dir, 'home') } })
+    const dev = createDevFakeCodex({ loginMs: 1, slowMs: 1, env: { DOZER_HOME: join(dir, 'home') } })
     const h = setup({}, undefined, (account) => dev.connect(account))
     const target = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'claude task' })
     const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: `call-read ${sessionLinkOf(target.id)}` })
     const got = (): string => h.events(s.id).flatMap((e) => (e.type === 'assistant_message' ? e.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])) : [])).join('\n')
     await until(() => got().includes('Fake Codex got:'), 'the reply with the read')
     expect(got()).toContain('Provider: Claude')
-    expect(h.events(s.id).some((e) => e.type === 'assistant_message' && e.blocks.some((b) => b.type === 'tool_use' && b.name === 'ClaunesLink'))).toBe(true)
+    expect(h.events(s.id).some((e) => e.type === 'assistant_message' && e.blocks.some((b) => b.type === 'tool_use' && b.name === 'DozerLink'))).toBe(true)
     await until(() => h.current(s.id).status === 'idle', 'idle')
 
     await h.manager.send(s.id, 'call-start please')

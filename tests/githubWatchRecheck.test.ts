@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { rmGitTree } from './fakes/rmGitTree'
 
 // Slice 189: `scan` also returns the items the watermark would lose (a reset ledger entry, a STUCK item, a WAIT bump PR).
-// A temp repo as CLAUNES_WATCH_ROOT and a fake gh that serves the lists and `pr view` / `issue view` from files.
+// A temp repo as DOZER_WATCH_ROOT and a fake gh that serves the lists and `pr view` / `issue view` from files.
 
 const SCRIPT = resolve(__dirname, '../scripts/github-watch.mjs')
 const dirs: string[] = []
@@ -35,7 +35,7 @@ else if (key === 'pr view' || key === 'issue view') {
 `
 
 function fixture() {
-  const top = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-watch-')))
+  const top = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-watch-')))
   dirs.push(top)
   const root = join(top, 'repo')
   const fake = join(top, 'fake')
@@ -51,7 +51,7 @@ type Fx = ReturnType<typeof fixture>
 function cli(fx: Fx, args: string[]) {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, ...GIT_ENV, ELECTRON_RUN_AS_NODE: '1', CLAUNES_WATCH_ROOT: fx.root, CLAUNES_WATCH_GH: join(fx.fake, 'gh.mjs'), CLAUNES_WATCH_SCRATCH: join(fx.top, 'scratch'), FAKE: fx.fake }
+    env: { ...process.env, ...GIT_ENV, ELECTRON_RUN_AS_NODE: '1', DOZER_WATCH_ROOT: fx.root, DOZER_WATCH_GH: join(fx.fake, 'gh.mjs'), DOZER_WATCH_SCRATCH: join(fx.top, 'scratch'), FAKE: fx.fake }
   })
   return { code: r.status, out: r.stdout, err: r.stderr }
 }
@@ -182,7 +182,7 @@ describe('github-watch scan rechecks (slice 189)', () => {
   it('ledger stuck refuses a flake name and a missing --seen, and leaves state.json as it was', () => {
     const fx = fixture()
     expect(cli(fx, ['ledger', 'set', 'pr-30', '--verdict', 'FIX', '--seen', SEEN]).code).toBe(0)
-    const file = join(fx.root, '.claunes-watch/state.json')
+    const file = join(fx.root, '.dozer-watch/state.json')
     const before = readFileSync(file, 'utf8')
     const flake = cli(fx, ['ledger', 'stuck', 'flake-0123456789ab', '--seen', SEEN])
     expect(flake.code).toBe(1)

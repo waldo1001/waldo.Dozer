@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Builds a NEW copy of Claunes Agents beside the running one, so a session working inside the app never has files pulled
-# from under it. Every build gets its own folder: builds/<YYYYMMDD-HHMMSS>/<mac-arm64 or mac>/Claunes Agents.app
+# Builds a NEW copy of Dozer beside the running one, so a session working inside the app never has files pulled
+# from under it. Every build gets its own folder: builds/<YYYYMMDD-HHMMSS>/<mac-arm64 or mac>/Dozer.app
 #
 #   scripts/build-app-copy.sh [--adhoc]
 #
@@ -78,7 +78,7 @@ case "$(node -p process.arch)" in
   x64) BUNDLE_DIR=mac ;;
   *) echo "unsupported arch: $(node -p process.arch)" >&2; exit 1 ;;
 esac
-APP="$OUT/$BUNDLE_DIR/Claunes Agents.app"
+APP="$OUT/$BUNDLE_DIR/Dozer.app"
 
 if running_from "$OUT"; then
   echo "refusing: a copy is running from $OUT; quit it or build again for a new folder" >&2
@@ -119,4 +119,4 @@ prune
 echo
 echo "Open the new copy (quit the running app first; your sessions resume):"
 echo "  open \"$APP\""
-echo "Open it from Terminal, Finder or Dock: from a Claunes terminal tab it refuses to start without a window (P7)."
+echo "Open it from Terminal, Finder or Dock: from a Dozer terminal tab it refuses to start without a window (P7)."

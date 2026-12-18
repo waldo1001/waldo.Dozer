@@ -94,8 +94,8 @@ describe('small helpers', () => {
     expect(pathHint('C:\\x')).toBe('C:\\')
   })
 
-  it('history sessions carry a marker, Claunes sessions do not', () => {
-    expect(historyMarker(summary({ origin: 'claunes' }))).toBeNull()
+  it('history sessions carry a marker, Dozer sessions do not', () => {
+    expect(historyMarker(summary({ origin: 'dozer' }))).toBeNull()
     expect(historyMarker(summary({ origin: 'import' }))).toBe('history')
     expect(historyMarker(summary({ origin: 'external' }))).toBe('history')
   })

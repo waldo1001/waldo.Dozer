@@ -16,7 +16,7 @@ export function Home(): React.JSX.Element {
         <ThemeBackdrop place="empty" />
         <SeasonGreeting />
         <h1>Welcome</h1>
-        <p className="muted">Claunes runs Claude Code sessions for several Claude accounts side by side.</p>
+        <p className="muted">Dozer runs Claude Code sessions for several Claude accounts side by side.</p>
         <section className="card intro home-card" aria-label="Add your first account">
           <h3>Add your first account</h3>
           <p>An account is one Claude login. Give it a label you will recognise, then sign in through your browser. You can add more accounts later.</p>

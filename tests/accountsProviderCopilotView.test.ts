@@ -4,7 +4,7 @@ import { blankProfileValues } from '../src/renderer/src/profiles/validation'
 import { makeAccount, makeProfile } from './authFakes'
 
 // Slice 70b: the rules of the window for a Copilot account, as pure functions (renderer tests are tests of pure functions).
-const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', provider: 'copilot', configDir: '/tmp/claunes-test/k1/copilot' })
+const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', provider: 'copilot', configDir: '/tmp/dozer-test/k1/copilot' })
 
 describe('the Add account choices and the cards (B9, B11)', () => {
   it('the Type choices are Claude, Codex (ChatGPT), GitHub Copilot, Local model, with the hint of B9.2', () => {
@@ -20,7 +20,7 @@ describe('the Add account choices and the cards (B9, B11)', () => {
   it('a Copilot account has the cards Login, Usage, Folder, Profiles, Delete and the texts of B11', () => {
     expect(accountCards(copilot)).toEqual(['login', 'usage', 'nesting', 'folder', 'profiles', 'delete'])
     expect(accountSubtitle(copilot)).toBe('Account · one GitHub login for Copilot, shared by the profiles that use it')
-    expect(folderCard(copilot)).toEqual({ label: 'Copilot folder', note: 'Holds the login and the history Copilot writes. Claunes writes nothing into it.' })
+    expect(folderCard(copilot)).toEqual({ label: 'Copilot folder', note: 'Holds the login and the history Copilot writes. Dozer writes nothing into it.' })
   })
 })
 

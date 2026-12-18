@@ -7,7 +7,7 @@ import { windowsHelperScript } from '../src/main/updates/helperWindows'
 import { WINDOWS_APP_ENTRIES } from '../src/main/updates/windowsAppFolder'
 
 // Slice 130 B10: the helper meets an access-denied folder, so it must ask for administrator permission. No UAC prompt here: test mode with
-// CLAUNES_TEST_ELEVATE_FILE makes the script write the encoded command it would have started elevated and end `failed elevate`.
+// DOZER_TEST_ELEVATE_FILE makes the script write the encoded command it would have started elevated and end `failed elevate`.
 // Temp folders under os.tmpdir() only. The "read-only" parent is an icacls deny entry for the current user, removed in afterEach.
 const SYSTEM_ROOT = process.env['SystemRoot'] ?? 'C:\\Windows'
 const POWERSHELL = join(SYSTEM_ROOT, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
@@ -23,7 +23,7 @@ afterEach(() => {
 
 /** A script that never reaches the version probe is fine: a placeholder staged exe is enough up to the copy step, but the probe needs a version resource, so reuse powershell.exe's. */
 function setup() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-elevate-')))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-elevate-')))
   roots.push(root)
   const home = join(root, 'home')
   const ro = join(root, 'ro')
@@ -60,9 +60,9 @@ function runScript(reopen: boolean) {
     USERPROFILE: s.root,
     TEMP: tmpdir(),
     PATH: `${SYSTEM_ROOT}\\System32;${SYSTEM_ROOT}`,
-    CLAUNES_TEST_COPY: '1',
-    CLAUNES_TEST_RENAME_SECONDS: '2',
-    CLAUNES_TEST_ELEVATE_FILE: s.elev
+    DOZER_TEST_COPY: '1',
+    DOZER_TEST_RENAME_SECONDS: '2',
+    DOZER_TEST_ELEVATE_FILE: s.elev
   }
   const out = spawnSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env, encoding: 'utf8', timeout: 110_000, windowsHide: true })
   const resultFile = join(s.home, 'updates', 'last-result.json')

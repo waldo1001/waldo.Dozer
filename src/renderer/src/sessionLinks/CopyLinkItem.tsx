@@ -49,7 +49,7 @@ export function createCopyLinkController(opts: { link: string; write: (text: str
   }
 }
 
-/** Slice 48b (B22): the one menu item. Writes `claunes://session/<id>` on a click, never on render. */
+/** Slice 48b (B22): the one menu item. Writes `dozer://session/<id>` on a click, never on render. */
 export function CopyLinkItem({ sessionId, onDone, write }: { sessionId: string; onDone(): void; write?: (text: string) => Promise<void> }): React.JSX.Element {
   const [state, setState] = useState<CopyLinkState>('idle')
   const onDoneRef = useRef(onDone)

@@ -1,11 +1,11 @@
 ---
 name: dev-loop
-description: Work through every approved slice part of waldo.Claunes.Agents whose dependencies are done - a Sonnet coder per part in its own worktree, an Opus review on each result, FIX rounds, serialised landings, refill as parts land. Use for "dev loop", "loop the specs", "code all approved slices", "run the queue", "/dev-loop", "/dev-loop parallel 3", "/dev-loop dry".
+description: Work through every approved slice part of waldo.Dozer whose dependencies are done - a Sonnet coder per part in its own worktree, an Opus review on each result, FIX rounds, serialised landings, refill as parts land. Use for "dev loop", "loop the specs", "code all approved slices", "run the queue", "/dev-loop", "/dev-loop parallel 3", "/dev-loop dry".
 ---
 
 # Dev loop
 
-You are the **session**, not an agent: you start `claunes-coder` and `claunes-reviewer` agents, react to their reports and decide.
+You are the **session**, not an agent: you start `dozer-coder` and `dozer-reviewer` agents, react to their reports and decide.
 Agents never spawn agents (decision 86). The queue is `node scripts/slice-queue.mjs` (decisions 108-111); the state is `docs/slices/STATUS.md`
 on `origin/main`. Claims and blocked notes are not in it: they live in `claims.md` on the branch `slice-claims` (slice 181), and `next` and
 `validate` read them from `origin/slice-claims` and lay them over STATUS. Nothing is remembered across app restarts: a new `/dev-loop` recomputes everything.
@@ -19,10 +19,10 @@ on `origin/main`. Claims and blocked notes are not in it: they live in `claims.m
 
 ## Before the first part
 
-1. When `CLAUNES_AGENTS_SESSION=1` is set you run inside Claunes: the rules of CLAUDE.md "Working on Claunes from inside Claunes" apply to every
+1. When `DOZER_SESSION=1` is set you run inside Dozer: the rules of CLAUDE.md "Working on Dozer from inside Dozer" apply to every
    agent prompt you write.
 2. `git fetch origin` (it fetches `origin/slice-claims` too, which `next` and `validate` read). All work bases on `origin/main`, never on a local `main` that has diverged.
-3. Recreate a fresh detached worktree of `origin/main` at `../waldo.Claunes.Agents-wt/loop-base` (remove the old one first) and run
+3. Recreate a fresh detached worktree of `origin/main` at `../waldo.Dozer-wt/loop-base` (remove the old one first) and run
    `node scripts/slice-queue.mjs validate` in it. Errors: stop and report them.
 4. `node scripts/slice-queue.mjs next --parallel N --json` in `loop-base` is the plan. With `dry`, print it and stop. Nothing to start: say why
    (the `waiting` reasons) and stop.
@@ -45,22 +45,22 @@ the line `in progress (since <YYYY-MM-DD>, <who>, branch feat/loop-<id>)` to `cl
   Nothing is pushed to main.
 - Exit `3` (stdout `taken <id>: <state cell>`): another session or person holds the part. Do not park it, do not create anything; drop it from this round and refill.
 - Exit `1` (stderr: `unknown part`, `git user.name is not set`, `push rejected 3 times`, `claims: origin/slice-claims not found`, a fetch error): stop starting parts and report the message to waldo.
-- Exit `0`: `git fetch origin`, then create the worktree `../waldo.Claunes.Agents-wt/loop-<id>` on a new branch `feat/loop-<id>` from `origin/main`. Then copy `node_modules` into the worktree by platform (`node -p process.platform`):
+- Exit `0`: `git fetch origin`, then create the worktree `../waldo.Dozer-wt/loop-<id>` on a new branch `feat/loop-<id>` from `origin/main`. Then copy `node_modules` into the worktree by platform (`node -p process.platform`):
 on `darwin` `cp -c -R <repo>/node_modules <worktree>/node_modules` (APFS clone); on `win32` `cp -R <repo>/node_modules <worktree>/node_modules`
 from Git Bash (`-c` is macOS-only; Git Bash's `cp` refuses it). Never `npm ci` instead: the copy keeps the native modules rebuilt for Electron.
-Smoke ports are `9400 + 10*k` and `+1`, where `k` is the slot (0..3). Launch the `claunes-coder` agent in the background with exactly the prompt
+Smoke ports are `9400 + 10*k` and `+1`, where `k` is the slot (0..3). Launch the `dozer-coder` agent in the background with exactly the prompt
 below, filled in. Keep, per part: worktree, branch, slot, agent id, FIX round count (0), state `coding`.
 
 Coder prompt template:
 
 ```
-You are claunes-coder for part {id} of slice {slice} ("{title}"). Worktree {worktree}, branch {branch}, smoke ports {p1} and {p2}.
-Spec: docs/slices/{file}, part {id} only. Follow .claude/agents/claunes-coder.md and the claunes-slice skill exactly: Red, Green,
+You are dozer-coder for part {id} of slice {slice} ("{title}"). Worktree {worktree}, branch {branch}, smoke ports {p1} and {p2}.
+Spec: docs/slices/{file}, part {id} only. Follow .claude/agents/dozer-coder.md and the dozer-slice skill exactly: Red, Green,
 the named mutation, smoke, commit, push your branch, then STOP. Do not touch STATUS.md until told "land". Do not land before then.
 The part is already claimed for you (`slice-queue.mjs claim`, the line is on the branch `slice-claims`): do not claim it again.
 Owned: {owns}. Edits allowed: {edits} plus the shared one-line files. Running beside you: {others} — never touch their files or worktrees.
-Never touch /Applications, ~/.claude, ~/.clauth, the real ~/.claunes, dist-next/ or the running app; never quit or kill it.
-Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
+Never touch /Applications, ~/.claude, ~/.clauth, the real ~/.dozer, dist-next/ or the running app; never quit or kill it.
+Set `DOZER_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
 Do not run or touch the real keychain or the security command (decision 114).
 Report: state (review|blocked), branch, sha, tests with Red evidence, mutation, smoke, manual steps for waldo, every P<n> you took.
 ```
@@ -71,13 +71,13 @@ React to agent reports one at a time:
 
 | Report | Action |
 |---|---|
-| coder `review` | Launch `claunes-reviewer` (background) on the branch with: worktree, branch, sha, spec file and part, the coder's report quoted as unverified, and "Verdict first: LAND, FIX (list) or BLOCK". State `reviewing`. |
+| coder `review` | Launch `dozer-reviewer` (background) on the branch with: worktree, branch, sha, spec file and part, the coder's report quoted as unverified, and "Verdict first: LAND, FIX (list) or BLOCK". State `reviewing`. |
 | coder `blocked` | Park: the question is the coder's question with its options. State `parked`. The coder already ran `release <id> --blocked "<why>"`; verify after `git fetch origin` that `claims.md` on `origin/slice-claims` has a `blocked (...)` line for it (`git show origin/slice-claims:claims.md`) and run it yourself when it has not. |
-| reviewer `LAND` | No other part `landing`: message the coder "land" with the reviewer's verdict and findings quoted (the claunes-slice step 7 protocol: row `done`, rebase on origin/main, checks, push the branch, `gh pr create` with `## Review`, wait for the check of workflow `CI` on the PR with `gh pr checks <n> --json workflow,bucket` until its `bucket` is `pass`, then `gh pr merge <n> --rebase --delete-branch --admin` for waldo or `--auto` for a collaborator (claunes-slice step 7.5); `pending` or no `CI` entry yet: poll again, only `fail`/`cancel` fails; a `gh` hint to remove the worktree or delete the local branch is not run: the merge stands, the worktree stays for waldo), state `landing`. Otherwise state `land-queued`. |
+| reviewer `LAND` | No other part `landing`: message the coder "land" with the reviewer's verdict and findings quoted (the dozer-slice step 7 protocol: row `done`, rebase on origin/main, checks, push the branch, `gh pr create` with `## Review`, wait for the check of workflow `CI` on the PR with `gh pr checks <n> --json workflow,bucket` until its `bucket` is `pass`, then `gh pr merge <n> --rebase --delete-branch --admin` for waldo or `--auto` for a collaborator (dozer-slice step 7.5); `pending` or no `CI` entry yet: poll again, only `fail`/`cancel` fails; a `gh` hint to remove the worktree or delete the local branch is not run: the merge stands, the worktree stays for waldo), state `landing`. Otherwise state `land-queued`. |
 | reviewer `FIX` | rounds < 2: message the coder the findings, rounds += 1, state `coding`. rounds = 2: park with "third FIX: <findings summary>" (see Parking). |
 | reviewer `BLOCK` | Park with the reviewer's reason (see Parking). |
 | coder `landed` | Verify: `git fetch`, the PR is merged (`gh pr view <n> --json state,mergeCommit`), the part's commit is on `origin/main` and its STATUS row there is `done` (the next write to `slice-claims` drops its line). Do NOT wait for the `CI` run on main (decision 1541): watch it in the background, together with `CI x64` (the Intel Mac) and `CI Windows`, and note their run ids per part. `CI` on main red: **stop starting new parts**, report it to waldo, let running parts finish to `review`. State `done`, start the landing of the next `land-queued` part (landings stay one at a time), then refill. A red `CI x64` or `CI Windows` never stops the loop; both go into the End report. |
-| coder `awaiting approval <url>` (a collaborator's loop: main needs waldo's approval, decisions 2030-2032) | State `awaiting-approval`. It does not hold the landing slot: start the landing of the next `land-queued` part. On every refill, and once more before the End report, check `gh pr view <n> --json state,mergeCommit`: `MERGED` goes on as coder `landed`; `CLOSED` parks it with "PR closed without merge"; a conflict GitHub reports on the PR sends the coder "land" again (claunes-slice step 7 from 1). |
+| coder `awaiting approval <url>` (a collaborator's loop: main needs waldo's approval, decisions 2030-2032) | State `awaiting-approval`. It does not hold the landing slot: start the landing of the next `land-queued` part. On every refill, and once more before the End report, check `gh pr view <n> --json state,mergeCommit`: `MERGED` goes on as coder `landed`; `CLOSED` parks it with "PR closed without merge"; a conflict GitHub reports on the PR sends the coder "land" again (dozer-slice step 7 from 1). |
 | coder fails to land (`landing failed: CI on PR <url>`, not mergeable after 3 rounds, a rebase conflict it cannot resolve) | Park with its report (see Parking). The PR stays open for waldo. |
 
 ## Refill

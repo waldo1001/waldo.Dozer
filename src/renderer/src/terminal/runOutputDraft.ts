@@ -1,4 +1,4 @@
-import type { ClaunesApi, SessionId, TerminalRunOutput } from '../../../shared/contracts'
+import type { DozerApi, SessionId, TerminalRunOutput } from '../../../shared/contracts'
 import type { DraftStore } from '../chat/drafts'
 
 /**
@@ -50,6 +50,6 @@ export function appendRunDraft(store: DraftStore, sessionId: SessionId, draft: s
 }
 
 /** B4.1: one listener for the whole app, so a draft lands while another session is on screen. Returns the unsubscribe. */
-export function installRunOutputDrafts(api: Pick<ClaunesApi, 'on'>, store: DraftStore): () => void {
+export function installRunOutputDrafts(api: Pick<DozerApi, 'on'>, store: DraftStore): () => void {
   return api.on('terminal:runOutput', (o) => appendRunDraft(store, o.sessionId, runOutputDraftText(o)))
 }

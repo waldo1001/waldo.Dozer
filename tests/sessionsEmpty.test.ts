@@ -27,7 +27,7 @@ describe('start without a first message (decision 76)', () => {
     await flush()
     expect(h.runs).toHaveLength(0)
     expect(s.id).toMatch(UUID)
-    expect(s).toMatchObject({ profileId: 'p1', accountId: 'a1', projectPath: '/tmp/project', title: 'New session', titleSource: 'first_message', origin: 'claunes', status: 'idle', waitingKind: null, unread: false, needsMeSince: null, turns: 0, started: false })
+    expect(s).toMatchObject({ profileId: 'p1', accountId: 'a1', projectPath: '/tmp/project', title: 'New session', titleSource: 'first_message', origin: 'dozer', status: 'idle', waitingKind: null, unread: false, needsMeSince: null, turns: 0, started: false })
     expect(h.repository.get(s.id)).toMatchObject({ status: 'idle', started: false })
     expect(h.summaries(s.id).at(-1)).toMatchObject({ id: s.id, status: 'idle' })
     expect(h.manager.events(s.id).some((e) => e.type === 'user_message')).toBe(false)
@@ -57,7 +57,7 @@ describe('start without a first message (decision 76)', () => {
     expect(o.sessionId).toBe(s.id)
     expect(o.resume).toBeUndefined()
     expect(o.cwd).toBe('/tmp/project')
-    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/a1/claude')
+    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a1/claude')
     expect(o.includePartialMessages).toBe(true)
     expect(settingsOf(o)).toBeUndefined() // the harness profile keeps telemetry on, nothing shared: no settings at all
     expect(h.runs[0]!.sentPrompts[0]).toMatchObject({ session_id: s.id, message: { role: 'user', content: 'Fix the build\nplease' } })
@@ -174,8 +174,8 @@ describe('start with a first message is unchanged', () => {
 
 describe('persistence and validation', () => {
   it('the sqlite repository keeps started=false and defaults old rows to started', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-empty-'))
-    const cdb = openDatabase(join(dir, 'claunes.db'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-empty-'))
+    const cdb = openDatabase(join(dir, 'dozer.db'))
     try {
       const repo = new SqliteSessionRepository(makeSessionsRepo(cdb))
       repo.upsert(summary({ id: 'empty', started: false }))
@@ -197,7 +197,7 @@ describe('persistence and validation', () => {
   })
 })
 
-describe('with the dev fake SDK (CLAUNES_FAKE_SDK=1)', () => {
+describe('with the dev fake SDK (DOZER_FAKE_SDK=1)', () => {
   function fakeSetup() {
     const events: ChatEvent[] = []
     const sdk = createDevFakeSdk({ stepMs: 1 })

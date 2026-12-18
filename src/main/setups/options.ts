@@ -50,7 +50,7 @@ export interface SetupContentInput {
    */
   purpose?: 'session' | 'title' | 'bare' | 'chat'
   /**
-   * Slice 152f (P37): the chat is the Claunes Assistant. Read only with `purpose: 'chat'`: its settings then carry
+   * Slice 152f (P37): the chat is the Dozer Assistant. Read only with `purpose: 'chat'`: its settings then carry
    * `disableClaudeAiConnectors: true`, so the claude.ai login connectors never reach its tool list. Settings run file only (decision 80).
    */
   assistant?: boolean
@@ -58,7 +58,7 @@ export interface SetupContentInput {
 
 /** What `sessionSetupOptions` needs on top of the content: the run the files belong to and where they are written (decision 80). */
 export interface SessionSetupInput extends SetupContentInput {
-  /** Names the run folder `<CLAUNES_HOME>/run/<sessionId>/` (the session id; a title run uses its own id). */
+  /** Names the run folder `<DOZER_HOME>/run/<sessionId>/` (the session id; a title run uses its own id). */
   sessionId: string
   runFiles: Pick<RunFiles, 'write'>
 }

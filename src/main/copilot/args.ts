@@ -1,5 +1,5 @@
 /**
- * The arguments Claunes adds to every Copilot runtime (slice 69, decisions 80 and 711). The SDK appends --headless, --no-auto-update
+ * The arguments Dozer adds to every Copilot runtime (slice 69, decisions 80 and 711). The SDK appends --headless, --no-auto-update
  * and --stdio itself. `--no-remote-export` stops the runtime from syncing session history to the user's GitHub account.
  * OBSERVED (runtime 1.0.112): the spec's `--sync-session=off` (a flag of the `copilot` CLI) is refused by `copilot-runtime` with
  * `unsupported argument` and exit 1; `--no-remote-export` is accepted. That it also stops the sync is not yet proven (probe 69b).

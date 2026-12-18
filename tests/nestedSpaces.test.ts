@@ -21,7 +21,7 @@ describe('buildSpaces with nested sessions', () => {
     expect(space!.historyCount).toBe(2)
   })
 
-  it('a Done session whose child is in another space, or not a Claunes session, stays done', () => {
+  it('a Done session whose child is in another space, or not a Dozer session, stays done', () => {
     const [a] = buildSpaces([parent(), child({ projectPath: '/w/beta' })], [], []).filter((s) => s.path === '/w/alpha')
     expect(a!.active).toEqual([])
     const [b] = buildSpaces([parent(), child({ origin: 'import' })], [], [])

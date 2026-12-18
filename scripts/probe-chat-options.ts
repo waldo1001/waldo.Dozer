@@ -5,11 +5,11 @@
  * PATH (`probe-panel-common.ts`, decision 114), so the real keychain is never called.
  *
  * It refuses to run unless HOME and CLAUDE_CONFIG_DIR are set ON THE COMMAND to `<scratch>/home` and `<scratch>/account`, and the
- * scratch folder is strictly inside the temp dir and overlaps none of ~/.claude, ~/.claunes, ~/.clauth (`checkFixtureRoot`):
+ * scratch folder is strictly inside the temp dir and overlaps none of ~/.claude, ~/.dozer, ~/.clauth (`checkFixtureRoot`):
  *
  *   node_modules/.bin/rolldown scripts/probe-chat-options.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/chat-options.mjs
- *   S=$(mktemp -d /tmp/claunes-chat-probe.XXXXXX)      # must be empty (or made by a probe): the probe wipes and rebuilds it
+ *   S=$(mktemp -d /tmp/dozer-chat-probe.XXXXXX)      # must be empty (or made by a probe): the probe wipes and rebuilds it
  *   HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/chat-options.mjs "$S"    # from the repo root
  *
  * The options come from the app's own code (`sessionSetupContent` with `purpose: 'chat'`, `CHAT_TOOLS`, `CHAT_SYSTEM_PROMPT`), written to
@@ -31,7 +31,7 @@ const rootArg = process.argv[2]
 if (!rootArg) throw new Error('usage: HOME=<scratch>/home CLAUDE_CONFIG_DIR=<scratch>/account node probe.mjs <scratch>')
 // HOME is the scratch folder on purpose, so `homedir()` (which follows HOME) cannot name the real home: ask the user database.
 const realHome = userInfo().homedir
-const realPaths = ['.claude', '.claunes', '.clauth', '.claude.json'].map((n) => join(realHome, n))
+const realPaths = ['.claude', '.dozer', '.clauth', '.claude.json'].map((n) => join(realHome, n))
 const where: Where = { scratchRoots: defaultWhere().scratchRoots, real: [...new Set([...realPaths, ...realPaths.map(realResolve)])] }
 const root = checkFixtureRoot(rootArg, where)
 for (const [name, expected] of [['HOME', join(root, 'home')], ['CLAUDE_CONFIG_DIR', join(root, 'account')]] as const) {

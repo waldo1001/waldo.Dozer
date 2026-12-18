@@ -6,8 +6,8 @@ import { REMOTE_COMMAND, asSshChild, isSshTarget, sshArgs, sshBinary, sshEnv } f
 
 describe('ssh child (122d, B3.3)', () => {
   it('sshArgs is exactly the list of B3.3', () => {
-    expect(sshArgs('waldo@macmini')).toEqual(['-T', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '--', 'waldo@macmini', 'exec nc -U "$HOME/.claunes/remote/host.sock"'])
-    expect(REMOTE_COMMAND).toBe('exec nc -U "$HOME/.claunes/remote/host.sock"')
+    expect(sshArgs('waldo@macmini')).toEqual(['-T', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '--', 'waldo@macmini', 'exec nc -U "$HOME/.dozer/remote/host.sock"'])
+    expect(REMOTE_COMMAND).toBe('exec nc -U "$HOME/.dozer/remote/host.sock"')
   })
 
   it('a target that is an option, holds a space or is empty throws', () => {
@@ -30,10 +30,10 @@ describe('ssh child (122d, B3.3)', () => {
     expect(env).toEqual({ HOME: '/h', PATH: '/usr/bin:/bin' })
   })
 
-  it('sshBinary: a test copy uses CLAUNES_REMOTE_SSH or null, a normal copy ignores it', () => {
-    expect(sshBinary({ CLAUNES_REMOTE_SSH: '/x' }, true)).toBe('/x')
+  it('sshBinary: a test copy uses DOZER_REMOTE_SSH or null, a normal copy ignores it', () => {
+    expect(sshBinary({ DOZER_REMOTE_SSH: '/x' }, true)).toBe('/x')
     expect(sshBinary({}, true)).toBeNull()
-    expect(sshBinary({ CLAUNES_REMOTE_SSH: '/x' }, false, 'darwin')).toBe('ssh')
+    expect(sshBinary({ DOZER_REMOTE_SSH: '/x' }, false, 'darwin')).toBe('ssh')
   })
 
   it('asSshChild ends on close, after the stdio drained, not on exit', () => {

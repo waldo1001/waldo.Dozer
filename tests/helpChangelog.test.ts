@@ -7,7 +7,7 @@ import { helpHandlersOf, helpServer } from '../src/main/help/server'
 
 function changelogOf(versions: string[], extra: Array<[string, string]> = []): GuidePage {
   const sections = [
-    { heading: '', text: '# What is new in Claunes Agents' },
+    { heading: '', text: '# What is new in Dozer' },
     { heading: 'Unreleased', text: '- Not yet.' },
     ...versions.map((v, i) => ({ heading: `${v} (2026-01-${String(20 - i).padStart(2, '0')})`, text: `- Change of ${v}.\n- Second line of ${v}.` })),
     ...extra.map(([heading, text]) => ({ heading, text }))
@@ -56,16 +56,16 @@ describe('whats_new (B5)', () => {
     expect(result.text).not.toContain('left out')
   })
 
-  it('with previous null it is "What is new in Claunes <current>:" and the newest section alone', () => {
+  it('with previous null it is "What is new in Dozer <current>:" and the newest section alone', () => {
     const result = whatsNewText(FULL, { current: '1.12.0', previous: null }, undefined)
-    expect(result.text.split('\n')[0]).toBe('What is new in Claunes 1.12.0:')
+    expect(result.text.split('\n')[0]).toBe('What is new in Dozer 1.12.0:')
     expect(result.text.match(/^## /gm)).toHaveLength(1)
     expect(result.text).toContain('## 1.12.0 (2026-01-20)')
   })
 
-  it('nothing newer gives "Nothing is new since 1.2.0. This is Claunes 1.2.0."', () => {
+  it('nothing newer gives "Nothing is new since 1.2.0. This is Dozer 1.2.0."', () => {
     const changelog = changelogOf(['1.2.0', '1.1.0'])
-    expect(whatsNewText(changelog, { current: '1.2.0', previous: null }, '1.2.0')).toEqual({ text: 'Nothing is new since 1.2.0. This is Claunes 1.2.0.', isError: false })
+    expect(whatsNewText(changelog, { current: '1.2.0', previous: null }, '1.2.0')).toEqual({ text: 'Nothing is new since 1.2.0. This is Dozer 1.2.0.', isError: false })
   })
 
   it('a sinceVersion that is not X.Y.Z is the error of B5', () => {

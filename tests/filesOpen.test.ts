@@ -12,7 +12,7 @@ let project: string
 let calls: string[]
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-files-open-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-files-open-')))
   project = join(root, 'proj')
   mkdirSync(project, { recursive: true })
   mkdirSync(join(root, 'vault'))
@@ -31,7 +31,7 @@ function svc(openError = '') {
     manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => [] },
     accounts: () => [{ configDir: join(root, 'vault') }],
     home: join(root, 'home'),
-    claunesHome: join(root, 'ch'),
+    dozerHome: join(root, 'ch'),
     shell: { openPath: async (p) => (calls.push(`open:${p}`), openError), showItemInFolder: (p) => void calls.push(`reveal:${p}`) },
     fs: nodeFs,
     watch: () => ({ close: () => undefined }),

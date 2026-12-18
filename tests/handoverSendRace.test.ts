@@ -26,7 +26,7 @@ const REFUSED = 'This session was continued on another account while your messag
 const get = (h: { manager: { list(): SessionSummary[] } }, id: string): SessionSummary => h.manager.list().find((x) => x.id === id)!
 
 function setup() {
-  const accounts = [makeAccount({ id: 'a1', label: 'Alpha' }), makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/claunes-test/accounts/b1/claude' })]
+  const accounts = [makeAccount({ id: 'a1', label: 'Alpha' }), makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/dozer-test/accounts/b1/claude' })]
   const profiles = [makeProfile({ id: 'p1', name: 'On Alpha', accountId: 'a1' }), makeProfile({ id: 'pb', name: 'On Beta', accountId: 'b1' })]
   const handover: HandoverDeps = {
     listProfiles: () => profiles,

@@ -44,7 +44,7 @@ interface Built {
 }
 
 /**
- * Slice 170 behaviour 2: the rows of the Timeline. A row is an open Claunes session, or one that became Done at or after `since` (P6);
+ * Slice 170 behaviour 2: the rows of the Timeline. A row is an open Dozer session, or one that became Done at or after `since` (P6);
  * its segments follow its recorded changes, clipped to `[since, now]`, with a thin `unknown` piece for the time before the first change.
  */
 export function toTimeline(input: TimelineInput): TimelineModel {
@@ -59,7 +59,7 @@ export function toTimeline(input: TimelineInput): TimelineModel {
 
   const built: (Built & { group: string })[] = []
   for (const s of input.summaries) {
-    if (s.origin !== 'claunes' || s.trashedAt) continue
+    if (s.origin !== 'dozer' || s.trashedAt) continue
     const changes = byId.get(s.id) ?? []
     const last = changes[changes.length - 1]
     const doneAt = last && last.state === 'done' ? last.at : null

@@ -2,7 +2,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// Slice 152e (E8): the Settings card of the Claunes Assistant.
+// Slice 152e (E8): the Settings card of the Dozer Assistant.
 
 const sessions = vi.hoisted(() => ({ setAssistantAccount: vi.fn(), assistantStatus: vi.fn() }))
 vi.mock('../src/renderer/src/lib/api', () => ({ api: { sessions, on: () => () => undefined } }))
@@ -34,8 +34,8 @@ beforeEach(() => vi.clearAllMocks())
 describe('AssistantCardView (E8)', () => {
   it('has the heading, the text, and the Claude accounts with Not set first', () => {
     const out = html()
-    expect(out).toContain('<h3>Claunes Assistant</h3>')
-    expect(out).toContain('Answers questions about Claunes from its guide, and can start sessions and schedules for you after you allow each one. It runs on this account&#x27;s subscription.')
+    expect(out).toContain('<h3>Dozer Assistant</h3>')
+    expect(out).toContain('Answers questions about Dozer from its guide, and can start sessions and schedules for you after you allow each one. It runs on this account&#x27;s subscription.')
     expect(out).toContain('A change applies to the next Assistant chat.')
     const options = [...out.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1])
     expect(options).toEqual(['Not set', 'Test-Another', 'Test-Claude'])

@@ -96,7 +96,7 @@ describe("sessionSetupContent: purpose 'chat'", () => {
 
 describe("sessionSetupOptions: purpose 'chat' (decision 80)", () => {
   it('writes the settings and the MCP servers to owner-only run files and keeps the secret off argv', () => {
-    const root = join(mkdtempSync(join(tmpdir(), 'claunes-chat-run-')), 'run')
+    const root = join(mkdtempSync(join(tmpdir(), 'dozer-chat-run-')), 'run')
     const options = sessionSetupOptions({ ...input(), sessionId: 'chat-1', runFiles: createRunFiles({ root }) })
     expect(typeof options.settings).toBe('string')
     const mcpPath = options.extraArgs?.['mcp-config']

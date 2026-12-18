@@ -32,9 +32,9 @@ describe('the message tools on the link server (B3)', () => {
     expect(handlers.send).toBeTypeOf('function')
     expect(handlers.list).toBeTypeOf('function')
     const signal = new AbortController().signal
-    expect(await handlers.send!({ link: 'claunes://x', message: 'hi', readerId: 'other' }, signal)).toEqual({ text: 'sent', isError: false })
+    expect(await handlers.send!({ link: 'dozer://x', message: 'hi', readerId: 'other' }, signal)).toEqual({ text: 'sent', isError: false })
     expect(await handlers.list!()).toEqual({ text: 'listed', isError: false })
-    expect(calls[0]).toMatchObject({ kind: 'send', reader: 'r', input: { link: 'claunes://x', message: 'hi' } })
+    expect(calls[0]).toMatchObject({ kind: 'send', reader: 'r', input: { link: 'dozer://x', message: 'hi' } })
     expect(calls[0]!.signal).toBe(signal)
     expect(calls[1]).toMatchObject({ kind: 'list', reader: 'r' })
     expect(linkInstructions({ nest: false, message: true }).endsWith(SENTENCE)).toBe(true)
@@ -55,9 +55,9 @@ describe('the message tools on the link server (B3)', () => {
     const tools = (linkServer(service, 'r', { nest: true, message: true }) as unknown as { instance: { _registeredTools: Record<string, { description?: string }> } }).instance._registeredTools
     expect(Object.keys(tools).sort()).toEqual(['list_profiles', 'list_sessions', 'list_spaces', 'read_session', 'send_to_session', 'start_session', 'wait_for_session'])
     expect(tools['send_to_session']!.description).toBe(
-      'Send a message into another Claunes session, given by its claunes://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
+      'Send a message into another Dozer session, given by its dozer://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
     )
-    expect(tools['list_sessions']!.description).toBe('List the open Claunes sessions on this Mac: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.')
+    expect(tools['list_sessions']!.description).toBe('List the open Dozer sessions on this Mac: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.')
   })
 
   it('the sentence comes after the schedule sentence and before the Chrome note', () => {

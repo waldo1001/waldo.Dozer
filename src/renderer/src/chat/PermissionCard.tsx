@@ -33,7 +33,7 @@ function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest
 }
 
 /** Slice 121c (B13.2): the Claude send card names the receiver; the other tools keep the generic title. */
-const SEND_TOOL = 'mcp__claunes-links__send_to_session'
+const SEND_TOOL = 'mcp__dozer-links__send_to_session'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 

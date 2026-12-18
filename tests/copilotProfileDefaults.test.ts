@@ -10,8 +10,8 @@ import { parseCopilotMode } from '../src/main/sessions/validate'
 let home: string
 let store: ProfileStore
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-copilot-defaults-')))
-  store = new ProfileStore(join(home, 'profiles.json'), { env: { CLAUNES_HOME: home }, sourceDir: join(home, 'fake-dot-claude') })
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-copilot-defaults-')))
+  store = new ProfileStore(join(home, 'profiles.json'), { env: { DOZER_HOME: home }, sourceDir: join(home, 'fake-dot-claude') })
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
@@ -71,7 +71,7 @@ describe('a profile that stays on Copilot', () => {
   it('survives a reload of the file', () => {
     const copilot = store.createAccount({ label: 'Test-Copilot', provider: 'copilot' })
     const saved = store.create({ ...base, name: 'Test-Disk', accountId: copilot.id, defaultCopilotMode: 'plan' })
-    const again = new ProfileStore(join(home, 'profiles.json'), { env: { CLAUNES_HOME: home }, sourceDir: join(home, 'fake-dot-claude') })
+    const again = new ProfileStore(join(home, 'profiles.json'), { env: { DOZER_HOME: home }, sourceDir: join(home, 'fake-dot-claude') })
     expect(again.get(saved.id)?.defaultCopilotMode).toBe('plan')
   })
 

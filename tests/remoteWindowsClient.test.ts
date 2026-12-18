@@ -44,8 +44,8 @@ describe('client gate and ssh (149b B2-B4)', () => {
     expect(sshBinary({}, false, 'darwin')).toBe('ssh')
   })
 
-  it('a test copy keeps CLAUNES_REMOTE_SSH on win32', () => {
-    expect(sshBinary({ CLAUNES_REMOTE_SSH: 'X:\\f.exe' }, true, 'win32')).toBe('X:\\f.exe')
+  it('a test copy keeps DOZER_REMOTE_SSH on win32', () => {
+    expect(sshBinary({ DOZER_REMOTE_SSH: 'X:\\f.exe' }, true, 'win32')).toBe('X:\\f.exe')
     expect(sshBinary({}, true, 'win32')).toBeNull()
   })
 
@@ -118,7 +118,7 @@ describe('texts of the client (149b B6)', () => {
     const a = pc.client.attach(MINI)
     await flush()
     await pc.children[0]!.reply({ t: 'refused', reason: 'versions differ', appVersion: '0.2.0' })
-    expect((await a).error).toBe('This PC runs Claunes 0.1.0, Mini runs 0.2.0. Update both to the same version.')
+    expect((await a).error).toBe('This PC runs Dozer 0.1.0, Mini runs 0.2.0. Update both to the same version.')
   })
 
   it('the watch: group This PC, and the full refusal says This PC', async () => {
@@ -149,7 +149,7 @@ describe('texts of the client (149b B6)', () => {
     await flush()
     const full = children[children.length - 1]!
     await full.reply({ t: 'refused', reason: 'versions differ', appVersion: '0.2.0' })
-    expect(fulls.some(([, e]) => e !== null && e.startsWith('This PC runs Claunes'))).toBe(true)
+    expect(fulls.some(([, e]) => e !== null && e.startsWith('This PC runs Dozer'))).toBe(true)
   })
 
   it('inline names This PC', () => {

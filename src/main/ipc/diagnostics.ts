@@ -9,7 +9,7 @@ export function registerDiagnostics(): void {
       electron: process.versions.electron ?? 'unknown',
       sqlite: checkSqlite(),
       claudeBinary: await checkClaudeBinary(),
-      fakeSdk: process.env['CLAUNES_FAKE_SDK'] === '1'
+      fakeSdk: process.env['DOZER_FAKE_SDK'] === '1'
     })
   })
 }

@@ -180,7 +180,7 @@ export async function codexHandshake(
   client: { version: string; experimentalApi?: boolean }
 ): Promise<CodexInitializeResult> {
   const result = await peer.request<CodexInitializeResult>('initialize', {
-    clientInfo: { name: 'claunes_agents', title: 'Claunes Agents', version: client.version },
+    clientInfo: { name: 'dozer', title: 'Dozer', version: client.version },
     capabilities: { experimentalApi: client.experimentalApi ?? false }
   })
   peer.notify('initialized')

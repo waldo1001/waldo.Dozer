@@ -13,7 +13,7 @@ describe('probe-remote-control setting sources and route local-false (slice 151d
   let cfg: string
   const base = { HOME: '/nonexistent-home', PATH: '/usr/bin:/bin' }
   beforeEach(() => {
-    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-probe-rc-sources-test-')))
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-probe-rc-sources-test-')))
     scratch = join(tmp, 'scratch')
     cfg = join(tmp, 'config')
   })

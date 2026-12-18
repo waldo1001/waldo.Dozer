@@ -3,7 +3,7 @@ const NEW_PREFIX = 'dozer.'
 
 /**
  * Slice 190c (P7): at window start each `claunes.*` key of localStorage is copied to `dozer.*` when the new key is missing. The old key
- * stays (the bridge may still be opened beside, and a copy is the safe direction). Returns how many keys were copied. Not called yet: 190e.
+ * stays (the bridge may still be opened beside, and a copy is the safe direction). Returns how many keys were copied. Called first by `adoptKeysFirst.ts` (slice 190e).
  */
 export function adoptOldKeys(storage: Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem'>): number {
   const keys: string[] = []

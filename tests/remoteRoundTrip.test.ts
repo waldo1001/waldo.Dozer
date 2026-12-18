@@ -43,7 +43,7 @@ const MINI: RemoteHostEntry = { id: 'h1', name: 'Mini', target: 'test@mini' }
 
 describe.skipIf(macOnly)('client against a real host (122d)', () => {
   it('invoke runs the host router; a host event arrives at onEvent; a refused class never runs', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-rt-'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-rt-'))
     folders.push(dir)
     const socketPath = join(dir, 'host.sock')
     const h = createHarness()
@@ -107,7 +107,7 @@ describe.skipIf(macOnly)('client against a real host (122d)', () => {
   })
 
   it('a host on another version refuses and the client reports both versions', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-rt-'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-rt-'))
     folders.push(dir)
     const socketPath = join(dir, 'host.sock')
     const host = createRemoteHost({ socketPath, appVersion: '0.2.0', name: 'Mini', testCopy: false, dispatch: async () => null, classOf, eventClassOf, onClients: () => undefined, now: () => Date.now() })
@@ -130,6 +130,6 @@ describe.skipIf(macOnly)('client against a real host (122d)', () => {
       now: () => Date.now()
     })
     clients.push(client)
-    expect((await client.attach(MINI)).error).toBe('This Mac runs Claunes 0.1.0, Mini runs 0.2.0. Update both to the same version.')
+    expect((await client.attach(MINI)).error).toBe('This Mac runs Dozer 0.1.0, Mini runs 0.2.0. Update both to the same version.')
   })
 })

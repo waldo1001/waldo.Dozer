@@ -5,7 +5,7 @@ import { paths } from '../platform/paths'
 import { migrate, type Migration } from './migrate'
 import { ALL_MIGRATIONS } from './migrations'
 
-export interface ClaunesDb {
+export interface DozerDb {
   db: Database.Database
   close(): void
   /** Runs `fn` in one transaction; commits on return, rolls back and rethrows on throw. */
@@ -13,7 +13,7 @@ export interface ClaunesDb {
 }
 
 /** Opens (creating the folder and file if needed), configures and migrates the database. */
-export function openDatabase(file: string = paths.database(), migrations: readonly Migration[] = ALL_MIGRATIONS): ClaunesDb {
+export function openDatabase(file: string = paths.database(), migrations: readonly Migration[] = ALL_MIGRATIONS): DozerDb {
   mkdirSync(dirname(file), { recursive: true })
   const db = new Database(file)
   try {

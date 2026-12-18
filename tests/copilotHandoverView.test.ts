@@ -3,7 +3,7 @@ import { copilotSizeLine, dialogTexts, handoverShown } from '../src/renderer/src
 import type { Account } from '../src/shared/contracts'
 import { summary } from './overviewHelpers'
 
-const account = (provider: Account['provider']): Account => ({ id: 'a1', label: 'Test-A', configDir: '/tmp/claunes-test/accounts/a1', provider, lastAuthState: 'logged_in' }) as Account
+const account = (provider: Account['provider']): Account => ({ id: 'a1', label: 'Test-A', configDir: '/tmp/dozer-test/accounts/a1', provider, lastAuthState: 'logged_in' }) as Account
 
 describe('copilotSizeLine (84b B6.2)', () => {
   it('words a session with a size', () => {
@@ -45,11 +45,11 @@ describe('dialogTexts (84b B6.2)', () => {
 })
 
 describe('handoverShown (84b B6.1)', () => {
-  it('shows the button for Claunes sessions of Claude and Copilot, not Codex, not external ones', () => {
-    expect(handoverShown(summary({ origin: 'claunes' }), account('copilot'))).toBe(true)
-    expect(handoverShown(summary({ origin: 'claunes' }), account('claude'))).toBe(true)
-    expect(handoverShown(summary({ origin: 'claunes' }), undefined)).toBe(true)
-    expect(handoverShown(summary({ origin: 'claunes' }), account('codex'))).toBe(false)
+  it('shows the button for Dozer sessions of Claude and Copilot, not Codex, not external ones', () => {
+    expect(handoverShown(summary({ origin: 'dozer' }), account('copilot'))).toBe(true)
+    expect(handoverShown(summary({ origin: 'dozer' }), account('claude'))).toBe(true)
+    expect(handoverShown(summary({ origin: 'dozer' }), undefined)).toBe(true)
+    expect(handoverShown(summary({ origin: 'dozer' }), account('codex'))).toBe(false)
     expect(handoverShown(summary({ origin: 'external' }), account('claude'))).toBe(false)
     expect(handoverShown(summary({ origin: 'external' }), account('copilot'))).toBe(false)
   })

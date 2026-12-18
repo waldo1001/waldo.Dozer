@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import type { ClaunesEvents, SessionId, TerminalSnapshot } from '../../../shared/contracts'
+import type { DozerEvents, SessionId, TerminalSnapshot } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { isWindowsRenderer } from '../lib/platformKeys'
 import { terminalTheme } from '../../../shared/themes'
@@ -20,8 +20,8 @@ export interface TerminalViewProps {
   onDismissNotice: () => void
 }
 
-type DataEvent = ClaunesEvents['terminal:data']
-type ExitEvent = ClaunesEvents['terminal:exit']
+type DataEvent = DozerEvents['terminal:data']
+type ExitEvent = DozerEvents['terminal:exit']
 
 export interface TerminalKey {
   key: string

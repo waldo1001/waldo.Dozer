@@ -16,15 +16,15 @@ const FOLDER = HOST === 'arm64' ? 'mac-arm64' : 'mac'
 const ZIP_SUFFIX = HOST === 'arm64' ? '' : '-intel'
 
 function repo(pkgVersion = '1.2.3'): { root: string; app: string } {
-  const root = mkdtempSync(join(tmpdir(), 'claunes-rel-'))
+  const root = mkdtempSync(join(tmpdir(), 'dozer-rel-'))
   dirs.push(root)
   mkdirSync(join(root, 'scripts'))
   copyFileSync(SCRIPT, join(root, 'scripts/release.sh'))
   writeFileSync(join(root, 'VERSION'), '1.2.3\n')
   writeFileSync(join(root, 'package.json'), JSON.stringify({ version: pkgVersion }))
-  const app = join(root, 'in/Claunes Agents.app')
+  const app = join(root, 'in/Dozer.app')
   mkdirSync(join(app, 'Contents/MacOS'), { recursive: true })
-  copyFileSync(process.execPath, join(app, 'Contents/MacOS/Claunes Agents'))
+  copyFileSync(process.execPath, join(app, 'Contents/MacOS/Dozer'))
   return { root, app }
 }
 
@@ -41,15 +41,15 @@ describe.skipIf(process.platform === 'win32')('release.sh --prepackaged', () => 
   it('stages the app under dist/ for its arch and stops before signing', () => {
     const { root, app } = repo()
     const r = run(root, ['-', '--prepackaged', app])
-    const target = join(root, 'dist', FOLDER, 'Claunes Agents.app')
-    expect(r.out).toContain(`staged: ${target} zip: waldo.Claunes.Agents-1.2.3${ZIP_SUFFIX}.zip`)
+    const target = join(root, 'dist', FOLDER, 'Dozer.app')
+    expect(r.out).toContain(`staged: ${target} zip: waldo.Dozer-1.2.3${ZIP_SUFFIX}.zip`)
     expect(r.status).toBe(0)
-    expect(existsSync(join(target, 'Contents/MacOS/Claunes Agents'))).toBe(true)
+    expect(existsSync(join(target, 'Contents/MacOS/Dozer'))).toBe(true)
   })
 
   it('refuses a missing app with exit 2', () => {
     const { root } = repo()
-    const missing = join(root, 'nope/Claunes Agents.app')
+    const missing = join(root, 'nope/Dozer.app')
     const r = run(root, ['-', '--prepackaged', missing])
     expect(r.status).toBe(2)
     expect(r.out).toContain(`no app at ${missing}`)
@@ -57,7 +57,7 @@ describe.skipIf(process.platform === 'win32')('release.sh --prepackaged', () => 
 
   it('refuses to overwrite a staged app and leaves it unchanged', () => {
     const { root, app } = repo()
-    const target = join(root, 'dist', FOLDER, 'Claunes Agents.app')
+    const target = join(root, 'dist', FOLDER, 'Dozer.app')
     mkdirSync(target, { recursive: true })
     writeFileSync(join(target, 'keep.txt'), 'x')
     const r = run(root, ['-', '--prepackaged', app])

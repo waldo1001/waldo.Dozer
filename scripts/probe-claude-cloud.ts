@@ -5,7 +5,7 @@
  *   node_modules/.bin/rolldown scripts/probe-claude-cloud.ts --platform node --format cjs --file out/probe/claude-cloud.cjs
  *   node out/probe/claude-cloud.cjs [<scratch>]                  DEFAULT MODE: no login, run by the coder; from the repo root. The scratch
  *                                                                 folder (strictly inside the temp dir) is made when not given.
- *   PROBE_CONFIG_DIR=<config dir of a Test-* account under a scratch CLAUNES_HOME> PROBE_REPO=<scratch clone of a GitHub repo> \
+ *   PROBE_CONFIG_DIR=<config dir of a Test-* account under a scratch DOZER_HOME> PROBE_REPO=<scratch clone of a GitHub repo> \
  *     node out/probe/claude-cloud.cjs --live                     LIVE MODE (M2): waldo, from a normal Terminal, never from a session
  *
  * Default mode runs `claude --help` on the stub-`security` fixture of `probe-panel-common.ts` (decision 114): no login, no keychain, no
@@ -39,7 +39,7 @@ function flagsIn(helpText: string): { named: string[]; lines: string[] } {
 
 function defaultMode(scratchArg: string | undefined): boolean {
   const made = scratchArg === undefined
-  const scratch = scratchArg ?? mkdtempSync('/tmp/claunes-claude-cloud-')
+  const scratch = scratchArg ?? mkdtempSync('/tmp/dozer-claude-cloud-')
   try {
     checkRemoteScratch(scratch)
   } catch (e) {

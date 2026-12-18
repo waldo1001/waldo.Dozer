@@ -25,7 +25,7 @@ export interface CopilotEnvInput {
   appBundlePath?: string
   /** Login homes to protect; defaults to loginHomes(). Tests pass a temp folder. */
   homes?: string[]
-  /** Decision 753: put first on PATH; holds Claunes' refusing `gh` stand-in (`ensureCopilotGhStub`). */
+  /** Decision 753: put first on PATH; holds Dozer' refusing `gh` stand-in (`ensureCopilotGhStub`). */
   binDir?: string
 }
 
@@ -46,7 +46,7 @@ export function buildCopilotEnv(input: CopilotEnvInput): Record<string, string> 
   }
   const path = input.loginShellPath ?? input.base['PATH']
   // Decision 753: after a login the runtime runs `gh auth token --user <login>`, and with the real HOME gh reads the user's own token from
-  // the keychain. Claunes' stand-in comes first on the PATH, so that call (and every other gh call) fails and the real gh is never reached.
+  // the keychain. Dozer' stand-in comes first on the PATH, so that call (and every other gh call) fails and the real gh is never reached.
   if (input.binDir !== undefined && (input.binDir.includes(delimiter) || input.binDir === '')) throw new Error(`Refusing to start Copilot: the gh stand-in folder ${input.binDir} cannot go on PATH`)
   const searchPath = [input.binDir, path].filter((part): part is string => typeof part === 'string' && part !== '').join(delimiter)
   if (searchPath) env['PATH'] = searchPath
@@ -68,7 +68,7 @@ export function buildCopilotEnv(input: CopilotEnvInput): Record<string, string> 
  * Slice 74b (B11.3, decision 697 as for Codex): the CLAUDE_CONFIG_DIR of a Copilot session's terminal. It lies under /dev/null, so no `claude` can
  * write there or fall back to `~/.claude`. It is the one CLAUDE_CONFIG_DIR a Copilot environment may hold, and only with exactly this value.
  */
-export const COPILOT_TERMINAL_CLAUDE_DIR = '/dev/null/claunes-copilot-terminal'
+export const COPILOT_TERMINAL_CLAUDE_DIR = '/dev/null/dozer-copilot-terminal'
 
 const ALLOWED_COPILOT_KEYS = new Set(['COPILOT_HOME', 'COPILOT_CACHE_HOME', ...Object.keys(COPILOT_FIXED_ENV)])
 const ALLOWED_GH_KEYS = new Set(['GH_CONFIG_DIR', 'GH_PROMPT_DISABLED'])
@@ -111,15 +111,15 @@ export function assertCopilotHome(folder: string, homes: string[], realpath: (pa
       const real = realFolder.toLowerCase()
       const overlaps =
         candidate === real || candidate.startsWith(real + sep) || candidate === sep || real.startsWith(candidate + sep)
-      if (overlaps) throw new Error(`Refusing to run Copilot on ${folder}: ${realFolder} is not a Claunes Copilot folder`)
+      if (overlaps) throw new Error(`Refusing to run Copilot on ${folder}: ${realFolder} is not a Dozer Copilot folder`)
     }
   }
 }
 
 /** Decision 753: the whole `gh` stand-in. It runs nothing, reads nothing and always fails. */
-export const COPILOT_GH_STUB = '#!/bin/sh\necho "gh is not available in Claunes Copilot processes (decision 753)." >&2\nexit 127\n'
+export const COPILOT_GH_STUB = '#!/bin/sh\necho "gh is not available in Dozer Copilot processes (decision 753)." >&2\nexit 127\n'
 
-/** Makes `<binDir>/gh` (0755, in a 0700 folder of Claunes' own home, never an account folder) and rewrites it when its content differs. */
+/** Makes `<binDir>/gh` (0755, in a 0700 folder of Dozer' own home, never an account folder) and rewrites it when its content differs. */
 export function ensureCopilotGhStub(binDir: string): string {
   mkdirSync(binDir, { recursive: true, mode: 0o700 })
   chmodSync(binDir, 0o700)
@@ -132,7 +132,7 @@ export function ensureCopilotGhStub(binDir: string): string {
   } catch {
     kind = 'missing'
   }
-  if (kind === 'other') throw new Error(`Refusing to start Copilot: ${file} is not Claunes' gh stand-in`)
+  if (kind === 'other') throw new Error(`Refusing to start Copilot: ${file} is not Dozer' gh stand-in`)
   let current: string | null = null
   try {
     current = readFileSync(file, 'utf8')

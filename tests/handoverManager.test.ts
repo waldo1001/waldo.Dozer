@@ -31,7 +31,7 @@ interface Options {
 }
 
 function setup(options: Options = {}) {
-  const accounts = [makeAccount({ id: 'a1', label: 'Alpha' }), makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/claunes-test/accounts/b1/claude', ...options.accountB })]
+  const accounts = [makeAccount({ id: 'a1', label: 'Alpha' }), makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/dozer-test/accounts/b1/claude', ...options.accountB })]
   const profiles = [makeProfile({ id: 'p1', name: 'On Alpha', accountId: 'a1' }), makeProfile({ id: 'pb', name: 'On Beta', accountId: 'b1' }), makeProfile({ id: 'pa2', name: 'Also Alpha', accountId: 'a1' }), ...(options.extraProfiles ?? [])]
   const order: string[] = []
   const calls = { locate: 0, copy: 0 }
@@ -73,7 +73,7 @@ describe('continueOnAccount (B9)', () => {
     const created = await h.manager.continueOnAccount(s.id, 'pb')
 
     expect(created).toMatchObject({
-      profileId: 'pb', accountId: 'b1', projectPath: '/tmp/project', title: 'build the thing', titleSource: 'generated', origin: 'claunes',
+      profileId: 'pb', accountId: 'b1', projectPath: '/tmp/project', title: 'build the thing', titleSource: 'generated', origin: 'dozer',
       status: 'idle', waitingKind: null, unread: false, needsMeSince: null, model: s.model, permissionMode: s.permissionMode, endedAt: null, turns: 0, started: false, continuedFromId: s.id, usageLimit: null
     })
     expect(created.id).not.toBe(s.id)
@@ -129,7 +129,7 @@ describe('continueOnAccount (B9)', () => {
     expect(first.resume).toBe(s.id)
     expect(first.forkSession).toBe(true)
     expect(first.sessionId).toBe(created.id)
-    expect(first.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/b1/claude')
+    expect(first.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/b1/claude')
     expect(get(h, created.id).title).toBe('build the thing') // the first message does not rename a continuation
 
     h.runs[1]!.emit(systemInit(created.id))
@@ -146,11 +146,11 @@ describe('continueOnAccount (B9)', () => {
   })
 
   it('still forks after an app restart (continuedFromId and started are persisted)', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-handover-mgr-'))
-    const cdb = openDatabase(join(dir, 'claunes.db'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-handover-mgr-'))
+    const cdb = openDatabase(join(dir, 'dozer.db'))
     try {
       const repository = new SqliteSessionRepository(makeSessionsRepo(cdb))
-      const accounts = [makeAccount({ id: 'a1', label: 'Alpha' }), makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/claunes-test/accounts/b1/claude' })]
+      const accounts = [makeAccount({ id: 'a1', label: 'Alpha' }), makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/dozer-test/accounts/b1/claude' })]
       const profiles = [makeProfile({ id: 'p1', accountId: 'a1' }), makeProfile({ id: 'pb', name: 'On Beta', accountId: 'b1' })]
       const handover: HandoverDeps = { listProfiles: () => profiles, listAccounts: () => accounts, locate: async () => SOURCE, copy: async () => COPIED }
       const build = (sdk: ReturnType<typeof createFakeSdk>['client']) =>
@@ -226,11 +226,11 @@ describe('refusals (B8, B9): nothing is copied, no record is added', () => {
     await refused(h, s.id, 'pb', 'The transcript of this session is gone from its account and the archive has no copy, so it cannot be continued elsewhere.')
   })
 
-  it('a session that did not start in Claunes', async () => {
+  it('a session that did not start in Dozer', async () => {
     const h = setup()
     h.repository.upsert(summary({ id: 'ext', profileId: 'p1', accountId: 'a1', origin: 'external', title: 'outside', turns: 3 }))
-    await expect(h.manager.handoverPreview('ext')).resolves.toMatchObject({ blockedReason: 'Only sessions started in Claunes can be continued on another account.' })
-    await expect(h.manager.continueOnAccount('ext', 'pb')).rejects.toThrow('Only sessions started in Claunes can be continued on another account.')
+    await expect(h.manager.handoverPreview('ext')).resolves.toMatchObject({ blockedReason: 'Only sessions started in Dozer can be continued on another account.' })
+    await expect(h.manager.continueOnAccount('ext', 'pb')).rejects.toThrow('Only sessions started in Dozer can be continued on another account.')
     expect(h.calls.copy).toBe(0)
   })
 

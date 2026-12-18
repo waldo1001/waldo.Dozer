@@ -4,7 +4,7 @@ import type { HelpStatus } from '../../shared/contracts'
 import { log } from '../platform/log'
 import { isNewer } from '../updates/version'
 
-/** Slice 152b (B7): the version the app ran before, `<CLAUNES_HOME>/versions.json`. It is the only state of the banner and of `whats_new`. */
+/** Slice 152b (B7): the version the app ran before, `<DOZER_HOME>/versions.json`. It is the only state of the banner and of `whats_new`. */
 
 interface VersionsFile {
   current: string
@@ -55,7 +55,7 @@ export function recordRun(file: string, appVersion: string): void {
 export function helpStatus(file: string, env: NodeJS.ProcessEnv): HelpStatus {
   const stored = readVersions(file)
   if (!stored) return { current: '', previous: null, banner: false }
-  const banner = stored.previous !== null && isNewer(stored.current, stored.previous) && stored.bannerSeen !== stored.current && env['CLAUNES_TEST_COPY'] !== '1'
+  const banner = stored.previous !== null && isNewer(stored.current, stored.previous) && stored.bannerSeen !== stored.current && env['DOZER_TEST_COPY'] !== '1'
   return { current: stored.current, previous: stored.previous, banner }
 }
 

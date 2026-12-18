@@ -38,13 +38,13 @@ export interface FilesServiceDeps {
   isChat?: (path: string) => boolean
   /** `os.homedir()`. */
   home: string
-  /** `CLAUNES_HOME` (decision 136 refuses its `accounts` folder). */
-  claunesHome: string
+  /** `DOZER_HOME` (decision 136 refuses its `accounts` folder). */
+  dozerHome: string
   shell: FilesShell
   /** Slice 47: launches VS Code on a folder; rejects with a text for the user. Optional, like `isChat`, so existing test deps stay valid. */
   openFolderInVsCode?: (folder: string) => Promise<void>
   fs: typeof NodeFs
-  /** Decision 1779: folders of the running app that a write must never change. Default: `appFolders()` (`CLAUNES_AGENTS_APP` and the bundle or folder of `process.execPath`). */
+  /** Decision 1779: folders of the running app that a write must never change. Default: `appFolders()` (`DOZER_APP` and the bundle or folder of `process.execPath`). */
   appPaths?: () => string[]
   /** `fs.watch` on a file. */
   watch: (path: string, onEvent: (eventType: string) => void) => WatchHandle
@@ -73,7 +73,7 @@ const SNIFF_BYTES = 8192
 const EDIT_TOO_LARGE = 'This file is larger than 1 MB, so it cannot be edited here.'
 const EDIT_NOT_TEXT = 'This file is not text, so it cannot be edited here.'
 /** Decision 1779 (slice 153): the reason for a write-only refusal, the pencil's title and the text of a refused `write`. */
-const EDIT_PROTECTED = "Claunes does not change its own or Claude's settings files from here."
+const EDIT_PROTECTED = "Dozer does not change its own or Claude's settings files from here."
 /** Decision 1779 (slice 153): a file with more than one name (a hard link) is neither edited nor written. */
 const EDIT_LINKED = 'This file is linked from more than one place, so it cannot be edited here.'
 /** Lower case, as the spec words it. */
@@ -111,8 +111,8 @@ function realpathLooseWith(fs: typeof NodeFs, path: string): string {
  * Decision 136 (slice 122e: exported, so the folder picker of a host lists with the same locked places): every root the file panel refuses,
  * each also in its link-free form.
  */
-export function refusedRoots(deps: Pick<FilesServiceDeps, 'accounts' | 'home' | 'claunesHome' | 'fs'>): string[] {
-  const { home, claunesHome } = deps
+export function refusedRoots(deps: Pick<FilesServiceDeps, 'accounts' | 'home' | 'dozerHome' | 'fs'>): string[] {
+  const { home, dozerHome } = deps
   const realpathLoose = (path: string): string => realpathLooseWith(deps.fs, path)
   // Identity (device and inode) sees a hard link only to a root that is itself a file, hence each account's token file is a root of its own.
   // A hard link to any other file inside a refused folder (an `id_rsa`, a run file) is not detected: that would need every file's link
@@ -120,11 +120,11 @@ export function refusedRoots(deps: Pick<FilesServiceDeps, 'accounts' | 'home' | 
   const roots = [
     ...deps.accounts().map((a) => a.configDir),
     ...deps.accounts().map((a) => join(a.configDir, '.credentials.json')),
-    join(claunesHome, 'accounts'),
+    join(dozerHome, 'accounts'),
     // Decision 80's run files (settings and MCP configs with secrets); added to the refused locations by decision 238.
-    join(claunesHome, 'run'),
-    join(home, '.claunes', 'accounts'),
-    join(home, '.claunes', 'run'),
+    join(dozerHome, 'run'),
+    join(home, '.dozer', 'accounts'),
+    join(home, '.dozer', 'run'),
     join(home, '.clauth'),
     // Slice 66, B7.6 (decision 660): the ChatGPT app's Codex home holds its login.
     join(home, '.codex'),
@@ -139,14 +139,14 @@ export function refusedRoots(deps: Pick<FilesServiceDeps, 'accounts' | 'home' | 
 }
 
 /**
- * Decision 1779: the folders of the running app. `CLAUNES_AGENTS_APP` is the `.app` bundle (macOS) or the folder of the exe (Windows), as
+ * Decision 1779: the folders of the running app. `DOZER_APP` is the `.app` bundle (macOS) or the folder of the exe (Windows), as
  * `appPaths` of the Trash guard in `spaces/instance.ts` takes it; `process.execPath` is the binary inside, so for a write its enclosing `.app`
  * bundle (an Electron.app under `node_modules` when run with `npm run dev`) or else its folder is the root. Changing a file there breaks the
  * signature or the files of a running copy.
  */
 export function appFolders(env: NodeJS.ProcessEnv = process.env, execPath: string = process.execPath): string[] {
   const out: string[] = []
-  const fromEnv = env['CLAUNES_AGENTS_APP']
+  const fromEnv = env['DOZER_APP']
   if (typeof fromEnv === 'string' && fromEnv !== '') out.push(fromEnv)
   if (execPath !== '') {
     const bundle = /^(.*\.app)(?=[\\/]|$)/i.exec(execPath)
@@ -156,13 +156,13 @@ export function appFolders(env: NodeJS.ProcessEnv = process.env, execPath: strin
 }
 
 /**
- * Decision 1779: places the panel reads (decision 65) but never writes: Claude's own folder and settings file, Claunes' own folders and the
+ * Decision 1779: places the panel reads (decision 65) but never writes: Claude's own folder and settings file, Dozer' own folders and the
  * running app's folders, each also in its link-free form. `protectedDirs` of the Trash guard in `spaces/instance.ts` is inline there; its
  * `.codex`, `.copilot` and `.clauth` are in `refusedRoots` above (reads refuse them too).
  */
-export function writeRefusedRoots(deps: Pick<FilesServiceDeps, 'home' | 'claunesHome' | 'fs' | 'appPaths'>): string[] {
-  const { home, claunesHome } = deps
-  const roots = [claunesHome, join(home, '.claunes'), join(home, '.claude'), join(home, '.claude.json'), ...(deps.appPaths ?? appFolders)()]
+export function writeRefusedRoots(deps: Pick<FilesServiceDeps, 'home' | 'dozerHome' | 'fs' | 'appPaths'>): string[] {
+  const { home, dozerHome } = deps
+  const roots = [dozerHome, join(home, '.dozer'), join(home, '.claude'), join(home, '.claude.json'), ...(deps.appPaths ?? appFolders)()]
   return [...new Set(roots.flatMap((root) => [root, realpathLooseWith(deps.fs, root)]))]
 }
 

@@ -80,7 +80,7 @@ describe('buildSpaces: ordering by last activity', () => {
 })
 
 describe('buildSpaces: the Done group (decision 78)', () => {
-  it('keeps live Claunes sessions active and puts done ones, imports and external sessions into done, newest first', () => {
+  it('keeps live Dozer sessions active and puts done ones, imports and external sessions into done, newest first', () => {
     const spaces = buildSpaces(
       [
         summary({ id: 'live', projectPath: '/w/a', status: 'idle', startedAt: '2026-11-05T10:00:00.000Z' }),
@@ -128,7 +128,7 @@ describe('buildSpaces: the remembered profile', () => {
     expect(spaces[0]!.lastProfileId).toBe('p2')
   })
 
-  it("falls back to the newest Claunes session's profile when none is stored", () => {
+  it("falls back to the newest Dozer session's profile when none is stored", () => {
     const spaces = buildSpaces(
       [
         summary({ id: 'a', projectPath: '/w/a', profileId: 'p1', startedAt: '2026-11-01T10:00:00.000Z' }),
@@ -324,13 +324,13 @@ describe('buildSpaces: spaces are repos (slice 30)', () => {
     expect(spaces[0]!.active.map((s) => s.id)).toEqual(['l'])
   })
 
-  it('T12 a done Claunes session keeps a space, with its import neighbours', () => {
+  it('T12 a done Dozer session keeps a space, with its import neighbours', () => {
     const spaces = buildSpaces([summary({ id: 'c', projectPath: '/tmp/x', status: 'done' }), imp('i', '/tmp/x')], [], [], { classify: cls([]) })
     expect(spaces).toHaveLength(1)
     expect(spaces[0]!.historyCount).toBe(2)
   })
 
-  it('T13 a live Claunes session in a Claude worktree has its own space (P1)', () => {
+  it('T13 a live Dozer session in a Claude worktree has its own space (P1)', () => {
     const wt = '/w/repo/.claude/worktrees/x'
     const spaces = buildSpaces([summary({ id: 'l', projectPath: wt }), imp('i', '/w/repo')], [], [], { classify: cls(['/w/repo']) })
     expect(paths(spaces)).toEqual(['/w/repo', wt].sort())
@@ -453,7 +453,7 @@ describe('buildSpaces: removed spaces (slice 90)', () => {
     expect(spaces.map((s) => s.path)).toEqual(['/w/other'])
   })
 
-  it('a removed space with a Done Claunes session (rule 2) is still not listed', () => {
+  it('a removed space with a Done Dozer session (rule 2) is still not listed', () => {
     const spaces = buildSpaces([summary({ id: 'a', projectPath: '/w/repo', status: 'done' })], [project('/w/repo', { removedAt: '2026-11-20T10:00:00.000Z' })], [live('p1')])
     expect(spaces).toEqual([])
   })

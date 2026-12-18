@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TargetDeps } from '../src/main/assistant/targets'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { assistantSystemPrompt } from '../src/main/sessions/assistant'
 import type { SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants, type LinkGrants } from '../src/main/sessionLinks/grants'
@@ -20,11 +20,11 @@ import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessions
 // Slice 152d (D1, D3, D8, D9): the Assistant's actions in the session manager. Fake SDK, temp folders, Test-* names only.
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 let proj: string
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-assistant-actions-mgr-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-assistant-actions-mgr-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
   proj = join(dir, 'proj')
   mkdirSync(proj)
 })
@@ -33,9 +33,9 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-const START = 'mcp__claunes-assistant__start_session'
-const SEND = 'mcp__claunes-links__send_to_session'
-const READ = 'mcp__claunes-links__read_session'
+const START = 'mcp__dozer-assistant__start_session'
+const SEND = 'mcp__dozer-links__send_to_session'
+const READ = 'mcp__dozer-links__read_session'
 const ASSISTANT_CONFIG = { type: 'sdk', name: ASSISTANT_SERVER, instance: {} } as unknown as McpSdkServerConfigWithInstance
 const HELP_CONFIG = { type: 'sdk', name: HELP_SERVER, instance: {} } as unknown as McpSdkServerConfigWithInstance
 
@@ -107,7 +107,7 @@ describe('the launch of the Assistant with actions (D1)', () => {
     const a = await assistantOf(h)
     const ask = (toolName: string) => h.runs[0]!.options.canUseTool!(toolName, { x: 1 }, { signal: new AbortController().signal, toolUseID: 't', suggestions: [] } as never)
     for (const name of [...ASSISTANT_ACTION_TOOLS, ...MESSAGE_TOOLS, ...LINK_TOOLS]) expect(await ask(name), name).toMatchObject({ behavior: 'allow' })
-    for (const name of ['Bash', 'WebFetch', 'mcp__claude_ai_Gmail__send', 'mcp__claunes-assistant__other', NEST_TOOL]) expect(await ask(name), name).toMatchObject({ behavior: 'deny' })
+    for (const name of ['Bash', 'WebFetch', 'mcp__claude_ai_Gmail__send', 'mcp__dozer-assistant__other', NEST_TOOL]) expect(await ask(name), name).toMatchObject({ behavior: 'deny' })
     expect(h.requests(a.id)).toHaveLength(0)
   })
 
@@ -143,11 +143,11 @@ describe('startFromAssistant (D3)', () => {
     await h.manager.answer(a.id, request!.id, { kind: 'allow_once' })
     const out = await promise
     const [child] = startedBy(h, a.id)
-    expect(child).toMatchObject({ title: 'Smoke child', titleSource: 'manual', permissionMode: 'default', profileId: 'p1', projectPath: proj, startedByAssistantId: a.id, origin: 'claunes' })
+    expect(child).toMatchObject({ title: 'Smoke child', titleSource: 'manual', permissionMode: 'default', profileId: 'p1', projectPath: proj, startedByAssistantId: a.id, origin: 'dozer' })
     expect(child).not.toHaveProperty('parentSessionId')
     expect(out).toEqual({ text: `Started "Smoke child": ${sessionLinkOf(child!.id)}, in proj. Use wait_for_session to wait for it and read_session to see it.`, isError: false })
     const first = userMessages(h, child!.id)[0]!
-    expect(first.text).toBe(`[Claunes] From session "Claunes Assistant" claunes://session/${a.id}\nsay hi`)
+    expect(first.text).toBe(`[Dozer] From session "Dozer Assistant" dozer://session/${a.id}\nsay hi`)
     expect(runOf(h, child!.id).options.model).toBeUndefined()
     expect(h.grants.has(a.id, child!.id)).toBe(true)
     expect(h.grants.has(child!.id, a.id)).toBe(false) // the child gets no read of the Assistant from its first message
@@ -175,7 +175,7 @@ describe('startFromAssistant (D3)', () => {
     const chat = await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' })
     const session = await h.manager.start({ profileId: 'p1', projectPath: proj, firstMessage: 'hi' })
     for (const id of [chat.id, session.id]) {
-      expect(await h.manager.startFromAssistant(id, { space: proj, title: 't', prompt: 'p' })).toEqual({ text: 'Only the Claunes Assistant can use this tool.', isError: true })
+      expect(await h.manager.startFromAssistant(id, { space: proj, title: 't', prompt: 'p' })).toEqual({ text: 'Only the Dozer Assistant can use this tool.', isError: true })
       expect(h.requests(id)).toHaveLength(0)
     }
     expect((await h.manager.startFromAssistant('nope', { space: proj, title: 't', prompt: 'p' })).isError).toBe(true)

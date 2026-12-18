@@ -4,13 +4,13 @@ import { ASSISTANT_SERVER } from '../../shared/assistant'
 import type { LinkResult } from '../sessionLinks/service'
 import type { AssistantActions } from './actions'
 
-/** Slice 152d (D1, D7): the in-process `claunes-assistant` server with six tools. One per launch, bound to one Assistant chat, shaped like the link server. */
+/** Slice 152d (D1, D7): the in-process `dozer-assistant` server with six tools. One per launch, bound to one Assistant chat, shaped like the link server. */
 
 /** Holds a card that waits for the user with a minute to spare; `docs/SDK-FACTS.md`: the server `timeout` is the cap of a tool call. */
 const SERVER_TIMEOUT_MS = 660_000
 
 const INSTRUCTIONS =
-  "These tools act for the user in Claunes, and the app shows the user a card to approve start_session, schedule_prompt and update_schedule each time. list_spaces and list_profiles show where a session or a schedule can go; take a space path from list_spaces, never invent one."
+  "These tools act for the user in Dozer, and the app shows the user a card to approve start_session, schedule_prompt and update_schedule each time. list_spaces and list_profiles show where a session or a schedule can go; take a space path from list_spaces, never invent one."
 
 export interface AssistantHandlers {
   listSpaces(): Promise<LinkResult>
@@ -22,11 +22,11 @@ export interface AssistantHandlers {
 }
 
 const LIST_SPACES = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space path for start_session and schedule_prompt from here."
-const LIST_PROFILES = 'List the Claunes profiles that can run a session or a schedule, with their account. Use a name from here as profile.'
+const LIST_PROFILES = 'List the Dozer profiles that can run a session or a schedule, with their account. Use a name from here as profile.'
 const START =
   "Start a session in one of the user's spaces, from list_spaces, with a title and the task as a prompt. The user approves it first. Returns its link; read it with read_session and wait for it with wait_for_session."
 const SCHEDULE =
-  "Create a schedule in one of the user's spaces: while Claunes runs, each slot of the cron timing (5 fields, local time, at most every 30 minutes) starts a new session with the prompt. Mode (default, acceptEdits, auto, dontAsk) defaults to default. The user approves it first."
+  "Create a schedule in one of the user's spaces: while Dozer runs, each slot of the cron timing (5 fields, local time, at most every 30 minutes) starts a new session with the prompt. Mode (default, acceptEdits, auto, dontAsk) defaults to default. The user approves it first."
 const LIST_SCHEDULES = 'List the schedules: name, id, timing, next run or paused, folder and profile.'
 const UPDATE = "Change a schedule, by the id from list_schedules: name, prompt, cron or paused. The user approves it first."
 
@@ -50,25 +50,25 @@ export function assistantServer(actions: AssistantActions, assistantId: string):
     timeout: SERVER_TIMEOUT_MS,
     instructions: INSTRUCTIONS,
     tools: [
-      tool('list_spaces', LIST_SPACES, {}, async () => asContent(await handlers.listSpaces()), { ...readOnly, searchHint: 'claunes assistant list spaces folders' }),
-      tool('list_profiles', LIST_PROFILES, {}, async () => asContent(await handlers.listProfiles()), { ...readOnly, searchHint: 'claunes assistant list profiles accounts' }),
+      tool('list_spaces', LIST_SPACES, {}, async () => asContent(await handlers.listSpaces()), { ...readOnly, searchHint: 'dozer assistant list spaces folders' }),
+      tool('list_profiles', LIST_PROFILES, {}, async () => asContent(await handlers.listProfiles()), { ...readOnly, searchHint: 'dozer assistant list profiles accounts' }),
       tool('start_session', START, { space: z.string(), profile: z.string().optional(), title: z.string(), prompt: z.string() }, async (args, extra) => asContent(await handlers.start(args, signalOf(extra))), {
-        searchHint: 'claunes assistant start session in a space'
+        searchHint: 'dozer assistant start session in a space'
       }),
       tool(
         'schedule_prompt',
         SCHEDULE,
         { space: z.string(), profile: z.string().optional(), name: z.string(), prompt: z.string(), cron: z.string(), mode: z.string().optional() },
         async (args, extra) => asContent(await handlers.schedule(args, signalOf(extra))),
-        { searchHint: 'claunes assistant schedule recurring prompt cron' }
+        { searchHint: 'dozer assistant schedule recurring prompt cron' }
       ),
-      tool('list_schedules', LIST_SCHEDULES, {}, async () => asContent(await handlers.listSchedules()), { ...readOnly, searchHint: 'claunes assistant list schedules' }),
+      tool('list_schedules', LIST_SCHEDULES, {}, async () => asContent(await handlers.listSchedules()), { ...readOnly, searchHint: 'dozer assistant list schedules' }),
       tool(
         'update_schedule',
         UPDATE,
         { id: z.string().optional(), name: z.string().optional(), prompt: z.string().optional(), cron: z.string().optional(), paused: z.boolean().optional() },
         async (args, extra) => asContent(await handlers.update(args, signalOf(extra))),
-        { searchHint: 'claunes assistant change pause resume schedule' }
+        { searchHint: 'dozer assistant change pause resume schedule' }
       )
     ]
   })

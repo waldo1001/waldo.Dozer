@@ -1,4 +1,6 @@
 export const MARKER: string
+export const OLD_MARKER: string
+export function isWatchComment(body: string | null | undefined): boolean
 export const BUMP_BOT: string
 export const FIRST_LOOKBACK_DAYS: number
 export const SCAN_LIMIT: number

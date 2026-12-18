@@ -10,8 +10,8 @@ describe('nested header (slice 62, B1)', () => {
   })
 
   it('writes the fixed line for both directions', () => {
-    expect(nestedHeader({ direction: 'parent', sessionId: ID, title: 'Main task' })).toBe(`[Claunes] From parent session "Main task" claunes://session/${ID}`)
-    expect(nestedHeader({ direction: 'child', sessionId: ID, title: 'Fix tests' })).toBe(`[Claunes] From nested session "Fix tests" claunes://session/${ID}`)
+    expect(nestedHeader({ direction: 'parent', sessionId: ID, title: 'Main task' })).toBe(`[Dozer] From parent session "Main task" dozer://session/${ID}`)
+    expect(nestedHeader({ direction: 'child', sessionId: ID, title: 'Fix tests' })).toBe(`[Dozer] From nested session "Fix tests" dozer://session/${ID}`)
   })
 
   it.each([
@@ -33,14 +33,14 @@ describe('nested header (slice 62, B1)', () => {
     expect(parseNestedHeader(nestedHeader(from) + '\nbody')).toEqual({ from, body: 'body' })
   })
 
-  it('returns null for a header that is not the first line, an uppercase id, [claunes] and a header with no link', () => {
+  it('returns null for a header that is not the first line, an uppercase id, [dozer] and a header with no link', () => {
     const line = nestedHeader({ direction: 'parent', sessionId: ID, title: 'T' })
     expect(parseNestedHeader('hello\n' + line + '\nbody')).toBeNull()
     expect(parseNestedHeader(' ' + line)).toBeNull()
     expect(parseNestedHeader(line.replace(ID, ID.toUpperCase()) + '\nbody')).toBeNull()
-    expect(parseNestedHeader(line.replace('[Claunes]', '[claunes]') + '\nbody')).toBeNull()
-    expect(parseNestedHeader('[Claunes] From parent session "T"\nbody')).toBeNull()
-    expect(parseNestedHeader('[Claunes] From sibling session "T" claunes://session/' + ID)).toBeNull()
+    expect(parseNestedHeader(line.replace('[Dozer]', '[dozer]') + '\nbody')).toBeNull()
+    expect(parseNestedHeader('[Dozer] From parent session "T"\nbody')).toBeNull()
+    expect(parseNestedHeader('[Dozer] From sibling session "T" dozer://session/' + ID)).toBeNull()
     expect(parseNestedHeader('')).toBeNull()
   })
 })

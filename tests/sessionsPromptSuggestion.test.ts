@@ -61,7 +61,7 @@ describe('the option (S3-S9)', () => {
   })
 
   it('S7 a plain chat asks', async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-sugg-chat-')))
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-sugg-chat-')))
     const chat = join(home, 'chat-cwd')
     mkdirSync(chat)
     const h = createHarness([makeProfile()], [makeAccount()], { ...on, chatFolder: () => chat })

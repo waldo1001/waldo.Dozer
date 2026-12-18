@@ -25,7 +25,7 @@ const COPIED: HandoverCopyResult = { from: 'account', files: 1, reused: 0, bytes
 let dir: string
 const saved = { ...HANDOVER_DIRECTIONS }
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-handover-local-')))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-handover-local-')))
 })
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })

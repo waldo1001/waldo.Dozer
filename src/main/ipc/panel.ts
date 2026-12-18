@@ -1,13 +1,13 @@
 import type { SessionManager } from '../sessions/manager'
 import { sessionManager } from '../sessions/singleton'
 import { parseId } from '../sessions/validate'
-import type { ClaunesApi, LoginCommandsResult } from '../../shared/contracts'
+import type { DozerApi, LoginCommandsResult } from '../../shared/contracts'
 import { LoginCommandsError, toLoginResult } from '../mcp/loginCommands'
 import { log } from '../platform/log'
 import { registerMethod } from './registry'
 
 /** `panel.environment` is slice 17b's and registered in `ipc/files.ts`; a second handler on its channel would make the router throw at startup. */
-export type PanelInfoApi = Omit<ClaunesApi['panel'], 'environment'>
+export type PanelInfoApi = Omit<DozerApi['panel'], 'environment'>
 
 /** Electron's clipboard, loaded here so a test that imports this file does not load Electron. */
 async function writeClipboard(text: string): Promise<void> {
@@ -38,7 +38,7 @@ export function panelHandlers(manager: () => SessionManager, write: (text: strin
       try {
         await write(block.text)
       } catch {
-        return { ok: false, error: 'Claunes could not write to the clipboard.' }
+        return { ok: false, error: 'Dozer could not write to the clipboard.' }
       }
       return { ok: true, secrets: block.secrets }
     }

@@ -15,3 +15,6 @@ export function currentToolName(name: string): string {
   }
   return name
 }
+
+/** Slice 190e (P9): the name the notice after the move calls the old app; `src/renderer/src/shell/MoveNoticeView.tsx` builds its text from it. */
+export const OLD_APP_NAME = 'Claunes Agents'

@@ -47,7 +47,7 @@ describe('electron-builder.yml', () => {
     expect(win).toContain('- target: dir')
     expect(win).toContain('- target: zip')
     expect(win).toContain('icon: resources/icon.png')
-    expect(win).toContain('artifactName: Claunes-Agents-${version}-win-${arch}.${ext}')
+    expect(win).toContain('artifactName: Dozer-${version}-win-${arch}.${ext}')
   })
 
   it('unpacks the win32 Claude package', () => {

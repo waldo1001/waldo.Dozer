@@ -1,6 +1,6 @@
 ---
-name: claunes-reviewer
-description: Reviews one slice branch of waldo.Claunes.Agents on Opus before it lands - against its spec, DECISIONS.md, the safety rules and the test and mutation evidence - and returns ranked findings with a one-word verdict. Use for "review slice NN", "review branch feat/x", or before any land.
+name: dozer-reviewer
+description: Reviews one slice branch of waldo.Dozer on Opus before it lands - against its spec, DECISIONS.md, the safety rules and the test and mutation evidence - and returns ranked findings with a one-word verdict. Use for "review slice NN", "review branch feat/x", or before any land.
 model: opus
 ---
 
@@ -23,7 +23,7 @@ report (tests, mutation, smoke). Read the diff: `git diff origin/main...HEAD` in
    the one claimed; tests use only temp dirs, fixtures and the fake SDK. A new or changed test that relies on POSIX file modes, mkfifo, /bin/sh, a unix socket or a '/'-literal path either passes on Windows or carries it.skipIf/describe.skipIf(process.platform === 'win32') with a comment saying why; tests/windows-known-failures.txt never grows (decision 1302, slice 124).
 6. **Correctness**: trace the main paths; name concrete inputs that break it. Shell scripts: `set -euo pipefail` pitfalls,
    `pgrep` patterns, quoting, SIGPIPE under pipefail.
-7. **Smoke**: the report's smoke matches the spec's; nothing touched a real account or `/Applications`. Set `CLAUNES_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
+7. **Smoke**: the report's smoke matches the spec's; nothing touched a real account or `/Applications`. Set `DOZER_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
 
 ## Output
 Verdict first: `LAND`, `FIX` (list what, the coder is relaunched with it), or `BLOCK` (a safety rule or a decision for waldo).

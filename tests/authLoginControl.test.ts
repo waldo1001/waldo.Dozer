@@ -264,7 +264,7 @@ describe('auth service: login control', () => {
   })
 
   it('quit: stop() kills every running login process at once', async () => {
-    const account2 = makeAccount({ id: 'a2', configDir: '/tmp/claunes-test/a2/claude' })
+    const account2 = makeAccount({ id: 'a2', configDir: '/tmp/dozer-test/a2/claude' })
     const account1 = makeAccount({ id: 'a1' })
     const cli = new FakeCli()
     const children: unknown[] = []

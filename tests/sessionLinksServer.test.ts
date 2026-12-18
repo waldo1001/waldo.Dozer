@@ -19,8 +19,8 @@ function fakeService() {
 
 describe('linkServer (B15-B18)', () => {
   it('names the server and the two tools', () => {
-    expect(LINK_SERVER).toBe('claunes-links')
-    expect(LINK_TOOLS).toEqual(['mcp__claunes-links__read_session', 'mcp__claunes-links__wait_for_session'])
+    expect(LINK_SERVER).toBe('dozer-links')
+    expect(LINK_TOOLS).toEqual(['mcp__dozer-links__read_session', 'mcp__dozer-links__wait_for_session'])
     expect(LINK_TOOLS).toEqual([`mcp__${LINK_SERVER}__read_session`, `mcp__${LINK_SERVER}__wait_for_session`])
   })
 
@@ -36,17 +36,17 @@ describe('linkServer (B15-B18)', () => {
     const { service, calls } = fakeService()
     const handlers = linkHandlersOf(linkServer(service, 'reader-1'))!
     expect(handlers).toBeDefined()
-    const out = await handlers.read({ link: 'claunes://session/x', entry: 3, readerId: 'someone-else', reader: 'other', sessionId: 'other' })
+    const out = await handlers.read({ link: 'dozer://session/x', entry: 3, readerId: 'someone-else', reader: 'other', sessionId: 'other' })
     expect(out).toEqual({ text: 'read ok', isError: false })
     expect(calls).toHaveLength(1)
     expect(calls[0]!.reader).toBe('reader-1')
-    expect(calls[0]!.input).toMatchObject({ link: 'claunes://session/x', entry: 3 })
+    expect(calls[0]!.input).toMatchObject({ link: 'dozer://session/x', entry: 3 })
   })
 
   it('wait calls the service with the reader and passes the result on', async () => {
     const { service, calls } = fakeService()
     const handlers = linkHandlersOf(linkServer(service, 'reader-2'))!
-    expect(await handlers.wait({ link: 'claunes://session/y' })).toEqual({ text: 'refused', isError: true })
+    expect(await handlers.wait({ link: 'dozer://session/y' })).toEqual({ text: 'refused', isError: true })
     expect(calls[0]).toMatchObject({ method: 'wait', reader: 'reader-2' })
   })
 

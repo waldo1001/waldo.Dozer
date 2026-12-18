@@ -30,7 +30,7 @@ const pendingOf = (h: { manager: SessionManager }, id: string): PermissionReques
 function setup(accountOver: Parameters<typeof makeAccount>[0] = {}) {
   const addAlwaysAllowedTool = vi.fn()
   const account = makeAccount({ label: 'Dynex', ...accountOver })
-  const chat = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-grants-')))
+  const chat = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-grants-')))
   const chatDir = join(chat, 'chat-cwd')
   mkdirSync(chatDir)
   const h = createHarness([makeProfile()], [account], { addAlwaysAllowedTool, chatFolder: () => chatDir })

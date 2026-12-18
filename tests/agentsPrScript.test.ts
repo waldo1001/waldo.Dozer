@@ -60,7 +60,7 @@ interface Run {
 }
 
 function run(args: string[], env: Record<string, string> = {}): Run {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-agents-pr-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-pr-'))
   dirs.push(dir)
   const log = join(dir, 'gh.log')
   const r = spawnSync('node', [SCRIPT, ...args.map((a) => a.replace('<dir>', dir))], {
@@ -75,7 +75,7 @@ function run(args: string[], env: Record<string, string> = {}): Run {
 
 /** Runs `open` for a provider with fixture files under a fresh scratch dir. */
 function open(provider: keyof typeof BUMPS, opts: { done?: string[]; ci?: string; probe?: string; tripwire?: string | null; dry?: boolean; env?: Record<string, string> } = {}): Run {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-agents-pr-in-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-pr-in-'))
   dirs.push(dir)
   writeFileSync(join(dir, 'bump.json'), JSON.stringify(BUMPS[provider]))
   writeFileSync(join(dir, 'done'), (opts.done ?? KEYS).map((k) => `${k}\n`).join(''))
@@ -98,7 +98,7 @@ function open(provider: keyof typeof BUMPS, opts: { done?: string[]; ci?: string
 const created = (r: Run) => r.calls.find((c) => c.args[0] === 'pr' && c.args[1] === 'create')
 
 function pending(check: { provider: string; pinned: string; latest: string; status: string }[], env: Record<string, string> = {}): Run {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-agents-pr-in-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-pr-in-'))
   dirs.push(dir)
   writeFileSync(join(dir, 'check.json'), JSON.stringify({ providers: check }))
   return run(['pending', '--check', join(dir, 'check.json')], env)
@@ -192,7 +192,7 @@ describe('agents-pr.mjs open', () => {
     expect(body).toContain(`## Checks ([run](${RUN_URL}))`)
     expect(body).toContain('**Tripwire (P17):** tests/argvSecrets.test.ts "the SDK mapping this model mirrors" fails on every Claude bump by design (decision 80).')
     expect(body).toContain('## Before you merge (test copy, Test-* profile, normal Terminal)')
-    expect(body).toContain('- [ ] On a test copy (scripts/build-app-copy.sh, scratch CLAUNES_HOME, Test-* profile): one turn, an approval card, Stop, a resume after a restart, the / menu, the usage meter.')
+    expect(body).toContain('- [ ] On a test copy (scripts/build-app-copy.sh, scratch DOZER_HOME, Test-* profile): one turn, an approval card, Stop, a resume after a restart, the / menu, the usage meter.')
     expect(body.trimEnd().endsWith('Decision 6: nothing here reaches the app until this is merged and released.')).toBe(true)
   })
 

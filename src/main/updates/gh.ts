@@ -10,7 +10,7 @@ const REASON_MAX = 200
 const OUTPUT_MAX = 1_000_000
 
 /**
- * B5: the environment of `gh`, and nothing else. Claunes never reads, logs or passes a token: `gh` uses its own login.
+ * B5: the environment of `gh`, and nothing else. Dozer never reads, logs or passes a token: `gh` uses its own login.
  * `loginPath` is the login shell's PATH (else the process PATH).
  */
 export function updateGhEnv(loginPath: string | undefined, base: NodeJS.ProcessEnv, platform: NodeJS.Platform): Record<string, string> {

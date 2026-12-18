@@ -7,8 +7,8 @@ import { scriptThreads, type ThreadScript, type ThreadsHandle } from './fakeCode
 import { createHarness, makeAccount, makeProfile } from './sessionsHarness'
 import type { Account, ChatEvent, Profile, SessionSummary } from '../../src/shared/contracts'
 
-export const codexAccount: Account = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
-export const claudeAccount: Account = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
+export const codexAccount: Account = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
+export const claudeAccount: Account = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
 export const codexProfiles = (): Profile[] => [makeProfile({ id: 'px', name: 'Test-On-Codex', accountId: 'x1' }), makeProfile({ id: 'pc', name: 'Test-On-Claude', accountId: 'c1' })]
 
 export interface CodexFakeEntry {

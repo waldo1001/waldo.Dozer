@@ -15,8 +15,8 @@ import { createFakeSdk } from './fakes/fakeSdk'
 import { createHarness, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 // Slice 66a, B7: what a Codex account must never start. Temp folders and fakes only.
-const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
-const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
+const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
+const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
 
 describe('B7.1: sessions and chats', () => {
   // Slice 68a lifted the two refusals: a Codex account now starts sessions and chats through the Codex runner (tests/codexSessionGuards.test.ts).
@@ -46,7 +46,7 @@ describe('B7.2: handover targets', () => {
 describe('B7.3: usage', () => {
   it('askUsageOnce on a Codex account fails at once and starts nothing', async () => {
     const { client, runs } = createFakeSdk()
-    const root = mkdtempSync(join(tmpdir(), 'claunes-guards-run-'))
+    const root = mkdtempSync(join(tmpdir(), 'dozer-guards-run-'))
     try {
       const outcome = await askUsageOnce(
         { sdk: client, claudePath: '/opt/claude', getAccount: (id) => (id === 'x1' ? codex : undefined), runFiles: createRunFiles({ root }), cwd: () => '/fixture/chat-cwd' },
@@ -63,7 +63,7 @@ describe('B7.3: usage', () => {
 describe('B7.4: plugins', () => {
   it('a plugin command on a Codex account is refused and claude never runs', async () => {
     const cli = new FakeCli()
-    const service = createAccountPlugins({ cli, base: { PATH: '/usr/bin', HOME: '/home/x' }, neutralCwd: join(tmpdir(), 'claunes-guards-plugin-cwd') })
+    const service = createAccountPlugins({ cli, base: { PATH: '/usr/bin', HOME: '/home/x' }, neutralCwd: join(tmpdir(), 'dozer-guards-plugin-cwd') })
     await expect(service.available(codex)).rejects.toThrow('Plugins are not available for Codex accounts.')
     await expect(service.install(codex, 'p@m')).rejects.toThrow('Plugins are not available for Codex accounts.')
     expect(cli.runs).toHaveLength(0)
@@ -74,7 +74,7 @@ describe('B7.4: plugins', () => {
 describe('B7.5: the archive', () => {
   // Slice 77a (decision 808): a Codex home is an archive root with its own layout (rollouts and pictures only, tests/codexArchiveCopy.test.ts).
   it('has the root of a Claude account and, since slice 77a, the Codex root with its own layout', () => {
-    const roots = archiveRoots({ CLAUNES_HOME: '/tmp/claunes-test' }, () => [claude, codex])
+    const roots = archiveRoots({ DOZER_HOME: '/tmp/dozer-test' }, () => [claude, codex])
     expect(roots.map((r) => r.profileId)).toEqual(['c1', 'x1'])
     expect(roots.map((r) => r.layout)).toEqual([undefined, 'codex'])
   })
@@ -85,10 +85,10 @@ describe('B7.6: the file panel and ~/.codex', () => {
   let home: string
   let project: string
   beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-guards-files-')))
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-guards-files-')))
     home = join(root, 'home')
     project = join(root, 'proj')
-    for (const dir of [join(home, '.codex'), join(home, 'notes'), project, join(root, 'claunes')]) mkdirSync(dir, { recursive: true })
+    for (const dir of [join(home, '.codex'), join(home, 'notes'), project, join(root, 'dozer')]) mkdirSync(dir, { recursive: true })
     writeFileSync(join(home, '.codex', 'auth.json'), 'CODEX-TOKEN\n')
     writeFileSync(join(home, '.codex', 'config.toml'), 'model = "x"\n')
     writeFileSync(join(home, 'notes', 'a.txt'), 'plain\n')
@@ -109,7 +109,7 @@ describe('B7.6: the file panel and ~/.codex', () => {
       manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => [mention(...paths)] },
       accounts: () => [],
       home,
-      claunesHome: join(root, 'claunes'),
+      dozerHome: join(root, 'dozer'),
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: nodeFs,
       watch: () => ({ close: () => undefined }),

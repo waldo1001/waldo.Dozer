@@ -27,7 +27,7 @@ function deps(over: Partial<Omit<BrainSnapshotDeps, 'grants'>> & { all?: Session
 }
 
 describe('links', () => {
-  it('keeps only grants between two open Claunes sessions', () => {
+  it('keeps only grants between two open Dozer sessions', () => {
     const all = [summary({ id: A }), summary({ id: B }), summary({ id: C, status: 'done' }), summary({ id: D, origin: 'import' })]
     const snap = buildBrainSnapshot(deps({ all, grants: [[A, B], [A, C], [A, D], [A, 'gone']] }))
     expect(snap.links).toEqual([{ readerId: A, targetId: B }])
@@ -94,7 +94,7 @@ describe('brain:changed', () => {
     const grants: LinkGrants = { add: (r, t) => !added.has(`${r}${t}`) && !!added.add(`${r}${t}`), has: () => false, copy: () => undefined, list: () => [] }
     const links = createSessionLinks({
       grants,
-      getSummary: (id) => summary({ id, origin: 'claunes' }),
+      getSummary: (id) => summary({ id, origin: 'dozer' }),
       manager: () => ({}) as never,
       brainChanged: () => changed.notify()
     })

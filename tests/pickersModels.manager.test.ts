@@ -22,7 +22,7 @@ describe('model list', () => {
   })
 
   it('is taken from the SDK after the first live session of an account, and kept per account', async () => {
-    const h = createHarness([makeProfile({ id: 'p1' }), makeProfile({ id: 'p2', name: 'Test-Two', accountId: 'a2' })], [makeAccount(), makeAccount({ id: 'a2', configDir: '/tmp/claunes-test/accounts/a2/claude' })])
+    const h = createHarness([makeProfile({ id: 'p1' }), makeProfile({ id: 'p2', name: 'Test-Two', accountId: 'a2' })], [makeAccount(), makeAccount({ id: 'a2', configDir: '/tmp/dozer-test/accounts/a2/claude' })])
     const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/a', firstMessage: 'x' })
     h.runs[0]!.models = SDK_MODELS
     await h.manager.supportedModels(s.id)

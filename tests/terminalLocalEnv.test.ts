@@ -12,7 +12,7 @@ import { createTerminalService, type TerminalService } from '../src/main/termina
 import type { LocalEndpoint } from '../src/shared/contracts'
 import { makeAccount, makeSummary } from './fakes/fakePty'
 
-// Slice 186b, B7.6 (P16): the Terminal tab of a local session carries the local env as CLAUNES_LOCAL_* and the init puts it back.
+// Slice 186b, B7.6 (P16): the Terminal tab of a local session carries the local env as DOZER_LOCAL_* and the init puts it back.
 // Fixtures and a scratch HOME only; no claude runs and no real account dir is involved.
 const LOCAL: LocalEndpoint = { baseUrl: 'http://127.0.0.1:11500', model: 'test-tools:1b', token: 'tok-term-1', contextWindow: 65536 }
 const INIT = '/fixture/home/terminal/init'
@@ -21,47 +21,47 @@ const BASE = { HOME: '/h', USER: 'u', SHELL: '/bin/zsh', PATH: '/usr/bin' }
 describe('buildShellEnv for a local account', () => {
   const env = buildShellEnv({ base: BASE, configDir: '/fixture/acc/claude', initDir: INIT, shellName: 'zsh', provider: 'local', local: LOCAL })
 
-  it('carries every local name as CLAUNES_LOCAL_<NAME> with its value and holds none of the names themselves', () => {
-    expect(env['CLAUNES_LOCAL_ANTHROPIC_BASE_URL']).toBe(LOCAL.baseUrl)
+  it('carries every local name as DOZER_LOCAL_<NAME> with its value and holds none of the names themselves', () => {
+    expect(env['DOZER_LOCAL_ANTHROPIC_BASE_URL']).toBe(LOCAL.baseUrl)
     expect(env['ANTHROPIC_BASE_URL']).toBeUndefined()
-    expect(env['CLAUNES_LOCAL_ANTHROPIC_AUTH_TOKEN']).toBe(LOCAL.token)
-    expect(env['CLAUNES_LOCAL_ANTHROPIC_MODEL']).toBe(LOCAL.model)
+    expect(env['DOZER_LOCAL_ANTHROPIC_AUTH_TOKEN']).toBe(LOCAL.token)
+    expect(env['DOZER_LOCAL_ANTHROPIC_MODEL']).toBe(LOCAL.model)
     for (const name of LOCAL_ENV_NAMES) {
       expect(env[name], name).toBeUndefined()
-      expect(env[`CLAUNES_LOCAL_${name}`], name).toBeTypeOf('string')
+      expect(env[`DOZER_LOCAL_${name}`], name).toBeTypeOf('string')
     }
-    expect(Object.keys(env).filter((k) => k.startsWith('CLAUNES_LOCAL_'))).toHaveLength(LOCAL_ENV_NAMES.length)
+    expect(Object.keys(env).filter((k) => k.startsWith('DOZER_LOCAL_'))).toHaveLength(LOCAL_ENV_NAMES.length)
   })
 
   it('is still the Claude shape otherwise: the account dir, the terminal names, no API key', () => {
     expect(env['CLAUDE_CONFIG_DIR']).toBe('/fixture/acc/claude')
-    expect(env['CLAUNES_CONFIG_DIR']).toBe('/fixture/acc/claude')
-    expect(env['CLAUNES_TERMINAL']).toBe('1')
+    expect(env['DOZER_CONFIG_DIR']).toBe('/fixture/acc/claude')
+    expect(env['DOZER_TERMINAL']).toBe('1')
     expect(env['ANTHROPIC_API_KEY']).toBeUndefined()
-    expect(env['CLAUNES_LOCAL_ANTHROPIC_API_KEY']).toBeUndefined()
+    expect(env['DOZER_LOCAL_ANTHROPIC_API_KEY']).toBeUndefined()
   })
 
-  it('a Claude terminal has no CLAUNES_LOCAL_ name at all', () => {
+  it('a Claude terminal has no DOZER_LOCAL_ name at all', () => {
     const claude = buildShellEnv({ base: BASE, configDir: '/fixture/acc/claude', initDir: INIT, shellName: 'zsh', provider: 'claude' })
-    expect(Object.keys(claude).filter((k) => k.startsWith('CLAUNES_LOCAL_'))).toEqual([])
+    expect(Object.keys(claude).filter((k) => k.startsWith('DOZER_LOCAL_'))).toEqual([])
   })
 
   it('a local provider without an endpoint adds nothing', () => {
     const bare = buildShellEnv({ base: BASE, configDir: '/fixture/acc/claude', initDir: INIT, shellName: 'zsh', provider: 'local' })
-    expect(Object.keys(bare).filter((k) => k.startsWith('CLAUNES_LOCAL_'))).toEqual([])
+    expect(Object.keys(bare).filter((k) => k.startsWith('DOZER_LOCAL_'))).toEqual([])
   })
 })
 
 describe('the shell init for a local terminal', () => {
   const files = shellInitFiles()
 
-  it('zsh and bash export every local name back from CLAUNES_LOCAL_ after the unset lines', () => {
+  it('zsh and bash export every local name back from DOZER_LOCAL_ after the unset lines', () => {
     for (const [file, unsetPattern] of [['zsh/.zshrc', /\n {2}unset .*ANTHROPIC_API_KEY/], ['bash/bashrc', /\n {2}unset .*ANTHROPIC_API_KEY/]] as const) {
       const text = files[file]!
       const unsetAt = text.search(unsetPattern)
       expect(unsetAt, file).toBeGreaterThan(-1)
       for (const name of LOCAL_ENV_NAMES) {
-        const line = `[[ -n "$CLAUNES_LOCAL_${name}" ]] && export ${name}="$CLAUNES_LOCAL_${name}"`
+        const line = `[[ -n "$DOZER_LOCAL_${name}" ]] && export ${name}="$DOZER_LOCAL_${name}"`
         expect(text, `${file} ${name}`).toContain(line)
         expect(text.indexOf(line), `${file} ${name} after the unset`).toBeGreaterThan(unsetAt)
       }
@@ -77,8 +77,8 @@ describe('the shell init for a local terminal', () => {
 
   it('the scrubbed list is untouched: a local name is still unset before it is put back', () => {
     for (const name of SCRUBBED_ENV_NAMES) expect(files['zsh/.zshrc']).toContain(name)
-    expect(files['zsh/.zshenv']).toContain('typeset -rx CLAUNES_LOCAL_ANTHROPIC_BASE_URL')
-    expect(files['bash/bashrc']).toContain('readonly CLAUNES_LOCAL_ANTHROPIC_BASE_URL')
+    expect(files['zsh/.zshenv']).toContain('typeset -rx DOZER_LOCAL_ANTHROPIC_BASE_URL')
+    expect(files['bash/bashrc']).toContain('readonly DOZER_LOCAL_ANTHROPIC_BASE_URL')
   })
 })
 
@@ -86,7 +86,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 const prompts = (buffer: string): number => buffer.split(PROMPT_MARKER).length - 1
 
 function start(shell: '/bin/zsh' | '/bin/bash', rc: Record<string, string>) {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-real-local-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-real-local-'))
   const home = join(dir, 'home')
   const project = join(dir, 'proj')
   const configDir = join(dir, 'accounts', 'l1', 'claude')

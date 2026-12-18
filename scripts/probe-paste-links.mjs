@@ -18,7 +18,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true } })
   try {
     // A file page, like the app's own: a data: URL is not a secure context and has no navigator.clipboard.
-    const page = join(mkdtempSync(join(tmpdir(), 'claunes-probe-95-')), 'p.html')
+    const page = join(mkdtempSync(join(tmpdir(), 'dozer-probe-95-')), 'p.html')
     writeFileSync(page, '<textarea id="t"></textarea>')
     await win.loadFile(page)
     // A hidden window has no document focus: hold it with focus emulation (SDK-FACTS slice 21b).

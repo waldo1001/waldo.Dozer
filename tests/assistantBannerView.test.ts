@@ -32,7 +32,7 @@ describe('WhatsNewBannerView (E9)', () => {
     const out = html(status())
     expect(out).toContain('role="status"')
     expect(out).toContain('whats-new-banner')
-    expect(out).toContain('Claunes was updated to 1.3.0.')
+    expect(out).toContain('Dozer was updated to 1.3.0.')
     expect(out).toContain('See what is new')
     expect(out).toContain('Dismiss')
   })

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { makeProjectsRepo, makeSessionsRepo } from '../src/main/db/repositories'
 import { buildSpaces, type SpaceProject } from '../src/main/spaces/buildSpaces'
@@ -11,9 +11,9 @@ import { summary } from './overviewHelpers'
 
 const NOW = '2026-11-24T10:00:00.000Z'
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-fav-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-fav-'))
 })
 afterEach(() => {
   cdb?.close()
@@ -23,13 +23,13 @@ afterEach(() => {
 const columns = (table: string): string[] => (cdb.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
 
 function service(): ReturnType<typeof createSpacesService> {
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  cdb = openDatabase(join(dir, 'dozer.db'))
   return createSpacesService({ sessions: makeSessionsRepo(cdb), projects: makeProjectsRepo(cdb), profiles: () => [], classifyFolder: () => ({ kind: 'repo' }), now: () => new Date(NOW) })
 }
 
 describe('migration 16: projects.favorite_at', () => {
   it('adds the column, keeps rows with null, and a third open does not throw', () => {
-    const file = join(dir, 'claunes.db')
+    const file = join(dir, 'dozer.db')
     cdb = openDatabase(file, ALL_MIGRATIONS.filter((m) => m.version < 16))
     expect(columns('projects')).not.toContain('favorite_at')
     cdb.db.prepare('INSERT INTO projects (path, last_used_at) VALUES (?, ?)').run('/w/old', '2026-11-01T10:00:00.000Z')
@@ -45,7 +45,7 @@ describe('migration 16: projects.favorite_at', () => {
 
 describe('projectsRepo.setFavorite', () => {
   beforeEach(() => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
   })
 
   it('on an empty table creates a row that is not a recent project', () => {

@@ -26,7 +26,7 @@ export interface OpenCopilotClientInput {
 }
 
 /**
- * A client on the bundled runtime for one Copilot account (slice 70, B3.2). Never creates the account's folder (Claunes writes nothing
+ * A client on the bundled runtime for one Copilot account (slice 70, B3.2). Never creates the account's folder (Dozer writes nothing
  * into it, decisions 62, 63); makes the empty working folder and the cache folder, 0700.
  */
 export function openCopilotClient(input: OpenCopilotClientInput): CopilotAccountClient {

@@ -18,6 +18,7 @@ import {
   type SharedItem
 } from '../../shared/contracts'
 import { browserModeOf } from '../../shared/browser'
+import { currentToolName } from '../../shared/oldNames'
 import { providerOf } from '../../shared/provider'
 import { normalizeBaseUrl, validateLocalEndpoint } from '../local/endpoint'
 import { log } from '../platform/log'
@@ -56,7 +57,7 @@ export type AccountChanges = Partial<Pick<NewAccount, 'label'>> &
 export type ProfileChanges = Partial<NewProfile> & Partial<Pick<Profile, 'cleanupOfferedAt'>>
 
 export interface ProfileStoreOptions {
-  /** Environment used to resolve CLAUNES_HOME for new config dirs. Defaults to process.env. */
+  /** Environment used to resolve DOZER_HOME for new config dirs. Defaults to process.env. */
   env?: NodeJS.ProcessEnv
   /** Writes the temp file of an atomic save. Tests inject a failing one to simulate a crash. */
   writeTemp?: (path: string, data: string) => void
@@ -145,7 +146,7 @@ export class ProfileStore {
       made.push(account)
     }
     this.persist(undo)
-    // Empty and bare: `claude` (or `codex`) writes the login and the history here; Claunes writes nothing else (decisions 62, 63).
+    // Empty and bare: `claude` (or `codex`) writes the login and the history here; Dozer writes nothing else (decisions 62, 63).
     for (const account of made) mkdirSync(account.configDir, { recursive: true })
     return made.map((a) => this.getAccount(a.id)!)
   }
@@ -204,7 +205,7 @@ export class ProfileStore {
 
   create(input: NewProfile): Profile {
     const id = randomUUID()
-    // Slice 186b (B6.1, B6.2, P3, P8, P9): a profile on a local model account starts lean: no shared items, no servers, no browser, no Claunes tools.
+    // Slice 186b (B6.1, B6.2, P3, P8, P9): a profile on a local model account starts lean: no shared items, no servers, no browser, no Dozer tools.
     const onLocal = this.providerOfAccountId(input.accountId ?? null) === 'local'
     const profile: StoredProfile = {
       id,
@@ -220,7 +221,7 @@ export class ProfileStore {
       telemetryEnabled: input.telemetryEnabled ?? true,
       chromeEnabled: input.chromeEnabled ?? false, // slice 63, P1
       browserMode: input.browserMode ?? (onLocal ? 'no' : 'standard'), // slice 155, P1; slice 186b (P3)
-      ...(onLocal ? { claunesTools: input.claunesTools ?? false } : input.claunesTools === false ? { claunesTools: false } : {}), // slice 186b (B6.1, P8): absent = on
+      ...(onLocal ? { dozerTools: input.dozerTools ?? false } : input.dozerTools === false ? { dozerTools: false } : {}), // slice 186b (B6.1, P8): absent = on
       createdAt: new Date().toISOString(),
       deletedAt: null
     }
@@ -251,7 +252,7 @@ export class ProfileStore {
     if (changes.telemetryEnabled !== undefined) next.telemetryEnabled = changes.telemetryEnabled
     if (changes.chromeEnabled !== undefined) next.chromeEnabled = changes.chromeEnabled
     if (changes.browserMode !== undefined) next.browserMode = changes.browserMode
-    if (changes.claunesTools !== undefined) next.claunesTools = changes.claunesTools // slice 186b (B6.1)
+    if (changes.dozerTools !== undefined) next.dozerTools = changes.dozerTools // slice 186b (B6.1)
     if (changes.cleanupOfferedAt !== undefined) next.cleanupOfferedAt = changes.cleanupOfferedAt
     // `shareFromId` is accepted and ignored: items come from ~/.claude only (decision 62/63).
     this.applyProviderMove(previous, next, changes)
@@ -309,7 +310,7 @@ export class ProfileStore {
       telemetryEnabled: p.telemetryEnabled,
       chromeEnabled: p.chromeEnabled ?? false,
       browserMode: browserModeOf(p), // slice 155
-      ...(p.claunesTools !== undefined ? { claunesTools: p.claunesTools } : {}), // slice 186b (B6.1)
+      ...(p.dozerTools !== undefined ? { dozerTools: p.dozerTools } : {}), // slice 186b (B6.1)
       lastAccountEmail: account?.lastAccountEmail ?? null,
       lastAuthState: account?.lastAuthState ?? 'unknown',
       lastAuthCheckedAt: account?.lastAuthCheckedAt ?? null,
@@ -338,6 +339,16 @@ export class ProfileStore {
       for (const p of profiles) {
         p.browserMode = browserModeOf(p)
         delete p.browserEnabled
+        // Slice 190e (P3): the switch of the Claunes tools was stored as `claunesTools`; it is `dozerTools` now. In memory only, like the line above.
+        const oldSwitch = (p as unknown as Record<string, unknown>)['claunesTools']
+        if (oldSwitch !== undefined) {
+          if (p.dozerTools === undefined && typeof oldSwitch === 'boolean') p.dozerTools = oldSwitch
+          delete (p as unknown as Record<string, unknown>)['claunesTools']
+        }
+      }
+      // Slice 190e (P3): a stored grant of the browser tools names the old server (`mcp__claunes-browser__x`); it is read as `mcp__dozer-browser__x`.
+      for (const a of doc.accounts as Account[]) {
+        if (a.alwaysAllowedTools !== undefined) a.alwaysAllowedTools = [...new Set(a.alwaysAllowedTools.map(currentToolName))]
       }
       return { version: 2, accounts: doc.accounts as Account[], profiles }
     }
@@ -404,7 +415,7 @@ export class ProfileStore {
     const was = this.providerOfAccountId(previous.accountId)
     const now = this.providerOfAccountId(next.accountId)
     // Slice 186b (B6.1): leaving a local account deletes the switch (absent = on).
-    if (was === 'local' && now !== 'local') delete next.claunesTools
+    if (was === 'local' && now !== 'local') delete next.dozerTools
     // Decision 646, slice 74b (B11.4, P14): a profile that MOVES to a Copilot account starts again (no model, no effort, mode `ask`); one that
     // stays keeps what it has and what the update names. A Codex mode means nothing there.
     if (now === 'copilot') {
@@ -434,10 +445,10 @@ export class ProfileStore {
       next.defaultModel = changes.defaultModel ?? null
       next.defaultPermissionMode = changes.defaultPermissionMode ?? 'default'
     }
-    // Slice 186b (B6.1, B6.2, decision 646): a profile that MOVES to a local account loses its model (the account runs one) and gets Claunes tools off; shared items, servers and the browser stay as they are.
+    // Slice 186b (B6.1, B6.2, decision 646): a profile that MOVES to a local account loses its model (the account runs one) and gets Dozer tools off; shared items, servers and the browser stay as they are.
     if (now === 'local' && was !== 'local') {
       next.defaultModel = null
-      next.claunesTools = false
+      next.dozerTools = false
     }
   }
 

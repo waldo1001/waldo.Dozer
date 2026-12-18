@@ -12,8 +12,8 @@ const frontmatter = (text: string): Record<string, string> => {
 
 describe('development harness roles', () => {
   it.each([
-    ['claunes-coder', 'sonnet'],
-    ['claunes-reviewer', 'opus']
+    ['dozer-coder', 'sonnet'],
+    ['dozer-reviewer', 'opus']
   ])('agent %s runs on %s', (name, model) => {
     const fm = frontmatter(read(`.claude/agents/${name}.md`))
     expect(fm['name']).toBe(name)
@@ -22,10 +22,10 @@ describe('development harness roles', () => {
   })
 
   it('the spec skill runs in the session on Opus and grills waldo; no subagent can write a spec (decision 119)', () => {
-    expect(existsSync(resolve(root, '.claude/agents/claunes-spec.md'))).toBe(false)
-    const text = read('.claude/skills/claunes-spec/SKILL.md')
+    expect(existsSync(resolve(root, '.claude/agents/dozer-spec.md'))).toBe(false)
+    const text = read('.claude/skills/dozer-spec/SKILL.md')
     const fm = frontmatter(text)
-    expect(fm['name']).toBe('claunes-spec')
+    expect(fm['name']).toBe('dozer-spec')
     expect(fm['model']).toBe('opus')
     expect(fm['context']).toBeUndefined()
     expect(fm['description']?.length ?? 0).toBeGreaterThan(40)
@@ -36,15 +36,15 @@ describe('development harness roles', () => {
   })
 
   it('the coder stops for review and the reviewer gives one of three verdicts', () => {
-    expect(read('.claude/agents/claunes-coder.md')).toMatch(/Do not land/)
-    const reviewer = read('.claude/agents/claunes-reviewer.md')
+    expect(read('.claude/agents/dozer-coder.md')).toMatch(/Do not land/)
+    const reviewer = read('.claude/agents/dozer-reviewer.md')
     for (const verdict of ['LAND', 'FIX', 'BLOCK']) expect(reviewer).toContain(`\`${verdict}\``)
   })
 
   it('the slice skill lands only after review', () => {
-    const skill = read('.claude/skills/claunes-slice/SKILL.md')
+    const skill = read('.claude/skills/dozer-slice/SKILL.md')
     expect(skill).toMatch(/## 7\. Review, then land/)
-    expect(skill).toContain('claunes-reviewer')
+    expect(skill).toContain('dozer-reviewer')
   })
 
   it('the dev-loop skill exists', () => {

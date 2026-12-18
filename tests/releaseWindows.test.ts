@@ -22,9 +22,9 @@ const job = (name: string): string => {
 
 describe('windowsRelease helpers', () => {
   it('names the zip, writes the sha line and checks the tag', () => {
-    expect(windowsZipName('0.19.0')).toBe('waldo.Claunes.Agents-0.19.0-win.zip')
+    expect(windowsZipName('0.19.0')).toBe('waldo.Dozer-0.19.0-win.zip')
     const hex = 'ab'.repeat(32)
-    expect(shaLine(hex, 'waldo.Claunes.Agents-0.19.0-win.zip')).toBe(`${hex}  waldo.Claunes.Agents-0.19.0-win.zip\n`)
+    expect(shaLine(hex, 'waldo.Dozer-0.19.0-win.zip')).toBe(`${hex}  waldo.Dozer-0.19.0-win.zip\n`)
     expect(checkTag('v0.19.0', '0.19.0')).toBe(true)
     expect(checkTag('v0.19.1', '0.19.0')).toBe(false)
     expect(checkTag('0.19.0', '0.19.0')).toBe(false)
@@ -33,7 +33,7 @@ describe('windowsRelease helpers', () => {
   })
 
   it('builds the tar arguments', () => {
-    expect(tarCreateArgs('C:\\o\\x.zip', 'C:\\o\\stage')).toEqual(['-a', '-c', '-f', 'C:\\o\\x.zip', '-C', 'C:\\o\\stage', 'Claunes Agents'])
+    expect(tarCreateArgs('C:\\o\\x.zip', 'C:\\o\\stage')).toEqual(['-a', '-c', '-f', 'C:\\o\\x.zip', '-C', 'C:\\o\\stage', 'Dozer'])
   })
 
   it('judges the version by ProductVersion, else FileVersion', () => {
@@ -97,8 +97,8 @@ describe('release.yml windows job', () => {
     expect(lines).toHaveLength(1)
     const line = lines[0] ?? ''
     expect(line).toContain('gh release upload "%TAG%" ')
-    expect(line).toContain('dist-windows\\waldo.Claunes.Agents-%VERSION%-win.zip ')
-    expect(line).toContain('dist-windows\\waldo.Claunes.Agents-%VERSION%-win.zip.sha256 ')
+    expect(line).toContain('dist-windows\\waldo.Dozer-%VERSION%-win.zip ')
+    expect(line).toContain('dist-windows\\waldo.Dozer-%VERSION%-win.zip.sha256 ')
     expect(line).toContain('--clobber')
     expect(line.match(/dist-windows/g)).toHaveLength(2)
   })
@@ -139,24 +139,24 @@ describe('scripts/package-windows-release.mjs', () => {
 
   describe.skipIf(process.platform !== 'win32')('on Windows', () => {
     it('makes the zip and the sha from a folder', () => {
-      const dir = mkdtempSync(join(tmpdir(), 'claunes-rel-'))
+      const dir = mkdtempSync(join(tmpdir(), 'dozer-rel-'))
       try {
         const src = join(dir, 'win-unpacked')
         mkdirSync(src)
-        copyFileSync(process.execPath, join(src, 'Claunes Agents.exe'))
+        copyFileSync(process.execPath, join(src, 'Dozer.exe'))
         // The copied exe is whatever runs the tests (node, or Electron as node): its own ProductVersion comes from the same probe the script uses.
-        const probe = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', versionProbeScript(join(src, 'Claunes Agents.exe'))], { encoding: 'utf8' })
+        const probe = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', versionProbeScript(join(src, 'Dozer.exe'))], { encoding: 'utf8' })
         const version = (JSON.parse(probe.stdout) as { ProductVersion: string }).ProductVersion
         const out = join(dir, 'out')
         const r = spawnSync(process.execPath, [script, '--from', src, '--out', out], {
           encoding: 'utf8',
-          env: { ...process.env, CLAUNES_RELEASE_TEST_VERSION: version }
+          env: { ...process.env, DOZER_RELEASE_TEST_VERSION: version }
         })
         expect(r.status, r.stdout + r.stderr).toBe(0)
-        const zip = join(out, `waldo.Claunes.Agents-${version}-win.zip`)
+        const zip = join(out, `waldo.Dozer-${version}-win.zip`)
         expect(existsSync(zip)).toBe(true)
         const hex = createHash('sha256').update(readFileSync(zip)).digest('hex')
-        expect(readFileSync(`${zip}.sha256`, 'utf8')).toBe(shaLine(hex, `waldo.Claunes.Agents-${version}-win.zip`))
+        expect(readFileSync(`${zip}.sha256`, 'utf8')).toBe(shaLine(hex, `waldo.Dozer-${version}-win.zip`))
         expect(r.stdout).toContain(`VERSION=${version}`)
       } finally {
         rmSync(dir, { recursive: true, force: true })

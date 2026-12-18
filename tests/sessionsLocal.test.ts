@@ -22,7 +22,7 @@ const MODEL_NAMES = ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHRO
 
 let dir: string
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-sessions-local-')))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-sessions-local-')))
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -46,8 +46,8 @@ function setup(extra: Parameters<typeof createHarness>[2] = {}, accountOver: Par
   ]
   const profiles = [
     makeProfile({ id: 'pl', name: 'Test-Local-Profile', accountId: 'l1', defaultModel: 'claude-opus-5-5' }),
-    makeProfile({ id: 'pl-off', name: 'Test-Local-Off', accountId: 'l1', claunesTools: false }),
-    makeProfile({ id: 'pl-on', name: 'Test-Local-On', accountId: 'l1', claunesTools: true }),
+    makeProfile({ id: 'pl-off', name: 'Test-Local-Off', accountId: 'l1', dozerTools: false }),
+    makeProfile({ id: 'pl-on', name: 'Test-Local-On', accountId: 'l1', dozerTools: true }),
     makeProfile({ id: 'pc', name: 'Test-Claude-Profile', accountId: 'a1' })
   ]
   const chat = join(dir, 'chat-cwd')
@@ -171,10 +171,10 @@ describe('prompt suggestions (B7.4, P15)', () => {
   })
 })
 
-describe('Claunes tools (B6.3, P8)', () => {
+describe('Dozer tools (B6.3, P8)', () => {
   const ports = (): { help: HelpPort; sessionLinks: SessionLinksPort } => ({ help: { serverFor: vi.fn(() => HELP_CONFIG) }, sessionLinks: linksPort() })
 
-  it('a profile with claunesTools false gets no help and no links server and none of their tools', async () => {
+  it('a profile with dozerTools false gets no help and no links server and none of their tools', async () => {
     const h = setup(ports())
     await h.manager.start({ profileId: 'pl-off', projectPath: '/tmp/project', firstMessage: 'go' })
     const options = h.runs[0]!.options
@@ -223,7 +223,7 @@ describe('Claunes tools (B6.3, P8)', () => {
   })
 })
 
-describe('typed links without Claunes tools (B6.3)', () => {
+describe('typed links without Dozer tools (B6.3)', () => {
   /** A link port that counts `recordLinks` calls and says every link is a new read of a session on another account. */
   function counting() {
     const calls: string[] = []
@@ -234,10 +234,10 @@ describe('typed links without Claunes tools (B6.3)', () => {
   const readNotices = (events: ReturnType<ReturnType<typeof setup>['events']>): string[] =>
     events.flatMap((e) => (e.type === 'notice' && e.text.includes('can now read') ? [e.text] : []))
 
-  it('a profile with claunesTools false records no link and shows no "can now read" notice', async () => {
+  it('a profile with dozerTools false records no link and shows no "can now read" notice', async () => {
     const { calls, port } = counting()
     const h = setup({ sessionLinks: port })
-    const s = await h.manager.start({ profileId: 'pl-off', projectPath: '/tmp/project', firstMessage: 'look at claunes://session/other' })
+    const s = await h.manager.start({ profileId: 'pl-off', projectPath: '/tmp/project', firstMessage: 'look at dozer://session/other' })
     expect(calls).toEqual([])
     expect(readNotices(h.events(s.id))).toEqual([])
   })
@@ -245,7 +245,7 @@ describe('typed links without Claunes tools (B6.3)', () => {
   it('a chat on a local account records no link either', async () => {
     const { calls, port } = counting()
     const h = setup({ sessionLinks: port })
-    const s = await h.manager.startChat({ accountId: 'l1', firstMessage: 'look at claunes://session/other' })
+    const s = await h.manager.startChat({ accountId: 'l1', firstMessage: 'look at dozer://session/other' })
     expect(calls).toEqual([])
     expect(readNotices(h.events(s.id))).toEqual([])
   })
@@ -253,7 +253,7 @@ describe('typed links without Claunes tools (B6.3)', () => {
   it('a session with the tools (a Claude profile) still records the link and says so (unchanged)', async () => {
     const { calls, port } = counting()
     const h = setup({ sessionLinks: port })
-    const s = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'look at claunes://session/other' })
+    const s = await h.manager.start({ profileId: 'pc', projectPath: '/tmp/project', firstMessage: 'look at dozer://session/other' })
     expect(calls).toHaveLength(1)
     expect(readNotices(h.events(s.id))).toHaveLength(1)
   })
@@ -261,7 +261,7 @@ describe('typed links without Claunes tools (B6.3)', () => {
   it('a local profile with the switch on records it too', async () => {
     const { calls, port } = counting()
     const h = setup({ sessionLinks: port })
-    await h.manager.start({ profileId: 'pl-on', projectPath: '/tmp/project', firstMessage: 'look at claunes://session/other' })
+    await h.manager.start({ profileId: 'pl-on', projectPath: '/tmp/project', firstMessage: 'look at dozer://session/other' })
     expect(calls).toHaveLength(1)
   })
 })
@@ -269,7 +269,7 @@ describe('typed links without Claunes tools (B6.3)', () => {
 describe('usage (B7.5)', () => {
   it('askUsageOnce on a local account fails at once and starts no process', async () => {
     const { client, runs } = createFakeSdk()
-    const root = mkdtempSync(join(tmpdir(), 'claunes-local-usage-'))
+    const root = mkdtempSync(join(tmpdir(), 'dozer-local-usage-'))
     try {
       const account = makeAccount({ id: 'l1', provider: 'local', local: LOCAL })
       const outcome = await askUsageOnce({ sdk: client, claudePath: '/opt/claude', getAccount: (id) => (id === 'l1' ? account : undefined), runFiles: createRunFiles({ root }), cwd: () => '/fixture/chat-cwd' }, 'l1')

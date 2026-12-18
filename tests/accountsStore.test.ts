@@ -10,9 +10,9 @@ let file: string
 let env: NodeJS.ProcessEnv
 
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-accounts-')))
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-accounts-')))
   file = join(home, 'profiles.json')
-  env = { CLAUNES_HOME: home }
+  env = { DOZER_HOME: home }
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))
 
@@ -20,7 +20,7 @@ const store = (options = {}) => new ProfileStore(file, { env, ...options })
 const base = { name: 'Test-A', color: '#336699', icon: 'A' }
 
 describe('accounts (decision 62)', () => {
-  it('creates an account with a uuid, an empty config dir under CLAUNES_HOME and unknown auth state', () => {
+  it('creates an account with a uuid, an empty config dir under DOZER_HOME and unknown auth state', () => {
     const a = store().createAccount({ label: 'Test-Acc-1' })
     expect(a.id).toMatch(/^[0-9a-f-]{36}$/)
     expect(a).toMatchObject({ label: 'Test-Acc-1', configDir: join(home, 'accounts', a.id, 'claude'), lastAuthState: 'unknown', lastAccountEmail: null, deletedAt: null })

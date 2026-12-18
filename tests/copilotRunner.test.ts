@@ -15,7 +15,7 @@ import { createDevFakeCopilot } from '../src/main/copilot/devFakeCopilot'
 import { createFakeCopilotSessions, type FakeCopilotSessions } from './fakes/fakeCopilotSessions'
 
 // Slice 74a, B3 to B5: the Copilot runner on a fake client and a fake host. Temp folders only.
-const account = { id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot' } as Account
+const account = { id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot' } as Account
 
 async function until(condition: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 400; i++) {
@@ -47,7 +47,7 @@ interface Rig {
 
 let root: string
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-copilot-runner-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-copilot-runner-')))
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
@@ -56,7 +56,7 @@ function rig(init: { mode?: CopilotRunMode; model?: string | null; effort?: stri
   const waiting: Array<(answer: PermissionAnswer) => void> = []
   const r = {
     fake,
-    summary: { id: 's1', profileId: 'p1', accountId: 'k1', projectPath: join(root, 'project'), title: 't', titleSource: 'first_message', origin: 'claunes', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: init.model ?? null, permissionMode: 'default', startedAt: '', endedAt: null, turns: 0, effort: init.effort ?? null, copilotMode: init.mode === 'chat' ? null : (init.mode ?? 'ask') } as SessionSummary,
+    summary: { id: 's1', profileId: 'p1', accountId: 'k1', projectPath: join(root, 'project'), title: 't', titleSource: 'first_message', origin: 'dozer', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: init.model ?? null, permissionMode: 'default', startedAt: '', endedAt: null, turns: 0, effort: init.effort ?? null, copilotMode: init.mode === 'chat' ? null : (init.mode ?? 'ask') } as SessionSummary,
     events: [] as ChatEvent[],
     notices: [] as Rig['notices'],
     results: [] as Rig['results'],
@@ -363,8 +363,8 @@ describe('B5: requests', () => {
     const r = rig({ mode: 'ask', hold: true })
     await r.runner.send('go', [])
     const answer = await r.fake.sessions[0]!.request('custom-tool')
-    expect(answer).toEqual({ kind: 'reject', feedback: 'Claunes does not handle custom-tool requests yet.' })
-    expect(r.notices).toEqual([{ level: 'info', text: 'Claunes does not handle custom-tool requests yet.' }])
+    expect(answer).toEqual({ kind: 'reject', feedback: 'Dozer does not handle custom-tool requests yet.' })
+    expect(r.notices).toEqual([{ level: 'info', text: 'Dozer does not handle custom-tool requests yet.' }])
     const chat = rig({ mode: 'chat', hold: true })
     await chat.runner.send('go', [])
     expect(await chat.fake.sessions[0]!.request('write', insideWrite(chat.folder))).toEqual({ kind: 'reject', feedback: 'This is a read-only chat: it does not change files.' })
@@ -422,8 +422,8 @@ describe('B5: requests', () => {
   })
 })
 
-describe('B13.2: the dev fake (CLAUNES_FAKE_COPILOT=1) drives the runner', () => {
-  const devRig = (mode: CopilotRunMode): Rig => rig({ mode, hostCards: 'wait', open: createDevFakeCopilot({ env: { CLAUNES_HOME: root } }).open })
+describe('B13.2: the dev fake (DOZER_FAKE_COPILOT=1) drives the runner', () => {
+  const devRig = (mode: CopilotRunMode): Rig => rig({ mode, hostCards: 'wait', open: createDevFakeCopilot({ env: { DOZER_HOME: root } }).open })
 
   it('replies with the first 60 characters of the prompt', async () => {
     const r = devRig('ask')
@@ -512,7 +512,7 @@ describe('slice 83a, B2: the link tools of the session', () => {
   it('a tool call through the SDK handler reaches links.call and answers a success result', async () => {
     const r = rig({ links: links(true), hold: true })
     await r.runner.send('hi', [])
-    const out = await r.fake.sessions[0]!.callTool('read_session', { link: 'claunes://session/x' })
+    const out = await r.fake.sessions[0]!.callTool('read_session', { link: 'dozer://session/x' })
     expect(out).toEqual({ textResultForLlm: 'T', resultType: 'success' })
   })
 
@@ -584,11 +584,11 @@ describe('slice 83a, B2: the link tools of the session', () => {
     expect(last.config).not.toHaveProperty('trustWorkingDirectory')
   })
 
-  it('a ClaunesLink result longer than 2,000 characters is cut to 2,000; a shell result is not', async () => {
+  it('a DozerLink result longer than 2,000 characters is cut to 2,000; a shell result is not', async () => {
     const r = rig({ hold: true })
     await r.runner.send('hi', [])
     const session = r.fake.sessions[0]!
-    session.emit('tool.execution_start', { toolCallId: 'l1', toolName: 'read_session', arguments: { link: 'claunes://session/a' } })
+    session.emit('tool.execution_start', { toolCallId: 'l1', toolName: 'read_session', arguments: { link: 'dozer://session/a' } })
     session.emit('tool.execution_complete', { toolCallId: 'l1', success: true, result: { content: 'x'.repeat(5000) } })
     session.emit('tool.execution_start', { toolCallId: 's1', toolName: 'bash', arguments: { command: 'echo' }, shellToolInfo: { displayCommand: 'echo', hasWriteFileRedirection: false, possiblePaths: [] } })
     session.emit('tool.execution_complete', { toolCallId: 's1', success: true, result: { content: 'y'.repeat(5000) } })

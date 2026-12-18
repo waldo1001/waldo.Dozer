@@ -26,7 +26,7 @@ if (given !== undefined) {
   }
 }
 // A crash inside the body still removes a scratch folder this probe made (withScratch, try/finally).
-const ok = withScratch(given, 'claunes-codex-cloud-', (scratch) => {
+const ok = withScratch(given, 'dozer-codex-cloud-', (scratch) => {
   const home = join(scratch, 'home')
   const codexHome = join(scratch, 'codex-home')
   mkdirSync(home, { recursive: true })

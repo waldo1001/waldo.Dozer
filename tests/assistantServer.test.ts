@@ -4,7 +4,7 @@ import { assistantHandlersOf, assistantServer } from '../src/main/assistant/serv
 import { isGrantableTool } from '../src/main/sessions/toolGrants'
 import { ASSISTANT_ACTION_TOOLS, ASSISTANT_MAX_OPEN, ASSISTANT_SERVER, SPACES_MAX } from '../src/shared/assistant'
 
-// Slice 152d (D1, D7): the in-process `claunes-assistant` server.
+// Slice 152d (D1, D7): the in-process `dozer-assistant` server.
 
 const ok = (text: string) => ({ text, isError: false })
 
@@ -21,8 +21,8 @@ function fakeActions(): AssistantActions {
 
 describe('the constants', () => {
   it('names the server, its six tools and the limits', () => {
-    expect(ASSISTANT_SERVER).toBe('claunes-assistant')
-    expect(ASSISTANT_ACTION_TOOLS).toEqual(['list_spaces', 'list_profiles', 'start_session', 'schedule_prompt', 'list_schedules', 'update_schedule'].map((t) => `mcp__claunes-assistant__${t}`))
+    expect(ASSISTANT_SERVER).toBe('dozer-assistant')
+    expect(ASSISTANT_ACTION_TOOLS).toEqual(['list_spaces', 'list_profiles', 'start_session', 'schedule_prompt', 'list_schedules', 'update_schedule'].map((t) => `mcp__dozer-assistant__${t}`))
     expect(ASSISTANT_MAX_OPEN).toBe(5)
     expect(SPACES_MAX).toBe(50)
   })
@@ -53,15 +53,15 @@ describe('assistantServer', () => {
 
   it('is an sdk server with the right name', () => {
     const config = assistantServer(fakeActions(), 'asst') as unknown as { type: string; name: string }
-    expect(config).toMatchObject({ type: 'sdk', name: 'claunes-assistant' })
+    expect(config).toMatchObject({ type: 'sdk', name: 'dozer-assistant' })
   })
 })
 
 describe('isGrantableTool', () => {
   it('refuses every tool of the Assistant server: a card every time', () => {
-    expect(isGrantableTool('mcp__claunes-assistant__start_session')).toBe(false)
+    expect(isGrantableTool('mcp__dozer-assistant__start_session')).toBe(false)
     for (const name of ASSISTANT_ACTION_TOOLS) expect(isGrantableTool(name), name).toBe(false)
-    expect(isGrantableTool('mcp__claunes-links__read_session')).toBe(false)
+    expect(isGrantableTool('mcp__dozer-links__read_session')).toBe(false)
     expect(isGrantableTool('mcp__other__thing')).toBe(true)
   })
 })

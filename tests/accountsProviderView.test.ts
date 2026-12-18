@@ -4,7 +4,7 @@ import type { AccountStatus } from '../src/shared/contracts'
 import { makeAccount, makeProfile } from './authFakes'
 
 // Slice 66b: the rules of the window for a Codex account, as pure functions (renderer tests are tests of pure functions).
-const codex = makeAccount({ id: 'c1', label: 'Test-Codex', provider: 'codex', configDir: '/tmp/claunes-test/c1/codex' })
+const codex = makeAccount({ id: 'c1', label: 'Test-Codex', provider: 'codex', configDir: '/tmp/dozer-test/c1/codex' })
 const claude = makeAccount({ id: 'a1', label: 'Test-Claude' })
 const status = (over: Partial<AccountStatus> = {}): AccountStatus => ({ state: 'logged_in', email: 'a@example.com', organization: null, subscriptionType: 'max', checkedAt: '2026-11-13T10:00:00.000Z', accountChanged: false, warnings: [], ...over })
 
@@ -17,7 +17,7 @@ describe('the cards of an account screen (B11)', () => {
   it('the subtitle and the Folder card say Codex for a Codex account and keep today texts for Claude', () => {
     expect(accountSubtitle(codex)).toBe('Account · one ChatGPT login for Codex, shared by the profiles that use it')
     expect(accountSubtitle(claude)).toBe('Account · one Claude login, shared by the profiles that use it')
-    expect(folderCard(codex)).toEqual({ label: 'Codex folder', note: 'Holds the login, the history and the pictures Codex writes. Claunes writes nothing into it.' })
+    expect(folderCard(codex)).toEqual({ label: 'Codex folder', note: 'Holds the login, the history and the pictures Codex writes. Dozer writes nothing into it.' })
     expect(folderCard(claude)).toEqual({
       label: 'Config folder',
       note: "Holds the login, the transcripts and the plugins you install here (written by claude). MCP servers you add are kept beside it, in a file only you can read. Skills and settings come from ~/.claude per profile."

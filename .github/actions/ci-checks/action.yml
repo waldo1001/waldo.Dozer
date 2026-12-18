@@ -45,7 +45,7 @@ runs:
       shell: bash
       run: |
         scripts/build-app-copy.sh --adhoc
-        APP=$(ls -d builds/*/mac*/Claunes\ Agents.app)
+        APP=$(ls -d builds/*/mac*/Dozer.app)
         echo "APP=$APP" >> "$GITHUB_ENV"
         echo "package" >> "$RUNNER_TEMP/ci-checks.done"
     - name: Bundle check
@@ -59,7 +59,7 @@ runs:
           *) echo "::error::arch '$ARCH' is not arm64 or x64"; exit 1 ;;
         esac
         plutil -lint "$APP/Contents/Info.plist"
-        test -x "$APP/Contents/MacOS/Claunes Agents"
+        test -x "$APP/Contents/MacOS/Dozer"
         codesign --verify --deep --strict "$APP"
         # The bundled CLI (unpacked from the asar) must be the one the SDK was built for.
         CLI="$APP/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-$ARCH/claude"
@@ -93,7 +93,7 @@ runs:
       shell: bash
       run: |
         set -o pipefail
-        CLAUNES_HOME=$(mktemp -d) CLAUNES_FAKE_SDK=1 SMOKE_APP="$APP" scripts/smoke.sh 9333 | tee smoke.txt
+        DOZER_HOME=$(mktemp -d) DOZER_FAKE_SDK=1 SMOKE_APP="$APP" scripts/smoke.sh 9333 | tee smoke.txt
         grep -q 'Test copy — not your real app' smoke.txt
         grep -q 'Fake SDK' smoke.txt
         echo "smoke" >> "$RUNNER_TEMP/ci-checks.done"

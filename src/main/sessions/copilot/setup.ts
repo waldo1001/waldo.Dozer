@@ -25,7 +25,7 @@ export interface CopilotSetup {
     skillDirectories?: string[]
     /** P3: always in memory, so no token lands in the OS keychain. */
     mcpOAuthTokenStorage: 'in-memory'
-    /** P18: always sent, always false (add-only to the spec's shape): a cloned repo's `.mcp.json` and hooks are not loaded by Claunes' choice. */
+    /** P18: always sent, always false (add-only to the spec's shape): a cloned repo's `.mcp.json` and hooks are not loaded by Dozer' choice. */
     enableConfigDiscovery: false
   }
   skillRoots: string[]

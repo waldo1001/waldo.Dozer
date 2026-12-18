@@ -58,8 +58,8 @@ export function SeasonalCard(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let current = true
-    const off = window.claunes.on('settings:changed', (next) => setSettings(next))
-    void window.claunes.settings
+    const off = window.dozer.on('settings:changed', (next) => setSettings(next))
+    void window.dozer.settings
       .get()
       .then((next) => {
         if (current) setSettings((now) => now ?? next)
@@ -72,7 +72,7 @@ export function SeasonalCard(): React.JSX.Element {
   }, [])
   const change = (changes: Partial<SeasonSettings>): void => {
     setError(null)
-    window.claunes.settings.update(changes).then(setSettings, (e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)))
+    window.dozer.settings.update(changes).then(setSettings, (e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)))
   }
   return <SeasonalCardView settings={settings ?? { seasonalDecorations: true, seasonalPacksOff: [] }} available={availablePacks()} today={new Date()} error={error} onChange={change} />
 }

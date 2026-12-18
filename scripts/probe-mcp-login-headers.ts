@@ -3,7 +3,7 @@
  * and does the block of `loginCommandBlock` make it so?
  *
  * Fixtures and a scratch folder only: an OAuth `http` MCP server on 127.0.0.1 (no network beyond it), a scratch HOME, a scratch
- * TMPDIR and scratch config dirs. Never a real account, never `~/.claude`, never `~/.claunes`, never the real keychain: a STUB
+ * TMPDIR and scratch config dirs. Never a real account, never `~/.claude`, never `~/.dozer`, never the real keychain: a STUB
  * `security` (exit 44, "item not found") is first on PATH, so the CLI falls back to a plaintext `<config dir>/.credentials.json`.
  * A stub `open` records the URL the login tries to open in a browser (so no browser opens). A wrapper `claude` on PATH runs the
  * bundled CLI, so the block runs as typed. Every CLI run uses `buildSessionEnv()` (it scrubs `CLAUDE_CODE_*`; a child of a Claude
@@ -47,7 +47,7 @@ if (positional.length !== 1) throw new Error('usage: probe-mcp-login-headers <sc
 const root = resolve(positional[0] as string)
 const port = Number(option('--port', '9400'))
 const callbackPort = Number(option('--callback-port', '9401'))
-const REAL_DIRS = [join(homedir(), '.claude'), join(homedir(), '.claunes'), join(homedir(), '.clauth')]
+const REAL_DIRS = [join(homedir(), '.claude'), join(homedir(), '.dozer'), join(homedir(), '.clauth')]
 for (const real of REAL_DIRS) {
   if (root === real || root.startsWith(real + sep) || real.startsWith(root + sep)) throw new Error(`refusing ${root}: it overlaps ${real}`)
 }

@@ -62,8 +62,8 @@ describe('toggleSection', () => {
 
 describe('SECTIONS_STORAGE_KEY', () => {
   it('is its own key', () => {
-    expect(SECTIONS_STORAGE_KEY).toBe('claunes.sidebar.collapsed')
-    expect(SECTIONS_STORAGE_KEY).not.toBe('claunes.sidebarWidth')
-    expect(SECTIONS_STORAGE_KEY).not.toBe('claunes.spaces.expanded')
+    expect(SECTIONS_STORAGE_KEY).toBe('dozer.sidebar.collapsed')
+    expect(SECTIONS_STORAGE_KEY).not.toBe('dozer.sidebarWidth')
+    expect(SECTIONS_STORAGE_KEY).not.toBe('dozer.spaces.expanded')
   })
 })

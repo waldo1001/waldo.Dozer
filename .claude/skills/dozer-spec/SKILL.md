@@ -1,6 +1,6 @@
 ---
-name: claunes-spec
-description: Write or revise one slice spec for waldo.Claunes.Agents (docs/slices/NN-*.md) in this session on Opus, grilling waldo with AskUserQuestion until no choice is left open, so a Sonnet coder can implement it without guessing. Use for "spec this", "write the slice for", "queue a spec", "grill me on", or to check a spec for Sonnet-codeability.
+name: dozer-spec
+description: Write or revise one slice spec for waldo.Dozer (docs/slices/NN-*.md) in this session on Opus, grilling waldo with AskUserQuestion until no choice is left open, so a Sonnet coder can implement it without guessing. Use for "spec this", "write the slice for", "queue a spec", "grill me on", or to check a spec for Sonnet-codeability.
 model: opus
 ---
 
@@ -79,7 +79,7 @@ a spec that is still `blocked (not approved yet)`.
   the `STATUS.md` rows to `todo`.
 - **Commit:** on main, title `Spec NN: <name>`, staging only your own files and rows. Other sessions may be working in this checkout:
   if `git status` shows changes in `STATUS.md` or the README that are not yours, work in a worktree under
-  `../waldo.Claunes.Agents-wt/spec-NN`. A rebase conflict in those two tables: keep both rows. Never force-push.
+  `../waldo.Dozer-wt/spec-NN`. A rebase conflict in those two tables: keep both rows. Never force-push.
 
 ## 6. Prove a new session can pick it up
 

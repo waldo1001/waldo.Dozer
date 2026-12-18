@@ -12,7 +12,7 @@ afterEach(() => {
 })
 
 function copyFixture(): string {
-  const d = mkdtempSync(join(tmpdir(), 'claunes-queue-cli-'))
+  const d = mkdtempSync(join(tmpdir(), 'dozer-queue-cli-'))
   dirs.push(d)
   cpSync(FIXTURE, d, { recursive: true })
   return d
@@ -48,7 +48,7 @@ describe('slice-queue validate', () => {
 
   it('without --dir it reads this repo docs/slices, wherever the cwd is', () => {
     const repoSlices = resolve(__dirname, '../docs/slices')
-    const away = mkdtempSync(join(tmpdir(), 'claunes-queue-cwd-'))
+    const away = mkdtempSync(join(tmpdir(), 'dozer-queue-cwd-'))
     dirs.push(away)
     // Slice 181: without --dir the claims come from origin/slice-claims; an empty claims file keeps this test off the network and the branch.
     const claims = join(away, 'claims.md')
@@ -140,7 +140,7 @@ describe('slice-queue next', () => {
 
 describe('slice-queue reserve (decision 118)', () => {
   const registry = (): string => {
-    const d = mkdtempSync(join(tmpdir(), 'claunes-queue-reg-'))
+    const d = mkdtempSync(join(tmpdir(), 'dozer-queue-reg-'))
     dirs.push(d)
     return join(d, 'numbers')
   }

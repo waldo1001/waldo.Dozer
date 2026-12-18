@@ -57,7 +57,7 @@ describe('costWordOf (B10.2, P3)', () => {
   })
 })
 
-const account: Account = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+const account: Account = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
 
 function modelsWith(rows: unknown[] | Error) {
   const fake = createFakeCopilotSessions()
@@ -108,7 +108,7 @@ describe('createCopilotModels (B10.1)', () => {
     expect(calls()).toBe(1)
     expect(fake.opened).toBe(1)
     expect(fake.clientCalls).toEqual(['start', 'stop'])
-    const other = makeAccount({ id: 'k2', label: 'Test-Copilot-2', configDir: '/tmp/claunes-test/accounts/k2/copilot', provider: 'copilot' })
+    const other = makeAccount({ id: 'k2', label: 'Test-Copilot-2', configDir: '/tmp/dozer-test/accounts/k2/copilot', provider: 'copilot' })
     await models.list(other)
     expect(calls()).toBe(2)
   })
@@ -158,7 +158,7 @@ describe('createCopilotModels (B10.1)', () => {
 })
 
 describe('the manager asks the runtime for the models of a Copilot account (B10.1, B10.3)', () => {
-  const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+  const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
   const profile = makeProfile({ id: 'pk', name: 'Test-Copilot-Profile', accountId: 'k1' })
 
   it('chatModels and modelsFor answer the same cached list with cost words, from one short client', async () => {

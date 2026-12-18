@@ -15,7 +15,7 @@ const tick = async (): Promise<void> => {
 }
 
 function setup(platform: NodeJS.Platform, configDir?: string, summary: Partial<SessionSummary> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-winterm-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-winterm-'))
   const project = join(dir, 'proj')
   mkdirSync(project)
   const fake = createFakeSpawn()
@@ -75,7 +75,7 @@ describe('busy on Windows (slice 116, B4)', () => {
     const { service, fake } = setup('win32', 'C:\\acct\\a1')
     await service.attach('s1')
     const call = fake.calls[0]!
-    expect(call.opts.env['CLAUNES_CONFIG_DIR']).toBe('C:\\acct\\a1') // it IS in the env ...
+    expect(call.opts.env['DOZER_CONFIG_DIR']).toBe('C:\\acct\\a1') // it IS in the env ...
     expect(call.args.join(' ')).not.toContain('C:\\acct')
     expect(Buffer.from(call.args[4]!, 'base64').toString('utf16le')).not.toContain('C:\\acct') // ... and not in the init
   })

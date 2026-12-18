@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline'
 import { createGunzip } from 'node:zlib'
 import type { ChatEvent, SessionId, SessionSummary } from '../../shared/contracts'
 import { parseNestedHeader } from '../../shared/nestedSessions'
-import type { ClaunesDb } from '../db/database'
+import type { DozerDb } from '../db/database'
 import { makeSessionsRepo } from '../db/repositories'
 import { createTranslateContext, translate } from '../sessions/translate'
 
@@ -184,7 +184,7 @@ async function exists(path: string): Promise<boolean> {
 }
 
 /** The newest archived copy of a session's main transcript, from the index and `archive_files`. */
-export async function findArchivedTranscript(cdb: ClaunesDb, sessionId: SessionId): Promise<ArchivedTranscript | undefined> {
+export async function findArchivedTranscript(cdb: DozerDb, sessionId: SessionId): Promise<ArchivedTranscript | undefined> {
   const state = cdb.db.prepare('SELECT source_path, version FROM index_state WHERE session_id = ? ORDER BY ord LIMIT 1').get(sessionId) as
     | { source_path: string; version: number }
     | undefined
@@ -203,7 +203,7 @@ export async function findArchivedTranscript(cdb: ClaunesDb, sessionId: SessionI
   return { archivePath: files[0]!.archive_path, sourcePath: state.source_path, version: files[0]!.version }
 }
 
-export async function replayEvents(cdb: ClaunesDb, sessionId: SessionId, options: ReplayOptions = {}): Promise<ChatEvent[]> {
+export async function replayEvents(cdb: DozerDb, sessionId: SessionId, options: ReplayOptions = {}): Promise<ChatEvent[]> {
   const found = await findArchivedTranscript(cdb, sessionId)
   if (!found) throw new Error('This session is not in the archive index (yet).')
   if (!(await exists(found.archivePath))) throw new Error('The archived file of this session cannot be found any more.')
@@ -215,13 +215,13 @@ export async function replayEvents(cdb: ClaunesDb, sessionId: SessionId, options
 
 /**
  * Slice 77b (B3.1): `archive.replay`. A row with a Codex thread id goes to `codexRoute` BEFORE the Claude path: the rollout it was indexed from is not a
- * Claude transcript, and the Claude line filter would give an empty replay (a Codex session Claunes started finds its rollout through `index_state` too).
+ * Claude transcript, and the Claude line filter would give an empty replay (a Codex session Dozer started finds its rollout through `index_state` too).
  */
 /** Slice 80b (B3.1): the read-only Copilot route of the archive window: the conversation of a Copilot row, from its folder or its archive copy. */
 export type CopilotRoute = (summary: SessionSummary) => Promise<ChatEvent[]>
 
 export async function archiveReplay(
-  cdb: ClaunesDb,
+  cdb: DozerDb,
   sessionId: SessionId,
   codexRoute: (summary: SessionSummary) => Promise<ChatEvent[]>,
   options: ReplayOptions = {},

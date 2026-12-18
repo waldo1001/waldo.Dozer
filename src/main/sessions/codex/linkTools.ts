@@ -1,7 +1,7 @@
 import type { CodexMode } from '../../../shared/contracts'
 
 /**
- * Slice 78a, B2 (decisions 640, 821; P4): Claunes' session link tools for a Codex session, as dynamic tools of `thread/start` (generated types of
+ * Slice 78a, B2 (decisions 640, 821; P4): Dozer' session link tools for a Codex session, as dynamic tools of `thread/start` (generated types of
  * 0.169.0: `DynamicToolSpec { type: 'function', name, description, inputSchema }`; a call comes as the server request `item/tool/call`
  * `{ threadId, turnId, callId, namespace, tool, arguments }` and is answered `{ contentItems: [{ type: 'inputText', text }], success }`).
  * [Not verified live: probe D-10 saw `thread/start` accept `dynamicTools`, a call back was never seen.] Pure: the service behind it is injected.
@@ -50,21 +50,21 @@ export interface DynamicToolAnswer {
 
 // The descriptions of `sessionLinks/server.ts`, without its claude.ai and Chrome notes.
 const READ_DESCRIPTION =
-  "Read another Claunes session by its claunes://session/ link: status, the user's messages, replies, tool calls and results in short. Use after= for what is new, before= for older, entry= for one entry in full."
+  "Read another Dozer session by its dozer://session/ link: status, the user's messages, replies, tool calls and results in short. Use after= for what is new, before= for older, entry= for one entry in full."
 const WAIT_DESCRIPTION =
-  'Wait until another Claunes session, given by its claunes://session/ link, finishes, needs the user or fails, for up to 10 minutes. Call again to keep waiting.'
+  'Wait until another Dozer session, given by its dozer://session/ link, finishes, needs the user or fails, for up to 10 minutes. Call again to keep waiting.'
 // Slice 175b (B8): the wording of `sessionLinks/server.ts` (B5.2, B5.3, B5.4), without the Claude Code notes (a Codex or Copilot session has neither SendMessage nor AskUserQuestion).
 const START_DESCRIPTION =
-  'Start a Claunes session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user first. The user may have to approve it first. Returns its link at once.'
+  'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user first. The user may have to approve it first. Returns its link at once.'
 const SPACES_DESCRIPTION = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here."
 const PROFILES_DESCRIPTION = 'List the Claude profiles a linked session can use, with their account.'
-const INSTRUCTION = "A link like claunes://session/<id> in the user's message names another Claunes session. Use read_session to see it and wait_for_session to wait for it. Read-only."
+const INSTRUCTION = "A link like dozer://session/<id> in the user's message names another Dozer session. Use read_session to see it and wait_for_session to wait for it. Read-only."
 const NEST_INSTRUCTION =
   ' Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user first.'
 // Slice 121b (B11.1): the descriptions of B3 and the sentence of B3.4.
 const SEND_DESCRIPTION =
-  'Send a message into another Claunes session, given by its claunes://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
-const LIST_DESCRIPTION = 'List the open Claunes sessions on this Mac: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.'
+  'Send a message into another Dozer session, given by its dozer://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
+const LIST_DESCRIPTION = 'List the open Dozer sessions on this Mac: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.'
 const MESSAGE_INSTRUCTION = ' Use list_sessions to find open sessions and send_to_session to send one a message.'
 
 const cursor = { type: 'integer', minimum: 0 }
@@ -131,16 +131,16 @@ export async function answerToolCall(params: unknown, deps: LinkToolDeps): Promi
         if ((args['space'] !== undefined && typeof args['space'] !== 'string') || (args['profile'] !== undefined && typeof args['profile'] !== 'string')) return answer('space and profile are text.', false)
         return fromResult(await deps.start(args['title'], args['prompt'], args['space'] as string | undefined, args['profile'] as string | undefined))
       case 'list_spaces':
-        return deps.listSpaces ? fromResult(await deps.listSpaces()) : answer('Claunes has no tool list_spaces.', false)
+        return deps.listSpaces ? fromResult(await deps.listSpaces()) : answer('Dozer has no tool list_spaces.', false)
       case 'list_profiles':
-        return deps.listProfiles ? fromResult(await deps.listProfiles()) : answer('Claunes has no tool list_profiles.', false)
+        return deps.listProfiles ? fromResult(await deps.listProfiles()) : answer('Dozer has no tool list_profiles.', false)
       case 'send_to_session':
         if (typeof args['link'] !== 'string' || typeof args['message'] !== 'string') return answer('send_to_session needs a link and a message as text.', false)
         return fromResult(await deps.send(args['link'], args['message']))
       case 'list_sessions':
         return fromResult(await deps.list())
       default:
-        return answer(`Claunes has no tool ${tool}.`, false)
+        return answer(`Dozer has no tool ${tool}.`, false)
     }
   } catch (error) {
     return answer(error instanceof Error ? error.message : String(error), false)
@@ -150,7 +150,7 @@ export async function answerToolCall(params: unknown, deps: LinkToolDeps): Promi
 /** B2.2: the answer of the runner to `item/tool/call`; a session without the tools (the route failed, or none wired) knows none. */
 export function answerLinkCall(params: unknown, links: CodexLinks | undefined, signal?: AbortSignal): Promise<DynamicToolAnswer> {
   const call = (tool: string, args: unknown): Promise<LinkToolResult> => {
-    if (!links || ((tool === 'start_session' || tool === 'list_spaces' || tool === 'list_profiles') && !links.nest) || ((tool === 'send_to_session' || tool === 'list_sessions') && !links.message)) return Promise.resolve({ text: `Claunes has no tool ${tool}.`, isError: true })
+    if (!links || ((tool === 'start_session' || tool === 'list_spaces' || tool === 'list_profiles') && !links.nest) || ((tool === 'send_to_session' || tool === 'list_sessions') && !links.message)) return Promise.resolve({ text: `Dozer has no tool ${tool}.`, isError: true })
     return links.call(tool, args, signal)
   }
   return answerToolCall(params, {

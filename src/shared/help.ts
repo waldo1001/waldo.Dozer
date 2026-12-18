@@ -1,7 +1,7 @@
-/** Slice 152b (B5): the names and limits of the `claunes-help` server, shared by the main process, the tests and the dev fake SDK. */
+/** Slice 152b (B5): the names and limits of the `dozer-help` server, shared by the main process, the tests and the dev fake SDK. */
 
-export const HELP_SERVER = 'claunes-help'
-export const HELP_TOOLS = ['mcp__claunes-help__search_docs', 'mcp__claunes-help__read_doc', 'mcp__claunes-help__whats_new'] as const
+export const HELP_SERVER = 'dozer-help'
+export const HELP_TOOLS = ['mcp__dozer-help__search_docs', 'mcp__dozer-help__read_doc', 'mcp__dozer-help__whats_new'] as const
 /** At most this many hits of `search_docs`. */
 export const SEARCH_MAX = 5
 /** The excerpt of a hit, in characters (the `…` marks come on top). */

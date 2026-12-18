@@ -50,9 +50,9 @@ export function pathHint(path: string): string {
   return parent.replace(/^\/Users\/[^/]+(?=\/|$)/, '~')
 }
 
-/** Sessions from outside Claunes (archive imports, terminal sessions) are history, not Claunes sessions. */
+/** Sessions from outside Dozer (archive imports, terminal sessions) are history, not Dozer sessions. */
 export function historyMarker(s: Pick<SessionSummary, 'origin'>): 'history' | null {
-  return s.origin === 'claunes' ? null : 'history'
+  return s.origin === 'dozer' ? null : 'history'
 }
 
 /** The Done group is cut at 50 per space; the rest is reached through the archive. */

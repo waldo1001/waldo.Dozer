@@ -29,7 +29,7 @@ describe('tableScript (T1)', () => {
     expect(() => new Function('return ' + all)).not.toThrow()
     expect(() => new Function('return ' + some)).not.toThrow()
     expect(some).toContain(JSON.stringify(['User ID', 'a"b']))
-    expect(some).toContain("Symbol.for('claunes.read')")
+    expect(some).toContain("Symbol.for('dozer.read')")
     expect(all).toContain('null')
     expect(TABLE_ROW_MAX).toBe(200)
     expect(TABLE_CELL_MAX).toBe(80)
@@ -60,13 +60,13 @@ describe('formatTable (T2 to T4)', () => {
 describe('read_table (T5 to T7)', () => {
   it('T5: none, gone and column answer the texts of B2', async () => {
     const { view, tools } = await setup()
-    view.evaluate("Symbol.for('claunes.read')", { kind: 'none' })
+    view.evaluate("Symbol.for('dozer.read')", { kind: 'none' })
     expect(await tools.read_table({ grid: 1 })).toEqual({ text: 'There is no grid 1. Read the page first.', isError: true })
     const gone = await setup()
-    gone.view.evaluate("Symbol.for('claunes.read')", { kind: 'gone' })
+    gone.view.evaluate("Symbol.for('dozer.read')", { kind: 'gone' })
     expect(await gone.tools.read_table({ grid: 2 })).toEqual({ text: 'Grid 2 is no longer on the page. Read the page again.', isError: true })
     const col = await setup()
-    col.view.evaluate("Symbol.for('claunes.read')", { kind: 'column', missing: 'X', cols: names(25, 'C') })
+    col.view.evaluate("Symbol.for('dozer.read')", { kind: 'column', missing: 'X', cols: names(25, 'C') })
     const result = await col.tools.read_table({ grid: 1, columns: ['X'] })
     expect(result.isError).toBe(true)
     expect(result.text).toBe(`Grid 1 has no column "X". Columns: ${names(20, 'C').join(', ')}, ...`)
@@ -76,7 +76,7 @@ describe('read_table (T5 to T7)', () => {
     const { view, tools } = await setup()
     expect(await tools.read_table({ grid: 0 })).toEqual({ text: 'There is no grid 0. Read the page first.', isError: true })
     expect(await tools.read_table({ grid: 1.5 })).toEqual({ text: 'There is no grid 1.5. Read the page first.', isError: true })
-    expect(view.sentTo('Runtime.evaluate').filter((p) => String(p['expression']).includes("Symbol.for('claunes.read')"))).toHaveLength(0)
+    expect(view.sentTo('Runtime.evaluate').filter((p) => String(p['expression']).includes("Symbol.for('dozer.read')"))).toHaveLength(0)
     const rejecting = await setup()
     rejecting.view.answers.set('Runtime.evaluate', () => {
       throw new Error('boom')
@@ -86,14 +86,14 @@ describe('read_table (T5 to T7)', () => {
 
   it('an ok value answers formatTable', async () => {
     const { view, tools } = await setup()
-    view.evaluate("Symbol.for('claunes.read')", ok())
+    view.evaluate("Symbol.for('dozer.read')", ok())
     expect(await tools.read_table({ grid: 1 })).toEqual({ text: formatTable(1, ok()) })
   })
 
   it('T6: columns that are empty or not an array mean all; a list is sent as it is', async () => {
     const { view, tools } = await setup()
-    view.evaluate("Symbol.for('claunes.read')", { kind: 'none' })
-    const sentScripts = (): string[] => view.sentTo('Runtime.evaluate').map((p) => String(p['expression'])).filter((e) => e.includes("Symbol.for('claunes.read')"))
+    view.evaluate("Symbol.for('dozer.read')", { kind: 'none' })
+    const sentScripts = (): string[] => view.sentTo('Runtime.evaluate').map((p) => String(p['expression'])).filter((e) => e.includes("Symbol.for('dozer.read')"))
     await tools.read_table({ grid: 1, columns: [] })
     await tools.read_table({ grid: 1, columns: 'x' })
     await tools.read_table({ grid: 1, columns: ['User ID'] })
@@ -167,7 +167,7 @@ class FakeNode {
 }
 
 const runTable = (grid: FakeNode, n: number, columns: string[] | null): TableValue => {
-  const win: Record<symbol, unknown> = { [Symbol.for('claunes.read')]: { elements: [], labels: [], frames: [], grids: [grid] } }
+  const win: Record<symbol, unknown> = { [Symbol.for('dozer.read')]: { elements: [], labels: [], frames: [], grids: [grid] } }
   return new Function('window', `return ${tableScript(n, columns)}`)(win) as TableValue
 }
 const cellOf = (role: string, text: string): FakeNode => new FakeNode('div', { role }, text)

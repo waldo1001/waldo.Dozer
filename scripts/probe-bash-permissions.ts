@@ -1,5 +1,5 @@
 /**
- * Slice 184a fixture probe: which Bash commands go to `canUseTool` (a permission card in Claunes) on a given Claude Agent SDK, and does an
+ * Slice 184a fixture probe: which Bash commands go to `canUseTool` (a permission card in Dozer) on a given Claude Agent SDK, and does an
  * allow rule still skip the card? The 0.3.347 changelog says read-only or `acceptEdits` Bash commands with `$`, brackets, comments,
  * assignments, newlines or non-ASCII letters now go to `canUseTool` (in `dontAsk`, or without a callback, they are denied). This probe
  * proves it on the real bundled `claude`, with no login and no network:
@@ -14,7 +14,7 @@
  *     the keychain; then the count is 0 and the probe says so, it is a note, not a failure);
  *   - `gh` is a stub script in the same folder that prints `{"state":"OPEN"}`, so no network is used for the command either.
  *
- * The session has the shape of a Claunes session: `canUseTool` that records its calls and answers allow, `permissionMode: 'default'`,
+ * The session has the shape of a Dozer session: `canUseTool` that records its calls and answers allow, `permissionMode: 'default'`,
  * `settingSources: ['project', 'local']` (no `'user'`) with `CLAUDE_CONFIG_DIR` set, the settings as a FILE path (`SDK_DELIVERY`).
  * One run per command, each a fresh `claude` child and a fresh mock. A to E are the spec's runs; F to K were added after the first run
  * showed that `gh` is not a read-only command of the CLI at all (a card on 0.3.346 too), so A to C cannot show the 0.3.347 change (without any rule):
@@ -40,7 +40,7 @@
  *
  * "Card" = `canUseTool` was called for `Bash`; the CLI's suggestions for it (what "Allow for this session" applies) are printed. "Ran" =
  * the mock got a tool result that holds what the command prints. A also proves, for slice 184 step 4 (P-2), that a user message sent
- * through the prompt stream (the channel Claunes' own `send_to_session` uses: its queue) reaches the model on a session with
+ * through the prompt stream (the channel Dozer' own `send_to_session` uses: its queue) reaches the model on a session with
  * `CLAUDE_CONFIG_DIR` set and no `'user'` setting source, the case the 0.3.349 cross-session refusal names. Step 0: when no turn reaches
  * the mock the probe prints that the CLI does not run against a local mock and exits 1 (the slice then stops as blocked). The checks
  * marked `[0.3.347 change]` FAIL on 0.3.346 and PASS on 0.3.349; the others hold on both.
@@ -53,7 +53,7 @@
  *
  *   node_modules/.bin/rolldown scripts/probe-bash-permissions.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/bash-permissions.mjs
- *   S=$(mktemp -d /tmp/claunes-bash-perm.XXXXXX)
+ *   S=$(mktemp -d /tmp/dozer-bash-perm.XXXXXX)
  *   HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/bash-permissions.mjs "$S"      (from the repo root)
  *
  * To read a SDK version that is not installed in the repo, install it in a scratch folder (`npm install --save-exact`) and write the
@@ -77,7 +77,7 @@ const mutateC = process.argv.includes('--mutate-c')
 if (!rootArg) throw new Error('usage: HOME=<scratch>/home CLAUDE_CONFIG_DIR=<scratch>/account node bash-permissions.mjs <scratch> [--mutate-c]')
 // HOME is the scratch folder on purpose, so `homedir()` (which follows HOME) cannot name the real home: ask the user database.
 const realHome = userInfo().homedir
-const realPaths = ['.claude', '.claunes', '.clauth', '.claude.json'].map((n) => join(realHome, n))
+const realPaths = ['.claude', '.dozer', '.clauth', '.claude.json'].map((n) => join(realHome, n))
 const where: Where = { scratchRoots: defaultWhere().scratchRoots, real: [...new Set([...realPaths, ...realPaths.map(realResolve)])] }
 const root = checkFixtureRoot(rootArg, where)
 for (const [name, expected] of [['HOME', join(root, 'home')], ['CLAUDE_CONFIG_DIR', join(root, 'account')]] as const) {
@@ -204,14 +204,14 @@ async function observe(spec: Spec): Promise<Seen> {
   const user: SDKUserMessage = { type: 'user', message: { role: 'user', content: 'run the command' }, parent_tool_use_id: null, session_id: '' }
   const prompt = (async function* (): AsyncGenerator<SDKUserMessage> {
     yield user
-    await turnEnded // the prompt stays open until the turn ends, as a Claunes session's queue does
+    await turnEnded // the prompt stays open until the turn ends, as a Dozer session's queue does
   })()
   const options: Options = {
     cwd: fx.cwd,
     pathToClaudeCodeExecutable: bin,
     ...SDK_DELIVERY,
     env,
-    settingSources: ['project', 'local'], // Claunes' own value (src/main/setups/options.ts): no 'user'
+    settingSources: ['project', 'local'], // Dozer' own value (src/main/setups/options.ts): no 'user'
     settings: settingsFile,
     permissionMode: spec.mode,
     persistSession: false,
@@ -219,7 +219,7 @@ async function observe(spec: Spec): Promise<Seen> {
     canUseTool: async (toolName, input, extra) => {
       if (toolName === 'Bash') {
         card = true
-        sessionRule = (extra.suggestions ?? []).some((x) => 'destination' in x && x.destination === 'session') // what makes Claunes' card show "Allow for this session" (permissions.ts:75)
+        sessionRule = (extra.suggestions ?? []).some((x) => 'destination' in x && x.destination === 'session') // what makes Dozer' card show "Allow for this session" (permissions.ts:75)
         // What "Allow for this session" would apply: the CLI's own suggestions (rule strings of the probe's own commands, no secret).
         suggestions = JSON.stringify((extra.suggestions ?? []).map((x) => ({ type: x.type, behavior: 'behavior' in x ? x.behavior : undefined, rules: 'rules' in x ? x.rules : undefined, destination: 'destination' in x ? x.destination : undefined, mode: 'mode' in x ? x.mode : undefined })))
       }
@@ -278,7 +278,7 @@ const S = (label: string): Seen => seen[label]!
 // What the CLI does is read from the runs above. The version-sensitive checks (a card for a command the old CLI let through) FAIL on 0.3.346 and PASS from 0.3.347 on.
 check('A (gh, plain, default): a card, the command ran after the allow (gh is not a read-only command of the CLI, on 0.3.346 too; the spec expected none)', S('A').card && S('A').ran)
 check('A: the CLI suggests the rule Bash(gh pr *)', S('A').suggestions.includes('"ruleContent":"gh pr *"'))
-check('A: the suggestion goes to localSettings, not to the session, so Claunes shows no "Allow for this session" button (permissions.ts:75)', S('A').card && !S('A').sessionRule && S('A').suggestions.includes('"destination":"localSettings"'))
+check('A: the suggestion goes to localSettings, not to the session, so Dozer shows no "Allow for this session" button (permissions.ts:75)', S('A').card && !S('A').sessionRule && S('A').suggestions.includes('"destination":"localSettings"'))
 check('B (gh, brackets and quotes): a card, the command ran after the allow', S('B').card && S('B').ran)
 check('C (B with the allow rule Bash(gh pr view *)): no card, the command ran', !S('C').card && S('C').ran)
 check('D (echo $HOME, a $): a card, the command ran after the allow  [0.3.347 change: no card before]', S('D').card && S('D').ran)

@@ -31,9 +31,9 @@ async function realInit() {
 async function main() {
   const real = await realInit()
   const encoded = real.encodePowershellCommand(real.powershellInitScript({ noHistory: true }))
-  const env = { ...process.env, CLAUNES_CONFIG_DIR: join(tmpdir(), 'claunes-probe-acct') }
+  const env = { ...process.env, DOZER_CONFIG_DIR: join(tmpdir(), 'dozer-probe-acct') }
   const p = pty.spawn(shell, ['-NoLogo', '-NoProfile', '-NoExit', '-EncodedCommand', encoded], {
-    name: 'xterm-256color', cols: 100, rows: 30, cwd: mkdtempSync(join(tmpdir(), 'claunes-probe-')), env, ...(windows ? { useConptyDll: true } : {})
+    name: 'xterm-256color', cols: 100, rows: 30, cwd: mkdtempSync(join(tmpdir(), 'dozer-probe-')), env, ...(windows ? { useConptyDll: true } : {})
   })
   let out = ''
   p.onData((x) => {
@@ -55,8 +55,8 @@ async function main() {
     clearInterval(timer)
     const fact = (name, value) => console.log(JSON.stringify({ fact: name, value }))
     fact('shell', shell)
-    fact('promptMarkers', out.split('\x1b]6973;claunes-prompt\x07').length - 1)
-    fact('statuses', [...out.matchAll(/claunes-status;(\d+)\x07/g)].map((m) => m[1]))
+    fact('promptMarkers', out.split('\x1b]6973;dozer-prompt\x07').length - 1)
+    fact('statuses', [...out.matchAll(/dozer-status;(\d+)\x07/g)].map((m) => m[1]))
     fact('credentialScrubbed', out.includes('API=[]') && !out.includes('API=[leak]'))
     fact('bracketedPasteOn', out.includes('\x1b[?2004h'))
     fact('historySaveNothing', out.includes('SaveNothing'))

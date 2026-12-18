@@ -2,16 +2,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { migration009 } from '../src/main/db/migrations/009_session_links'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-links-grants-'))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-links-grants-'))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()

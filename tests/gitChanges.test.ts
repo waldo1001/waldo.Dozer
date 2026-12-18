@@ -14,7 +14,7 @@ import { gitDirOf } from '../src/main/spaces/branch'
 
 const dirs: string[] = []
 function temp(): string {
-  const d = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-gitchanges-')))
+  const d = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-gitchanges-')))
   dirs.push(d)
   return d
 }

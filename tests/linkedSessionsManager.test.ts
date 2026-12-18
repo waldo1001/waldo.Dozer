@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { TargetDeps } from '../src/main/assistant/targets'
 import { SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL, createScheduleHandlers } from '../src/main/schedules/tools'
 import { createScheduleStore, type ScheduleRecord } from '../src/main/schedules/store'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { migrate } from '../src/main/db/migrate'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { makeSessionsRepo } from '../src/main/db/repositories'
@@ -24,12 +24,12 @@ import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessions
 // Slice 175a (B1 to B4, B7, T1 to T7, T13): linked sessions in the session manager. Fake SDK, temp folders, Test-* names only.
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 let spaceB: string
 let spaceC: string
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-linked-mgr-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-linked-mgr-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
   spaceB = join(dir, 'space-b')
   spaceC = join(dir, 'space-c')
   mkdirSync(spaceB)
@@ -48,7 +48,7 @@ const SLOT = new Date(2026, 11, 15, 8, 0)
 const space = (path: string, name: string, defaultProfileId: string): Space => ({ path, name, lastActivityAt: '2026-12-15T10:00:00.000Z', lastProfileId: null, defaultProfileId, active: [], done: [], historyCount: 0, hidden: false })
 
 function setup(accountA: Partial<Account> = { nestWithoutAsking: true }) {
-  const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha', ...accountA }), makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/claunes-test/accounts/b1/claude' })]
+  const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha', ...accountA }), makeAccount({ id: 'b1', label: 'Test-Beta', configDir: '/tmp/dozer-test/accounts/b1/claude' })]
   const profiles = [makeProfile({ id: 'p1', name: 'Test-On-Alpha', accountId: 'a1' }), makeProfile({ id: 'pb', name: 'Test-On-Beta', accountId: 'b1' })]
   const spaces = [space(spaceB, 'space-b', 'p1'), space(spaceC, 'space-c', 'pb')]
   const targets: TargetDeps = { spaces: () => spaces, profiles: () => profiles, getAccount: (id) => accounts.find((a) => a.id === id), isDirectory: () => true }
@@ -134,9 +134,9 @@ describe('startLinked (B3, T1, T2)', () => {
     const child = linkedOf(h, s.id)[0]!
     expect(out.isError).toBe(false)
     expect(out.text.startsWith('Started linked session "')).toBe(true)
-    expect(out.text).toBe(`Started linked session "Smoke linked": claunes://session/${child.id}, in space-b. It runs on its own; read it with read_session, or wait for it with wait_for_session if you need its result.`)
+    expect(out.text).toBe(`Started linked session "Smoke linked": dozer://session/${child.id}, in space-b. It runs on its own; read it with read_session, or wait for it with wait_for_session if you need its result.`)
     expect(request).toMatchObject({ autoAllowed: 'account', toolName: NEST_TOOL })
-    expect(child).toMatchObject({ projectPath: spaceB, profileId: 'p1', accountId: 'a1', permissionMode: 'default', title: 'Smoke linked', linkedFromSessionId: s.id, origin: 'claunes' })
+    expect(child).toMatchObject({ projectPath: spaceB, profileId: 'p1', accountId: 'a1', permissionMode: 'default', title: 'Smoke linked', linkedFromSessionId: s.id, origin: 'dozer' })
     expect(child.parentSessionId).toBeUndefined()
     expect(childrenOf(h, s.id)).toHaveLength(0)
     const first = userMessages(h, child.id)[0]!
@@ -364,7 +364,7 @@ describe('storage (B7, T13)', () => {
 
   it('a summary round-trips linkedFromSessionId', () => {
     const repo = makeSessionsRepo(cdb)
-    const base: SessionSummary = { id: 's1', profileId: 'p1', projectPath: '/work/a', title: 'Hello', titleSource: 'first_message', origin: 'claunes', status: 'idle', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-12-15T10:00:00.000Z', endedAt: null, turns: 0 }
+    const base: SessionSummary = { id: 's1', profileId: 'p1', projectPath: '/work/a', title: 'Hello', titleSource: 'first_message', origin: 'dozer', status: 'idle', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-12-15T10:00:00.000Z', endedAt: null, turns: 0 }
     repo.upsert({ ...base, linkedFromSessionId: 'starter-1' })
     repo.upsert({ ...base, id: 's2' })
     expect(repo.get('s1')?.linkedFromSessionId).toBe('starter-1')

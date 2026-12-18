@@ -2,16 +2,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { makeSessionsRepo } from '../src/main/db/repositories'
 import { interruptStaleSessions, SqliteSessionRepository } from '../src/main/sessions/sqliteRepository'
 import { summary } from './overviewHelpers'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-overview-'))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-overview-'))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()
@@ -34,7 +34,7 @@ describe('SqliteSessionRepository', () => {
   it('survives a new repository over the same database file (a restart)', () => {
     new SqliteSessionRepository(makeSessionsRepo(cdb)).upsert(summary({ id: 'persist', title: 'Kept' }))
     cdb.close()
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     expect(new SqliteSessionRepository(makeSessionsRepo(cdb)).get('persist')?.title).toBe('Kept')
   })
 })
@@ -57,7 +57,7 @@ describe('interruptStaleSessions (startup rule, decision 22)', () => {
     expect(interruptStaleSessions(repo)).toEqual([])
   })
 
-  it('also covers sessions from outside Claunes that were somehow left busy', () => {
+  it('also covers sessions from outside Dozer that were somehow left busy', () => {
     const repo = makeSessionsRepo(cdb)
     repo.upsert(summary({ id: 'x', origin: 'external', status: 'working' }))
     expect(interruptStaleSessions(repo)).toEqual(['x'])

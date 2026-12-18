@@ -13,7 +13,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 const prompts = (buffer: string): number => buffer.split(PROMPT_MARKER).length - 1
 
 function start(shell: '/bin/zsh' | '/bin/bash', rc: Record<string, string>, provider: 'codex' | 'claude', executables: Record<string, string> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-codex-real-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-codex-real-'))
   const home = join(dir, 'home')
   const project = join(dir, 'proj')
   const configDir = join(dir, 'accounts', 'a1', provider)
@@ -68,7 +68,7 @@ async function ready(service: TerminalService): Promise<void> {
 }
 
 /** Decision 697: a Codex terminal's CLAUDE_CONFIG_DIR, a path under /dev/null that no `claude` can write to or fall back from. */
-const NO_CLAUDE_DIR = '/dev/null/claunes-codex-terminal'
+const NO_CLAUDE_DIR = '/dev/null/dozer-codex-terminal'
 const LEAKS = 'export OPENAI_API_KEY=leak-1234\nexport OPENAI_BASE_URL=https://leak.example\nexport CODEX_HOME=/tmp/not-the-account\nexport CODEX_API_KEY=leak-cx\nexport CLAUDE_CONFIG_DIR=/tmp/other\n'
 const PROBE = 'echo "key=[$OPENAI_API_KEY] base=[$OPENAI_BASE_URL] cx=[$CODEX_API_KEY] claude=[$CLAUDE_CONFIG_DIR]"; echo "home=$CODEX_HOME"'
 
@@ -149,7 +149,7 @@ describe.skipIf(process.platform === 'win32')('claude in a Codex terminal is blo
   for (const shell of ['/bin/zsh', '/bin/bash'] as const) {
     for (const variant of ['alias', 'path'] as const) {
       it(`${shell.slice(5)}: with an rc ${variant} for claude it prints the message, returns 1 and runs nothing`, async () => {
-        const marker = join(mkdtempSync(join(tmpdir(), 'claunes-codex-marker-')), 'claude-ran')
+        const marker = join(mkdtempSync(join(tmpdir(), 'dozer-codex-marker-')), 'claude-ran')
         const v = CLAUDE_VARIANTS(marker)
         const rcName = shell === '/bin/zsh' ? '.zshrc' : '.bash_profile'
         const { service } = start(shell, { [rcName]: v[variant].rc.alias }, 'codex', v[variant].bin)
@@ -176,7 +176,7 @@ describe.skipIf(process.platform === 'win32')('claude in a Codex terminal is blo
 describe.skipIf(process.platform === 'win32')('claude in a Claude terminal stays as it is', () => {
   for (const shell of ['/bin/zsh', '/bin/bash'] as const) {
     it(`${shell.slice(5)}: the rc alias still runs, and no message appears`, async () => {
-      const marker = join(mkdtempSync(join(tmpdir(), 'claunes-claude-marker-')), 'claude-ran')
+      const marker = join(mkdtempSync(join(tmpdir(), 'dozer-claude-marker-')), 'claude-ran')
       const rcName = shell === '/bin/zsh' ? '.zshrc' : '.bash_profile'
       const { service } = start(shell, { [rcName]: `alias claude='touch ${marker}'\n` }, 'claude')
       try {
@@ -191,7 +191,7 @@ describe.skipIf(process.platform === 'win32')('claude in a Claude terminal stays
     }, 60_000)
 
     it(`${shell.slice(5)}: a claude on the PATH still runs`, async () => {
-      const marker = join(mkdtempSync(join(tmpdir(), 'claunes-claude-marker-')), 'claude-ran')
+      const marker = join(mkdtempSync(join(tmpdir(), 'dozer-claude-marker-')), 'claude-ran')
       const rcName = shell === '/bin/zsh' ? '.zshrc' : '.bash_profile'
       const { service } = start(shell, { [rcName]: 'export PATH=$HOME/bin:$PATH\n' }, 'claude', { 'bin/claude': `#!/bin/sh\ntouch ${marker}\n` })
       try {
@@ -211,7 +211,7 @@ describe.skipIf(process.platform === 'win32')('a Codex terminal cannot point cla
   const stub = (marker: string): string => `#!/bin/sh\nprintf '%s' "$CLAUDE_CONFIG_DIR" > ${marker}\n`
   for (const shell of ['/bin/zsh', '/bin/bash'] as const) {
     it(`${shell.slice(5)}: after an rc file exporting CLAUDE_CONFIG_DIR=$HOME/.claude it is the /dev/null value, also for command claude, also after a manual export`, async () => {
-      const marker = join(mkdtempSync(join(tmpdir(), 'claunes-codex-cfg-')), 'seen')
+      const marker = join(mkdtempSync(join(tmpdir(), 'dozer-codex-cfg-')), 'seen')
       const rcName = shell === '/bin/zsh' ? '.zshrc' : '.bash_profile'
       const { service } = start(shell, { [rcName]: 'export CLAUDE_CONFIG_DIR=$HOME/.claude\nexport PATH=$HOME/bin:$PATH\n' }, 'codex', { 'bin/claude': stub(marker) })
       try {
@@ -230,7 +230,7 @@ describe.skipIf(process.platform === 'win32')('a Codex terminal cannot point cla
     }, 60_000)
 
     it(`${shell.slice(5)}: a Claude terminal keeps its account dir for claude`, async () => {
-      const marker = join(mkdtempSync(join(tmpdir(), 'claunes-claude-cfg-')), 'seen')
+      const marker = join(mkdtempSync(join(tmpdir(), 'dozer-claude-cfg-')), 'seen')
       const rcName = shell === '/bin/zsh' ? '.zshrc' : '.bash_profile'
       const { service, configDir } = start(shell, { [rcName]: 'export PATH=$HOME/bin:$PATH\n' }, 'claude', { 'bin/claude': stub(marker) })
       try {
@@ -251,7 +251,7 @@ describe.skipIf(process.platform === 'win32')('a Codex terminal prints no shell 
     for (const withAlias of [false, true]) {
       it(`${shell.slice(5)}: ${withAlias ? 'with an rc alias for claude' : 'without any claude alias'}, no "write error" at start or across three prompts, claude still blocked`, async () => {
         const rcName = shell === '/bin/zsh' ? '.zshrc' : '.bash_profile'
-        const marker = join(mkdtempSync(join(tmpdir(), 'claunes-codex-we-')), 'claude-ran')
+        const marker = join(mkdtempSync(join(tmpdir(), 'dozer-codex-we-')), 'claude-ran')
         const { service } = start(shell, withAlias ? { [rcName]: `alias claude='touch ${marker}'\n` } : {}, 'codex')
         try {
           await ready(service)

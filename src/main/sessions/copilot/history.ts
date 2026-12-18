@@ -5,7 +5,7 @@ import { translateCopilotEvent, type CopilotEvent } from './translate'
 
 /**
  * Slice 74b, B8 (P13): the earlier conversation of a reopened Copilot session, rebuilt from the events `getEvents()` answers after
- * `resumeSession`. Pure. Copilot's own record is the source; Claunes keeps no copy of the conversation.
+ * `resumeSession`. Pure. Copilot's own record is the source; Dozer keeps no copy of the conversation.
  */
 export const OLDER_NOTICE = 'Older messages of this Copilot session are not shown.'
 export const HISTORY_EVENTS = 300

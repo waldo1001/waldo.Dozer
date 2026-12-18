@@ -36,7 +36,7 @@ function assertDirectory(path: string): void {
 export function registerSessions(): void {
   registerGroup('sessions', {
     list: async () => sessionManager().list(),
-    // Slice 127a (decisions 1491, 1498): a host's open Claunes sessions for the Remote section of another Mac.
+    // Slice 127a (decisions 1491, 1498): a host's open Dozer sessions for the Remote section of another Mac.
     listOpen: async () => openSessions(sessionManager().list()),
     start: async (request) => {
       const parsed = parseNewSessionRequest(request, isGrantedPath)
@@ -110,7 +110,7 @@ export function registerSessions(): void {
     },
     // Slice 45c: a chat has no folder to remember and no profile, so `recordStart` is not called.
     continueChatOnAccount: async (id, accountId) => sessionManager().continueChatOnAccount(parseId(id), parseId(accountId, 'account id')),
-    // Slice 152c (C6): the Claunes Assistant: its account and its one open chat.
+    // Slice 152c (C6): the Dozer Assistant: its account and its one open chat.
     assistantStatus: async () => assistantService().status(),
     setAssistantAccount: async (accountId) => assistantService().setAccount(parseId(accountId, 'account id')),
     openAssistant: async (request) => assistantService().open(parseOpenAssistantRequest(request)),
@@ -147,7 +147,7 @@ export function registerSessions(): void {
             throw error
           }
         },
-        refusedRoots: () => refusedRoots({ accounts: () => getProfileStore().listAccounts(), home: homedir(), claunesHome: paths.home(), fs: nodeFs })
+        refusedRoots: () => refusedRoots({ accounts: () => getProfileStore().listAccounts(), home: homedir(), dozerHome: paths.home(), fs: nodeFs })
       }),
     // Slice 122e (B5.2): local to this Mac; the bytes go with the call, nothing is granted.
     pickFilesByValue: async () => pickByValue({ showOpenDialog: (options) => dialog.showOpenDialog(options) }),

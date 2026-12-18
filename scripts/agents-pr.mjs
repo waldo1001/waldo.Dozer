@@ -36,7 +36,7 @@ const PROVIDERS = {
       'https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md'
     ],
     tripwire: true,
-    checklist: ['On a test copy (scripts/build-app-copy.sh, scratch CLAUNES_HOME, Test-* profile): one turn, an approval card, Stop, a resume after a restart, the / menu, the usage meter.']
+    checklist: ['On a test copy (scripts/build-app-copy.sh, scratch DOZER_HOME, Test-* profile): one turn, an approval card, Stop, a resume after a restart, the / menu, the usage meter.']
   },
   codex: {
     label: 'Codex',
@@ -166,7 +166,7 @@ function open(flags) {
     return true
   }
 
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-agents-pr-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-pr-'))
   try {
     const bodyFile = join(dir, 'body.md')
     writeFileSync(bodyFile, body)

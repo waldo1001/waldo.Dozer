@@ -2,15 +2,15 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Account } from '../../shared/contracts'
-import { claunesHome } from '../platform/paths'
+import { dozerHome } from '../platform/paths'
 import type { CopilotAccountClient } from './connection'
 
 /**
- * Slice 70, B6.2: the built-in fake of `CLAUNES_FAKE_COPILOT=1` for smoke runs. It answers the client methods of a check, a login and a
+ * Slice 70, B6.2: the built-in fake of `DOZER_FAKE_COPILOT=1` for smoke runs. It answers the client methods of a check, a login and a
  * logout with no runtime, no browser and no port. The logged-in set lives in memory for the life of the app and writes no file.
  */
 export function createDevFakeCopilot(options: { loginMs?: number; env?: NodeJS.ProcessEnv } = {}): { open(account: Account): CopilotAccountClient } {
-  const loginMs = options.loginMs ?? Number(process.env['CLAUNES_FAKE_COPILOT_LOGIN_MS'] ?? 1500)
+  const loginMs = options.loginMs ?? Number(process.env['DOZER_FAKE_COPILOT_LOGIN_MS'] ?? 1500)
   const loggedIn = new Set<string>()
 
   function open(account: Account): CopilotAccountClient {
@@ -120,10 +120,10 @@ const STEP_MS = 700
  * The scripted session of the dev fake (slice 74a, B13.2): replies `Fake Copilot reply to: <first 60 characters>`, and a message with a
  * keyword asks the handlers of the session config: `approve-command` a shell request for `echo fake`, `write-file` a write for
  * `<folder>/fake.txt`, `ask-question` a question with two choices, `plan-please` an exit-plan request, `count-live` streams three lines of
- * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b), `list-tools` names the tools of the config, `call-read <link>` and `call-start` call `read_session` and `start_session` through them (slice 83a), `call-start-linked <space>` and `call-list-spaces` call `start_session` with a space and `list_spaces` (slice 175b), `call-send <link> <text>` and `call-list` call `send_to_session` and `list_sessions` (slice 121b), `make-picture` an image generation call with the PNG inline and `echo-attachment` the asset of an attached picture (slice 85a). Nothing runs and no file is written but its own memory. Its events are kept in `<CLAUNES_HOME>/fake-copilot/<account id>.json` for resume.
+ * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b), `list-tools` names the tools of the config, `call-read <link>` and `call-start` call `read_session` and `start_session` through them (slice 83a), `call-start-linked <space>` and `call-list-spaces` call `start_session` with a space and `list_spaces` (slice 175b), `call-send <link> <text>` and `call-list` call `send_to_session` and `list_sessions` (slice 121b), `make-picture` an image generation call with the PNG inline and `echo-attachment` the asset of an attached picture (slice 85a). Nothing runs and no file is written but its own memory. Its events are kept in `<DOZER_HOME>/fake-copilot/<account id>.json` for resume.
  */
 function createFakeSession(account: Account, config: Record<string, unknown>, env: NodeJS.ProcessEnv | undefined, resumeId?: string): unknown {
-  const memoryFile = join(claunesHome(env), 'fake-copilot', `${account.id}.json`)
+  const memoryFile = join(dozerHome(env), 'fake-copilot', `${account.id}.json`)
   const readMemory = (): Record<string, FakeEvent[]> => {
     try {
       return existsSync(memoryFile) ? (JSON.parse(readFileSync(memoryFile, 'utf8')) as Record<string, FakeEvent[]>) : {}
@@ -189,7 +189,7 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
 
   async function turn(prompt: string, steered: boolean, displayPrompt?: string): Promise<void> {
     // Slice 84a (B7.1): a first message that carries an earlier conversation is answered with its size; the user's own text is what is shown and echoed.
-    const carried = prompt.startsWith('<claunes-handover>')
+    const carried = prompt.startsWith('<dozer-handover>')
     const shown = displayPrompt ?? prompt
     const text = carried ? `Fake Copilot reply with the earlier conversation (${prompt.length} characters) to: ${shown.slice(0, 60)}` : `Fake Copilot reply to: ${prompt.slice(0, 60)}`
     const id = `fake-m${++counter}`
@@ -366,7 +366,7 @@ function fakeSkills(config: Record<string, unknown>): unknown[] {
 }
 
 /**
- * Slice 82b (B6.2): what the session was created or resumed with, for the smoke: `<CLAUNES_HOME>/fake-copilot/setup-<account id>.json` with the
+ * Slice 82b (B6.2): what the session was created or resumed with, for the smoke: `<DOZER_HOME>/fake-copilot/setup-<account id>.json` with the
  * server names and types, the size of the instructions and the skill folders. No env, no header and no instruction text. Best effort.
  */
 function writeSetupFile(account: Account, config: Record<string, unknown>, env: NodeJS.ProcessEnv | undefined): void {
@@ -374,7 +374,7 @@ function writeSetupFile(account: Account, config: Record<string, unknown>, env: 
     const servers = isRecord(config['mcpServers']) ? Object.entries(config['mcpServers']).map(([name, server]) => ({ name, type: isRecord(server) ? String(server['type'] ?? '') : '' })) : []
     const message = config['systemMessage']
     const content = isRecord(message) && typeof message['content'] === 'string' ? message['content'] : null
-    const file = join(claunesHome(env), 'fake-copilot', `setup-${account.id}.json`)
+    const file = join(dozerHome(env), 'fake-copilot', `setup-${account.id}.json`)
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, JSON.stringify({ mcpServers: servers, ...(content !== null ? { systemMessageBytes: Buffer.byteLength(content) } : {}), skillDirectories: Array.isArray(config['skillDirectories']) ? config['skillDirectories'] : [] }))
   } catch {

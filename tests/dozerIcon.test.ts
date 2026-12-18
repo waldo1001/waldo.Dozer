@@ -2,8 +2,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// Slice 190d: the Dozer logo in resources/dozer/, built by scripts/build-dozer-icons.sh. The C of resources/ stays until 190e.
-const DIR = join(__dirname, '..', 'resources', 'dozer')
+// Slice 190d: the Dozer logo; since slice 190e it sits in resources/ itself (the folder resources/dozer/ and its build script are gone).
+const DIR = join(__dirname, '..', 'resources')
 
 const D_PATHS = [
   '<path stroke="#d97757" d="M434 282 H512 A230 230 0 0 1 740.7 488"/>',

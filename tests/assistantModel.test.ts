@@ -21,7 +21,7 @@ const accounts: Account[] = [claude, claude2, codex, copilot, gone]
 const auth: Record<string, AccountStatus> = {}
 
 const chat = (id: string, over: Partial<SessionSummary> = {}): SessionSummary =>
-  ({ id, profileId: '', accountId: 'c1', projectPath: FOLDER, title: id, titleSource: 'manual', origin: 'claunes', status: 'idle', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-11-01T10:00:00.000Z', endedAt: null, turns: 1, ...over }) as SessionSummary
+  ({ id, profileId: '', accountId: 'c1', projectPath: FOLDER, title: id, titleSource: 'manual', origin: 'dozer', status: 'idle', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-11-01T10:00:00.000Z', endedAt: null, turns: 1, ...over }) as SessionSummary
 
 describe('assistantAccounts (E4)', () => {
   it('leaves out Codex, Copilot and deleted accounts and marks one that needs a login', () => {
@@ -79,8 +79,8 @@ describe('archiveFolderLabel and chatsOf (E5, E7)', () => {
 })
 
 describe('the row and the header (E5, E6)', () => {
-  it('the row text is Claunes Assistant whatever the stored title', () => {
-    expect(chatRowTitle(chat('a1', { assistant: true, title: 'Something else' }))).toBe('Claunes Assistant')
+  it('the row text is Dozer Assistant whatever the stored title', () => {
+    expect(chatRowTitle(chat('a1', { assistant: true, title: 'Something else' }))).toBe('Dozer Assistant')
     expect(chatRowTitle(chat('c1', { title: 'My chat' }))).toBe('My chat')
     expect(chatRowTitle(chat('c1', { title: '' }))).toBe('Untitled')
   })

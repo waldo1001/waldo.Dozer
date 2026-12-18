@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import type { ClaunesEvents } from '../src/shared/contracts'
+import type { DozerEvents } from '../src/shared/contracts'
 import { resultSuccess, systemInit } from './fakes/fakeSdk'
 import { createHarness, flush, makeProfile } from './fakes/sessionsHarness'
 
@@ -135,7 +135,7 @@ describe('panel connectors', () => {
 })
 
 describe('panel tasks', () => {
-  const tasksEvents = (h: { emitted: { event: keyof ClaunesEvents }[] }): number => h.emitted.filter((e) => e.event === 'session:tasks').length
+  const tasksEvents = (h: { emitted: { event: keyof DozerEvents }[] }): number => h.emitted.filter((e) => e.event === 'session:tasks').length
 
   it('the manager feeds the tracker before translate: panelTasks lists the task, the chat log is untouched', async () => {
     const h = await started()
@@ -156,7 +156,7 @@ describe('panel tasks', () => {
     expect(tasksEvents(h)).toBe(1)
     await vi.advanceTimersByTimeAsync(500)
     expect(tasksEvents(h)).toBe(2)
-    const last = h.emitted.filter((e) => e.event === 'session:tasks').at(-1)!.payload as ClaunesEvents['session:tasks']
+    const last = h.emitted.filter((e) => e.event === 'session:tasks').at(-1)!.payload as DozerEvents['session:tasks']
     expect(last.sessionId).toBe(h.id)
     expect(last.tasks[0]).toMatchObject({ description: 'step 9' })
     await vi.advanceTimersByTimeAsync(2000)

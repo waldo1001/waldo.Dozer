@@ -164,7 +164,7 @@ describe('stage on darwin', () => {
 })
 
 describe('the Recycle Bin guard (B12)', () => {
-  const updates = 'C:\\Users\\a\\.claunes\\updates'
+  const updates = 'C:\\Users\\a\\.dozer\\updates'
   const root = 'C:\\Windows'
   it('builds the DeleteDirectory command for a version folder or a download folder directly inside the updates folder', () => {
     const c = recycleInUpdatesCommand(updates, `${updates}\\0.7.2`, root)
@@ -174,15 +174,15 @@ describe('the Recycle Bin guard (B12)', () => {
     expect(() => recycleInUpdatesCommand(updates, `${updates}\\.download-0a1b2c`, root)).not.toThrow()
   })
   it("doubles quotes in the updates folder's own path (also U+2019)", () => {
-    const dir = "C:\\Users\\o'a\u2019b\\.claunes\\updates"
-    expect(recycleInUpdatesCommand(dir, `${dir}\\1.0.0`, root).args[3]).toContain("DeleteDirectory('C:\\Users\\o''a\u2019\u2019b\\.claunes\\updates\\1.0.0'")
+    const dir = "C:\\Users\\o'a\u2019b\\.dozer\\updates"
+    expect(recycleInUpdatesCommand(dir, `${dir}\\1.0.0`, root).args[3]).toContain("DeleteDirectory('C:\\Users\\o''a\u2019\u2019b\\.dozer\\updates\\1.0.0'")
   })
   it('is case-insensitive about the updates folder', () => {
-    expect(() => recycleInUpdatesCommand(updates, 'c:\\users\\A\\.CLAUNES\\Updates\\0.7.2', root)).not.toThrow()
+    expect(() => recycleInUpdatesCommand(updates, 'c:\\users\\A\\.DOZER\\Updates\\0.7.2', root)).not.toThrow()
   })
   it('refuses the folder itself, a sibling, another drive, a relative path, ".." and what Win32 would normalise to the folder or a lookalike', () => {
     const bad = [
-      updates, `${updates}\\`, `${updates}2\\x`, 'C:\\Users\\a\\.claunes\\x', 'D:\\Users\\a\\.claunes\\updates\\0.7.2', 'updates\\0.7.2',
+      updates, `${updates}\\`, `${updates}2\\x`, 'C:\\Users\\a\\.dozer\\x', 'D:\\Users\\a\\.dozer\\updates\\0.7.2', 'updates\\0.7.2',
       `${updates}\\..\\x`, `${updates}\\0.7.2\\..\\..`,
       `${updates}\\...`, `${updates}\\ `, `${updates}\\x.`, `${updates}\\.`, `${updates}\\0.7.2\\sub`, `${updates}\\0.7.2\\`, `${updates}\\0.7`, `${updates}\\0.7.2.1`,
       `${updates}\\v0.7.2`, `${updates}\\state.json`, `${updates}\\.download-xyz123`, `${updates}\\.download-0a1b2`, `${updates}\\last-result.json`

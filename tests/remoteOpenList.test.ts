@@ -4,7 +4,7 @@ import { MAX_OPEN_ROWS } from '../src/shared/remote'
 import { summary } from './overviewHelpers'
 
 describe('openSessions (127a, P2, P9)', () => {
-  it('keeps only Claunes sessions that are not done: needs-me first in needsMeList order, then working, then the rest by newest activity', () => {
+  it('keeps only Dozer sessions that are not done: needs-me first in needsMeList order, then working, then the rest by newest activity', () => {
     const { sessions, more } = openSessions([
       summary({ id: 'import', origin: 'import', status: 'waiting', needsMeSince: '2026-11-05T09:00:00.000Z' }),
       summary({ id: 'done', status: 'done', endedAt: '2026-11-05T20:00:00.000Z' }),

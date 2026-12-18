@@ -24,7 +24,7 @@ describe('buildTree', () => {
     expect(tree[1]!.projects[0]!.sessions.map((s) => s.id)).toEqual(['d'])
   })
 
-  it('hides done sessions and projects that end up empty, and sessions from outside Claunes (decisions 27, 28)', () => {
+  it('hides done sessions and projects that end up empty, and sessions from outside Dozer (decisions 27, 28)', () => {
     const tree = buildTree(
       [
         summary({ id: 'a', status: 'done', projectPath: '/w/alpha' }),

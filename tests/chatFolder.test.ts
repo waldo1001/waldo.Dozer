@@ -9,11 +9,11 @@ import { isChatPath } from '../src/shared/chat'
 /** Slice 45a, B1 and B2 (decision 337, P17): one folder for all chats, and the one rule that says what a chat is. */
 
 describe('chatFolder (B1)', () => {
-  it('creates <CLAUNES_HOME>/chat-cwd with mode 0700 and returns its real path', () => {
-    const real = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-chatfolder-')))
-    const link = join(mkdtempSync(join(tmpdir(), 'claunes-chatfolder-link-')), 'home')
+  it('creates <DOZER_HOME>/chat-cwd with mode 0700 and returns its real path', () => {
+    const real = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-chatfolder-')))
+    const link = join(mkdtempSync(join(tmpdir(), 'dozer-chatfolder-link-')), 'home')
     symlinkSync(real, link) // the CLI writes the REAL path into transcripts, so the folder must be its realpath, not the symlink
-    const env = { CLAUNES_HOME: link }
+    const env = { DOZER_HOME: link }
     const folder = chatFolder(env)
     expect(paths.chatCwd(env)).toBe(join(link, 'chat-cwd'))
     expect(folder).toBe(join(real, 'chat-cwd'))
@@ -22,14 +22,14 @@ describe('chatFolder (B1)', () => {
   })
 
   it('answers the same folder again, and a different one for another home', () => {
-    const a = { CLAUNES_HOME: realpathSync(mkdtempSync(join(tmpdir(), 'claunes-chatfolder-a-'))) }
-    const b = { CLAUNES_HOME: realpathSync(mkdtempSync(join(tmpdir(), 'claunes-chatfolder-b-'))) }
+    const a = { DOZER_HOME: realpathSync(mkdtempSync(join(tmpdir(), 'dozer-chatfolder-a-'))) }
+    const b = { DOZER_HOME: realpathSync(mkdtempSync(join(tmpdir(), 'dozer-chatfolder-b-'))) }
     expect(chatFolder(a)).toBe(chatFolder(a))
     expect(chatFolder(a)).not.toBe(chatFolder(b))
   })
 
   it('makes the folder again when it was removed after the first answer', () => {
-    const env = { CLAUNES_HOME: realpathSync(mkdtempSync(join(tmpdir(), 'claunes-chatfolder-gone-'))) }
+    const env = { DOZER_HOME: realpathSync(mkdtempSync(join(tmpdir(), 'dozer-chatfolder-gone-'))) }
     const folder = chatFolder(env)
     rmSync(folder, { recursive: true })
     expect(chatFolder(env)).toBe(folder)

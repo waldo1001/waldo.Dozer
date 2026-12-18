@@ -640,7 +640,7 @@ export async function runSessionChecks(ctx: SessionContext): Promise<void> {
   } finally {
     await signOut.signOutOnce('the finally block')
     await s.server.stop().catch(() => undefined)
-    console.log('Paste the lines above into the Claunes session, or send the file.')
+    console.log('Paste the lines above into the Dozer session, or send the file.')
   }
 }
 

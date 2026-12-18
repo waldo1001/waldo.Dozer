@@ -9,7 +9,7 @@ import { dismissBanner, helpStatus, recordRun } from '../src/main/help/versions'
 let dir: string
 let file: string
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-help-versions-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-help-versions-'))
   file = join(dir, 'versions.json')
 })
 afterEach(() => {
@@ -65,7 +65,7 @@ describe('helpStatus (B7)', () => {
 
   it('banner is false in a test copy', () => {
     set({ current: '1.3.0', previous: '1.2.0', bannerSeen: null })
-    expect(helpStatus(file, { CLAUNES_TEST_COPY: '1' }).banner).toBe(false)
+    expect(helpStatus(file, { DOZER_TEST_COPY: '1' }).banner).toBe(false)
   })
 
   it('banner is false after dismissBanner, which sets bannerSeen to current', () => {

@@ -1,10 +1,11 @@
-import { ACCOUNT_PROVIDERS, type AccountId, type AccountProvider, type ClaunesApi, type McpServerOption } from '../../shared/contracts'
+import { ACCOUNT_PROVIDERS, type AccountId, type AccountProvider, type DozerApi, type McpServerOption } from '../../shared/contracts'
 import type { AuthService } from '../auth/service'
 import { validateLoginCode } from '../auth/login'
 import { labelFor, normalizeBaseUrl, validateLocalEndpoint } from '../local/endpoint'
 import { LOCAL_COMPACT_ENV } from '../local/env'
 import { listLocalModels, type OllamaDeps } from '../local/ollamaApi'
 import { deleteAccount } from './delete'
+import type { LegacyOption } from '../platform/legacyPath'
 import { ProfileError, type ProfileStore } from './store'
 
 export interface AccountsApiDeps {
@@ -16,6 +17,8 @@ export interface AccountsApiDeps {
   trash: (path: string) => Promise<void>
   mcpServers: () => McpServerOption[]
   env?: NodeJS.ProcessEnv
+  /** Slice 190e (P1): the old and the new data folder, so an account that still stores `~/.claunes/...` is deleted where its folder really is. */
+  legacy?: LegacyOption
   /** Slice 186a: the calls to the Ollama server; tests give a short timeout. Defaults to the real `fetch` with 5 seconds. */
   ollama?: OllamaDeps
 }
@@ -64,7 +67,7 @@ function parseServer(input: unknown): { baseUrl: string; token: string } {
 }
 
 /** The handlers of `api.accounts` (decision 62), free of Electron so tests can drive them. */
-export function createAccountsApi(deps: AccountsApiDeps): ClaunesApi['accounts'] {
+export function createAccountsApi(deps: AccountsApiDeps): DozerApi['accounts'] {
   const { store } = deps
   return {
     list: async () => store.listAccounts(),
@@ -79,7 +82,7 @@ export function createAccountsApi(deps: AccountsApiDeps): ClaunesApi['accounts']
       if (typeof toolName !== 'string') throw new ProfileError('Invalid tool name')
       return store.removeAlwaysAllowedTool(parseId(id), toolName)
     },
-    delete: async (id) => deleteAccount(parseId(id), { store, isBusy: deps.isBusy, trash: deps.trash, env: deps.env }),
+    delete: async (id) => deleteAccount(parseId(id), { store, isBusy: deps.isBusy, trash: deps.trash, env: deps.env, ...(deps.legacy ? { legacy: deps.legacy } : {}) }),
     status: async (id) => deps.auth().status(parseId(id)),
     login: async (id) => deps.auth().login(parseId(id)),
     loginWithCode: async (id) => deps.auth().login(parseId(id), { method: 'device-code' }),

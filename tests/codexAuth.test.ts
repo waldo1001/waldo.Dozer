@@ -11,7 +11,7 @@ import { makeAccount } from './fakes/sessionsHarness'
 const NOW = new Date('2026-11-13T10:00:00.000Z')
 const GO = { account: { type: 'chatgpt', email: 'test-codex@example.com', planType: 'go', workspaceName: null }, userId: null, requiresOpenaiAuth: true }
 
-const codexAccount = (over = {}) => makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex', lastAccountEmail: null, ...over })
+const codexAccount = (over = {}) => makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex', lastAccountEmail: null, ...over })
 
 describe('codexStatusOf (B3.4)', () => {
   const account = { lastAccountEmail: null as string | null }
@@ -140,8 +140,8 @@ describe('the connection (B3.1, B3.2)', () => {
   let home: string
   let env: NodeJS.ProcessEnv
   beforeEach(() => {
-    home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-codex-conn-')))
-    env = { CLAUNES_HOME: home }
+    home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-codex-conn-')))
+    env = { DOZER_HOME: home }
   })
   afterEach(() => rmSync(home, { recursive: true, force: true }))
 

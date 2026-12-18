@@ -48,7 +48,7 @@ export interface CopilotRunnerDeps {
    */
   links?: CopilotLinks
   /**
-   * Slice 85a (B4.3): `<CLAUNES_HOME>/pictures/<account id>`, where Claunes writes the pictures Copilot makes. Optional so a runner without a manager
+   * Slice 85a (B4.3): `<DOZER_HOME>/pictures/<account id>`, where Dozer writes the pictures Copilot makes. Optional so a runner without a manager
    * (tests) shows a picture as `it could not be saved`.
    */
   picturesRoot?: string
@@ -444,7 +444,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
       ...(instruction !== null ? { systemMessage: { mode: 'append', content: base ? `${base}\n\n${instruction}` : instruction } } : {}),
       workingDirectory: deps.folder,
       streaming: true,
-      imageGeneration: { enabled: true, saveToDisk: false }, // slice 85a (B4.1, P1): the SDK leaves it off without this; not persisted, so create and every resume send it. saveToDisk false (decision 963): Claunes keeps its own copy, the runtime saves none and adds no `saved_to` line
+      imageGeneration: { enabled: true, saveToDisk: false }, // slice 85a (B4.1, P1): the SDK leaves it off without this; not persisted, so create and every resume send it. saveToDisk false (decision 963): Dozer keeps its own copy, the runtime saves none and adds no `saved_to` line
       ...(summary.model ? { model: summary.model } : {}),
       ...(summary.effort ? { reasoningEffort: summary.effort } : {}),
       onPermissionRequest: (request: unknown) => onPermission(isObject(request) ? request : {}),
@@ -757,7 +757,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
         if (prompt === '') return false
         const notice = str(r['notice'])
         if (notice !== '') host.notice('info', `Copilot: ${first300(notice)}`)
-        await sendTurn(s, { prompt, displayPrompt: str(r['displayPrompt']) || typed, ...extra, agentMode: agentModeFor(deps.run()) }, under) // the result's mode is ignored: Claunes' mode holds
+        await sendTurn(s, { prompt, displayPrompt: str(r['displayPrompt']) || typed, ...extra, agentMode: agentModeFor(deps.run()) }, under) // the result's mode is ignored: Dozer' mode holds
         return true
       }
       case 'text': {
@@ -804,7 +804,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     const route: Route | null = named ? await classify(s, named, slash !== null) : null
     if (stops !== under) return
     if (named && route?.kind === 'builtin') {
-      // P12: Copilot's own commands never run from Claunes (they can sign out, switch the user or allow everything).
+      // P12: Copilot's own commands never run from Dozer (they can sign out, switch the user or allow everything).
       host.notice('info', builtinRefusedText(named))
       if (!busy) turnResult(true, []) // an idle session's turn ends without an error, the notice says why; a running turn goes on
       return

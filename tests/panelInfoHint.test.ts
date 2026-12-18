@@ -10,7 +10,7 @@ describe('connectorHint (P24)', () => {
     expect(connectorHint(row({ source: 'this account' }), '/cfg/dir', null, false, false)).toEqual({ kind: 'copy-login', text: COPY_LOGIN_PANEL_TEXT })
   })
   it('a needs-auth row from anywhere else shows the literal text', () => {
-    const literal = 'This server asks for a login. Claunes cannot sign in to it yet.'
+    const literal = 'This server asks for a login. Dozer cannot sign in to it yet.'
     expect(connectorHint(row({ source: 'user' }), '/cfg/dir')).toBe(literal)
     expect(connectorHint(row({ source: null }), '/cfg/dir')).toBe(literal)
   })

@@ -127,8 +127,8 @@ export function ThemeCard(): React.JSX.Element {
       setCustomTheme(next.customTheme)
       setAnimations(next.themeAnimations)
     }
-    const off = window.claunes.on('settings:changed', take)
-    void window.claunes.settings
+    const off = window.dozer.on('settings:changed', take)
+    void window.dozer.settings
       .get()
       .then((next) => {
         if (current) take(next)
@@ -143,8 +143,8 @@ export function ThemeCard(): React.JSX.Element {
       media.removeEventListener('change', onMedia)
     }
   }, [])
-  const save = (changes: Parameters<typeof window.claunes.settings.update>[0]): Promise<void> =>
-    window.claunes.settings.update(changes).then(
+  const save = (changes: Parameters<typeof window.dozer.settings.update>[0]): Promise<void> =>
+    window.dozer.settings.update(changes).then(
       (saved) => {
         setTheme(saved.theme)
         setCustomTheme(saved.customTheme)
@@ -164,7 +164,7 @@ export function ThemeCard(): React.JSX.Element {
   }
   const selectAnimations = (on: boolean): void => {
     setAnimationsError(null)
-    window.claunes.settings.update({ themeAnimations: on }).then((saved) => setAnimations(saved.themeAnimations), (e: unknown) => setAnimationsError(message(e)))
+    window.dozer.settings.update({ themeAnimations: on }).then((saved) => setAnimations(saved.themeAnimations), (e: unknown) => setAnimationsError(message(e)))
   }
   const edit = (target: EditTarget): void => setEditing((now) => ({ key: (now?.key ?? 0) + 1, draft: initialDraft(target, customThemes, currentRecipe()) }))
   return (

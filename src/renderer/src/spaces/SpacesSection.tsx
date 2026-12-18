@@ -195,7 +195,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, remo
           {space.done.map((s: SessionSummary) => (
             <button key={s.id} className={`sp-session done${s.id === activeId ? ' selected' : ''}`} onClick={() => select({ kind: 'history', sessionId: s.id })} onContextMenu={(e) => rowMenu.open(e, s)} title={`${s.title || 'Untitled'}`}>
               <span className="sp-session-title">{s.title || 'Untitled'}</span>
-              {historyMarker(s) && <span className="sp-marker" title="From before Claunes or from outside it: opens read-only">history</span>}
+              {historyMarker(s) && <span className="sp-marker" title="From before Dozer or from outside it: opens read-only">history</span>}
               <span className="sp-date">{shortDate(s.endedAt ?? s.startedAt)}</span>
             </button>
           ))}

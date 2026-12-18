@@ -14,10 +14,10 @@ export interface AssistantCardViewProps {
 /** Slice 152e (E8): the Settings card. `Not set` is only shown while no account is stored; picking it is refused (the select snaps back). */
 export function AssistantCardView({ options, accountId, error, onChange }: AssistantCardViewProps): React.JSX.Element {
   return (
-    <section className="card" aria-label="Claunes Assistant">
+    <section className="card" aria-label="Dozer Assistant">
       <div className="card-head">
         <div>
-          <h3>Claunes Assistant</h3>
+          <h3>Dozer Assistant</h3>
           <p className="muted small">{ASSISTANT_CARD_TEXT}</p>
         </div>
       </div>

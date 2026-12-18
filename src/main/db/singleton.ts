@@ -1,9 +1,9 @@
-import { openDatabase, type ClaunesDb } from './database'
+import { openDatabase, type DozerDb } from './database'
 
-let instance: ClaunesDb | undefined
+let instance: DozerDb | undefined
 
-/** Lazy singleton at `paths.database()` (so `CLAUNES_HOME` applies). The first call opens and migrates. */
-export function getDb(): ClaunesDb {
+/** Lazy singleton at `paths.database()` (so `DOZER_HOME` applies). The first call opens and migrates. */
+export function getDb(): DozerDb {
   instance ??= openDatabase()
   return instance
 }

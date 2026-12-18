@@ -83,7 +83,7 @@ export interface ThreadsHandle {
   approve(kind?: 'command' | 'fileChange', extra?: Record<string, unknown>): Promise<unknown>
   /** Sends a `item/tool/requestUserInput` request. */
   ask(questions: Array<Record<string, unknown>>): Promise<unknown>
-  /** Slice 78a: sends a `item/tool/call` (a dynamic tool of Claunes) for the running turn and resolves with what the client answered. */
+  /** Slice 78a: sends a `item/tool/call` (a dynamic tool of Dozer) for the running turn and resolves with what the client answered. */
   toolCall(tool: string, args: unknown): Promise<unknown>
   /** Slice 76a: the params of every `mcpServerStatus/list`. */
   mcpStatusAsks: Array<Record<string, unknown>>

@@ -9,7 +9,7 @@ import { buildUserMessage } from '../src/main/sessions/attachments'
  * attachment checks (slice 07), so these live here.
  */
 
-const dir = mkdtempSync(join(tmpdir(), 'claunes-chat-attach-'))
+const dir = mkdtempSync(join(tmpdir(), 'dozer-chat-attach-'))
 const zip = join(dir, 'archive.zip')
 writeFileSync(zip, Buffer.from('PK\u0003\u0004 not really a zip'))
 // 1x1 PNG

@@ -546,7 +546,7 @@ describe('an inline Codex or Copilot session gets its own pickers (FIX 2, decisi
     expect(h.current(claude.id).provider).toBeUndefined()
     expect(h.summaries(claude.id).every((s) => s.provider === undefined)).toBe(true)
 
-    const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+    const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
     const fake = createFakeCopilotSessions({})
     const c = createHarness([makeProfile({ id: 'pk', name: 'Test-On-Copilot', accountId: 'k1' })], [copilot], { openCopilot: fake.open })
     const cs = await c.manager.start({ profileId: 'pk', projectPath: '/tmp/project' })

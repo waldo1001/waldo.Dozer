@@ -39,9 +39,9 @@ describe('buildSessionEnv on Windows (slice 117a, B1)', () => {
 
 describe('appBundleOf on Windows (B2)', () => {
   it('is the folder of the exe', () => {
-    expect(appBundleOf('C:\\b\\20261126-120000\\win-unpacked\\Claunes Agents.exe', 'win32')).toBe('C:\\b\\20261126-120000\\win-unpacked')
+    expect(appBundleOf('C:\\b\\20261126-120000\\win-unpacked\\Dozer.exe', 'win32')).toBe('C:\\b\\20261126-120000\\win-unpacked')
   })
   it('still cuts at .app on darwin', () => {
-    expect(appBundleOf('/x/Claunes Agents.app/Contents/MacOS/Claunes Agents', 'darwin')).toBe('/x/Claunes Agents.app')
+    expect(appBundleOf('/x/Dozer.app/Contents/MacOS/Dozer', 'darwin')).toBe('/x/Dozer.app')
   })
 })

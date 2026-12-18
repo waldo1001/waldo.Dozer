@@ -7,7 +7,7 @@ import type { CommandRow } from './contracts'
 
 /**
  * Built-in commands the menu does not list (decision 284, P17): internals, commands that only make sense in the terminal, commands
- * that do nothing in the Agent SDK, and commands out of step with Claunes' own UI (`model` and `rename` change only the CLI's state;
+ * that do nothing in the Agent SDK, and commands out of step with Dozer' own UI (`model` and `rename` change only the CLI's state;
  * `clear`, `reset` and `new` start a new session id, see `refusedCommand`). Only rows with `builtin === true` are hidden, and every
  * `__`-prefixed built-in. They still run if typed, except those three. Re-check this list when the SDK moves
  * (docs/SDK-FACTS.md, "Slash commands (slice 42)").
@@ -94,7 +94,7 @@ export function matchCommands(rows: readonly CommandRow[], query: string): Comma
   return ranked.length === 0 ? [] : [{ title: null, rows: ranked.map((r) => r.row) }]
 }
 
-/** B7: `/clear`, `/reset` and `/new` (any case) at the start of a message, as typed; they move to a new session id, which Claunes does not track (decision 275). */
+/** B7: `/clear`, `/reset` and `/new` (any case) at the start of a message, as typed; they move to a new session id, which Dozer does not track (decision 275). */
 export function refusedCommand(text: string): string | null {
   const match = /^\/(?:clear|reset|new)(?=\s|$)/i.exec(text)
   return match ? match[0] : null

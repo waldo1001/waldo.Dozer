@@ -62,11 +62,11 @@ function placeholderProfile(id: string): Profile {
 }
 
 /**
- * Profile -> Project -> Session. Done sessions (decision 27) and sessions from outside Claunes (decision 28) are not
+ * Profile -> Project -> Session. Done sessions (decision 27) and sessions from outside Dozer (decision 28) are not
  * in the live tree; a project disappears when it has no sessions left. Every profile stays, so a new session is one click away.
  */
 export function buildTree(summaries: readonly SessionSummary[], profiles: readonly Profile[]): TreeProfile[] {
-  const visible = summaries.filter((s) => s.origin === 'claunes' && s.status !== 'done')
+  const visible = summaries.filter((s) => s.origin === 'dozer' && s.status !== 'done')
   const known = new Set(profiles.map((p) => p.id))
   const groups: Profile[] = [...profiles]
   for (const s of visible) {

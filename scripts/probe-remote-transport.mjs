@@ -6,18 +6,18 @@
 //                                                                   sends one `hello` frame (B2.4) to a host and prints the reply frame
 //   PROBE_SSH_TARGET=<target> node scripts/probe-remote-transport.mjs
 //                                                                   (waldo, M1) the --local run through ssh, plus two failure forms.
-//                                                                   Uses the user's real ssh and keys, so it refuses inside a Claunes
+//                                                                   Uses the user's real ssh and keys, so it refuses inside a Dozer
 //                                                                   session, a terminal tab of the app or a Claude Code session
-//                                                                   (CLAUNES_AGENTS_SESSION=1 or CLAUDECODE set), exit 2, unless
+//                                                                   (DOZER_SESSION=1 or CLAUDECODE set), exit 2, unless
 //                                                                   PROBE_SSH_BIN names a stand-in for ssh. Run it from a normal Terminal.
 //
 // Prints one JSON line {"probe","ok","facts"}; never a secret, a token or a prompt. Touches no home folder: the only files are in a
-// mkdtemp folder under /tmp (a unix socket path is limited to 103 bytes, so not under os.tmpdir()), removed at the end (the Windows run uses os.tmpdir()/claunes-t1w-* for its known_hosts and missing-binary checks).
+// mkdtemp folder under /tmp (a unix socket path is limited to 103 bytes, so not under os.tmpdir()), removed at the end (the Windows run uses os.tmpdir()/dozer-t1w-* for its known_hosts and missing-binary checks).
 //   On Windows (slice 149a, run by Gunter, M-W1) the ssh mode uses %SystemRoot%\System32\OpenSSH\ssh.exe and the app's env allowlist, and adds
 //   binary, envNames, sshVersion, hostKeyUnknown, missingBinary and quotedCommand to the facts:
-//   PROBE_SSH_TARGET=<target> node scripts/probe-remote-transport.mjs   from a normal PowerShell window (not a Claunes terminal tab: sshRefusal)
+//   PROBE_SSH_TARGET=<target> node scripts/probe-remote-transport.mjs   from a normal PowerShell window (not a Dozer terminal tab: sshRefusal)
 // PROBE_SSH_BIN (default `ssh`) lets a test stand in for ssh; it is not used by the app.
-// The far side runs in its own /tmp/claunes-t1.XXXXXX folder; the cleanup kills every process whose command line holds that folder
+// The far side runs in its own /tmp/dozer-t1.XXXXXX folder; the cleanup kills every process whose command line holds that folder
 // before it removes it, and the server ends itself after SERVER_LIFETIME_S seconds if the cleanup never ran (a dropped connection).
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -105,7 +105,7 @@ async function runThrough(command, args, env) {
 }
 
 async function local() {
-  const dir = mkdtempSync('/tmp/claunes-t1-')
+  const dir = mkdtempSync('/tmp/dozer-t1-')
   const socket = join(dir, 's')
   const server = await startEcho(socket)
   try {
@@ -158,13 +158,13 @@ async function hello(socket, appVersion, testCopy) {
 
 /** Seconds after which the far-side server cleans up by itself. */
 export const SERVER_LIFETIME_S = 180
-const DIR_PATTERN = /^\/tmp\/claunes-t1\.[A-Za-z0-9]+$/
+const DIR_PATTERN = /^\/tmp\/dozer-t1\.[A-Za-z0-9]+$/
 
 /** A regex for `pkill -f` that matches the folder in other processes' command lines but not in the command that holds it (`[/]`). */
 const killPattern = (dir) => `[/]${dir.slice(1).replace(/\./g, '[.]')}/`
 
 /** The far-side echo server: one connection (the fifo loop) in a mktemp folder, with a watchdog that kills it and removes the folder. */
-export const SERVER_COMMAND = `D=$(mktemp -d /tmp/claunes-t1.XXXXXX); echo "$D"; mkfifo "$D/f"; ( sleep ${SERVER_LIFETIME_S}; pkill -f "[/]tmp/claunes-t1[.]\${D##*.}/"; rm -r "$D" ) >/dev/null 2>&1 & echo $! > "$D/w"; cat "$D/f" | nc -lU "$D/s" > "$D/f"`
+export const SERVER_COMMAND = `D=$(mktemp -d /tmp/dozer-t1.XXXXXX); echo "$D"; mkfifo "$D/f"; ( sleep ${SERVER_LIFETIME_S}; pkill -f "[/]tmp/dozer-t1[.]\${D##*.}/"; rm -r "$D" ) >/dev/null 2>&1 & echo $! > "$D/w"; cat "$D/f" | nc -lU "$D/s" > "$D/f"`
 
 /** The far-side cleanup of a folder the server made: kills its processes (server loop and client), then removes it. Throws for any other path. */
 export function cleanupCommand(dir) {
@@ -177,9 +177,9 @@ export function cleanupCommand(dir) {
 /** The reason this probe must not run the ssh mode here, or null: it uses the user's real ssh, so not inside a session (like `refuseInSession`). */
 export function sshRefusal(env) {
   if (env.PROBE_SSH_BIN) return null
-  const marked = ['CLAUNES_AGENTS_SESSION', 'CLAUDECODE'].filter((n) => (n === 'CLAUDECODE' ? env[n] !== undefined && env[n] !== '' : env[n] === '1'))
+  const marked = ['DOZER_SESSION', 'CLAUDECODE'].filter((n) => (n === 'CLAUDECODE' ? env[n] !== undefined && env[n] !== '' : env[n] === '1'))
   if (marked.length === 0) return null
-  return `refusing: ${marked.join(' and ')} is set (this runs inside a Claunes session, a terminal tab of the app or a Claude Code session). Run this probe from a normal Terminal window, by waldo.`
+  return `refusing: ${marked.join(' and ')} is set (this runs inside a Dozer session, a terminal tab of the app or a Claude Code session). Run this probe from a normal Terminal window, by waldo.`
 }
 
 /** The names the app lets through to ssh on Windows, besides HOME, USER, SSH_AUTH_SOCK, LANG and PATH (slice 149a; kept equal to src/main/remote/ssh.ts). */
@@ -238,7 +238,7 @@ async function viaSsh(target) {
     Object.assign(facts, run)
     ok = run.bytesEqual && run.framesOk
     // Failure forms: an unknown host name, and a socket path that does not exist.
-    const unknown = await runFailure(ssh, [...SSH_OPTIONS, 'claunes-probe-unknown-host.invalid', 'exec nc -U "/nonexistent/host.sock"'], sshEnv)
+    const unknown = await runFailure(ssh, [...SSH_OPTIONS, 'dozer-probe-unknown-host.invalid', 'exec nc -U "/nonexistent/host.sock"'], sshEnv)
     const missing = await runFailure(ssh, [...SSH_OPTIONS, target, `exec nc -U "${dir}/missing.sock"`], sshEnv)
     Object.assign(facts, { unknownHost: unknown, missingSocket: missing })
     if (windows) Object.assign(facts, await windowsFacts(ssh, sshEnv, target, run))
@@ -252,7 +252,7 @@ async function viaSsh(target) {
 
 /** The extra facts of the Windows run (slice 149a A3). */
 async function windowsFacts(ssh, sshEnv, target, run) {
-  const tmp = mkdtempSync(join(os.tmpdir(), 'claunes-t1w-'))
+  const tmp = mkdtempSync(join(os.tmpdir(), 'dozer-t1w-'))
   try {
     const version = await runFailure(ssh, ['-V'], sshEnv)
     const known = join(tmp, 'known_hosts')
@@ -291,7 +291,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     }
     ok = await viaSsh(process.env.PROBE_SSH_TARGET)
   } else {
-    console.error('usage: probe-remote-transport.mjs --local | --hello <socket> <appVersion> <testCopy 0|1> | PROBE_SSH_TARGET=<target> probe-remote-transport.mjs (Windows: from a normal PowerShell window, not a Claunes terminal tab)')
+    console.error('usage: probe-remote-transport.mjs --local | --hello <socket> <appVersion> <testCopy 0|1> | PROBE_SSH_TARGET=<target> probe-remote-transport.mjs (Windows: from a normal PowerShell window, not a Dozer terminal tab)')
     ok = false
   }
   process.exit(ok ? 0 : 1)

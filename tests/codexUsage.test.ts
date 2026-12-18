@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { Account, ClaunesEvents, UsageWindow } from '../src/shared/contracts'
+import type { Account, DozerEvents, UsageWindow } from '../src/shared/contracts'
 import { createRunFiles } from '../src/main/setups/runFiles'
 import { codexWindows, mergeRateLimits, windowLabel } from '../src/main/sessions/codex/usage'
 import { UsageMeter } from '../src/main/usage/meter'
@@ -17,8 +17,8 @@ import { createFakeSdk } from './fakes/fakeSdk'
 import { makeAccount } from './fakes/sessionsHarness'
 
 // Slice 76a, B1 (decisions 799-802): the usage windows of a Codex account. Fixtures and the fake Codex only.
-const codex: Account = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
-const copilot: Account = makeAccount({ id: 'g1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/g1/copilot', provider: 'copilot' })
+const codex: Account = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
+const copilot: Account = makeAccount({ id: 'g1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/g1/copilot', provider: 'copilot' })
 
 describe('codexWindows', () => {
   it('the Go snapshot of L-3 is one Monthly window with its percent and the ISO reset', () => {
@@ -70,7 +70,7 @@ describe('mergeRateLimits', () => {
 
 describe('askUsageOnce on a Codex account', () => {
   function ask(script: Partial<ThreadScript>, account: Account = codex) {
-    const root = mkdtempSync(join(tmpdir(), 'claunes-codexusage-run-'))
+    const root = mkdtempSync(join(tmpdir(), 'dozer-codexusage-run-'))
     const fakes: Array<{ fake: ReturnType<typeof createFakeCodex>; stopped: boolean }> = []
     const { client, runs } = createFakeSdk()
     const run = askUsageOnce(
@@ -142,7 +142,7 @@ describe('the meter takes parsed windows', () => {
   const monthly: UsageWindow = { key: 'codex_primary', label: 'Monthly', percent: 2, resetsAt: null }
 
   it('ingest publishes figures for the account without any call', () => {
-    const emits: ClaunesEvents['usage:changed'][] = []
+    const emits: DozerEvents['usage:changed'][] = []
     let asked = 0
     const meter = new UsageMeter({ enabled: true, emit: (p) => emits.push(p), emitStatus: () => undefined, askWithoutRun: async () => (asked++, { kind: 'failed' }) })
     meter.ingest('x1', [monthly])
@@ -207,9 +207,9 @@ describe('a running Codex session feeds the meter', () => {
 
 describe('the dev fake Codex (smoke) answers usage like Go', () => {
   it('logged out the read fails (-32600); after the fake login it is the Monthly window, and a turn raises it by one', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'claunes-codexusage-dev-'))
+    const root = mkdtempSync(join(tmpdir(), 'dozer-codexusage-dev-'))
     try {
-      const dev = createDevFakeCodex({ loginMs: 5, env: { CLAUNES_HOME: root } })
+      const dev = createDevFakeCodex({ loginMs: 5, env: { DOZER_HOME: root } })
       const run = (): ReturnType<typeof askUsageOnce> =>
         askUsageOnce({ sdk: createFakeSdk().client, claudePath: '/opt/claude', getAccount: () => codex, runFiles: createRunFiles({ root: join(root, 'run') }), connectCodex: dev.connect }, 'x1')
       expect(await run()).toEqual({ kind: 'failed' })

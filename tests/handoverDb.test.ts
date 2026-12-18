@@ -2,16 +2,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { ALL_MIGRATIONS } from '../src/main/db/migrations'
 import { migration008 } from '../src/main/db/migrations/008_session_handover'
 import { makeSessionsRepo } from '../src/main/db/repositories'
 import { summary } from './overviewHelpers'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-handover-db-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-handover-db-'))
 })
 afterEach(() => {
   cdb?.close()
@@ -22,11 +22,11 @@ const columns = (): string[] => (cdb.db.prepare('PRAGMA table_info(sessions)').a
 describe('migration 8 (B13)', () => {
   it('is registered as version 8, adds both columns, keeps rows and is idempotent', () => {
     expect(ALL_MIGRATIONS.find((m) => m.version === 8)).toMatchObject({ version: 8, name: 'session_handover' })
-    const file = join(dir, 'claunes.db')
+    const file = join(dir, 'dozer.db')
     cdb = openDatabase(file, ALL_MIGRATIONS.filter((m) => m.version < 8))
     expect(columns()).not.toContain('usage_limit')
     cdb.db
-      .prepare("INSERT INTO sessions (id, project_path, title, title_source, origin, status, permission_mode, started_at) VALUES ('old', '/work/a', 't', 'first_message', 'claunes', 'idle', 'default', '2026-11-05T10:00:00.000Z')")
+      .prepare("INSERT INTO sessions (id, project_path, title, title_source, origin, status, permission_mode, started_at) VALUES ('old', '/work/a', 't', 'first_message', 'dozer', 'idle', 'default', '2026-11-05T10:00:00.000Z')")
       .run()
     cdb.close()
     cdb = openDatabase(file)
@@ -40,7 +40,7 @@ describe('migration 8 (B13)', () => {
 
 describe('the sessions repository (B13)', () => {
   it('round-trips continuedFromId and usageLimit', () => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     const repo = makeSessionsRepo(cdb)
     const usageLimit = { at: '2026-11-05T10:00:00.000Z', resetsAt: '2026-11-05T15:00:00.000Z', rateLimitType: 'five_hour', overageDisabledReason: null }
     repo.upsert(summary({ id: 'a', continuedFromId: 'src', usageLimit }))
@@ -55,7 +55,7 @@ describe('the sessions repository (B13)', () => {
   })
 
   it('reads a damaged usage_limit as no limit', () => {
-    cdb = openDatabase(join(dir, 'claunes.db'))
+    cdb = openDatabase(join(dir, 'dozer.db'))
     const repo = makeSessionsRepo(cdb)
     for (const [id, junk] of [['g1', 'garbage'], ['g2', '5'], ['g3', '{"resetsAt":null}'], ['g4', '{"at":7}'], ['g5', 'null']] as const) {
       repo.upsert(summary({ id }))

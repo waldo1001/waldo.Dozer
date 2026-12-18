@@ -7,14 +7,14 @@ import { deleteAccount } from '../src/main/profiles/delete'
 import { ProfileStore } from '../src/main/profiles/store'
 import { COPILOT_CHATS_NOT_YET, COPILOT_SESSIONS_NOT_YET, COPILOT_TAG, isCopilotAccount } from '../src/shared/provider'
 
-// Slice 70a, B1, B2, B8: a Copilot account and a profile that moves to or from it. Temp CLAUNES_HOME only; nothing starts.
+// Slice 70a, B1, B2, B8: a Copilot account and a profile that moves to or from it. Temp DOZER_HOME only; nothing starts.
 let home: string
 let env: NodeJS.ProcessEnv
 let file: string
 
 beforeEach(() => {
-  home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-copilot-provider-')))
-  env = { CLAUNES_HOME: home }
+  home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-copilot-provider-')))
+  env = { DOZER_HOME: home }
   file = join(home, 'profiles.json')
 })
 afterEach(() => rmSync(home, { recursive: true, force: true }))

@@ -10,7 +10,7 @@ import { openRegular } from '../src/main/files/regular'
 import { isFilesystemRoot } from '../src/main/platform/homeGuard'
 import { TRASH_REFUSED, trashRefusal } from '../src/main/spaces/deleteGuard'
 
-const ctx = (extra: Partial<BoundaryContext> = {}): BoundaryContext => ({ projectReal: 'C:\\Work\\Proj', grants: new Set(), refusedRoots: ['C:\\Users\\me\\.claunes'], platform: 'win32', ...extra })
+const ctx = (extra: Partial<BoundaryContext> = {}): BoundaryContext => ({ projectReal: 'C:\\Work\\Proj', grants: new Set(), refusedRoots: ['C:\\Users\\me\\.dozer'], platform: 'win32', ...extra })
 
 describe('isInside on win32', () => {
   it('compares by whole segments, ignores case and takes either separator', () => {
@@ -31,7 +31,7 @@ describe('isInside on win32', () => {
 
 describe('isRefused and classifyPath on win32', () => {
   it('refuses a refused root, what lies in it (any case) and a credentials file anywhere', () => {
-    expect(isRefused('c:\\users\\ME\\.CLAUNES\\accounts\\x', ctx())).toBe(true)
+    expect(isRefused('c:\\users\\ME\\.DOZER\\accounts\\x', ctx())).toBe(true)
     expect(isRefused('C:\\Work\\Proj\\acct\\.credentials.json', ctx())).toBe(true)
     expect(isRefused('C:\\Work\\Proj\\src\\a.ts', ctx())).toBe(false)
   })

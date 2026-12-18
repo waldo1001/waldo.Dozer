@@ -8,7 +8,7 @@ import { buildCodexInput } from '../src/main/sessions/codex/attachments'
 let dir: string
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-codex-attach-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-codex-attach-'))
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 

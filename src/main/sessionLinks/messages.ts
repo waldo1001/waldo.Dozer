@@ -1,5 +1,5 @@
 import type { ChatEvent, SessionStatus, SessionSummary } from '../../shared/contracts'
-import { LIST_MAX, nestedHeader, type NestedDirection } from '../../shared/nestedSessions'
+import { HEADER_LEAD, LINK_SCHEME, LIST_MAX, nestedHeader, type NestedDirection } from '../../shared/nestedSessions'
 import { sessionLinkOf } from '../../shared/sessionLinks'
 import { redact } from '../archive/index/redact'
 import { lastReply } from '../nested/notice'
@@ -52,8 +52,8 @@ const providerOf = (subject: Pick<LinkSubject, 'provider'>): 'Claude' | 'Codex' 
 
 /** B9.3: the text `list_sessions` answers. */
 export function renderSessionList(rows: readonly ListRow[], total: number): string {
-  if (rows.length === 0) return 'No other open Claunes sessions.'
-  const lines = [`Open Claunes sessions (${total}). Listing them gives no access to read them.`]
+  if (rows.length === 0) return 'No other open Dozer sessions.'
+  const lines = [`Open Dozer sessions (${total}). Listing them gives no access to read them.`]
   for (const { subject, relation } of rows) {
     const { summary, pending } = subject
     const status = pending.length > 0 ? `${statusLine(summary, pending)} (${pending.map(waitingOn).join(' | ')})` : statusLine(summary, pending)
@@ -71,7 +71,7 @@ export function renderMessageNotice(receiver: Pick<SessionSummary, 'id' | 'title
 
 /** B8.3: the title and the outcome of a text made by `renderMessageNotice`; null for any other text. */
 export function splitMessageNotice(text: string): { title: string; outcome: string } | null {
-  const header = /^\[Claunes\] From (?:parent session|nested session|session) "(.*)" claunes:\/\/session\/[0-9a-f-]{36}\nThe turn after your message (.*)\.\n/.exec(text)
+  const header = new RegExp(`^${HEADER_LEAD}From (?:parent session|nested session|session) "(.*)" ${LINK_SCHEME}[0-9a-f-]{36}\\nThe turn after your message (.*)\\.\\n`).exec(text)
   return header ? { title: header[1] as string, outcome: header[2] as string } : null
 }
 

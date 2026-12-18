@@ -12,7 +12,7 @@ import { PermissionCard } from '../src/renderer/src/chat/PermissionCard'
 const request = (toolName: string, over: Partial<PermissionRequest> = {}): PermissionRequest => ({
   id: 'r1', sessionId: 's1', toolName, input: { title: 'fix tests', prompt: 'run them' }, hasSuggestions: false, blockedPath: null, decisionReason: 'Starts a nested session.', createdAt: '2026-11-24T10:00:00.000Z', ...over
 })
-const claude = (over: Partial<PermissionRequest> = {}): PermissionRequest => request('mcp__claunes-links__start_session', over)
+const claude = (over: Partial<PermissionRequest> = {}): PermissionRequest => request('mcp__dozer-links__start_session', over)
 const codex = (over: Partial<PermissionRequest> = {}): PermissionRequest => request('CodexStartSession', over)
 const copilot = (over: Partial<PermissionRequest> = {}): PermissionRequest => request('CopilotStartSession', over)
 

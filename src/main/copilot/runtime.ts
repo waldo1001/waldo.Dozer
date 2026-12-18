@@ -12,7 +12,7 @@ export const PINNED_COPILOT_RUNTIME_VERSION = '1.0.112'
 /** The runtime packages the SDK ships, one per Mac arch (slice 53, decision 1404): `process.arch` picks the one npm installed. */
 export function copilotRuntimePackage(platform: string, arch: string): string {
   if (platform !== 'darwin' || (arch !== 'arm64' && arch !== 'x64')) {
-    throw new Error(`Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Macs (Apple Silicon or Intel) only.`)
+    throw new Error(`Unsupported platform: ${platform}-${arch}. Dozer runs on Macs (Apple Silicon or Intel) only.`)
   }
   return `@github/copilot-sdk-darwin-${arch}`
 }

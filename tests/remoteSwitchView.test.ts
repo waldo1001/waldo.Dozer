@@ -24,7 +24,7 @@ describe('host switch view (122d, B3.10)', () => {
 
   it('RemoteHostsCard carries its texts and sits after RemoteAccessCard in Settings', () => {
     const card = src('remote/RemoteHostsCard.tsx')
-    for (const text of ['Macs that run Claunes with Remote access on. Attaching shows that Mac', 'this {device}&apos;s own sessions keep running.', 'No hosts yet.', '+ Add host', 'Remove', 'ssh target', 'Add', 'Cancel', 'status.supported']) {
+    for (const text of ['Macs that run Dozer with Remote access on. Attaching shows that Mac', 'this {device}&apos;s own sessions keep running.', 'No hosts yet.', '+ Add host', 'Remove', 'ssh target', 'Add', 'Cancel', 'status.supported']) {
       expect(card).toContain(text)
     }
     const settings = src('shell/SettingsScreen.tsx')

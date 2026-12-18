@@ -142,7 +142,7 @@ export function TabStrip({ tabs, layout, name, width, splitDisabledReason, onSel
                   >
                     Mark done
                   </button>
-                  {s.origin === 'claunes' && <CopyLinkItem sessionId={s.id} onDone={() => setMenuFor(null)} />}
+                  {s.origin === 'dozer' && <CopyLinkItem sessionId={s.id} onDone={() => setMenuFor(null)} />}
                 </div>
               )}
             </div>

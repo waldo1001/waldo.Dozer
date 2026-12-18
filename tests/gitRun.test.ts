@@ -6,7 +6,7 @@ import { findGit, HARDEN, runGit } from '../src/main/git/run'
 
 const dirs: string[] = []
 function temp(): string {
-  const d = mkdtempSync(join(tmpdir(), 'claunes-gitrun-'))
+  const d = mkdtempSync(join(tmpdir(), 'dozer-gitrun-'))
   dirs.push(d)
   return d
 }
@@ -57,13 +57,13 @@ describe('runGit', () => {
   itSh('R5 argv starts with HARDEN; the env is minimal and carries no secret', async () => {
     const out = join(temp(), 'out.txt')
     const envOut = join(temp(), 'env.txt')
-    process.env['CLAUNES_TEST_SECRET'] = 'sekret'
+    process.env['DOZER_TEST_SECRET'] = 'sekret'
     try {
       const git = script(`printf '%s\\n' "$@" > '${out}'\n/usr/bin/env > '${envOut}'`)
       const result = await runGit(temp(), ['status', '--short'], OPTS, { git })
       expect(result.kind).toBe('ok')
     } finally {
-      delete process.env['CLAUNES_TEST_SECRET']
+      delete process.env['DOZER_TEST_SECRET']
     }
     const argv = readFileSync(out, 'utf8').split('\n').slice(0, -1)
     expect(argv.slice(0, HARDEN.length)).toEqual([...HARDEN])
@@ -75,7 +75,7 @@ describe('runGit', () => {
       .filter((name) => !['PWD', 'SHLVL', '_', 'OLDPWD'].includes(name)) // added by the shell that runs the script
     const allowed = new Set(['PATH', 'HOME', 'USER', 'LANG', 'TMPDIR', 'GIT_TERMINAL_PROMPT', 'GIT_OPTIONAL_LOCKS', 'GIT_PAGER', 'LC_ALL'])
     for (const name of names) expect(allowed.has(name), name).toBe(true)
-    expect(names).not.toContain('CLAUNES_TEST_SECRET')
+    expect(names).not.toContain('DOZER_TEST_SECRET')
     expect(names).toEqual(expect.arrayContaining(['GIT_TERMINAL_PROMPT', 'GIT_OPTIONAL_LOCKS', 'GIT_PAGER', 'LC_ALL']))
   })
 

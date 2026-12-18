@@ -7,8 +7,8 @@
   </defs>
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
   <g fill="none" stroke-width="104">
-    <path stroke="#d97757" d="M656.7 333.3 A230 230 0 0 0 367.3 333.3"/>
-    <path stroke="#3f8f8b" d="M333.3 367.3 A230 230 0 0 0 333.3 656.7"/>
-    <path stroke="#4f7cac" d="M367.3 690.7 A230 230 0 0 0 656.7 690.7"/>
+    <path stroke="#d97757" d="M434 282 H512 A230 230 0 0 1 740.7 488"/>
+    <path stroke="#3f8f8b" d="M334 230 V794"/>
+    <path stroke="#4f7cac" d="M434 742 H512 A230 230 0 0 0 740.7 536"/>
   </g>
 </svg>

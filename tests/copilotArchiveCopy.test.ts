@@ -140,12 +140,12 @@ describe('importExisting of a Copilot home', () => {
 })
 
 describe('archiveRoots', () => {
-  const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
-  const copilot = makeAccount({ id: 'p1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/p1/copilot', provider: 'copilot' })
-  const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/claunes-test/accounts/x1/codex', provider: 'codex' })
+  const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
+  const copilot = makeAccount({ id: 'p1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/p1/copilot', provider: 'copilot' })
+  const codex = makeAccount({ id: 'x1', label: 'Test-Codex', configDir: '/tmp/dozer-test/accounts/x1/codex', provider: 'codex' })
 
   it('holds the Copilot account with layout copilot, after the others in account order', () => {
-    const roots = archiveRoots({ CLAUNES_HOME: '/tmp/claunes-test' }, () => [claude, copilot, codex])
+    const roots = archiveRoots({ DOZER_HOME: '/tmp/dozer-test' }, () => [claude, copilot, codex])
     expect(roots).toEqual([
       { profileId: 'c1', configDir: claude.configDir },
       { profileId: 'p1', configDir: copilot.configDir, layout: 'copilot' },

@@ -33,13 +33,13 @@ interface Options {
 }
 
 function setup(options: Options = {}) {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-chathandover-')))
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-chathandover-')))
   const chat = join(home, 'chat-cwd')
   mkdirSync(chat)
   const accounts = [
     makeAccount({ id: 'a1', label: 'Alpha' }),
-    makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/claunes-test/accounts/b1/claude', ...options.accountB }),
-    makeAccount({ id: 'c1', label: 'Gamma', configDir: '/tmp/claunes-test/accounts/c1/claude' })
+    makeAccount({ id: 'b1', label: 'Beta', configDir: '/tmp/dozer-test/accounts/b1/claude', ...options.accountB }),
+    makeAccount({ id: 'c1', label: 'Gamma', configDir: '/tmp/dozer-test/accounts/c1/claude' })
   ]
   const profiles = [makeProfile({ id: 'p1', name: 'On Alpha', accountId: 'a1' }), makeProfile({ id: 'pb', name: 'On Beta', accountId: 'b1' })]
   const calls = { locate: 0, copy: 0, copiedTo: [] as string[] }
@@ -81,7 +81,7 @@ describe('continueChatOnAccount (B22)', () => {
     expect(h.calls.copy).toBe(1)
     expect(h.calls.copiedTo).toEqual(['b1'])
     expect(created).toMatchObject({
-      profileId: '', accountId: 'b1', projectPath: h.chat, title: 'What is the capital of Peru?', origin: 'claunes',
+      profileId: '', accountId: 'b1', projectPath: h.chat, title: 'What is the capital of Peru?', origin: 'dozer',
       status: 'idle', unread: false, needsMeSince: null, model: null, permissionMode: 'default', endedAt: null, turns: 0, started: false, continuedFromId: s.id, usageLimit: null
     })
     expect(created.id).not.toBe(s.id)
@@ -108,7 +108,7 @@ describe('continueChatOnAccount (B22)', () => {
     expect(o.tools).toEqual([...CHAT_TOOLS])
     expect(o.allowedTools).toEqual([...CHAT_TOOLS])
     expect(o.systemPrompt).toBe(CHAT_SYSTEM_PROMPT)
-    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/claunes-test/accounts/b1/claude')
+    expect(o.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/b1/claude')
     expect(settingsOf(o)).toMatchObject({ disableAllHooks: true })
     expect(h.prepared).toEqual([]) // no profile setup is built for the continuation
 
@@ -223,12 +223,12 @@ describe('the wording of a chat (B23)', () => {
 describe('the chat folder is unavailable: a chat still never continues on a profile (fail closed)', () => {
   const CHAT_ID = '77777777-7777-4777-8777-777777777777'
   function brokenSetup() {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-chathandover-broken-')))
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-chathandover-broken-')))
     writeFileSync(join(home, 'chat-cwd'), 'not a folder') // the chat folder cannot be made
     const h = setup()
-    const broken = createHarness(h.profiles, h.accounts, { handover: h.handover, chatFolder: () => chatFolder({ CLAUNES_HOME: home }), repository: h.repository })
+    const broken = createHarness(h.profiles, h.accounts, { handover: h.handover, chatFolder: () => chatFolder({ DOZER_HOME: home }), repository: h.repository })
     // A stored chat: no profile, in the folder the chat folder would be.
-    h.repository.upsert(summary({ id: CHAT_ID, profileId: '', accountId: 'a1', projectPath: join(home, 'chat-cwd'), title: 'old chat', origin: 'claunes', status: 'idle', turns: 2, started: true }))
+    h.repository.upsert(summary({ id: CHAT_ID, profileId: '', accountId: 'a1', projectPath: join(home, 'chat-cwd'), title: 'old chat', origin: 'dozer', status: 'idle', turns: 2, started: true }))
     return { ...broken, calls: h.calls }
   }
 

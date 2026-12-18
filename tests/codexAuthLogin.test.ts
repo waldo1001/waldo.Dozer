@@ -6,7 +6,7 @@ import { makeAccount } from './fakes/sessionsHarness'
 // Slice 66a, B4: the browser login and the logout, on the fake Codex. No process, no browser, no port.
 const GO = { account: { type: 'chatgpt', email: 'test-codex@example.com', planType: 'go', workspaceName: null }, userId: null, requiresOpenaiAuth: true }
 const ADDRESS = 'https://auth.openai.com/oauth/authorize?fake=1'
-const accountOf = (id: string, label: string) => makeAccount({ id, label, configDir: `/tmp/claunes-test/accounts/${id}/codex`, provider: 'codex' })
+const accountOf = (id: string, label: string) => makeAccount({ id, label, configDir: `/tmp/dozer-test/accounts/${id}/codex`, provider: 'codex' })
 const A = accountOf('xa', 'Test-A')
 const B = accountOf('xb', 'Test-B')
 const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))

@@ -25,7 +25,7 @@ describe('ci.yml', () => {
   })
 
   it('packages ad hoc and smoke-launches the fake SDK on that bundle', () => {
-    for (const s of ['build-app-copy.sh --adhoc', 'SMOKE_APP=', 'CLAUNES_FAKE_SDK=1']) expect(ci).toContain(s)
+    for (const s of ['build-app-copy.sh --adhoc', 'SMOKE_APP=', 'DOZER_FAKE_SDK=1']) expect(ci).toContain(s)
   })
 
   it('keeps no artifact (decision 494)', () => {
@@ -42,15 +42,15 @@ describe('ci.yml', () => {
   })
 
   it('runs on the arm64 runner only, and checks the arch (decision 549: x64 lives in ci-x64.yml)', () => {
-    for (const s of ['runs-on: [self-hosted, claunes]', 'default: arm64', 'claude-agent-sdk-darwin-$ARCH', 'x64) TRIPLE=x86_64-apple-darwin; MACHO=x86_64', 'arm64) TRIPLE=aarch64-apple-darwin; MACHO=arm64', 'scripts/check-bundle-arch.sh "$APP" "$MACHO"']) expect(ci).toContain(s)
+    for (const s of ['runs-on: [self-hosted, claunes]', 'default: arm64', 'claude-agent-sdk-darwin-$ARCH', 'x64) TRIPLE=x86_64-apple-darwin; MACHO=x86_64', 'arm64) TRIPLE=aarch64-apple-darwin; MACHO=arm64', 'scripts/check-bundle-arch.sh "$APP" "$MACHO"']) expect(ci).toContain(s) // old name: the runner labels stay (slice 191 reworks the runners)
     expect(code(ciYml)).not.toContain('arch: x64')
-    expect(code(ci)).not.toContain('claunes-x64')
+    expect(code(ci)).not.toContain('claunes-x64') // old name: the runner labels stay (slice 191 reworks the runners)
     expect(code(ci)).not.toContain('matrix')
   })
 
   it('has the optional x64 CI as its own workflow on the Intel runner (decision 549)', () => {
     expect(ciX64).toContain('name: CI x64\n')
-    for (const s of ['runs-on: [self-hosted, claunes-x64]', 'uses: ./.github/actions/ci-checks', 'arch: x64', 'group: ci-x64-']) expect(ciX64Yml).toContain(s)
+    for (const s of ['runs-on: [self-hosted, claunes-x64]', 'uses: ./.github/actions/ci-checks', 'arch: x64', 'group: ci-x64-']) expect(ciX64Yml).toContain(s) // old name: the runner labels stay (slice 191 reworks the runners)
     expect(code(ciX64Yml)).not.toContain('npm run typecheck')
     expect(code(ciX64Yml)).not.toContain('secrets.')
   })
@@ -120,7 +120,7 @@ describe('the windows workflow (slice 113, P7, P9; decision 1402)', () => {
   })
 
   it('leaves the Mac build job on the self-hosted runner', () => {
-    expect(ciYml).toContain('runs-on: [self-hosted, claunes]')
+    expect(ciYml).toContain('runs-on: [self-hosted, claunes]') // old name: the runner labels stay (slice 191 reworks the runners)
   })
 
   it('names the Mac job ci-mac, a check name no other workflow uses (the main ruleset requires it, decision 2071)', () => {
@@ -173,21 +173,21 @@ describe('release.yml', () => {
     expect(release).toContain('\n  windows:')
     expect(job('windows')).toContain('runs-on: [self-hosted, Windows, X64]')
     expect(job('windows')).toContain('needs: publish\n')
-    expect(job('publish')).toContain('runs-on: [self-hosted, claunes]')
-    expect(job('sign-intel')).toContain('runs-on: [self-hosted, claunes]')
+    expect(job('publish')).toContain('runs-on: [self-hosted, claunes]') // old name: the runner labels stay (slice 191 reworks the runners)
+    expect(job('sign-intel')).toContain('runs-on: [self-hosted, claunes]') // old name: the runner labels stay (slice 191 reworks the runners)
     for (const n of ['build-arm64', 'build-x64', 'sign-x64', 'publish-x64']) expect(release).not.toContain(`\n  ${n}:`)
   })
 
   it('has the optional intel job only after publish, unsigned (decisions 1566, slice 136)', () => {
     const intel = job('intel')
     expect(intel).toContain('needs: publish\n')
-    expect(intel).toContain('runs-on: [self-hosted, claunes-x64]')
+    expect(intel).toContain('runs-on: [self-hosted, claunes-x64]') // old name: the runner labels stay (slice 191 reworks the runners)
     expect(intel).toContain('scripts/build-app-copy.sh --adhoc')
     expect(intel).toContain('check-bundle-arch.sh "$APP" x86_64')
     expect(intel).toContain('-intel-unsigned.zip')
     expect(intel).not.toContain('secrets.')
     // The Intel runner is named only in the intel job, and only sign-intel needs it: the arm64 release never depends on the Intel Mac.
-    expect(code(release.replace(intel, ''))).not.toContain('claunes-x64')
+    expect(code(release.replace(intel, ''))).not.toContain('claunes-x64') // old name: the runner labels stay (slice 191 reworks the runners)
   })
 
   it('moves nothing through Actions artifacts (decisions 494, 1416)', () => {
@@ -200,7 +200,7 @@ describe('release.yml', () => {
     expect(p).not.toMatch(/^\s+needs:/m)
     expect(p).toContain('contents: write')
     for (const s of ['scripts/release.sh "$IDENTITY"', 'stapler validate', 'check-bundle-arch.sh "$APP" arm64', 'gh release create "$TAG"', '--verify-tag', '--clobber']) expect(p).toContain(s)
-    for (const s of ['dist/waldo.Claunes.Agents-$VERSION.zip"', 'dist/waldo.Claunes.Agents-$VERSION.zip.sha256"']) expect(p).toContain(s)
+    for (const s of ['dist/waldo.Dozer-$VERSION.zip"', 'dist/waldo.Dozer-$VERSION.zip.sha256"']) expect(p).toContain(s)
     expect(p).not.toContain('-intel')
     const at = (s: string): number => p.indexOf(s)
     expect(at('name: Verify')).toBeGreaterThan(-1)

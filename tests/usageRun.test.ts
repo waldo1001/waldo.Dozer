@@ -10,14 +10,14 @@ import { askUsageOnce, USAGE_ONLY_TIMEOUT_MS } from '../src/main/usage/usageRun'
 import { createFakeSdk, usageResponse, type FakeRun } from './fakes/fakeSdk'
 import { makeAccount } from './fakes/sessionsHarness'
 
-// Slice 49a, B1: the runless usage ask. Temp CLAUNES_HOME, the fake SDK and a fixture account only.
+// Slice 49a, B1: the runless usage ask. Temp DOZER_HOME, the fake SDK and a fixture account only.
 const ACCOUNT = makeAccount({ id: 'a1', configDir: '/fixture/home/accounts/a1/claude' })
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 let home: string
 let root: string
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'claunes-usagerun-'))
+  home = mkdtempSync(join(tmpdir(), 'dozer-usagerun-'))
   root = join(home, 'run')
 })
 afterEach(() => vi.unstubAllEnvs())

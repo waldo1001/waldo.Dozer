@@ -61,7 +61,7 @@ describe('readHistory with local commands', () => {
     for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
   })
   async function load(lines: string[]) {
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-history-cmd-'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-history-cmd-'))
     dirs.push(dir)
     const path = join(dir, 'a.jsonl')
     writeFileSync(path, lines.join('\n') + '\n')

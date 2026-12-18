@@ -1,6 +1,6 @@
 import { PERMISSION_MODES, type PermissionMode } from '../../../../shared/contracts'
 
-/** What the mode picker shows. `bypassPermissions` is deliberately absent (docs/SDK-FACTS.md: Claunes never offers it). */
+/** What the mode picker shows. `bypassPermissions` is deliberately absent (docs/SDK-FACTS.md: Dozer never offers it). */
 export interface ModeOption {
   value: PermissionMode
   label: string
@@ -22,7 +22,7 @@ const HINTS: Record<PermissionMode, string> = {
   plan: 'Plan first, change nothing until you approve the plan',
   auto: 'A classifier approves or denies each call, and asks when it cannot decide',
   dontAsk: "Don't ask: deny what is not already allowed",
-  bypassPermissions: 'Not offered by Claunes'
+  bypassPermissions: 'Not offered by Dozer'
 }
 
 export const MODE_OPTIONS: readonly ModeOption[] = (['default', 'acceptEdits', 'plan', 'auto', 'dontAsk'] as const).map((value) => ({

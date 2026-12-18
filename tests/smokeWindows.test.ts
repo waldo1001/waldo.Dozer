@@ -9,22 +9,22 @@ const root = resolve(__dirname, '..')
 
 function run(home: string | undefined) {
   const env: Record<string, string | undefined> = { ...process.env }
-  delete env['CLAUNES_HOME']
-  if (home !== undefined) env['CLAUNES_HOME'] = home
+  delete env['DOZER_HOME']
+  if (home !== undefined) env['DOZER_HOME'] = home
   return spawnSync(process.execPath, ['scripts/smoke-windows.mjs', 'nonexistent.exe', '9411'], { cwd: root, encoding: 'utf8', env })
 }
 
 describe('smoke-windows.mjs', () => {
-  it('refuses without CLAUNES_HOME', () => {
+  it('refuses without DOZER_HOME', () => {
     const r = run(undefined)
     expect(r.status).toBe(2)
-    expect(r.stderr).toContain('smoke-windows: set CLAUNES_HOME to a scratch folder')
+    expect(r.stderr).toContain('smoke-windows: set DOZER_HOME to a scratch folder')
   })
 
-  it('refuses the real .claunes folder', () => {
-    const r = run(join(homedir(), '.claunes'))
+  it('refuses the real .dozer folder', () => {
+    const r = run(join(homedir(), '.dozer'))
     expect(r.status).toBe(2)
-    expect(r.stderr).toContain('smoke-windows: set CLAUNES_HOME to a scratch folder')
+    expect(r.stderr).toContain('smoke-windows: set DOZER_HOME to a scratch folder')
   })
 })
 

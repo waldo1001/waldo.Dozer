@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { APPEARANCE_CDP, DOWNLOAD_MAX_BYTES, PAGE_DEFAULT_HEIGHT, PAGE_WIDTH, fitPage, openableUrl } from '../../shared/browser'
-import type { BrowserBounds, BrowserBoundsResult, BrowserPlacement, BrowserState, ClaunesEvents, PendingDownload, SessionId } from '../../shared/contracts'
+import type { BrowserBounds, BrowserBoundsResult, BrowserPlacement, BrowserState, DozerEvents, PendingDownload, SessionId } from '../../shared/contracts'
 import { realBrowserFs, safeFileName, uniqueName, type BrowserFs } from './downloads'
 import type { DownloadLike, PageHost, PageView } from './host'
 import { jarPartition, type JarOwner } from './jar'
@@ -42,7 +42,7 @@ export interface BrowserPagesDeps {
   modeOf?(sessionId: SessionId): 'standard' | 'dark'
   /** 112c (B8): the window of a session's page. Absent in tests that need none. `open`'s `onClosed` is called when the user closes the window. */
   window?: BrowserWindowPort
-  publish<K extends 'browser:state' | 'browser:activity'>(event: K, payload: ClaunesEvents[K]): void
+  publish<K extends 'browser:state' | 'browser:activity'>(event: K, payload: DozerEvents[K]): void
   /** `<userData>/browser-downloads` (decision 1292): a download is written here, in a folder per download, until the user answers. */
   stagingRoot: string
   fs?: Partial<BrowserFs>

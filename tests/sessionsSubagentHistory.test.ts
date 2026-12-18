@@ -33,7 +33,7 @@ let dir: string
 let protectedFile: string | undefined
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-subagents-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-subagents-'))
 })
 afterEach(() => {
   if (protectedFile) chmodSync(protectedFile, 0o644)

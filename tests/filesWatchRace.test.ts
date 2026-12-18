@@ -11,7 +11,7 @@ let project: string
 let outside: string
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-files-race-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-files-race-')))
   project = join(root, 'proj')
   mkdirSync(project, { recursive: true })
   outside = join(root, 'outside.txt')
@@ -29,7 +29,7 @@ describe('F7: a watch that is still resolving when the session stops watching', 
       manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: () => slow },
       accounts: () => [],
       home: join(root, 'home'),
-      claunesHome: join(root, 'ch'),
+      dozerHome: join(root, 'ch'),
       shell: { openPath: async () => '', showItemInFolder: () => undefined },
       fs: nodeFs,
       watch: () => {

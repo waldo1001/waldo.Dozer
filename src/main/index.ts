@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, nativeTheme, shell } from 'electron'
 import { closeDb, getDb } from './db'
@@ -46,21 +47,32 @@ import { installUpdateOnQuit } from './updates/quit'
 import { sweepRunFiles } from './setups/runFiles'
 import type { Account } from '../shared/contracts'
 import { isTestCopy } from '../shared/testCopy'
-import { homeRefusal, loginHomes } from './platform/homeGuard'
-import { movedRefusal } from './platform/dozerGuard'
+import { OLD_VARIABLES_REFUSAL, homeRefusal, loginHomes, oldVariablesRefusal, testOldHomeRefusal } from './platform/homeGuard'
+import { copyLayout } from './platform/dataMove'
+import { currentLegacy, moveContext, runStartMove } from './platform/startMove'
 import { defaultPrivateHomeDeps, ensurePrivateFolders } from './platform/privateHome'
 
-// Slice 40: a test copy or an agent session without a safe CLAUNES_HOME must not run on the real data. This is the first statement
-// of the module body: neither the single-instance lock nor main() runs when it refuses.
-const refusal = homeRefusal(process.env, loginHomes())
-// Slice 190b (P11): once the data lives in ~/.dozer, this bridge must not start on the real data: Dozer owns it now. Nothing is opened first.
-const moved = refusal === null ? (loginHomes().map((home) => movedRefusal(process.env, home, existsSync)).find((text) => text !== null) ?? null) : null
+// Slice 190e (rule 4, P14): the old CLAUNES_ variables never open real data. This is the first check of the module body, before the home guard.
+const oldVariables = oldVariablesRefusal(process.env)
+// Slice 40: a test copy or an agent session without a safe DOZER_HOME must not run on the real data. Neither the single-instance lock
+// nor main() runs when it refuses. Slice 190e (rule 5): the same for the old data folder a test copy may name in DOZER_TEST_OLD_HOME.
+const refusal = oldVariables !== null ? null : (homeRefusal(process.env, loginHomes()) ?? testOldHomeRefusal(process.env, loginHomes()))
+
+/** `process.kill(pid, 0)`: alive unless there is no such process (EPERM means it exists). Step 1 of the move asks it of the pid in the old app's lock. */
+function processIsAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
 
 export function allWindows(): BrowserWindow[] {
   return BrowserWindow.getAllWindows()
 }
 
-// A test copy (CLAUNES_TEST_COPY=1 or the fake SDK) says so in its title and banner: it must never pass for the real app.
+// A test copy (DOZER_TEST_COPY=1 or the fake SDK) says so in its title and banner: it must never pass for the real app.
 const testCopy = isTestCopy(process.env)
 
 function windowsIcon(): { icon?: string } {
@@ -100,7 +112,7 @@ function createWindow(): BrowserWindow {
   setMainWindow(window)
   // The preload stays frozen: the page learns the test copy and the theme from its URL.
   // Slice 165 (P24): a test copy may fix the date the holiday decorations use, so a smoke can show any pack.
-  const seasonDate = testCopy ? (process.env['CLAUNES_SEASON_DATE'] ?? '') : ''
+  const seasonDate = testCopy ? (process.env['DOZER_SEASON_DATE'] ?? '') : ''
   const query: Record<string, string> = { ...(testCopy ? { testCopy: '1' } : {}), ...(/^\d{4}-\d{2}-\d{2}$/.test(seasonDate) ? { seasonDate } : {}), ...themeQuery(settings) }
   if (process.env['ELECTRON_RENDERER_URL']) {
     void window.loadURL(process.env['ELECTRON_RENDERER_URL'] + '?' + new URLSearchParams(query).toString())
@@ -113,7 +125,7 @@ function createWindow(): BrowserWindow {
 // Decision 84: one instance per data dir. The lock is keyed on Electron's userData path, which `--user-data-dir` changes, so
 // a test copy never collides with the real app. A second launch on the same dir must not run ANY of the module body below
 // (it would open the database and sweep the first instance's run files, decision 80): it quits at once.
-const primary = refusal === null && moved === null && app.requestSingleInstanceLock()
+const primary = oldVariables === null && refusal === null && app.requestSingleInstanceLock()
 
 function focusOrCreateWindow(): void {
   const w = mainWindow()
@@ -179,39 +191,39 @@ function main(): void {
 
   void app.whenReady().then(async () => {
     // Slice 08: sessions run on the scripted dev fake (no process, no login) only when this is set; otherwise it is never loaded.
-    if (process.env['CLAUNES_FAKE_SDK'] === '1') {
+    if (process.env['DOZER_FAKE_SDK'] === '1') {
       const { createDevFakeSdk } = await import('./sessions/devFakeSdk')
       useSdkClient(createDevFakeSdk())
-      log('warn', 'sessions', 'CLAUNES_FAKE_SDK=1: sessions use the dev fake SDK, no Claude Code process is started')
+      log('warn', 'sessions', 'DOZER_FAKE_SDK=1: sessions use the dev fake SDK, no Claude Code process is started')
     }
     void getLoginShellPath()
     nativeTheme.on('updated', applyWindowBackgrounds)
-    // Smoke tests only: CLAUNES_FAKE_LOGIN=1 swaps `claude auth login` for a local script, the real login is never started.
+    // Smoke tests only: DOZER_FAKE_LOGIN=1 swaps `claude auth login` for a local script, the real login is never started.
     let cli = cliRunner
-    if (process.env['CLAUNES_FAKE_LOGIN'] === '1') {
+    if (process.env['DOZER_FAKE_LOGIN'] === '1') {
       const { createFakeLoginCli } = await import('./auth/devFakeLogin')
       cli = createFakeLoginCli(cliRunner)
-      log('warn', 'auth', 'CLAUNES_FAKE_LOGIN=1: auth login runs a local fake script, no browser and no real login')
+      log('warn', 'auth', 'DOZER_FAKE_LOGIN=1: auth login runs a local fake script, no browser and no real login')
     }
-    // Slice 66, B6: the Codex login of Codex accounts. `CLAUNES_FAKE_CODEX=1` swaps it for a built-in fake: no Codex process, no browser, no port 1455. The fake keeps thread history under <CLAUNES_HOME>/fake-codex, never in a Codex home.
+    // Slice 66, B6: the Codex login of Codex accounts. `DOZER_FAKE_CODEX=1` swaps it for a built-in fake: no Codex process, no browser, no port 1455. The fake keeps thread history under <DOZER_HOME>/fake-codex, never in a Codex home.
     let connectCodex: (account: Account) => CodexConnection = (account) =>
       openCodexConnection({ account, binary: bundledCodexPath(), baseEnv: process.env, loginShellPath: loginShellPathNow() })
     let openCodexUrl: (url: string) => void | Promise<void> = (url) => shell.openExternal(url)
-    if (process.env['CLAUNES_FAKE_CODEX'] === '1') {
+    if (process.env['DOZER_FAKE_CODEX'] === '1') {
       const { createDevFakeCodex } = await import('./codex/devFakeCodex')
       connectCodex = createDevFakeCodex().connect
       openCodexUrl = () => undefined
-      log('warn', 'auth', 'CLAUNES_FAKE_CODEX=1: Codex login and checks use a built-in fake, no Codex process, no browser and no port')
+      log('warn', 'auth', 'DOZER_FAKE_CODEX=1: Codex login and checks use a built-in fake, no Codex process, no browser and no port')
     }
-    // Slice 70, B6: the Copilot login of Copilot accounts. `CLAUNES_FAKE_COPILOT=1` swaps it for a built-in fake: no runtime, no browser, no port.
+    // Slice 70, B6: the Copilot login of Copilot accounts. `DOZER_FAKE_COPILOT=1` swaps it for a built-in fake: no runtime, no browser, no port.
     let openCopilot: (account: Account) => CopilotAccountClient = (account) =>
       openCopilotClient({ account, runtimePath: bundledCopilotRuntimePath(), baseEnv: process.env, loginShellPath: loginShellPathNow(), version: app.getVersion() })
     let openCopilotUrl: (url: string) => void | Promise<void> = (url) => shell.openExternal(url)
-    if (process.env['CLAUNES_FAKE_COPILOT'] === '1') {
+    if (process.env['DOZER_FAKE_COPILOT'] === '1') {
       const { createDevFakeCopilot } = await import('./copilot/devFakeCopilot')
       openCopilot = createDevFakeCopilot().open
       openCopilotUrl = () => undefined
-      log('warn', 'auth', 'CLAUNES_FAKE_COPILOT=1: Copilot login and checks use a built-in fake, no runtime, no browser and no port')
+      log('warn', 'auth', 'DOZER_FAKE_COPILOT=1: Copilot login and checks use a built-in fake, no runtime, no browser and no port')
     }
     useCodexConnector(connectCodex) // slice 68: Codex sessions start their app-server the same way (real or fake)
     useCopilotOpener(openCopilot) // slice 74a: Copilot sessions open their runtime client the same way (real or fake)
@@ -233,7 +245,7 @@ function main(): void {
     startOverview({ openWindow: createWindow })
     // Slice 88b (B8.1): the scheduler ticks from here on; nothing starts in its first 2 minutes (P31).
     startSchedules()
-    // Slice 122 (B2.2): serves other Macs when Remote access is on (a test copy only with CLAUNES_REMOTE_HOST=1).
+    // Slice 122 (B2.2): serves other Macs when Remote access is on (a test copy only with DOZER_REMOTE_HOST=1).
     startRemoteHost()
     // Slice 122 (B3): the client side, before the first window: the forwarder and the gate are set before any call arrives.
     startRemoteClient()
@@ -244,7 +256,7 @@ function main(): void {
     onSessionSummary((summary) => runningTerminalService()?.onSummary(summary))
     // Slice 46: the hold is wired before the first window, so no session can run before it.
     startKeepAwake()
-    // Slice 165c (B12): the seasonal Dock icon, Mac only; a test copy may fix the date with CLAUNES_SEASON_DATE.
+    // Slice 165c (B12): the seasonal Dock icon, Mac only; a test copy may fix the date with DOZER_SEASON_DATE.
     startSeasonalDockIcon()
     createWindow()
     // Decision 29: a finished turn or session copies its transcript at once; the import pauses while a session streams.
@@ -261,13 +273,15 @@ function main(): void {
     })
     onSessionSummary(sessionEnd.observe)
     // Slice 09, decisions 62 and 65: roots come from an injected function (every live account, ~/.claude only without
-    // CLAUNES_HOME, plus the smoke fixture root). Slice 10: every copy is mirrored into the database and indexed in small slices.
+    // DOZER_HOME, plus the smoke fixture root). Slice 10: every copy is mirrored into the database and indexed in small slices.
     archiveIndex = createArchiveIndex({
       db: getDb,
       archiveRoot: paths.archive(),
       emit: (progress) => emitEvent(allWindows, 'archive:progress', progress),
       // A transcript in an account's config dir is attributed to that account exactly (decision 62).
-      accountIds: () => getProfileStore().allAccountIds()
+      accountIds: () => getProfileStore().allAccountIds(),
+      // Slice 190e (P1): a transcript that names a folder under ~/.claunes is stored as the same folder under ~/.dozer while the old path is the link.
+      index: { legacy: currentLegacy() }
     })
     setArchiveIndex(archiveIndex)
     startArchiveCopy({
@@ -297,24 +311,35 @@ function main(): void {
 }
 
 if (refusal !== null) {
-  process.stderr.write(`Refused: a test copy or agent session needs a scratch CLAUNES_HOME (${refusal}). Nothing was started.\n`)
+  process.stderr.write(`Refused: a test copy or agent session needs a scratch DOZER_HOME (${refusal}). Nothing was started.\n`)
   app.exit(78)
-} else if (moved !== null) {
-  // The text goes to stderr first: the error box is modal, and a script that started this copy reads the reason from stderr.
-  process.stderr.write(`${moved}\n`)
-  dialog.showErrorBox('Claunes Agents did not start', moved)
+} else if (oldVariables !== null) {
+  process.stderr.write(`${OLD_VARIABLES_REFUSAL}\n`)
   app.exit(78)
 } else if (primary) {
-  // Slice 114a (decisions 1317-1327): on Windows the two data folders are made private first; no-op elsewhere.
-  const notPrivate = ensurePrivateFolders([paths.home(process.env), app.getPath('userData')], defaultPrivateHomeDeps())
-  if (notPrivate === null) {
-    main()
-  } else {
-    log('error', 'app', 'a data folder is not private', { folder: notPrivate.folder, reason: notPrivate.reason })
-    const text = `Claunes Agents could not make ${notPrivate.folder} private: ${notPrivate.reason}. Nothing was started.`
-    dialog.showErrorBox('Claunes Agents could not start', text)
-    process.stderr.write(`${text}\n`)
+  // Slice 190e (rule 5, P1): the data of Claunes Agents moves to ~/.dozer here: after the single-instance lock, before the private folders, the log
+  // and the database. An unexpected error counts as a refusal. With DOZER_HOME set nothing moves, except in a test copy with DOZER_TEST_OLD_HOME.
+  const context = moveContext(process.env, { home: homedir(), appData: app.getPath('appData') })
+  const move = context === null ? null : runStartMove(context, { platform: process.platform, isAlive: processIsAlive, now: () => new Date() })
+  if (move !== null && move.kind === 'refused') {
+    // The text goes to stderr first: the error box is modal, and a script that started this copy reads the reason from stderr.
+    process.stderr.write(`${move.text}\n`)
+    dialog.showErrorBox('Dozer did not start', move.text)
     app.exit(78)
+  } else {
+    // P7: the window layout (Local Storage) comes along from the old app data folder, before Electron is ready; no cookies, the old folder stays (P17).
+    if (context !== null) copyLayout(context.oldAppData, app.getPath('userData'))
+    // Slice 114a (decisions 1317-1327): on Windows the two data folders are made private first; no-op elsewhere.
+    const notPrivate = ensurePrivateFolders([paths.home(process.env), app.getPath('userData')], defaultPrivateHomeDeps())
+    if (notPrivate === null) {
+      main()
+    } else {
+      log('error', 'app', 'a data folder is not private', { folder: notPrivate.folder, reason: notPrivate.reason })
+      const text = `Dozer could not make ${notPrivate.folder} private: ${notPrivate.reason}. Nothing was started.`
+      dialog.showErrorBox('Dozer could not start', text)
+      process.stderr.write(`${text}\n`)
+      app.exit(78)
+    }
   }
 } else {
   log('info', 'app', 'another copy runs on this data dir; quitting')

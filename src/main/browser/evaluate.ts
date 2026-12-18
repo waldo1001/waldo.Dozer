@@ -37,7 +37,7 @@ export async function evaluateCode(view: PageView, code: string, contextId?: num
 }
 
 const checkScript = (index: number): string =>
-  `(() => { const r = window[Symbol.for('claunes.read')]; const f = r && r.frames[${index}]; if (!f || !f.isConnected) return 'none'; let d = null; try { d = f.contentDocument } catch (e) {} return d ? 'ok' : 'closed' })()`
+  `(() => { const r = window[Symbol.for('dozer.read')]; const f = r && r.frames[${index}]; if (!f || !f.isConnected) return 'none'; let d = null; try { d = f.contentDocument } catch (e) {} return d ? 'ok' : 'closed' })()`
 
 /** B5: the execution context of the frame `frame` of the last read_page (1-based). */
 export async function frameContext(view: PageView, frame: unknown): Promise<{ kind: 'ok'; contextId: number } | { kind: 'error'; text: string }> {
@@ -49,7 +49,7 @@ export async function frameContext(view: PageView, frame: unknown): Promise<{ ki
   const state = check?.result?.value
   if (state === 'closed') return unreadable
   if (state !== 'ok') return noFrame
-  const ref = await view.send('Runtime.evaluate', { expression: `window[Symbol.for('claunes.read')].frames[${index}]`, returnByValue: false })
+  const ref = await view.send('Runtime.evaluate', { expression: `window[Symbol.for('dozer.read')].frames[${index}]`, returnByValue: false })
   const objectId = ref?.result?.objectId
   if (!objectId) return unreadable
   let frameId: unknown

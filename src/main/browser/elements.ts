@@ -2,7 +2,7 @@ import type { Page } from './pages'
 
 /**
  * Slice 141: acting on an element by its number (B1) and the scroll chain with its report (B5). The numbers come from the registry `read_page` stores on the
- * top window (`window[Symbol.for('claunes.read')]`, contract C1 of slice 138); this file only reads it.
+ * top window (`window[Symbol.for('dozer.read')]`, contract C1 of slice 138); this file only reads it.
  */
 
 export type Located = { ok: true; x: number; y: number; label: string } | { ok: false; text: string }
@@ -19,7 +19,7 @@ export function locateScript(n: number, check: boolean): string {
   ${HELPERS}
   const n = ${n}
   const check = ${check ? 'true' : 'false'}
-  const reg = window[Symbol.for('claunes.read')]
+  const reg = window[Symbol.for('dozer.read')]
   const el = reg && reg.elements && reg.elements[n - 1]
   if (!el) return { kind: 'none' }
   if (!el.isConnected) return { kind: 'gone' }
@@ -112,7 +112,7 @@ export type ScrollSpot = { left: number; top: number; maxLeft: number; maxTop: n
 export function chainScript(x: number, y: number): string {
   return `(() => {
   ${HELPERS}
-  const reg = window[Symbol.for('claunes.read')]
+  const reg = window[Symbol.for('dozer.read')]
   let doc = document
   let px = ${x}
   let py = ${y}
@@ -165,14 +165,14 @@ export function chainScript(x: number, y: number): string {
     cur = holder.parentElement
     level -= 1
   }
-  window[Symbol.for('claunes.scroll')] = found
+  window[Symbol.for('dozer.scroll')] = found
   return { closed, entries }
 })()`
 }
 
 /** B5: the stored elements measured again, `null` for one that is gone. */
 export const CHAIN_AFTER_SCRIPT = `(() => {
-  const found = window[Symbol.for('claunes.scroll')] || []
+  const found = window[Symbol.for('dozer.scroll')] || []
   return found.map((e) => {
     const win = e.ownerDocument && e.ownerDocument.defaultView
     if (!e.isConnected || !win) return null

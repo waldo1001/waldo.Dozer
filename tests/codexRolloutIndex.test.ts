@@ -85,12 +85,12 @@ describe('locate for a Codex copy', () => {
 })
 
 describe('indexFile of a rollout', () => {
-  it('a thread of a Claunes session indexes into that session and leaves its row unchanged', async () => {
+  it('a thread of a Dozer session indexes into that session and leaves its row unchanged', async () => {
     const thread = '0199aaaa-bbbb-7ccc-8ddd-eeeeffff0001'
-    const id = 'claunes-session-1'
+    const id = 'dozer-session-1'
     const sessions = makeSessionsRepo(t.cdb())
     const row = {
-      id, profileId: 'p-codex', accountId: 'x1', projectPath: '/work/mine', title: 'My Codex title', titleSource: 'manual' as const, origin: 'claunes' as const, status: 'working' as const,
+      id, profileId: 'p-codex', accountId: 'x1', projectPath: '/work/mine', title: 'My Codex title', titleSource: 'manual' as const, origin: 'dozer' as const, status: 'working' as const,
       waitingKind: null, unread: false, needsMeSince: null, model: 'gpt-mine', permissionMode: 'default' as const, startedAt: '2026-11-16T09:00:00.000Z', endedAt: null, turns: 4, codexThreadId: thread
     }
     sessions.upsert(row)
@@ -129,7 +129,7 @@ describe('indexFile of a rollout', () => {
 })
 
 describe('a Codex home through the copier and the index', () => {
-  it('copies a rollout, indexes it, finds its word, mirrors it with the Claunes session id, and never indexes the picture', async () => {
+  it('copies a rollout, indexes it, finds its word, mirrors it with the Dozer session id, and never indexes the picture', async () => {
     const thread = '0199aaaa-bbbb-7ccc-8ddd-eeeeffff0004'
     const base = join(t.dir(), 'wired')
     const home = join(base, 'codex')
@@ -138,7 +138,7 @@ describe('a Codex home through the copier and the index', () => {
     write(join(home, 'generated_images', thread, 'p.png'), Buffer.from([1, 2, 3]))
     write(join(home, 'auth.json'), 'SECRET')
     makeSessionsRepo(t.cdb()).upsert({
-      id: 'claunes-session-2', profileId: 'p', accountId: 'x9', projectPath: '/w', title: 't', titleSource: 'manual', origin: 'claunes', status: 'done', waitingKind: null, unread: false,
+      id: 'dozer-session-2', profileId: 'p', accountId: 'x9', projectPath: '/w', title: 't', titleSource: 'manual', origin: 'dozer', status: 'done', waitingKind: null, unread: false,
       needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-11-16T09:00:00.000Z', endedAt: null, turns: 1, codexThreadId: thread
     })
     const archive = join(base, 'archive')
@@ -148,10 +148,10 @@ describe('a Codex home through the copier and the index', () => {
     })
     await handle.background
     await index.idle()
-    expect(search(t.cdb(), { text: 'bilby' }).map((h) => [h.sessionId, h.accountId])).toEqual([['claunes-session-2', 'x9']])
+    expect(search(t.cdb(), { text: 'bilby' }).map((h) => [h.sessionId, h.accountId])).toEqual([['dozer-session-2', 'x9']])
     const mirrored = makeArchiveFilesRepo(t.cdb()).bySource(src)
     expect(mirrored).toHaveLength(1)
-    expect(mirrored[0]).toMatchObject({ sessionId: 'claunes-session-2', accountId: 'x9' })
+    expect(mirrored[0]).toMatchObject({ sessionId: 'dozer-session-2', accountId: 'x9' })
     expect(makeArchiveFilesRepo(t.cdb()).bySource(join(home, 'generated_images', thread, 'p.png'))[0]).toBeDefined()
     expect(t.cdb().db.prepare('SELECT COUNT(*) AS n FROM index_state WHERE source_path LIKE ?').get('%p.png') as { n: number }).toEqual({ n: 0 })
     await handle.stop()

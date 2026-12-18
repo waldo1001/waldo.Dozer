@@ -12,7 +12,7 @@ const LIMIT_MS = 60_000
 async function main() {
   if (!process.argv[2]) throw new Error('usage: check-copilot-runtime.mjs <runtime path>')
   const path = resolve(process.argv[2]) // the SDK would resolve a relative path against the scratch cwd
-  const root = mkdtempSync(join(tmpdir(), 'claunes-copilot-check-'))
+  const root = mkdtempSync(join(tmpdir(), 'dozer-copilot-check-'))
   const [HOME, COPILOT_HOME, COPILOT_CACHE_HOME, cwd] = ['home', 'copilot-home', 'cache', 'cwd'].map((name) => {
     const folder = join(root, name)
     mkdirSync(folder)

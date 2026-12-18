@@ -3,7 +3,7 @@ import { busyForAccount, busyForProfile } from '../src/main/profiles/busy'
 import type { SessionSummary } from '../src/shared/contracts'
 
 const s = (over: Partial<SessionSummary>): SessionSummary => ({
-  id: 's', profileId: 'p1', accountId: 'a1', projectPath: '/tmp/p', title: 't', titleSource: 'first_message', origin: 'claunes', status: 'idle', waitingKind: null, unread: false,
+  id: 's', profileId: 'p1', accountId: 'a1', projectPath: '/tmp/p', title: 't', titleSource: 'first_message', origin: 'dozer', status: 'idle', waitingKind: null, unread: false,
   needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-11-05T10:00:00.000Z', endedAt: null, turns: 0, ...over
 })
 

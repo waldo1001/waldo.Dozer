@@ -7,7 +7,7 @@ import { serverHasSecrets } from './secrets'
 
 /**
  * Decision 63: the user-scope MCP servers a profile can select live in `~/.claude.json` and `~/.claude/.claude.json`.
- * Claunes only READS them. The file order below is the precedence: a name in both files comes from the first.
+ * Dozer only READS them. The file order below is the precedence: a name in both files comes from the first.
  */
 const SOURCES = [
   { label: '~/.claude.json', rel: ['.claude.json'] },

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Checks that a built Claunes Agents.app holds the wanted CPU arch (slice 53, decision P12).
+# Checks that a built Dozer.app holds the wanted CPU arch (slice 53, decision P12).
 #
 #   scripts/check-bundle-arch.sh <app> <arm64|x86_64>      exit 0 ok, 1 wrong or missing, 2 usage
 #
@@ -34,7 +34,7 @@ check_includes() {
   [[ " $got " == *" $WANT "* ]] || { echo "wrong arch: $f has '$got', want $WANT"; FAILS=$((FAILS + 1)); }
 }
 
-check_exact "$APP/Contents/MacOS/Claunes Agents"
+check_exact "$APP/Contents/MacOS/Dozer"
 check_exact "$UNPACKED/@anthropic-ai/$PKG/claude"
 # better-sqlite3 13 loads prebuilds/darwin-<arch>.node (lib/darwin-<arch>.js:2); it has no build/Release.
 check_exact "$UNPACKED/better-sqlite3/prebuilds/$PREBUILD"

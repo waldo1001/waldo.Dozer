@@ -349,9 +349,9 @@ export class UpdateService {
     const env: Record<string, string> = { PATH: process.env['PATH'] ?? '/usr/bin:/bin:/usr/sbin:/sbin' }
     if (process.env['HOME']) env['HOME'] = process.env['HOME']
     if (process.env['USER']) env['USER'] = process.env['USER']
-    if (seams.team) env['CLAUNES_UPDATE_TEAM'] = seams.team
-    if (seams.skipGatekeeper) env['CLAUNES_UPDATE_SKIP_GATEKEEPER'] = '1'
-    if (seams.noOpen) env['CLAUNES_UPDATE_NO_OPEN'] = '1'
+    if (seams.team) env['DOZER_UPDATE_TEAM'] = seams.team
+    if (seams.skipGatekeeper) env['DOZER_UPDATE_SKIP_GATEKEEPER'] = '1'
+    if (seams.noOpen) env['DOZER_UPDATE_NO_OPEN'] = '1'
     // Slice 190b: Dozer 1.0.0 is installed as `Dozer.app` beside the running bundle (CURRENT), which goes to the Trash afterwards.
     const names = namesFor(this.current.version)
     const target = names.app === 'Dozer' ? join(dirname(this.deps.target), 'Dozer.app') : this.deps.target
@@ -422,7 +422,7 @@ export class UpdateService {
     }
   }
 
-  /** B13: what the helper left. The file is a Claunes-owned state file, not data: a hard delete (P13). */
+  /** B13: what the helper left. The file is a Dozer-owned state file, not data: a hard delete (P13). */
   private readLastResult(): { version: string; outcome: string; step: string } | undefined {
     const file = join(this.updatesDir, 'last-result.json')
     if (!existsSync(file)) return undefined

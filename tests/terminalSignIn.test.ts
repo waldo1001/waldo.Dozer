@@ -17,7 +17,7 @@ const tick = async (): Promise<void> => {
 
 // Slice 96a (B3, P8): terminal.signIn types the fixed command claude with Run's checks and without Run's capture.
 function setup(account: Partial<Account> = {}, chat = false) {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-signin-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-signin-'))
   const project = join(dir, 'proj')
   mkdirSync(project)
   const configDir = join(dir, 'accounts', 'a1', 'claude')

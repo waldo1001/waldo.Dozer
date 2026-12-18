@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import type { ScheduleRecord } from '../src/main/schedules/store'
 import { createDevFakeSdk } from '../src/main/sessions/devFakeSdk'
 import type { SessionManager } from '../src/main/sessions/manager'
@@ -17,10 +17,10 @@ import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessions
 // Slice 175a (B6, T8, T9): a scheduled run has list_sessions and send_to_session. Fake SDK, temp folders, Test-* names only.
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-runs-messages-')))
-  cdb = openDatabase(join(dir, 'claunes.db'))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-runs-messages-')))
+  cdb = openDatabase(join(dir, 'dozer.db'))
 })
 afterEach(() => {
   cdb.close()
@@ -85,10 +85,10 @@ describe('a run gets the message tools (B6.1, T8)', () => {
     const run = await startRun(h)
     const options = runOf(h, run.id).options
     for (const name of MESSAGE_TOOLS) expect(options.allowedTools, name).toContain(name)
-    expect(options.allowedTools).toContain('mcp__claunes-links__send_to_session')
-    expect(options.allowedTools).toContain('mcp__claunes-links__list_sessions')
+    expect(options.allowedTools).toContain('mcp__dozer-links__send_to_session')
+    expect(options.allowedTools).toContain('mcp__dozer-links__list_sessions')
     const before = h.requests(run.id).length
-    expect(await runOf(h, run.id).requestPermission('mcp__claunes-links__send_to_session', { link: 'x', message: 'y' })).toMatchObject({ behavior: 'allow' })
+    expect(await runOf(h, run.id).requestPermission('mcp__dozer-links__send_to_session', { link: 'x', message: 'y' })).toMatchObject({ behavior: 'allow' })
     expect(h.requests(run.id)).toHaveLength(before)
   })
 
@@ -147,7 +147,7 @@ describe('a run sends to a session that has not started (T9)', () => {
 })
 
 describe('a run that tells another session, end to end through the dev fake SDK (the smoke of slice 175a)', () => {
-  it('a run whose prompt holds `tell claunes://session/<id>|ping` delivers the message into the receiver', async () => {
+  it('a run whose prompt holds `tell dozer://session/<id>|ping` delivers the message into the receiver', async () => {
     const h = setup({ nestWithoutAsking: true }, true)
     const target = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/other', firstMessage: 'Existing session' })
     await vi.waitFor(() => expect(get(h, target.id).status).toBe('idle'), { timeout: 20_000 })
@@ -155,7 +155,7 @@ describe('a run that tells another session, end to end through the dev fake SDK 
     await vi.waitFor(() => expect(userMessages(h, target.id).some((m) => m.text.includes('ping from the run'))).toBe(true), { timeout: 20_000 })
     const received = userMessages(h, target.id).at(-1)!
     expect(received.from).toMatchObject({ direction: 'peer', sessionId: run.id })
-    expect(h.requests(run.id).at(-1)).toMatchObject({ toolName: 'mcp__claunes-links__send_to_session', autoAllowed: 'account' })
+    expect(h.requests(run.id).at(-1)).toMatchObject({ toolName: 'mcp__dozer-links__send_to_session', autoAllowed: 'account' })
     await vi.waitFor(() => expect(get(h, run.id).status).not.toBe('working'), { timeout: 20_000 })
   })
 })

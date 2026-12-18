@@ -1,16 +1,16 @@
 ---
-name: claunes-release
-description: Ship a new waldo.Claunes.Agents version end to end - bump VERSION, push, wait for CI, tag, let GitHub build/sign/notarize the release, verify it, then install it on this Mac with claunes-deploy. Use for "release", "ship it", "publish a new version", "cut 0.1.0", or when CI or the Release workflow failed and needs diagnosing.
+name: dozer-release
+description: Ship a new waldo.Dozer version end to end - bump VERSION, push, wait for CI, tag, let GitHub build/sign/notarize the release, verify it, then install it on this Mac with dozer-deploy. Use for "release", "ship it", "publish a new version", "cut 0.1.0", or when CI or the Release workflow failed and needs diagnosing.
 ---
 
-# Release waldo.Claunes.Agents
+# Release waldo.Dozer
 
 GitHub builds every release (`.github/workflows/release.yml`): typecheck, tests, Developer ID signing, notarization, stapling,
 GitHub Release with zip + .sha256 (decision 81). Nothing is signed locally for a release. Invoking this skill is the user's
 go-ahead to push the version tag; if no version was named, confirm the version before tagging. The repo is private (decision 4):
 use `gh`, never anonymous `curl`.
 
-**Hard rule: inside a Claunes session (`CLAUNES_AGENTS_SESSION=1`) the release is cut and verified, and the deploy ends with the
+**Hard rule: inside a Dozer session (`DOZER_SESSION=1`) the release is cut and verified, and the deploy ends with the
 quit-and-open instruction. This skill never quits, restarts or kills the app.**
 
 ## 1. Preconditions (stop and report if one fails)
@@ -25,8 +25,8 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
 
   Each line it prints is a slice to check. Stop before `bump-version.sh`, name the slices, link the section "Before release: waldo's check" of their specs, and give waldo the
   `scripts/build-app-copy.sh` step. Write `Checked by waldo <YYYY-MM-DD>` in the row only after waldo says in chat that the slice is approved; never on your own judgement.
-- Latest CI on `main` green: `gh run list -R waldo1001/waldo.Claunes.Agents -w CI -b main -L 1`.
-- Secrets present: `gh secret list -R waldo1001/waldo.Claunes.Agents` shows MACOS_CERT_P12, MACOS_CERT_PASSWORD, NOTARY_KEY_P8,
+- Latest CI on `main` green: `gh run list -R waldo1001/waldo.Dozer -w CI -b main -L 1`.
+- Secrets present: `gh secret list -R waldo1001/waldo.Dozer` shows MACOS_CERT_P12, MACOS_CERT_PASSWORD, NOTARY_KEY_P8,
   NOTARY_KEY_ID, NOTARY_ISSUER. Missing: stop and tell waldo to run `scripts/setup-release-secrets.sh <issuer-id> <AuthKey_KEYID.p8>`
   (it reads the login keychain and writes GitHub secrets; never run it yourself from a session).
 
@@ -38,14 +38,14 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   add what is missing, then commit `CHANGELOG.md` on its own (`bump-version.sh` refuses a dirty `CHANGELOG.md`). `scripts/bump-version.sh` turns it into the version's section and refuses when it is empty.
 - `scripts/bump-version.sh X.Y.Z` (writes `VERSION`, `package.json`, `package-lock.json` together and moves `## Unreleased` of
   `CHANGELOG.md` to the new version's section; `tests/version.test.ts` pins the three), then `git commit -am "Release X.Y.Z"` and push `main`.
-- Wait for that commit's CI: `gh run list -R waldo1001/waldo.Claunes.Agents -w CI -b main -L 1`, then
-  `gh run watch <id> -R waldo1001/waldo.Claunes.Agents --exit-status`.
+- Wait for that commit's CI: `gh run list -R waldo1001/waldo.Dozer -w CI -b main -L 1`, then
+  `gh run watch <id> -R waldo1001/waldo.Dozer --exit-status`.
 
 ## 3. Tag and build
 - `git tag vX.Y.Z && git push origin vX.Y.Z` (the tag must equal `v` + VERSION; the workflow checks).
-- Find the run: `gh run list -R waldo1001/waldo.Claunes.Agents -w Release -L 1`, then
+- Find the run: `gh run list -R waldo1001/waldo.Dozer -w Release -L 1`, then
   wait for the Mac job, not for the whole run: poll
-  `gh run view <id> -R waldo1001/waldo.Claunes.Agents --json jobs --jq '.jobs[]|select(.name=="publish")|.name+" "+.conclusion'`
+  `gh run view <id> -R waldo1001/waldo.Dozer --json jobs --jq '.jobs[]|select(.name=="publish")|.name+" "+.conclusion'`
   until it says `success` (a few minutes; notarization dominates). Any other non-empty conclusion (`failure`, `cancelled`, `skipped`) is a failed release: stop polling and go to "When a run fails". Do not use `gh run watch --exit-status` on the whole run: it includes the
   `windows`, `intel` and `sign-intel` jobs (slice 118a, slice 136), which wait for the Windows PC or the Intel Mac (the Windows one up to 24 h) and the Windows one fails until `gh` is installed there (M0); the run's overall status stays
   open or failed meanwhile, and that is not a failed release (decisions 1402, 1408).
@@ -53,26 +53,26 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
 - Only the `CI` workflow gates a release (decision 1501): never wait for `CI x64` (the Intel Mac) or `CI Windows` before tagging, and a red one of them never stops a release; mention it in the report.
 
 ## 4. Verify
-- `gh release view vX.Y.Z -R waldo1001/waldo.Claunes.Agents` lists two assets: `waldo.Claunes.Agents-X.Y.Z.zip` and `.zip.sha256`. The Windows pair (`waldo.Claunes.Agents-X.Y.Z-win.zip` and `.zip.sha256`) is added after `publish` by the `windows` job on
+- `gh release view vX.Y.Z -R waldo1001/waldo.Dozer` lists two assets: `waldo.Dozer-X.Y.Z.zip` and `.zip.sha256`. The Windows pair (`waldo.Dozer-X.Y.Z-win.zip` and `.zip.sha256`) is added after `publish` by the `windows` job on
   the Windows PC (slice 118a) and may come late (the job waits for the PC, up to 24 hours): the release is complete with two assets and gets four when it runs. Do not wait for it.
-  The Intel pair (`waldo.Claunes.Agents-X.Y.Z-intel.zip` and `.zip.sha256`, signed and notarized) is added by `sign-intel` after the Intel Mac built it; until then the release may show `waldo.Claunes.Agents-X.Y.Z-intel-unsigned.zip` (+ `.sha256`). Do not wait for it; report which of the two pairs the release holds.
+  The Intel pair (`waldo.Dozer-X.Y.Z-intel.zip` and `.zip.sha256`, signed and notarized) is added by `sign-intel` after the Intel Mac built it; until then the release may show `waldo.Dozer-X.Y.Z-intel-unsigned.zip` (+ `.sha256`). Do not wait for it; report which of the two pairs the release holds.
 - Notarization accepted:
-  `gh run view <id> -R waldo1001/waldo.Claunes.Agents --log | grep -E "status: Accepted|source=Notarized"`.
+  `gh run view <id> -R waldo1001/waldo.Dozer --log | grep -E "status: Accepted|source=Notarized"`.
 
 ## 5. Install locally
-- Use the `claunes-deploy` skill (it runs `scripts/deploy.sh --version X.Y.Z`). Inside a session it stages the release and ends with
+- Use the `dozer-deploy` skill (it runs `scripts/deploy.sh --version X.Y.Z`). Inside a session it stages the release and ends with
   the quit-and-open instruction for waldo; the session resumes in the new copy.
 
 ## When a run fails
-- `gh run view <id> -R waldo1001/waldo.Claunes.Agents --log-failed | tail -80`, then by step:
+- `gh run view <id> -R waldo1001/waldo.Dozer --log-failed | tail -80`, then by step:
   - Check tag matches VERSION: delete the bad tag (`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`), fix, retag.
   - Import signing certificate: certificate expired or rotated -> waldo reruns `scripts/setup-release-secrets.sh`.
   - Notarize: `xcrun notarytool log <submission-id>` with the same API key shows Apple's reasons.
-  - Only the `windows` job failed or was dropped (the Mac assets are out): re-run it alone, `gh run rerun <id> -R waldo1001/waldo.Claunes.Agents --failed`. Its first `run` step (after checkout and setup-node) is `gh --version`: if that fails, `gh` is not installed machine-wide on the PC (M0 of spec 118).
-  - Only `intel` or `sign-intel` failed or was dropped (the Mac assets are out): re-run alone, `gh run rerun <id> -R waldo1001/waldo.Claunes.Agents --failed`. An `-intel-unsigned` pair still in the release means `sign-intel` did not finish; the release is complete without it.
+  - Only the `windows` job failed or was dropped (the Mac assets are out): re-run it alone, `gh run rerun <id> -R waldo1001/waldo.Dozer --failed`. Its first `run` step (after checkout and setup-node) is `gh --version`: if that fails, `gh` is not installed machine-wide on the PC (M0 of spec 118).
+  - Only `intel` or `sign-intel` failed or was dropped (the Mac assets are out): re-run alone, `gh run rerun <id> -R waldo1001/waldo.Dozer --failed`. An `-intel-unsigned` pair still in the release means `sign-intel` did not finish; the release is complete without it.
   - `sign-intel` fails at `Check Rosetta`: waldo runs `softwareupdate --install-rosetta --agree-to-license` on the Mac Mini, then re-run. `sign-intel` fails at `Download the unsigned Intel zip` after a partly finished earlier run: delete the leftover `-intel-unsigned` assets with `gh release delete-asset vX.Y.Z <name> --yes`.
   - `Artifact storage quota has been hit`: a job uploads an Actions artifact again; release.yml must not (decision 1416, test `moves nothing through Actions artifacts`). Fix the workflow, then re-run for the tag; deleting artifacts or releases frees nothing for the current month.
   - Typecheck/Test: reproduce locally with `npm run typecheck` / `npm test`; fix through a normal slice.
 - Re-run a fixed release for an existing tag:
-  `gh workflow run release.yml -R waldo1001/waldo.Claunes.Agents -f tag=vX.Y.Z` (re-uploads the assets with `--clobber`).
+  `gh workflow run release.yml -R waldo1001/waldo.Dozer -f tag=vX.Y.Z` (re-uploads the assets with `--clobber`).
   Never move a published tag to a different commit; bump to the next patch instead.

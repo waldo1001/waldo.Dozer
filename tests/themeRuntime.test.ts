@@ -138,10 +138,10 @@ describe('theme runtime (slice 37a B8)', () => {
         themeFromUrl: 'claude',
         recipeFromUrl: null,
         getSettings: () => {
-          throw new Error('window.claunes is undefined')
+          throw new Error('window.dozer is undefined')
         },
         onSettingsChanged: () => {
-          throw new Error('window.claunes is undefined')
+          throw new Error('window.dozer is undefined')
         }
       })
       expect(() => runtime.start()).not.toThrow()

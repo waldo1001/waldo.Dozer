@@ -24,7 +24,7 @@ interface Row {
 
 const toChange = (r: Row): SessionStateChange => ({ sessionId: r.session_id, state: r.state as SessionStateKind, at: r.at })
 
-/** Slice 169a (A1): records a row whenever the state of a Claunes session changes; reads and prunes it. Never throws on a write. */
+/** Slice 169a (A1): records a row whenever the state of a Dozer session changes; reads and prunes it. Never throws on a write. */
 export function createStateHistory(deps: { db: Database.Database; now: () => Date; emit: (change: SessionStateChange) => void }): StateHistory {
   const { db } = deps
   const last = new Map<string, SessionStateKind | null>()
@@ -36,7 +36,7 @@ export function createStateHistory(deps: { db: Database.Database; now: () => Dat
   }
   return {
     observe(summary) {
-      if (summary.origin !== 'claunes') return
+      if (summary.origin !== 'dozer') return
       const id = summary.id
       try {
         if (!last.has(id)) {

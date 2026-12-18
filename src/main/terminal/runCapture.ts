@@ -9,10 +9,10 @@ import type { SessionId, TerminalRunOutput } from '../../shared/contracts'
 export const RUN_WAIT_MS = 120_000
 export const RUN_OUTPUT_CHARS = 20_000
 export const RUN_CAPTURE_RAW_CHARS = 200_000
-export const STATUS_OSC_PREFIX = '\x1b]6973;claunes-status;'
+export const STATUS_OSC_PREFIX = '\x1b]6973;dozer-status;'
 
 // eslint-disable-next-line no-control-regex
-const END_PAIR = /\x1b\]6973;claunes-status;(\d{1,3})\x07\x1b\]6973;claunes-prompt\x07/
+const END_PAIR = /\x1b\]6973;dozer-status;(\d{1,3})\x07\x1b\]6973;dozer-prompt\x07/
 // How far into the tail a line start is looked for after a cut.
 const LINE_START_WINDOW = 2_000
 // Longer than the longest end pair (status prefix + 3 digits + BEL + prompt marker, 48 chars): a pair split over chunks is still found.

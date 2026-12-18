@@ -17,7 +17,7 @@ export interface BrainSnapshotDeps {
 export const LAST_OUTPUT_MAX = 160
 const QUESTION_PREFIX = 'Question: '
 
-const open = (s: SessionSummary | undefined): s is SessionSummary => s !== undefined && s.origin === 'claunes' && s.status !== 'done'
+const open = (s: SessionSummary | undefined): s is SessionSummary => s !== undefined && s.origin === 'dozer' && s.status !== 'done'
 
 function pendingOf(request: PermissionRequest): BrainPending {
   const question = request.toolName === 'AskUserQuestion'

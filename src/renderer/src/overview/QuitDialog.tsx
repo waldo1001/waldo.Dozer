@@ -42,7 +42,7 @@ export function QuitDialogView(props: { sessions: SessionSummary[]; quitting: bo
   const { sessions, quitting, onCancel, onConfirm } = props
   return (
     <div className="ov-overlay">
-      <div className="ov-dialog" role="alertdialog" aria-label="Quit Claunes Agents">
+      <div className="ov-dialog" role="alertdialog" aria-label="Quit Dozer">
         <h2>Quit with {sessions.length === 1 ? 'a session' : `${sessions.length} sessions`} still working?</h2>
         <p>Quitting interrupts these sessions and stops their running tasks. They resume when you send a message.</p>
         <div className="qd-list">

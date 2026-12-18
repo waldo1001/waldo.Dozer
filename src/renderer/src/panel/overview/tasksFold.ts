@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 
 /** Slice 60a B5: the fold of the Tasks block, its own key like the Usage block's. First use is folded; only a click opens it (P6). */
-export const TASKS_FOLD_KEY = 'claunes.tasksSection'
-const TASKS_FOLD_EVENT = 'claunes:tasks-fold'
+export const TASKS_FOLD_KEY = 'dozer.tasksSection'
+const TASKS_FOLD_EVENT = 'dozer:tasks-fold'
 
 export function parseTasksFold(raw: string | null): boolean {
   if (raw === null) return true

@@ -21,7 +21,7 @@ import { summary as baseSummary } from './overviewHelpers'
 const logged = vi.hoisted(() => [] as Array<{ level: string; scope: string; message: string; data?: Record<string, unknown> }>)
 vi.mock('../src/main/platform/log', () => ({ log: (level: string, scope: string, message: string, data?: Record<string, unknown>) => void logged.push({ level, scope, message, data }) }))
 
-// Slice 85a: the pictures a Copilot session makes. The sink, the files Claunes writes, the manager, the replay, the export and the dev fake.
+// Slice 85a: the pictures a Copilot session makes. The sink, the files Dozer writes, the manager, the replay, the export and the dev fake.
 // Temp folders and fakes only; no runtime, no login.
 const PNG = Buffer.from(FAKE_PICTURE_PNG_BASE64, 'base64')
 const PICTURE_ID = createHash('sha256').update(PNG).digest('hex')
@@ -31,16 +31,16 @@ let dir: string
 let home: string
 let before: string | undefined
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-copilot-pictures-')))
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-copilot-pictures-')))
   home = join(dir, 'home')
   mkdirSync(home, { recursive: true })
-  before = process.env['CLAUNES_HOME']
-  process.env['CLAUNES_HOME'] = home
+  before = process.env['DOZER_HOME']
+  process.env['DOZER_HOME'] = home
   logged.length = 0
 })
 afterEach(() => {
-  if (before === undefined) delete process.env['CLAUNES_HOME']
-  else process.env['CLAUNES_HOME'] = before
+  if (before === undefined) delete process.env['DOZER_HOME']
+  else process.env['DOZER_HOME'] = before
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -169,16 +169,16 @@ describe('the picture sink (B2)', () => {
 
 // ---- the manager, on the dev fake ----
 const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '', provider: 'copilot', lastAuthState: 'logged_in' })
-const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/claunes-test/accounts/c1/claude' })
+const claude = makeAccount({ id: 'c1', label: 'Test-Claude', configDir: '/tmp/dozer-test/accounts/c1/claude' })
 const profiles = [makeProfile({ id: 'pk', name: 'Test-Copilot-Profile', accountId: 'k1' }), makeProfile({ id: 'pc', name: 'Test-Claude-Profile', accountId: 'c1' })]
 
 function setup(options: { fake?: boolean } = {}) {
   const configDir = join(dir, 'accounts', 'k1', 'copilot')
   mkdirSync(configDir, { recursive: true })
   const account = { ...copilot, configDir }
-  const dev = createDevFakeCopilot({ loginMs: 1, env: { CLAUNES_HOME: home } })
+  const dev = createDevFakeCopilot({ loginMs: 1, env: { DOZER_HOME: home } })
   const fake = createFakeCopilotSessions()
-  const h = createHarness(profiles, [account, claude], { archiveRoot: () => join(dir, 'archive'), chatFolder: () => '/tmp/claunes-test/chat-cwd', openCopilot: options.fake ? fake.open : ((a: never) => dev.open(a)) as never })
+  const h = createHarness(profiles, [account, claude], { archiveRoot: () => join(dir, 'archive'), chatFolder: () => '/tmp/dozer-test/chat-cwd', openCopilot: options.fake ? fake.open : ((a: never) => dev.open(a)) as never })
   const current = (id: string): SessionSummary => h.manager.list().find((s) => s.id === id)!
   return { ...h, fake, current, configDir, account }
 }
@@ -203,7 +203,7 @@ function tree(root: string): Record<string, string> {
 }
 
 describe('a Copilot picture turn in the manager (B3, B4, B7)', () => {
-  it('make-picture shows one copilot_picture, Claunes writes the file, and picture() serves a data URL', async () => {
+  it('make-picture shows one copilot_picture, Dozer writes the file, and picture() serves a data URL', async () => {
     const h = setup()
     const s = await pictureSession(h)
     const log = await h.manager.loadEvents(s.id)
@@ -309,7 +309,7 @@ describe('a Copilot picture turn in the manager (B3, B4, B7)', () => {
 describe('the session config (B4.1) and the dev fake (B7)', () => {
   function runnerRig(summary: Partial<SessionSummary>) {
     const fake = createFakeCopilotSessions()
-    const state = { summary: { id: 's1', profileId: 'p1', accountId: 'k1', projectPath: join(dir, 'project'), title: 't', titleSource: 'first_message', origin: 'claunes', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '', endedAt: null, turns: 0, effort: null, copilotMode: 'ask', ...summary } as SessionSummary, events: [] as ChatEvent[], done: 0 }
+    const state = { summary: { id: 's1', profileId: 'p1', accountId: 'k1', projectPath: join(dir, 'project'), title: 't', titleSource: 'first_message', origin: 'dozer', status: 'working', waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '', endedAt: null, turns: 0, effort: null, copilotMode: 'ask', ...summary } as SessionSummary, events: [] as ChatEvent[], done: 0 }
     const host: CopilotHost = {
       summary: () => state.summary,
       append: (e: ChatEvent) => void state.events.push(e),
@@ -342,7 +342,7 @@ describe('the session config (B4.1) and the dev fake (B7)', () => {
 
   it('a session created without imageGeneration answers make-picture with the failed tool result and no picture', async () => {
     const account = { id: 'k9', label: 'Test-Copilot-9', configDir: join(dir, 'k9'), provider: 'copilot' } as Account
-    const client = createDevFakeCopilot({ env: { CLAUNES_HOME: home } }).open(account) as unknown as { createSession(config: Record<string, unknown>): Promise<{ send(m: unknown): Promise<string>; on(h: (e: CopilotEvent) => void): () => void }> }
+    const client = createDevFakeCopilot({ env: { DOZER_HOME: home } }).open(account) as unknown as { createSession(config: Record<string, unknown>): Promise<{ send(m: unknown): Promise<string>; on(h: (e: CopilotEvent) => void): () => void }> }
     const session = await client.createSession({ workingDirectory: dir })
     const seen: CopilotEvent[] = []
     session.on((e) => seen.push(e))
@@ -354,7 +354,7 @@ describe('the session config (B4.1) and the dev fake (B7)', () => {
 
   it('with imageGeneration enabled the fake sends the start, the asset and the complete with the PNG; echo-attachment sends sha256:echo right after the user message', async () => {
     const account = { id: 'k8', label: 'Test-Copilot-8', configDir: join(dir, 'k8'), provider: 'copilot' } as Account
-    const client = createDevFakeCopilot({ env: { CLAUNES_HOME: home } }).open(account) as unknown as { createSession(config: Record<string, unknown>): Promise<{ send(m: unknown): Promise<string>; on(h: (e: CopilotEvent) => void): () => void }> }
+    const client = createDevFakeCopilot({ env: { DOZER_HOME: home } }).open(account) as unknown as { createSession(config: Record<string, unknown>): Promise<{ send(m: unknown): Promise<string>; on(h: (e: CopilotEvent) => void): () => void }> }
     const session = await client.createSession({ workingDirectory: dir, imageGeneration: { enabled: true } })
     const seen: CopilotEvent[] = []
     session.on((e) => seen.push(e))

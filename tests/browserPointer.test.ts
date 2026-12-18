@@ -66,11 +66,11 @@ describe('pointerScript (T10, T11)', () => {
     expect(host.style.cssText).toContain('z-index: 2147483647')
     await vi.advanceTimersByTimeAsync(5000)
     expect(host.removed).toBe(true)
-    expect(window[Symbol.for('claunes.pointer')]).toBeUndefined()
+    expect(window[Symbol.for('dozer.pointer')]).toBeUndefined()
   })
 
   it('REMOVE_POINTER is a valid expression that removes the stored pointer', () => {
-    const key = Symbol.for('claunes.pointer')
+    const key = Symbol.for('dozer.pointer')
     let removed = 0
     const window: Record<symbol, unknown> = { [key]: { remove: () => void (removed += 1) } }
     new Function('window', REMOVE_POINTER)(window)

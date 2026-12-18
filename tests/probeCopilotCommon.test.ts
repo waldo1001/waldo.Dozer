@@ -7,7 +7,7 @@ import { checkCopilotScratch, copilotWhere, keychainState, maskLogin, type Keych
 describe('probe-copilot-common', () => {
   let tmp: string
   beforeEach(() => {
-    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-probe-copilot-test-')))
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-probe-copilot-test-')))
   })
   afterEach(() => rmSync(tmp, { recursive: true, force: true }))
 

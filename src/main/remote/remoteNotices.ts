@@ -38,9 +38,9 @@ export function catchUpNotice(
 ): { title: string; body: string } | null {
   // Like `planNotification` for a waiting session (decision 23): off when notifications or the waiting kind are off.
   if (!prefs.enabled || !prefs.waiting) return null
-  const fresh = now.filter((s) => s.origin === 'claunes' && s.status === 'waiting' && before.get(s.id)?.status !== 'waiting').length
+  const fresh = now.filter((s) => s.origin === 'dozer' && s.status === 'waiting' && before.get(s.id)?.status !== 'waiting').length
   if (fresh === 0) return null
-  return { title: 'Claunes Agents', body: fresh === 1 ? `1 session on ${name} needs you` : `${fresh} sessions on ${name} need you` }
+  return { title: 'Dozer', body: fresh === 1 ? `1 session on ${name} needs you` : `${fresh} sessions on ${name} need you` }
 }
 
 /**
@@ -56,11 +56,11 @@ export function planWatchNotice(
 ): { title: string; body: string; click: { event: 'remote:open-session'; payload: { hostId: string; sessionId: SessionId } } } | null {
   if (ctx.shownHostId === host.id) return null
   if (!ctx.prefs.enabled || !ctx.prefs.waiting) return null
-  if (next.origin !== 'claunes') return null
+  if (next.origin !== 'dozer') return null
   const was = previous !== undefined && needsMe(previous.status, previous.unread)
   if (was || !needsMe(next.status, next.unread)) return null
   return {
-    title: 'Claunes Agents',
+    title: 'Dozer',
     body: `${next.title || 'A session'} on ${host.name} needs you`,
     click: { event: 'remote:open-session', payload: { hostId: host.id, sessionId: next.id } }
   }

@@ -30,7 +30,7 @@ export class KeepAwake {
   ) {}
 
   onSummary(summary: SessionSummary): void {
-    if (summary.origin === 'claunes' && summary.status === 'working') this.working.add(summary.id)
+    if (summary.origin === 'dozer' && summary.status === 'working') this.working.add(summary.id)
     else this.working.delete(summary.id)
     this.evaluate()
   }

@@ -26,13 +26,13 @@ function byLimit(a: SessionSummary, b: SessionSummary): number {
 
 /**
  * Decision 20: waiting sessions first, oldest first, then (decision 90, P1) the usage-limited ones, oldest rejection first,
- * then unread finished (idle) ones, oldest first. Sessions from outside Claunes never appear (decision 28). A session
+ * then unread finished (idle) ones, oldest first. Sessions from outside Dozer never appear (decision 28). A session
  * appears once. Pure; used by the main process (dock badge) and the renderer (Cmd+1..9).
  */
 export function needsMeList(summaries: readonly SessionSummary[]): SessionSummary[] {
-  const claunes = summaries.filter((s) => s.origin === 'claunes')
-  const waiting = claunes.filter((s) => s.status === 'waiting' && needsMe(s.status, s.unread))
-  const limited = claunes.filter((s) => isUsageLimited(s))
-  const rest = claunes.filter((s) => s.status !== 'waiting' && !isUsageLimited(s) && needsMe(s.status, s.unread))
+  const dozer = summaries.filter((s) => s.origin === 'dozer')
+  const waiting = dozer.filter((s) => s.status === 'waiting' && needsMe(s.status, s.unread))
+  const limited = dozer.filter((s) => isUsageLimited(s))
+  const rest = dozer.filter((s) => s.status !== 'waiting' && !isUsageLimited(s) && needsMe(s.status, s.unread))
   return [...waiting.sort(bySince), ...limited.sort(byLimit), ...rest.sort(bySince)]
 }

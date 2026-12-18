@@ -17,8 +17,8 @@ export interface ProfileFormValues {
   browserMode: BrowserMode
   defaultModel: string
   defaultPermissionMode: PermissionMode
-  /** Slice 186c (B11.1, P8): the Claunes guide and the session link tools. Absent = on. */
-  claunesTools?: boolean
+  /** Slice 186c (B11.1, P8): the Dozer guide and the session link tools. Absent = on. */
+  dozerTools?: boolean
 }
 
 export type ProfileFormErrors = Partial<Record<'name' | 'color' | 'icon' | 'accountId' | 'defaultPermissionMode', string>>
@@ -31,16 +31,16 @@ export const DEFAULT_SHARED_ITEMS: SharedItem[] = [...SHARED_ITEMS]
 
 /**
  * The empty form: all six items shared (decision 9), no MCP servers, telemetry as configured, Claude Code's own model and mode.
- * Slice 186c (B11.2, P3, P8, P9): on a local model account it starts lean: nothing shared, no MCP servers, the browser off, Claunes tools off.
+ * Slice 186c (B11.2, P3, P8, P9): on a local model account it starts lean: nothing shared, no MCP servers, the browser off, Dozer tools off.
  */
 export function blankProfileValues(accountId: string | null, provider: AccountProvider = 'claude'): ProfileFormValues {
-  if (provider === 'local') return { ...blankProfileValues(accountId), sharedItems: [], browserMode: 'no', claunesTools: false }
-  return { name: '', color: SWATCHES[0]!, icon: '', accountId, sharedItems: [...DEFAULT_SHARED_ITEMS], mcpServerNames: [], telemetryEnabled: true, chromeEnabled: false, browserMode: 'standard', defaultModel: '', defaultPermissionMode: 'default', claunesTools: true }
+  if (provider === 'local') return { ...blankProfileValues(accountId), sharedItems: [], browserMode: 'no', dozerTools: false }
+  return { name: '', color: SWATCHES[0]!, icon: '', accountId, sharedItems: [...DEFAULT_SHARED_ITEMS], mcpServerNames: [], telemetryEnabled: true, chromeEnabled: false, browserMode: 'standard', defaultModel: '', defaultPermissionMode: 'default', dozerTools: true }
 }
 
 /** Slice 155 (B6.1): the hint under the Built-in browser choice. */
 export const BROWSER_HINT =
-  "Standard gives sessions of this profile a browser of their own inside Claunes, with this profile's website logins. Dark Mode does the same and shows pages dark; a page that is already open changes at once, without reloading. No turns the browser off. A change between No and the others takes effect when a session starts."
+  "Standard gives sessions of this profile a browser of their own inside Dozer, with this profile's website logins. Dark Mode does the same and shows pages dark; a page that is already open changes at once, without reloading. No turns the browser off. A change between No and the others takes effect when a session starts."
 
 export const NAME_MAX = 40
 const COLOR = /^#[0-9a-fA-F]{6}$/

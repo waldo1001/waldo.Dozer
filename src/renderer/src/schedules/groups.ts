@@ -14,7 +14,7 @@ export interface ScheduledGroup {
   warnings: string[]
 }
 
-export const SCHEDULED_OPEN_KEY = 'claunes.sidebar.scheduledOpen'
+export const SCHEDULED_OPEN_KEY = 'dozer.sidebar.scheduledOpen'
 
 const WORKTREES = ['/.claude/worktrees/', '\\.claude\\worktrees\\']
 

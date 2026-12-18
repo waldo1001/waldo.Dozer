@@ -23,10 +23,10 @@ afterEach(async () => {
   for (const f of folders.splice(0)) rmSync(f, { recursive: true, force: true })
 })
 
-const CLAUNES = summary({ id: 'c1', status: 'idle' })
+const DOZER = summary({ id: 'c1', status: 'idle' })
 
 async function startHost(extra: Partial<RemoteHostDeps> = {}): Promise<{ host: RemoteHost; path: string }> {
-  const dir = mkdtempSync(join(tmpdir(), 'claunes-ho-'))
+  const dir = mkdtempSync(join(tmpdir(), 'dozer-ho-'))
   folders.push(dir)
   const path = join(dir, 'host.sock')
   const host = createRemoteHost({
@@ -35,8 +35,8 @@ async function startHost(extra: Partial<RemoteHostDeps> = {}): Promise<{ host: R
     name: 'Mini',
     testCopy: false,
     dispatch: async (channel) => {
-      if (channel === 'sessions:listOpen') return { sessions: [CLAUNES], more: 0 }
-      if (channel === 'sessions:list') return [CLAUNES]
+      if (channel === 'sessions:listOpen') return { sessions: [DOZER], more: 0 }
+      if (channel === 'sessions:list') return [DOZER]
       throw new Error(`no ${channel}`)
     },
     classOf,
@@ -111,10 +111,10 @@ describe.skipIf(macOnly)('the host decorates what a watch client sees (134a, P5)
     expect(value.sessions[0]?.originKey).toBe('k')
   })
 
-  it('H2 session:summary of a Claunes session carries originKey; an imported one is left alone', async () => {
+  it('H2 session:summary of a Dozer session carries originKey; an imported one is left alone', async () => {
     const { host, path } = await startHost({ decorate: tag })
     const peer = await connect(path, 'watch')
-    host.send('session:summary', CLAUNES)
+    host.send('session:summary', DOZER)
     const event = (await peer.next((f) => f.t === 'event')) as { payload: SessionSummary }
     expect(event.payload.originKey).toBe('k')
     const attached = await connect(path)
@@ -135,7 +135,7 @@ describe.skipIf(macOnly)('the host decorates what a watch client sees (134a, P5)
     const value = result.value as { sessions: SessionSummary[] }
     expect(value.sessions[0]?.id).toBe('c1')
     expect(value.sessions[0]?.originKey).toBeUndefined()
-    host.send('session:summary', CLAUNES)
+    host.send('session:summary', DOZER)
     const event = (await peer.next((f) => f.t === 'event')) as { payload: SessionSummary }
     expect(event.payload.id).toBe('c1')
     expect(event.payload.originKey).toBeUndefined()
@@ -152,7 +152,7 @@ describe.skipIf(macOnly)('the host decorates what a watch client sees (134a, P5)
   })
 
   it('H5 no frame holds the credentials of the repo origin, end to end with spaceOriginKey', async () => {
-    const repo = mkdtempSync(join(tmpdir(), 'claunes-hr-'))
+    const repo = mkdtempSync(join(tmpdir(), 'dozer-hr-'))
     folders.push(repo)
     mkdirSync(join(repo, '.git'))
     writeFileSync(join(repo, '.git', 'config'), '[remote "origin"]\n\turl = https://u:secret@github.com/a/B.git\n')

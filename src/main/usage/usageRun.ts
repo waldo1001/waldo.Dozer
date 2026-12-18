@@ -27,7 +27,7 @@ export interface UsageRunDeps {
   loginShellPath?(): Promise<string | undefined>
   runFiles: RunFiles
   timeoutMs?: number
-  /** Default: `chatFolder()`, a folder of Claunes' own. */
+  /** Default: `chatFolder()`, a folder of Dozer' own. */
   cwd?: () => string
   /** Slice 76a (B1.2): one short `codex app-server` per ask of a Codex account. Without it a Codex account is `failed` and nothing starts. */
   connectCodex?: (account: Account) => CodexConnection

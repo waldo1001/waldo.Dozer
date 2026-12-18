@@ -9,8 +9,8 @@ import { createHarness, makeAccount, makeProfile } from './fakes/sessionsHarness
 
 // Slice 74b, B11.1 (decision 337, P4): a plain chat on a Copilot account runs in the shared chat folder, in run mode `chat`, with model and
 // effort like a session and no mode picker. Fakes and temp folders only.
-const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/claunes-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
-const FOLDER = '/tmp/claunes-test/chat-cwd'
+const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+const FOLDER = '/tmp/dozer-test/chat-cwd'
 
 async function until(condition: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 400; i++) {
@@ -83,7 +83,7 @@ describe('a Copilot chat', () => {
   })
 
   it('inlines a text file of the chat into the prompt (decision 941), refuses any other file, and refuses a picture for a model that does not read pictures before anything starts', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'claunes-copilot-chat-'))
+    const dir = mkdtempSync(join(tmpdir(), 'dozer-copilot-chat-'))
     try {
       const note = join(dir, 'note.txt')
       writeFileSync(note, 'plain')

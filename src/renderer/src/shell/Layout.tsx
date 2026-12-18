@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TEST_COPY_BANNER, testCopyFromSearch } from '../../../shared/testCopy'
 import { WhatsNewBanner } from '../assistant/WhatsNewBanner'
+import { MoveNotice } from './MoveNotice'
 import { HostSwitch } from '../remote/HostSwitch'
 import { SeasonEdge } from '../seasonal/SeasonEdge'
 import { SeasonMark } from '../seasonal/SeasonMark'
@@ -124,6 +125,7 @@ export function Layout({ top, tree, nav, children }: LayoutProps): React.JSX.Ele
           </button>
           {nav}
         </div>
+        <MoveNotice />
         <WhatsNewBanner />
         <div className="detail-body">{children}</div>
       </section>

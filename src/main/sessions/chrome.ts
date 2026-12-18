@@ -15,16 +15,16 @@ export const CHROME_SKIPPED_TEXT = 'Claude in Chrome is on for this profile, but
 export type ChromeLaunch = 'off' | 'on' | 'skipped'
 
 /**
- * Slice 64 (B1, B2, decisions 618-622): what the model of a real session is told in the `claunes-links` server instructions when it has no Chrome
+ * Slice 64 (B1, B2, decisions 618-622): what the model of a real session is told in the `dozer-links` server instructions when it has no Chrome
  * tools. `off`: the profile's switch is off; `skipped`: it is on, but this copy is not the installed app (slice 63, B4).
  */
 export type ChromeNote = 'off' | 'skipped'
 
 export const CHROME_OFF_NOTE =
-  'Claude in Chrome is off for the profile of this session, so it has no mcp__claude-in-chrome__* browser tools. When a task needs the browser, tell the user that the switch Claude in Chrome in the profile form turns it on for sessions started after that, nested sessions included. Do not start claude --chrome or another browser bridge from Bash on your own: it runs outside the approval cards of Claunes. Do it only when the user asks for it.'
+  'Claude in Chrome is off for the profile of this session, so it has no mcp__claude-in-chrome__* browser tools. When a task needs the browser, tell the user that the switch Claude in Chrome in the profile form turns it on for sessions started after that, nested sessions included. Do not start claude --chrome or another browser bridge from Bash on your own: it runs outside the approval cards of Dozer. Do it only when the user asks for it.'
 
 export const CHROME_SKIPPED_NOTE =
-  'Claude in Chrome is on for the profile of this session, but this copy of Claunes is not the app in /Applications and started the session without it, so it has no mcp__claude-in-chrome__* browser tools. When a task needs the browser, tell the user. Do not start claude --chrome or another browser bridge from Bash on your own: it runs outside the approval cards of Claunes. Do it only when the user asks for it.'
+  'Claude in Chrome is on for the profile of this session, but this copy of Dozer is not the app in /Applications and started the session without it, so it has no mcp__claude-in-chrome__* browser tools. When a task needs the browser, tell the user. Do not start claude --chrome or another browser bridge from Bash on your own: it runs outside the approval cards of Dozer. Do it only when the user asks for it.'
 
 /** B1: a chat gets no note, and neither does a session with Chrome on. */
 export function chromeNote(chat: boolean, launch: ChromeLaunch): ChromeNote | undefined {

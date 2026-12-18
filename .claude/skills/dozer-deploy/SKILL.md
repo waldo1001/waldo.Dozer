@@ -1,12 +1,12 @@
 ---
-name: claunes-deploy
-description: Install or update Claunes Agents on this Mac from the signed GitHub release (or a local build) and verify it. Use for "deploy", "install", "update my Mac", "put the latest version on", "roll back to X.Y.Z", or "try my local build".
+name: dozer-deploy
+description: Install or update Dozer on this Mac from the signed GitHub release (or a local build) and verify it. Use for "deploy", "install", "update my Mac", "put the latest version on", "roll back to X.Y.Z", or "try my local build".
 ---
 
-# Deploy Claunes Agents on this Mac
+# Deploy Dozer on this Mac
 
 `scripts/deploy.sh` does the work (decisions 81 and 82). It downloads the release with `gh` (the repo is private), verifies it,
-stages it under `builds/release-<version>/`, moves the previous `/Applications/Claunes Agents.app` to the Trash, installs the new
+stages it under `builds/release-<version>/`, moves the previous `/Applications/Dozer.app` to the Trash, installs the new
 one and opens it. It never kills a process and never overwrites a running bundle: when a copy runs from `/Applications` it stops
 with exit 3 and the instruction to quit and rerun.
 
@@ -26,18 +26,18 @@ On an Intel Mac (`uname -m` = `x86_64`) `deploy.sh` downloads the `-intel` zip a
 The release path refuses to install unless the SHA-256 matches, the signature is from team 92A2K3Q7NH, Gatekeeper accepts it as
 notarized and (when `--version` was given) the bundle's version matches. Never bypass a failed check; report it.
 
-## Inside a Claunes session (`CLAUNES_AGENTS_SESSION=1`)
+## Inside a Dozer session (`DOZER_SESSION=1`)
 **Never pass `--quit`**: quitting the app ends this very session. Run the script without it. When a copy runs from the target, the
 script stages the verified bundle and exits 3 with the quit-and-rerun line, not an open line:
-`Claunes Agents is running from <target>. Quit it (Cmd+Q; ...), then run: scripts/deploy.sh --version X.Y.Z`. Relay that to waldo.
+`Dozer is running from <target>. Quit it (Cmd+Q; ...), then run: scripts/deploy.sh --version X.Y.Z`. Relay that to waldo.
 The install happens only on that rerun, and when this session runs inside the `/Applications` copy itself the rerun has to come
 from Terminal after quitting (the session ends with the app). After the install the script prints the `open` command
-(`open "/Applications/Claunes Agents.app"`) when it did not launch; the session resumes in the new copy. Never `kill`, `pkill` or
+(`open "/Applications/Dozer.app"`) when it did not launch; the session resumes in the new copy. Never `kill`, `pkill` or
 `osascript ... quit` the app yourself.
 
 ## Outside a session
 `--quit` is allowed: the script asks the app politely once and waits up to 60 s (the app may show its quit guard, decision 22).
-Tell the user beforehand that Claunes Agents restarts. If it is still running after 60 s the script exits 3; do not force it.
+Tell the user beforehand that Dozer restarts. If it is still running after 60 s the script exits 3; do not force it.
 
 ## Run
 Network (`gh` logged in) and the keychain are needed: run it outside the sandbox. Never run it with `--dest` pointing anywhere but
@@ -45,9 +45,9 @@ Network (`gh` logged in) and the keychain are needed: run it outside the sandbox
 
 ## Verify and report
 ```sh
-defaults read "/Applications/Claunes Agents.app/Contents/Info.plist" CFBundleShortVersionString
-codesign -dv "/Applications/Claunes Agents.app" 2>&1 | grep TeamIdentifier
-spctl -a -vv -t exec "/Applications/Claunes Agents.app"   # release installs: source=Notarized Developer ID
+defaults read "/Applications/Dozer.app/Contents/Info.plist" CFBundleShortVersionString
+codesign -dv "/Applications/Dozer.app" 2>&1 | grep TeamIdentifier
+spctl -a -vv -t exec "/Applications/Dozer.app"   # release installs: source=Notarized Developer ID
 ```
 Report the installed version, whether the app was launched or the open command was printed, and that the previous version is in the
 Trash. Do not run `pgrep -l` or `ps` into the report.

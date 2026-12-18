@@ -16,7 +16,7 @@ function runtimeOn(theme: string): void {
     location: { search: `?theme=${theme}` },
     addEventListener: () => undefined,
     matchMedia: () => ({ matches: true, addEventListener: () => undefined }),
-    claunes: { settings: { get: () => new Promise(() => undefined) }, on: () => () => undefined }
+    dozer: { settings: { get: () => new Promise(() => undefined) }, on: () => () => undefined }
   })
   startThemeRuntime()
 }

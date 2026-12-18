@@ -7,13 +7,13 @@ import { copilotCardView, isCopilotApproval } from '../src/renderer/src/chat/cop
 import type { PermissionAnswer, PermissionRequest } from '../src/shared/contracts'
 
 // Slice 121c (B13.2 to B13.4): the send card of a Claude, a Codex and a Copilot sender.
-const LINK = 'claunes://session/0b5c1d2e-3f40-4a51-8b62-73c4d5e6f708'
+const LINK = 'dozer://session/0b5c1d2e-3f40-4a51-8b62-73c4d5e6f708'
 const REASON = 'Sends this message to "T" on Test-Alpha (Claude), in /tmp/project. It runs on that subscription, and this session may read that session afterwards.'
 const input = { link: LINK, title: 'T', message: 'please say hello' }
 const request = (toolName: string, over: Partial<PermissionRequest> = {}): PermissionRequest => ({
   id: 'r1', sessionId: 's1', toolName, input, hasSuggestions: false, blockedPath: null, decisionReason: REASON, createdAt: '2026-11-27T10:00:00.000Z', ...over
 })
-const SEND = 'mcp__claunes-links__send_to_session'
+const SEND = 'mcp__dozer-links__send_to_session'
 const labels = (buttons: ReadonlyArray<{ label: string }>): string[] => buttons.map((b) => b.label)
 
 describe('PermissionCard of the Claude send tool (T31)', () => {

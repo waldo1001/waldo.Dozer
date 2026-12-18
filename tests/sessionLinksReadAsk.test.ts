@@ -7,14 +7,14 @@ import { summary } from './overviewHelpers'
 // Slice 152d (D8): the read card of the Assistant: `readAsk`, `askRead` and `sessionRead` of the link service.
 
 const TARGET = '0b5c1d2e-3f40-4a51-8b62-73c4d5e6f708'
-const LINK = `claunes://session/${TARGET}`
+const LINK = `dozer://session/${TARGET}`
 
 function setup(opts: { answer?: boolean; withAsk?: boolean; granted?: boolean } = {}) {
   const reads = new Set<string>()
   const granted = new Set<string>(opts.granted ? [`reader>${TARGET}`] : [])
   const events: ChatEvent[] = []
-  const subject: LinkSubject = { summary: summary({ id: TARGET, title: 'Target', origin: 'claunes' }), accountLabel: 'Test-Acct', pending: [], continuedAs: null, runningSubagents: 0 }
-  const state = { answer: opts.answer ?? true, asked: 0, subjectGone: false, origin: 'claunes' as 'claunes' | 'external' }
+  const subject: LinkSubject = { summary: summary({ id: TARGET, title: 'Target', origin: 'dozer' }), accountLabel: 'Test-Acct', pending: [], continuedAs: null, runningSubagents: 0 }
+  const state = { answer: opts.answer ?? true, asked: 0, subjectGone: false, origin: 'dozer' as 'dozer' | 'external' }
   const askRead = vi.fn(async (readerId: string, targetId: string) => {
     state.asked++
     if (state.answer) reads.add(`${readerId}>${targetId}`)
@@ -62,15 +62,15 @@ describe('read with readAsk', () => {
   it('a session that is gone is answered before any card', async () => {
     const { service, askRead, state } = setup()
     state.subjectGone = true
-    expect(await service.read('reader', { link: LINK }, { readAsk: true })).toEqual({ text: 'That session no longer exists in Claunes.', isError: true })
+    expect(await service.read('reader', { link: LINK }, { readAsk: true })).toEqual({ text: 'That session no longer exists in Dozer.', isError: true })
     expect(askRead).not.toHaveBeenCalled()
   })
 
-  it('a session that is not a Claunes session (imported, history) is answered as gone before any card', async () => {
+  it('a session that is not a Dozer session (imported, history) is answered as gone before any card', async () => {
     const { service, askRead, state } = setup()
     state.origin = 'external'
-    expect(await service.read('reader', { link: LINK }, { readAsk: true })).toEqual({ text: 'That session no longer exists in Claunes.', isError: true })
-    expect(await service.wait('reader', { link: LINK }, undefined, { readAsk: true })).toEqual({ text: 'That session no longer exists in Claunes.', isError: true })
+    expect(await service.read('reader', { link: LINK }, { readAsk: true })).toEqual({ text: 'That session no longer exists in Dozer.', isError: true })
+    expect(await service.wait('reader', { link: LINK }, undefined, { readAsk: true })).toEqual({ text: 'That session no longer exists in Dozer.', isError: true })
     expect(askRead).not.toHaveBeenCalled()
   })
 

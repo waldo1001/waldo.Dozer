@@ -7,7 +7,7 @@ import { createSessionEndCopier, findTranscript } from '../src/main/archive/sess
 
 function summary(over: Partial<SessionSummary> = {}): SessionSummary {
   return {
-    id: 's1', profileId: 'p1', projectPath: '/work/demo', title: 't', titleSource: 'first_message', origin: 'claunes', status: 'idle',
+    id: 's1', profileId: 'p1', projectPath: '/work/demo', title: 't', titleSource: 'first_message', origin: 'dozer', status: 'idle',
     waitingKind: null, unread: false, needsMeSince: null, model: null, permissionMode: 'default', startedAt: '2026-03-01T00:00:00.000Z',
     endedAt: null, turns: 0, ...over
   }
@@ -91,7 +91,7 @@ describe('createSessionEndCopier', () => {
 describe('findTranscript', () => {
   let dir = ''
   beforeAll(() => {
-    dir = mkdtempSync(join(tmpdir(), 'claunes-sessionend-test-'))
+    dir = mkdtempSync(join(tmpdir(), 'dozer-sessionend-test-'))
     mkdirSync(join(dir, 'projects', '-work-my-demo'), { recursive: true })
     writeFileSync(join(dir, 'projects', '-work-my-demo', 'abc.jsonl'), '{}\n')
     mkdirSync(join(dir, 'projects', '-odd-slug'), { recursive: true })

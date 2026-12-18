@@ -113,21 +113,21 @@ describe('dev fake SDK', () => {
   it('records what each run was given: setup plugins, setting sources, server names, never values (slice 14b)', async () => {
     const profile = makeProfile({ sharedItems: ['skills', 'CLAUDE.md', 'settings.json'], mcpServerNames: ['alpha'] })
     const sdk = createDevFakeSdk({ stepMs: 1 })
-    const deps = fakeSetupDeps([makeAccount()], { '/tmp/claunes-test/source/settings.json': { outputStyle: 'Explanatory' } }, { alpha: { type: 'stdio', command: 'x', env: { TOKEN: 'secret-value' } } })
+    const deps = fakeSetupDeps([makeAccount()], { '/tmp/dozer-test/source/settings.json': { outputStyle: 'Explanatory' } }, { alpha: { type: 'stdio', command: 'x', env: { TOKEN: 'secret-value' } } })
     const manager = new SessionManager({ sdk, getProfile: () => profile, ...deps.deps, repository: new InMemorySessionRepository(), emit: () => undefined, loginShellPath: async () => undefined, claudePath: '/never/spawned' })
     const s = await manager.start({ profileId: 'p1', projectPath: '/tmp', firstMessage: 'hello' })
     expect(sdk.started).toEqual([
       {
         sessionId: s.id,
         title: false,
-        configDir: '/tmp/claunes-test/accounts/a1/claude',
+        configDir: '/tmp/dozer-test/accounts/a1/claude',
         settingSources: ['project', 'local'],
-        plugins: ['/tmp/claunes-test/profiles/p1/setup'],
+        plugins: ['/tmp/dozer-test/profiles/p1/setup'],
         mcpServers: ['alpha'],
-        additionalDirectories: ['/tmp/claunes-test/profiles/p1/setup'],
+        additionalDirectories: ['/tmp/dozer-test/profiles/p1/setup'],
         memoryFromAdditionalDirectories: true,
         settingsKeys: ['outputStyle'],
-        envNames: expect.arrayContaining(['CLAUDE_CONFIG_DIR', 'CLAUNES_AGENTS_SESSION', 'CLAUNES_AGENTS_APP'])
+        envNames: expect.arrayContaining(['CLAUDE_CONFIG_DIR', 'DOZER_SESSION', 'DOZER_APP'])
       }
     ])
     // Names only: the values of the env never reach the debug record.

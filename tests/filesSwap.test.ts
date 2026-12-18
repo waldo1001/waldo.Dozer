@@ -22,7 +22,7 @@ let calls: string[]
 let swapped: boolean
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'claunes-files-swap-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-files-swap-')))
   home = join(root, 'home')
   project = join(root, 'proj')
 })
@@ -74,7 +74,7 @@ function service(hooks: Hooks): FilesService {
     manager: { list: () => [{ id: 's1', projectPath: project } as SessionSummary], loadEvents: async () => [] },
     accounts: () => [],
     home,
-    claunesHome: join(root, 'claunes'),
+    dozerHome: join(root, 'dozer'),
     shell: { openPath: async (p) => (calls.push(`open:${p}`), ''), showItemInFolder: (p) => void calls.push(`reveal:${p}`) },
     fs: hooked,
     watch: () => ({ close: () => undefined }),

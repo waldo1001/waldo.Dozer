@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path'
 import type { Account, AccountId, SessionId, SessionSummary } from '../../shared/contracts'
 import { walkFiles } from '../archive/copy/walk'
 import { findTranscript } from '../archive/sessionEnd'
-import type { ClaunesDb } from '../db/database'
+import type { DozerDb } from '../db/database'
 
 /**
  * Decision 90 (slice 22): where the transcript of a session can be read from for a handover. Read-only: nothing here
@@ -36,7 +36,7 @@ export interface ArchiveFileForHandover {
 }
 
 /** The archived files of one session under one account (`archive_files.account_id` = the account id, decision 62). */
-export function archiveFilesForSession(cdb: ClaunesDb, sessionId: SessionId, accountId: AccountId): ArchiveFileForHandover[] {
+export function archiveFilesForSession(cdb: DozerDb, sessionId: SessionId, accountId: AccountId): ArchiveFileForHandover[] {
   const rows = cdb.db
     .prepare('SELECT source_path, archive_path, version, compressed, copied_at FROM archive_files WHERE session_id = ? AND account_id = ?')
     .all(sessionId, accountId) as { source_path: string; archive_path: string; version: number; compressed: number; copied_at: string }[]
@@ -81,7 +81,7 @@ function relPathOf(sourcePath: string, id: SessionId): string | undefined {
 }
 
 async function fromArchive(id: SessionId, rows: ArchiveFileForHandover[]): Promise<HandoverSource | undefined> {
-  // One entry per TARGET path: a moved CLAUNES_HOME gives the same file two source paths, and two writes to one target
+  // One entry per TARGET path: a moved DOZER_HOME gives the same file two source paths, and two writes to one target
   // must never be planned. `version` counts per source_path (UNIQUE(source_path, version)), so versions are only compared
   // inside one source path; between source paths the newest `copied_at` wins.
   const latestPerSource = new Map<string, ArchiveFileForHandover>() // key: relPath + source path

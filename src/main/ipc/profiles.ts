@@ -4,6 +4,7 @@ import { deleteProfile } from '../profiles/delete'
 import { getProfileStore } from '../profiles/instance'
 import { ProfileError } from '../profiles/store'
 import { moveToTrash } from '../profiles/trash'
+import { currentLegacy } from '../platform/startMove'
 import { isProfileBusy } from '../sessions/busy'
 import { parseCodexMode, parseCopilotMode, parseEffort } from '../sessions/validate'
 import { registerGroup } from './registry'
@@ -67,10 +68,10 @@ export function parseNewProfile(input: unknown, partial: boolean): Partial<NewPr
     if (typeof input['browserMode'] !== 'string' || !(BROWSER_MODES as readonly string[]).includes(input['browserMode'])) throw new ProfileError('"browserMode" must be "no", "standard" or "dark".')
     out['browserMode'] = input['browserMode']
   }
-  // Slice 186b (B6.1, P8): the Claunes tools switch (the guide and the session link tools); absent = on.
-  if (input['claunesTools'] !== undefined) {
-    if (typeof input['claunesTools'] !== 'boolean') throw new ProfileError('"claunesTools" must be true or false.')
-    out['claunesTools'] = input['claunesTools']
+  // Slice 186b (B6.1, P8): the Dozer tools switch (the guide and the session link tools); absent = on.
+  if (input['dozerTools'] !== undefined) {
+    if (typeof input['dozerTools'] !== 'boolean') throw new ProfileError('"dozerTools" must be true or false.')
+    out['dozerTools'] = input['dozerTools']
   }
   return out as Partial<NewProfile>
 }
@@ -103,6 +104,6 @@ export function registerProfiles(): void {
       afterProfileUpdate(parsed)
       return updated
     },
-    delete: async (id) => deleteProfile(parseId(id), { store: getProfileStore(), isBusy: isProfileBusy, trash: moveToTrash })
+    delete: async (id) => deleteProfile(parseId(id), { store: getProfileStore(), isBusy: isProfileBusy, trash: moveToTrash, ...(currentLegacy() ? { legacy: currentLegacy() } : {}) })
   })
 }

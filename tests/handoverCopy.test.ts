@@ -14,7 +14,7 @@ let root: string
 let sourceDir: string // stands for ~/.claude
 let target: string
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'claunes-handover-copy-'))
+  root = mkdtempSync(join(tmpdir(), 'dozer-handover-copy-'))
   sourceDir = join(root, 'dot-claude')
   target = join(root, 'accounts', 'B', 'claude')
   mkdirSync(sourceDir, { recursive: true })

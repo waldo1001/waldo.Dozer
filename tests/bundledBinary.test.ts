@@ -43,7 +43,7 @@ describe('bundledBinaryPackage', () => {
     ['darwin', 'ia32']
   ])('refuses %s-%s', (platform, arch) => {
     expect(() => bundledBinaryPackage(platform, arch)).toThrow(
-      `Unsupported platform: ${platform}-${arch}. Claunes Agents runs on Macs (Apple Silicon or Intel) and Windows x64 only.`
+      `Unsupported platform: ${platform}-${arch}. Dozer runs on Macs (Apple Silicon or Intel) and Windows x64 only.`
     )
   })
 })
@@ -88,12 +88,12 @@ describe('resolveBundledBinary', () => {
     const result = resolveBundledBinary(
       (request) => {
         requests.push(request)
-        return 'C:\\Claunes\\resources\\app.asar\\node_modules\\pkg\\claude.exe'
+        return 'C:\\Dozer\\resources\\app.asar\\node_modules\\pkg\\claude.exe'
       },
       'win32',
       'x64'
     )
     expect(requests).toEqual(['@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe'])
-    expect(result).toBe('C:\\Claunes\\resources\\app.asar.unpacked\\node_modules\\pkg\\claude.exe')
+    expect(result).toBe('C:\\Dozer\\resources\\app.asar.unpacked\\node_modules\\pkg\\claude.exe')
   })
 })

@@ -38,7 +38,7 @@ export function createAssistantService(deps: AssistantServiceDeps): AssistantSer
     deps
       .manager()
       .list()
-      .filter((s) => s.assistant === true && s.origin === 'claunes' && s.status !== 'done')
+      .filter((s) => s.assistant === true && s.origin === 'dozer' && s.status !== 'done')
       .sort((a, b) => (activity(a) < activity(b) ? 1 : activity(a) > activity(b) ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0]
 
   const status = (): AssistantStatus => {

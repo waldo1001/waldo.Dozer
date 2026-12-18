@@ -2,12 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDatabase, type ClaunesDb } from '../src/main/db/database'
+import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { createScheduler, type Scheduler, type SchedulerDeps } from '../src/main/schedules/scheduler'
 import { createScheduleStore, type ScheduleRecord, type ScheduleStore } from '../src/main/schedules/store'
 
 let dir: string
-let cdb: ClaunesDb
+let cdb: DozerDb
 let store: ScheduleStore
 
 const T0 = new Date(2026, 10, 18, 10, 0, 0).getTime()
@@ -107,7 +107,7 @@ const record = (id: string, over: Partial<ScheduleRecord> = {}): ScheduleRecord 
 
 let h: Harness
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'claunes-scheduler-'))
+  dir = mkdtempSync(join(tmpdir(), 'dozer-scheduler-'))
   cdb = openDatabase(join(dir, 'c.db'))
   store = createScheduleStore(cdb.db)
   h = new Harness()

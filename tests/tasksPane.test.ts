@@ -22,7 +22,7 @@ const done = (id: string, parent: string | null = null): TaskView => task(id, { 
 const ids = (nodes: TaskNode[]): string[] => nodes.map((n) => n.task.id)
 
 describe('tasksFold (slice 60a B5)', () => {
-  it('uses its own key', () => expect(TASKS_FOLD_KEY).toBe('claunes.tasksSection'))
+  it('uses its own key', () => expect(TASKS_FOLD_KEY).toBe('dozer.tasksSection'))
   it('parseTasksFold: null and garbage fold, a stored false opens', () => {
     expect(parseTasksFold(null)).toBe(true)
     expect(parseTasksFold('{"folded":false}')).toBe(false)
