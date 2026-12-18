@@ -2806,6 +2806,7 @@ waldo, 2026-12-17: "When there is an issue or PR - it needs to handle it." Since
 | 2162 | macOS version (slice 191, P7) | `macos-26` and `macos-26-intel`. | GitHub supports its two newest versions; the newer one lasts longer. | waldo, 2026-12-17 |
 | 2163 | Go-live day (slice 191, P8) | Stop our runners, make the repo public, set and check the approval setting, start the runners again. | No moment in which an outside PR can reach our machines. | waldo, 2026-12-17 |
 | 2164 | Windows image (slice 191, P9) | `windows-2025`. | Named in the runner table waldo asked to have implemented. | waldo, 2026-12-17 |
+| 2183 | Own runners first (slice 191, P10; amends 2156, 2160 and 2161) | On a public repo `CI`, `CI x64` and `CI Windows` (pull requests from branches, pushes to main, manual `auto`) use our own runner when it is online and GitHub-hosted otherwise; a first job `pick` asks the runners API with a read-only token `RUNNER_STATUS_TOKEN`. PRs from forks always run hosted (2157 unchanged). Private: everything on our own runners. Manual input `auto`, `own` or `hosted`, default `auto`. Releases stay on our own runners, the Mac Mini builds the Mac release. | Our machines are faster and free, GitHub only covers a machine that is off; a fork PR may never reach our machines. | waldo, 2026-12-18 |
 
 ## Copy link on right-click (slice 192; waldo, 2026-12-17)
 
