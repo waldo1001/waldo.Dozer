@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A failed update no longer leaves you without the app: your current version stays and opens again.
+
 ## 0.31.0 (2026-12-18)
 
 - New on Windows: your mouse's back and forward side buttons go back and forward between spaces and screens.

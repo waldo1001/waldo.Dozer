@@ -108,6 +108,9 @@ export class UpdateService {
     if (result && result.outcome === 'unverified') {
       this.writeState({ skipped: result.version, check: result.step })
       this.current = { kind: 'unverified', current: this.deps.current, version: result.version, check: result.step }
+    } else if (result && result.outcome === 'failed') {
+      // Slice 193 B5: no state is written (no skip); the next check retries and replaces this status.
+      this.current = { kind: 'install-failed', current: this.deps.current, version: result.version, step: result.step }
     } else if (!this.deps.autoUpdate()) {
       this.current = { kind: 'off', current: this.deps.current }
     }

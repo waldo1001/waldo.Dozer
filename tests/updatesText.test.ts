@@ -25,6 +25,9 @@ describe('updateLineText (slice 50 B17)', () => {
   it('ready', () => {
     expect(line({ kind: 'ready', current: cur, version: '0.7.3' })).toBe('0.7.3 is ready. It installs when you restart or quit.')
   })
+  it('install-failed (slice 193 B6)', () => {
+    expect(line({ kind: 'install-failed', current: '0.9.8', version: '0.9.9', step: 'rename' })).toBe('The update to 0.9.9 failed. Your current version still works; Check now tries again.')
+  })
   it('unverified', () => {
     expect(line({ kind: 'unverified', current: cur, version: '0.7.3', check: 'SHA-256' })).toBe('0.7.3 could not be verified: SHA-256')
   })
@@ -54,6 +57,9 @@ describe('keepLine (checking keeps the previous line)', () => {
 describe('sidebarLine (slice 50 B16)', () => {
   it('ready gives the restart line', () => {
     expect(sidebarLine({ kind: 'ready', current: cur, version: '0.7.3' })).toEqual({ text: 'Update 0.7.3 ready', action: 'restart' })
+  })
+  it('install-failed gives the settings line (slice 193 B6)', () => {
+    expect(sidebarLine({ kind: 'install-failed', current: '0.9.8', version: '0.9.9', step: 'rename' })).toEqual({ text: 'Update 0.9.9 failed', action: 'settings' })
   })
   it('unverified gives the settings line', () => {
     expect(sidebarLine({ kind: 'unverified', current: cur, version: '0.7.3', check: 'team' })).toEqual({ text: 'Update 0.7.3 could not be verified', action: 'settings' })

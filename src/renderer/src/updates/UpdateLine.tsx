@@ -23,7 +23,7 @@ export interface UpdateLineViewProps {
   onSettings(): void
 }
 
-/** Slice 50 B16: the sidebar footer line. Only `ready` and `unverified` show anything. */
+/** Slice 50 B16: the sidebar footer line. Only `ready`, `unverified` and `install-failed` show anything. */
 export function UpdateLineView({ status, error, onRestart, onSettings }: UpdateLineViewProps): React.JSX.Element | null {
   const line = status ? sidebarLine(status) : null
   if (!line) return null

@@ -60,8 +60,8 @@ describe('windowsHelperScript', () => {
   it('has the steps of B10 in order: copy next to the target first, then two renames, then the Recycle Bin, then the reopen', () => {
     const s = windowsHelperScript(input)
     const order = [
-      '# step 0', 'refused arguments', "'refused' 'target'", "'refused' 'stage'", "'refused' 'guard'",
-      '# step 1', 'Wait-Process',
+      'function Refuse(', '# step 0', 'refused arguments', "Refuse 'target'", "Refuse 'stage'", "Refuse 'guard'",
+      '# step 1', '\nWait-Process',
       '# step 2', "'unverified' 'version'",
       '# step 3', "'failed' 'recycle'",
       '# step 4', 'Copy-Item', "'failed' 'copy'",
@@ -110,7 +110,7 @@ describe('windowsHelperScript', () => {
     expect(s).toContain("function Recycle($path) { if (Reparse $path) { throw")
     const guards = s.slice(at(s, '# step 0'), at(s, '# step 1'))
     expect(guards).toContain('try {')
-    expect(guards).toContain("catch { Say ('guard failed: ' + $_.Exception.Message); Result 'refused' 'guard'; exit 4 }")
+    expect(guards).toContain("catch { Say ('guard failed: ' + $_.Exception.Message); Refuse 'guard' }")
     // The .new, .previous and .failed siblings are checked like the target.
     expect(guards).toContain('@($prev, $failed, $new)')
   })
@@ -175,6 +175,38 @@ describe('windowsHelperScript', () => {
     expect(block).toContain("elevation refused: ")
     expect(block.match(/Result 'failed' 'elevate'; Reopen; exit 5/g)!.length).toBeGreaterThanOrEqual(3)
     expect(block).toContain('exit $p.ExitCode')
+  })
+
+  it('14 every failure after the wait that leaves the old app in place reopens it before the exit (slice 193 B4.1)', () => {
+    const s = windowsHelperScript(input)
+    for (const result of ["Result 'unverified' 'version'", "Result 'failed' 'recycle'", "Result 'failed' 'copy'"]) {
+      expect(s, result).toContain(`${result}; Reopen; exit`)
+    }
+    expect(s.match(/Result 'failed' 'rename'; Reopen; exit 5/g)!.length).toBe(2)
+    expect(s).not.toMatch(/Result 'failed' 'rename'; exit/)
+  })
+
+  it('15 failed rollback and waited do not reopen (slice 193 B4.1)', () => {
+    const s = windowsHelperScript(input)
+    expect(s).toMatch(/Result 'failed' 'rollback'; exit 5/)
+    expect(s).not.toMatch(/Result 'failed' 'rollback'; Reopen/)
+    expect(s).toMatch(/Result 'waited' 'wait'; exit 3/)
+    expect(s).not.toMatch(/Result 'waited' 'wait'; Reopen/)
+  })
+
+  it('16 refusals in step 0 go through Refuse, which waits for the app and reopens outside test mode (slice 193 B4.2)', () => {
+    const s = windowsHelperScript(input)
+    const fn = s.slice(at(s, 'function Refuse('), at(s, '# step 0'))
+    expect(fn).toContain("Result 'refused' $step")
+    expect(fn).toContain('Wait-Process')
+    expect(fn).toContain('Reopen')
+    expect(fn).toContain('exit 4')
+    const testMode = at(fn, '-not $testMode')
+    expect(at(fn, 'Wait-Process')).toBeGreaterThan(testMode)
+    expect(at(fn, 'Reopen }')).toBeGreaterThan(at(fn, 'Wait-Process'))
+    const step0 = s.slice(at(s, '# step 0'), at(s, '# step 1'))
+    expect(step0).not.toContain("Result 'refused'")
+    expect(step0.match(/Refuse '(target|stage|guard)'/g)!.length).toBeGreaterThanOrEqual(5)
   })
 
   it('writes last-result.json without a byte order mark (JSON.parse in the app reads it)', () => {

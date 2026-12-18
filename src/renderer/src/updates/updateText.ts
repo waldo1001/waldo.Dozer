@@ -35,6 +35,8 @@ export function updateLineText(status: UpdateStatus, timeZone: string | undefine
       return `${status.version} is ready. It installs when you restart or quit.`
     case 'unverified':
       return `${status.version} could not be verified: ${status.check}`
+    case 'install-failed':
+      return `The update to ${status.version} failed. Your current version still works; Check now tries again.`
     case 'failed':
       return `Could not check: ${status.reason}`
     case 'no-gh':
@@ -55,6 +57,7 @@ export function keepLine(status: UpdateStatus, previous: string | null, timeZone
 export function sidebarLine(status: UpdateStatus): { text: string; action: 'restart' | 'settings' } | null {
   if (status.kind === 'ready') return { text: `Update ${status.version} ready`, action: 'restart' }
   if (status.kind === 'unverified') return { text: `Update ${status.version} could not be verified`, action: 'settings' }
+  if (status.kind === 'install-failed') return { text: `Update ${status.version} failed`, action: 'settings' }
   return null
 }
 

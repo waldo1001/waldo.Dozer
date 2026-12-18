@@ -46,10 +46,27 @@ case "$arg" in
     dest='${trash}'/\${p:t}
     n=1
     while [ -e "$dest" ]; do dest='${trash}'/\${p:t}.$n; n=$((n+1)); done
-    mv "$p" "$dest"
+    /bin/mv "$p" "$dest"
     ;;
   *) echo "fake osascript: unsupported" >&2; exit 1 ;;
 esac`
+  )
+}
+
+/**
+ * Slice 193: a fake `mv` that fails when the source path (the first argument after an optional `--`) ends in one of
+ * `failWhenSourceEndsWith`, and runs `/bin/mv` otherwise. `mode` 'fail' exits 1; 'noop' exits 0 and moves nothing (a rename that lies).
+ */
+export function writeFakeMv(bin: string, failWhenSourceEndsWith: string | string[], mode: 'fail' | 'noop' = 'fail'): string {
+  const suffixes = Array.isArray(failWhenSourceEndsWith) ? failWhenSourceEndsWith : [failWhenSourceEndsWith]
+  const arms = suffixes.map((x) => `  *'${x}') ${mode === 'fail' ? 'echo "fake mv: failing for $1" >&2; exit 1' : 'exit 0'} ;;`).join('\n')
+  return writeScript(
+    join(bin, 'mv'),
+    `[[ "$1" == -- ]] && shift
+case "$1" in
+${arms}
+esac
+exec /bin/mv "$@"`
   )
 }
 
