@@ -310,7 +310,7 @@ Rows here change only through pull requests. Claims and blocked notes live in cl
 | 189 GitHub watch: the flake check reads real logs | done (see git log: Slice 189) | Spec `189-github-watch-flake-check.md`: `main-failures` parses real `gh` logs and counts finished runs (Windows too), the scan brings back `WAIT`, reset and `STUCK` items, `ledger stuck`, stubs for x64 flakes only. |
 | 190a Rename to Dozer: probe | done (see git log: Slice 190a) | Spec `190-rename-to-dozer.md`: proves that logins, sessions, chats and plugins survive the move to `~/.dozer` with a link. Q3 became a guard (decision 2182: old chats resume without a copy). waldo's live check M1 is still open. |
 | 190b Rename to Dozer: bridge | done (see git log: Slice 190b) | Spec `190-rename-to-dozer.md`: the updater of Claunes Agents can install Dozer 1.0.0 (`Dozer.app` beside the old bundle, a foreign `Dozer.app` is never touched) and the app refuses to start once `~/.dozer` exists. Ships as its own release (M2, waldo's). |
-| 190c Rename to Dozer: data move | todo | After the bridge release (M2): move code, old paths, old chats, old names; not called yet. |
+| 190c Rename to Dozer: data move | done (see git log: Slice 190c) | After the bridge release (M2): move code, old paths, old chats, old names; not called yet. |
 | 190d Rename to Dozer: logo | todo | After 190c: the D in `icon.svg` and the seasonal icons. |
 | 190e Rename to Dozer: the rename | todo | After 190d: everything in code, scripts, tests, CI and skills; the move is switched on. Nothing beside it, no release before 190f. |
 | 190f Rename to Dozer: guide | todo | After 190e: guide, trademark, changelog. Then 1.0.0. |
