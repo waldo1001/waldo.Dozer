@@ -4,7 +4,7 @@ The right panel sits beside a session and shows its folder, files, terminal, bro
 
 ## What it is
 
-The panel belongs to the session in view. Its tabs are **Overview**, **Files**, **Terminal** and (when the session has the built-in browser) **Browser**. The **Tasks** and **Usage** blocks sit below the tabs and show on every tab. A plain chat has a smaller panel: **Overview** (with **Context** and **Connectors**), **Browser** on a Claude account, and usage.
+The panel belongs to the session in view. Its tabs are **Overview**, **Files**, **Terminal** and (when the session has the built-in browser) **Browser**. The **Tasks** and **Usage** blocks sit below the tabs and show on every tab. A plain chat has a smaller panel: **Overview** (with **Context** and **Connectors**), a **Browser** tab (not on a Codex or GitHub Copilot account) and the **Usage** block.
 
 - **Overview** has **Environment** (folder, branch, profile and account), **Context** (how full the window is, as a bar by category, with the tokens left before auto-compact) and **Connectors** (the MCP servers of the session; see the page on connectors).
 - **Files** shows the project tree with a preview of text, images (up to 10 MB) and markdown. Other files, PDFs included, show no preview. It refreshes on changes, offers **Open** in the file's own app, and lets you edit a text file of the project.

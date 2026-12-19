@@ -17,7 +17,7 @@ Three words come back everywhere. An **account** is one Claude login. A **profil
 ## How to use it
 
 1. Open **Settings**. In the **Accounts** card press **+ Add account**.
-2. Type a label (for example `Work`), keep the type **Claude**, and press **Add account**. The account opens: press **Log in**, then **Open the sign-in page**. Your browser opens the Claude sign-in. When the window shows "Signed in as", press **That's right**. (The Home card **Add your first account** has a button **Add and log in** that goes straight to the login.)
+2. Type a label (for example `Work`), keep the type **Claude**, and press **Add account**. The account opens: press **Log in**, then **Open the sign-in page**. Your browser opens the Claude sign-in. When the window shows "Signed in as", press **That's right**. (The Home card **Add your first account** opens the same sheet with the button **Add and log in**, which goes straight to the login.)
 3. In the **Profiles** card press **+ New profile**. Give it a name, pick the account, and press **Create profile**. New profiles start with all six items shared from your own `~/.claude` folder switched on.
 4. Press `⌘N` (`Ctrl+N` on Windows). Pick the profile and the project folder (type the path or press **Browse…**), then press **Start**.
 5. Type your first message. The session gets its title from it.
