@@ -1,6 +1,6 @@
 ---
 name: dozer-slice
-description: Complete one development slice of waldo.Dozer autonomously (Sonnet) - read the slice spec, decisions and SDK facts, test first, implement, smoke-test the built app with Test-* profiles, update STATUS and README, land through a PR. Use when asked to "do slice NN", "take the next slice", "continue the slices" or "implement <slice name>".
+description: Complete one development slice of waldo.Dozer autonomously (Sonnet) - read the slice spec, decisions and SDK facts, test first, implement, smoke-test the built app with Test-* profiles, update STATUS and docs/DEVELOPMENT.md, land through a PR. Use when asked to "do slice NN", "take the next slice", "continue the slices" or "implement <slice name>".
 ---
 
 # Dozer slice workflow
@@ -39,7 +39,7 @@ A test that relies on POSIX file modes, mkfifo, /bin/sh, a unix socket or a '/'-
 
 ## 3. Green
 
-Implement the files the spec names, with the interfaces it gives. Reuse the foundations table in the README. Keep
+Implement the files the spec names, with the interfaces it gives. Reuse the foundations table in docs/slices/README.md. Keep
 contracts add-only. Replace your comment line in `src/main/ipc/index.ts` when the spec says to register a group.
 Run `npm test`, `npm run typecheck`, `npm run build` until all pass.
 
@@ -84,12 +84,12 @@ A slice reaches `main` only after `dozer-reviewer` (Opus) returned `LAND` on the
 landing below only when relaunched or messaged with "land"; that message carries the reviewer's verdict and findings. `FIX` findings come
 back to you as a relaunch; fix, commit, push the branch, stop again.
 
-1. Set your row in `docs/slices/STATUS.md` to `done (see git log: Slice NN)`, update `README.md` (what the app does now and what to try), carry out the spec's `## User guide and
+1. Set your row in `docs/slices/STATUS.md` to `done (see git log: Slice NN)`, update `docs/DEVELOPMENT.md` (what the app does now and what to try), carry out the spec's `## User guide and
    changelog` section: edit the named `docs/user` page and add the named line under `## Unreleased` in `CHANGELOG.md` (on a rebase
    conflict there keep both sides' lines). A spec written before slice 152 has no such section: add one line when the slice changes
    something the user sees, and edit the page that covers it. Append any decision the spec told you to record. Commit with title `Slice NN: <name>` and a body listing the tests, the mutation and the
    smoke result. `git fetch origin && git rebase origin/main`. Other slices land at the same time, so conflicts on the shared files are
-   normal: keep both sides' lines, in order (`STATUS.md` rows, `src/main/ipc/index.ts`, `src/main/index.ts`, `README.md`, `package.json`).
+   normal: keep both sides' lines, in order (`STATUS.md` rows, `src/main/ipc/index.ts`, `src/main/index.ts`, `docs/DEVELOPMENT.md`, `package.json`).
    A conflict on your own STATUS row resolves to your `done` line alone, never two rows.
    For `package-lock.json`, take main's version and run `npm install`. Then `npm test && npm run typecheck && npm run build` on the rebased tree.
 2. Push the branch: `git push origin HEAD:feat/loop-<id>` (your branch is `feat/loop-<id>` in the loop; use your own branch name by hand).
