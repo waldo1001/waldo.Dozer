@@ -21,9 +21,11 @@ import { browserModeOf } from '../../shared/browser'
 import { currentToolName } from '../../shared/oldNames'
 import { providerOf } from '../../shared/provider'
 import { normalizeBaseUrl, validateLocalEndpoint } from '../local/endpoint'
+import { mapLegacy, type LegacyOption } from '../platform/legacyPath'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { renameWithRetry } from '../platform/renameRetry'
+import { currentLegacy } from '../platform/startMove'
 import { isGrantableTool } from '../sessions/toolGrants'
 import { applyLinks, inspectPath, planLinks } from './links'
 import { migrateV1, type StoredProfile, type V1Document, type V2Document } from './migrateV1'
@@ -63,6 +65,8 @@ export interface ProfileStoreOptions {
   writeTemp?: (path: string, data: string) => void
   /** The setup source (decision 65). Defaults to `~/.claude`; tests never name the real folder. */
   sourceDir?: string
+  /** Decision 2201: the old and the new data folder. Defaults to `currentLegacy(env)`, which is none in a test copy without an old folder. */
+  legacy?: LegacyOption
 }
 
 const COLOR = /^#[0-9a-fA-F]{6}$/
@@ -82,6 +86,28 @@ export class ProfileStore {
     private readonly options: ProfileStoreOptions = {}
   ) {
     this.data = this.load()
+    this.rewriteLegacyPaths()
+  }
+
+  /**
+   * Decision 2201 (narrows 2137): an account made before the move still stores its folder under the old data folder. While that is the
+   * link to the new one, the stored path becomes the new path, saved once. A Claude login is keyed to the path, so those accounts sign in
+   * again; the login state is reset to unknown until the next check. Only the stored path changes: nothing is written into a config dir.
+   */
+  private rewriteLegacyPaths(): void {
+    const legacy = 'legacy' in this.options ? this.options.legacy : currentLegacy(this.options.env ?? process.env)
+    const moved: string[] = []
+    for (const account of this.data.accounts) {
+      const current = mapLegacy(account.configDir, legacy)
+      if (current === account.configDir) continue
+      account.configDir = current
+      account.lastAuthState = 'unknown'
+      account.lastAuthCheckedAt = null
+      moved.push(account.id)
+    }
+    if (moved.length === 0) return
+    this.save()
+    log('info', 'profiles', 'account folders now stored under the new data folder', { accounts: moved.length })
   }
 
   /** Decision 65: `~/.claude`, the read-only setup source. */

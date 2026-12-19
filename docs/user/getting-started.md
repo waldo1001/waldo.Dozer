@@ -64,7 +64,9 @@ What did not:
 - Your logins to websites in the built-in browser. Sign in to those sites again.
 - Your Dock icon or Start menu entry. Add Dozer to your Dock (on a Mac, drag it from `/Applications`). On Windows the folder of the app keeps its name but the program inside is now `Dozer.exe`, so a Start menu entry, taskbar pin or desktop shortcut for the old program stops working after version 1.0.0: make a new shortcut to `Dozer.exe`.
 
-Keep the link `~/.claunes`. After the move it is a link that points to `~/.dozer` (on Windows a junction), and your Claude logins, plugins and older sessions still use the old name through it. Do not remove it, rename it or put something else there.
+Keep the link `~/.claunes`. After the move it is a link that points to `~/.dozer` (on Windows a junction), and your plugins and older sessions still use the old name through it. Do not remove it, rename it or put something else there.
+
+From Dozer 1.0.2 your accounts use their folder under `~/.dozer`. A Claude login belongs to the folder's path, so each Claude account asks you to log in once more after that update. ChatGPT and GitHub Copilot accounts stay logged in.
 
 Open Dozer once the old app is closed. If Dozer says the old app is still running, quit it and open Dozer again. If it says both `~/.claunes` and `~/.dozer` exist, move one of them away first: Dozer never merges two data folders.
 
