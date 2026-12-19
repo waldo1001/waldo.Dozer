@@ -266,15 +266,15 @@ describe.skipIf(process.platform === 'win32')('public-check: what it reads', () 
   it('lists a GitHub comment with an address by its url', () => {
     const w = world()
     const url = 'https://github.com/o/r/pull/7#issuecomment-1'
-    const r = scan(w, [], api({ 'repos/o/r/issues/comments': [{ html_url: url, body: 'mail me@ifacto.be' }] }))
+    const r = scan(w, [], api({ 'repos/o/r/issues/comments': [{ html_url: url, body: 'mail me@private.example' }] }))
     expect(r.code).toBe(1)
     expect(section(report(w), 'GitHub text')).toContain(url)
-    expect(report(w)).not.toContain('me@ifacto.be')
+    expect(report(w)).not.toContain('me@private.example')
   })
 
   it('reads issues, review comments, reviews of every PR and releases', () => {
     const w = world()
-    const mail = 'me@ifacto.be'
+    const mail = 'me@private.example'
     scan(
       w,
       [],
@@ -295,7 +295,7 @@ describe.skipIf(process.platform === 'win32')('public-check: what it reads', () 
   it('accepts several JSON pages that gh --paginate prints one after the other', () => {
     const w = world()
     const url = 'https://github.com/o/r/issues/2'
-    const pages = `${JSON.stringify([{ html_url: 'x', body: 'clean' }])}\n${JSON.stringify([{ html_url: url, body: 'me@ifacto.be' }])}`
+    const pages = `${JSON.stringify([{ html_url: 'x', body: 'clean' }])}\n${JSON.stringify([{ html_url: url, body: 'me@private.example' }])}`
     const r = scan(w, [], api({ 'repos/o/r/issues': pages }))
     expect(r.code).toBe(1)
     expect(section(report(w), 'GitHub text')).toContain(url)
@@ -458,7 +458,7 @@ describe.skipIf(process.platform === 'win32')('public-check: everything public o
   it('reads commit comments', () => {
     const w = world()
     const url = 'https://github.com/o/r/commit/abc#commitcomment-1'
-    const r = scan(w, [], api({ 'repos/o/r/comments': [{ html_url: url, body: 'call me@ifacto.be' }] }))
+    const r = scan(w, [], api({ 'repos/o/r/comments': [{ html_url: url, body: 'call me@private.example' }] }))
     expect(r.code).toBe(1)
     expect(section(report(w), 'GitHub text')).toContain(url)
   })

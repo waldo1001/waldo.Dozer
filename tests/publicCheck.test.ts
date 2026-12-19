@@ -42,7 +42,7 @@ describe('findInText with the built-in patterns', () => {
   })
 
   it('reports an address except the allowed ones', () => {
-    const r = find('a@users.noreply.github.com noreply@anthropic.com me@ifacto.be')
+    const r = find('a@users.noreply.github.com noreply@anthropic.com me@private.example')
     expect(r).toEqual([{ key: 'email', masked: 'me@***', line: 1 }])
   })
 
