@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The guide was checked against the app and corrected where it was wrong.
+
 ## 1.0.2 (2026-12-19)
 
 - Your accounts now use their folder under ~/.dozer. Log in once more to each Claude account after this update; ChatGPT and GitHub Copilot accounts stay logged in.

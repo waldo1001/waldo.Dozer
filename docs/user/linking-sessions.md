@@ -10,7 +10,7 @@ Every project session has a few extra tools next to Claude's own. Three ideas ma
 - **A nested session.** A session can start a child session for a task. The child opens under its parent in the sidebar, indented with a `↳`. When the child ends, the parent gets a notice.
 - **A message.** A session can list the open sessions and send one a message. It arrives like a message you typed, under the header `From session "<title>" dozer://session/<id>`.
 
-A plain chat does not get these tools. A scheduled run can read, wait for and start nested sessions, start linked sessions and message other sessions.
+A plain chat can read and wait for a linked session, but it cannot start nested sessions or send messages. A scheduled run can read, wait for and start nested sessions, start linked sessions and message other sessions.
 
 ## How to use it
 

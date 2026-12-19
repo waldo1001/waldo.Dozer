@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Every shortcut of Dozer in one place, for macOS, with the Windows form.
+The shortcuts of Dozer in one place, for macOS, with the Windows form. A few keys of single screens, such as `⌘S` in the file editor, are explained on the page of that screen.
 
 ## What it is
 
@@ -60,10 +60,10 @@ In the message box:
 
 ## Limits
 
-- On some non-US layouts (for example Belgian or French AZERTY) `⌘⇧[`, `⌘⇧]` and `⌘\` need Alt and may not fire. Use `Ctrl+Tab` for tabs and the **Split** button and the **Panel** button (the window icon) instead.
-- `⌘`-combinations go to the app, not to the shell, when you are in the **Terminal** tab: `⌘K`, `⌘\`, copy and paste work as everywhere.
+- On some non-US layouts (for example Belgian or French AZERTY) `⌘⇧[`, `⌘⇧]` and `⌘\` need Alt and may not fire. Use `Ctrl+Tab` for tabs and the **Split** button and the panel button (the window icon) instead.
+- On a Mac, `⌘`-combinations go to the app, not to the shell, when you are in the **Terminal** tab: `⌘K`, `⌘\`, copy and paste work as everywhere. On Windows only `Ctrl+1` to `Ctrl+9`, `Ctrl+Tab`, `Ctrl+\`, `Ctrl+V`, `Ctrl+C` with a selection and `Ctrl+Shift+N`, `B`, `D`, `[`, `]` and `Tab` go to the app. On both, other Ctrl keys, such as `Ctrl+R`, go to the shell.
 - Shortcuts that change a session act on the session in view. In a split, that is the focused pane.
-- Windows keeps `Ctrl+Tab` as it is; everything else uses `Ctrl` in place of `⌘`.
+- Windows keeps `Ctrl+Tab` as it is; everything else uses `Ctrl` in place of `⌘` (in the **Terminal** tab see the line above).
 
 ## Tips
 

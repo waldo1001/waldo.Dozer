@@ -11,7 +11,7 @@ The **Theme** card in **Settings** comes right after the cards for profiles and 
 - **High contrast** (follows your computer), **Night shift**, **Solarized Light**, **Solarized Dark**, **Nord** and **Dracula**.
 - Three character themes with a monospace interface: **The Matrix** (green on black), **Terminal from the 80's** (amber on black, with faint scanlines) and **Terminal from tomorrow** (cyan glass on navy). They add a soft glow on headings, the sidebar and primary buttons, never on chat text.
 
-**The Matrix** rains katakana and digits behind the sidebar and the empty screens. **Terminal from tomorrow** has a faint drifting grid, and **Terminal from the 80's** a slow scanline sweep.
+**The Matrix** rains katakana and digits behind the sidebar, the right panel, the empty screens and the chat messages. **Terminal from tomorrow** has a faint drifting grid, and **Terminal from the 80's** a slow scanline sweep.
 
 ## How to use it
 
@@ -26,7 +26,7 @@ The **Theme** card in **Settings** comes right after the cards for profiles and 
 Around the holidays Dozer decorates itself, on top of any theme. You do not have to do anything:
 
 - A small Dozer mark with a hat appears top right in the sidebar (a Santa hat at Christmas, a party hat at New Year, a bishop's mitre for Sinterklaas, a painted egg at Easter, a pumpkin at Halloween). In the iFacto theme the hat sits on the iFacto logo.
-- Fairy lights run along the right edge of the sidebar, under the rows. At Halloween a spider hangs from a thread there instead.
+- At Christmas and New Year, fairy lights run along the right edge of the sidebar, under the rows. At Halloween a spider hangs from a thread there instead. Easter and Sinterklaas have no edge decoration.
 - Snow falls behind the content (sparkles at New Year, pepernoten for Sinterklaas, blossoms at Easter), in the same places as a theme's background effect. While a holiday is on, it replaces the theme's own effect (Halloween has none, so your theme's stays).
 - At Christmas the message box gets a rim of packed snow.
 - While Claude is writing, the dot at the end of the answer becomes a snowflake (a sparkle at New Year, a staff for Sinterklaas, an egg at Easter, a spider at Halloween).
@@ -49,7 +49,7 @@ Moving parts (falling snow, twinkling sparkles and lights, the turning snowflake
 
 - **Save** needs a name that no built-in or custom theme has, and an accent that keeps the text readable: a contrast of at least 4.5 to 1 (7 to 1 on High contrast), on both light and dark palettes for a theme that follows your computer.
 - You can keep at most 20 custom themes.
-- The editor offers fonts installed with macOS only. SF Rounded and New York are not offered.
+- The editor offers fonts that come with macOS, plus Poppins, which ships inside Dozer. SF Rounded and New York are not offered.
 - The built-in themes are kept at a text contrast of at least 4.5 to 1 (7 to 1 for High contrast).
 - Background animations run at 15 frames a second at most (4 for the Game of Life) and show a still frame when moving effects are off.
 

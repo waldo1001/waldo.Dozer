@@ -26,7 +26,7 @@ The cards, from the top:
 1. Click **Settings** at the bottom of the sidebar.
 2. Change a switch: it saves at once. If it cannot be saved, the card says `Could not save the setting: <message>`.
 3. To go from an account or profile screen back, click the link back to **Settings**.
-4. Drag the right edge of the sidebar to resize it (between 200 and 400 pixels; Dozer remembers it).
+4. Drag the right edge of the sidebar to resize it (at least 200 pixels wide, and wide enough to leave room for the screen beside it; Dozer remembers it).
 5. Fold **Chats**, **Scheduled** or **Spaces** with the caret in their header. The fold is remembered.
 
 ## Limits
