@@ -30,6 +30,7 @@ let step = 'start'
 let pid = null
 let scratch = null
 let ollamaChild = null
+let keepScratch = false
 
 const fail = (message) => {
   console.error(`readme-screenshots: step "${step}" failed: ${message}`)
@@ -63,7 +64,7 @@ function cleanup() {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
     }
   }
-  if (scratch !== null) {
+  if (scratch !== null && !keepScratch) {
     rmSync(scratch, { recursive: true, force: true })
     scratch = null
   }
@@ -71,7 +72,18 @@ function cleanup() {
 
 // --- start the test copy through smoke.sh (it hides the window and keeps only its own pid) ---
 
+/** Never drive a copy that is already there: when the debugging port answers, something else owns it. */
+async function refuseBusyPort() {
+  step = 'check the debugging port'
+  const answered = await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(1500) }).then(
+    () => true,
+    () => false
+  )
+  if (answered) fail(`port ${port} already answers on 127.0.0.1; it is not this script's copy, so nothing was started (use --port <n>)`)
+}
+
 async function startCopy() {
+  await refuseBusyPort()
   step = 'start the test copy'
   scratch = mkdtempSync(join(tmpdir(), 'dozer-readme-'))
   const home = join(scratch, 'home')
@@ -86,9 +98,16 @@ async function startCopy() {
     child.stdout.on('data', (d) => (text += d))
     child.stderr.on('data', (d) => (text += d))
     child.on('close', (code) => (code === 0 ? res(text) : rej(new Error(`smoke.sh exited ${code}: ${text.slice(-400)}`))))
-  }).catch((e) => fail(e.message))
+  }).catch((e) => {
+    // The pid of a copy smoke.sh may have launched is unknown: keep the scratch folder (it could be in use) and say where it is.
+    keepScratch = true
+    return fail(`${e.message}; scratch folder kept: ${scratch}`)
+  })
   const m = /app left running, pid (\d+)/.exec(out)
-  if (m === null) fail(`smoke.sh did not report a pid: ${out.slice(-300)}`)
+  if (m === null) {
+    keepScratch = true
+    fail(`smoke.sh did not report a pid: ${out.slice(-300)}; scratch folder kept: ${scratch}`)
+  }
   pid = Number(m[1])
   return home
 }
