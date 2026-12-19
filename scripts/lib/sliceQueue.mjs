@@ -17,6 +17,7 @@ export const SHARED_FILES = Object.freeze([
   'DECISIONS.md',
   'docs/SDK-FACTS.md',
   'README.md',
+  'docs/DEVELOPMENT.md',
   'CLAUDE.md',
   'docs/HANDOFF.md',
   'docs/slices/README.md'

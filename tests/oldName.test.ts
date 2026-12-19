@@ -28,7 +28,7 @@ const ALLOWED: ReadonlyArray<readonly [string, string]> = [
   ['docs/user/getting-started.md', 'the section Coming from Claunes Agents names the former app and its folder on purpose (190f)'],
   ['CHANGELOG.md', 'the entries of the releases before 1.0.0 keep the old name (190f)'],
   ['TRADEMARK.md', 'names Claunes and Claunes Agents as former names of the marks (190f)'],
-  ['README.md', 'names the other app waldo.Claunes (same certificate) and the old things the rename reads on purpose'],
+  ['docs/DEVELOPMENT.md', 'the development log (moved from README.md in slice 197) names the other app waldo.Claunes (same certificate) and the old things the rename reads on purpose'],
   ['CLAUDE.md', 'names the old folder, link and variables the rename guards on purpose'],
   // The data move and everything that reads or guards an old thing.
   ['src/main/platform/dataMove.ts', 'the move of ~/.claunes to ~/.dozer (190c)'],

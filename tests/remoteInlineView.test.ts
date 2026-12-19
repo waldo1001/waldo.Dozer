@@ -570,8 +570,8 @@ describe('an inline session asks the other Mac for nothing that is not routed (F
 })
 
 describe('docs (rule 11)', () => {
-  it('README says how an inline session looks', () => {
-    const readme = raw('README.md')
+  it('the development log says how an inline session looks', () => {
+    const readme = raw('docs/DEVELOPMENT.md')
     expect(readme).toMatch(/Part 128b/)
     expect(readme).toMatch(/`● <name>`/)
   })
