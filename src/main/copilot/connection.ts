@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import type { Account } from '../../shared/contracts'
 import { isCopilotAccount } from '../../shared/provider'
+import { mapLegacy, type LegacyOption } from '../platform/legacyPath'
 import { paths } from '../platform/paths'
+import { currentLegacy } from '../platform/startMove'
 import { createCopilotClient, type CopilotClient, type CopilotClientInput } from './client'
 import { buildCopilotEnv, ensureCopilotGhStub } from './env'
 
@@ -9,8 +11,9 @@ import { buildCopilotEnv, ensureCopilotGhStub } from './env'
 export type CopilotAccountClient = Pick<CopilotClient, 'start' | 'stop' | 'forceStop' | 'getAuthStatus' | 'createSession' | 'resumeSession' | 'listModels' | 'rpc'>
 
 /** Throws unless the account is a Copilot account on its own Copilot home: a Claude or Codex folder never becomes a COPILOT_HOME. */
-export function assertCopilotAccount(account: Account, env: NodeJS.ProcessEnv = process.env): void {
-  if (!isCopilotAccount(account) || account.configDir !== paths.accountCopilotHome(account.id, env)) {
+export function assertCopilotAccount(account: Account, env: NodeJS.ProcessEnv = process.env, legacy: LegacyOption | undefined = currentLegacy(env)): void {
+  // Slice 190c: an account made before the move still stores its folder under the old data folder; while that is the link to the new one it is the same folder.
+  if (!isCopilotAccount(account) || mapLegacy(account.configDir, legacy) !== paths.accountCopilotHome(account.id, env)) {
     throw new Error(`Refusing to run Copilot on "${account.label}": it is not a Copilot account`)
   }
 }

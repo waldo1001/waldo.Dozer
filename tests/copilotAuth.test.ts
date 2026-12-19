@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -147,6 +147,27 @@ describe('connection (B3.1, B3.2)', () => {
     const wrong = makeAccount({ id: 'k2', label: 'Test-Wrong', configDir: join(home, 'accounts', 'k2', 'claude'), provider: 'copilot' })
     expect(() => assertCopilotAccount(wrong, env)).toThrow('Refusing to run Copilot on "Test-Wrong"')
     expect(() => assertCopilotAccount(own(), env)).not.toThrow()
+  })
+
+  it('assertCopilotAccount accepts an account that still stores the old data folder while that folder is the link to the new one (slice 190c)', () => {
+    const newHome = join(home, 'new')
+    const oldHome = join(home, 'old')
+    mkdirSync(join(newHome, 'accounts', 'k1', 'copilot'), { recursive: true })
+    symlinkSync(newHome, oldHome)
+    const newEnv = { DOZER_HOME: newHome }
+    const stored = makeAccount({ id: 'k1', label: 'Test-Old', configDir: join(oldHome, 'accounts', 'k1', 'copilot'), provider: 'copilot' })
+    expect(() => assertCopilotAccount(stored, newEnv, { oldHome, newHome })).not.toThrow()
+    expect(() => assertCopilotAccount(stored, newEnv, undefined)).toThrow(/not a Copilot account/)
+    const claudeDir = makeAccount({ id: 'k1', label: 'Test-Old', configDir: join(oldHome, 'accounts', 'k1', 'claude'), provider: 'copilot' })
+    expect(() => assertCopilotAccount(claudeDir, newEnv, { oldHome, newHome })).toThrow(/not a Copilot account/)
+  })
+
+  it('assertCopilotAccount refuses the old data folder when it is a real folder, not the link', () => {
+    const newHome = join(home, 'new')
+    const oldHome = join(home, 'old')
+    mkdirSync(join(oldHome, 'accounts', 'k1', 'copilot'), { recursive: true })
+    const stored = makeAccount({ id: 'k1', label: 'Test-Old', configDir: join(oldHome, 'accounts', 'k1', 'copilot'), provider: 'copilot' })
+    expect(() => assertCopilotAccount(stored, { DOZER_HOME: newHome }, { oldHome, newHome })).toThrow(/not a Copilot account/)
   })
 
   it('openCopilotClient passes the account folder, the empty cwd and an env with no Claude key', () => {

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -149,6 +149,27 @@ describe('the connection (B3.1, B3.2)', () => {
     expect(() => assertCodexAccount(makeAccount({ id: 'a1', label: 'Test-Claude', configDir: join(home, 'accounts', 'a1', 'claude') }), env)).toThrow(/not a Codex account/)
     expect(() => assertCodexAccount(codexAccount({ id: 'a1', configDir: join(home, 'accounts', 'a1', 'claude') }), env)).toThrow('Refusing to run Codex on "Test-Codex": it is not a Codex account')
     expect(() => assertCodexAccount(codexAccount({ id: 'a1', configDir: join(home, 'accounts', 'a1', 'codex') }), env)).not.toThrow()
+  })
+
+  it('assertCodexAccount accepts an account that still stores the old data folder while that folder is the link to the new one (slice 190c)', () => {
+    const newHome = join(home, 'new')
+    const oldHome = join(home, 'old')
+    mkdirSync(join(newHome, 'accounts', 'a1', 'codex'), { recursive: true })
+    symlinkSync(newHome, oldHome)
+    const newEnv = { DOZER_HOME: newHome }
+    const stored = codexAccount({ id: 'a1', configDir: join(oldHome, 'accounts', 'a1', 'codex') })
+    expect(() => assertCodexAccount(stored, newEnv, { oldHome, newHome })).not.toThrow()
+    // Without the legacy option, and on a Claude folder under the old home, it still refuses.
+    expect(() => assertCodexAccount(stored, newEnv, undefined)).toThrow(/not a Codex account/)
+    expect(() => assertCodexAccount(codexAccount({ id: 'a1', configDir: join(oldHome, 'accounts', 'a1', 'claude') }), newEnv, { oldHome, newHome })).toThrow(/not a Codex account/)
+  })
+
+  it('assertCodexAccount refuses the old data folder when it is a real folder, not the link', () => {
+    const newHome = join(home, 'new')
+    const oldHome = join(home, 'old')
+    mkdirSync(join(oldHome, 'accounts', 'a1', 'codex'), { recursive: true })
+    const stored = codexAccount({ id: 'a1', configDir: join(oldHome, 'accounts', 'a1', 'codex') })
+    expect(() => assertCodexAccount(stored, { DOZER_HOME: newHome }, { oldHome, newHome })).toThrow(/not a Codex account/)
   })
 
   it('starts the server with CODEX_HOME, no CLAUDE_ variable and the codex-cwd, and refuses a missing folder', () => {

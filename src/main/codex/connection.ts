@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import type { Account } from '../../shared/contracts'
 import { isCodexAccount } from '../../shared/provider'
+import { mapLegacy, type LegacyOption } from '../platform/legacyPath'
 import { paths } from '../platform/paths'
+import { currentLegacy } from '../platform/startMove'
 import { buildCodexEnv } from './env'
 import { startCodexServer } from './process'
 import type { RpcTransport } from './rpc'
@@ -16,8 +18,9 @@ export interface CodexConnection {
  * Slice 66, B3.1: Codex runs only on a Codex account whose folder is its own Codex home, so it can never be started on a Claude config
  * dir, whatever a stored file says (decisions 62, 65, 624).
  */
-export function assertCodexAccount(account: Account, env: NodeJS.ProcessEnv = process.env): void {
-  if (!isCodexAccount(account) || account.configDir !== paths.accountCodexHome(account.id, env)) {
+export function assertCodexAccount(account: Account, env: NodeJS.ProcessEnv = process.env, legacy: LegacyOption | undefined = currentLegacy(env)): void {
+  // Slice 190c: an account made before the move still stores its folder under the old data folder; while that is the link to the new one it is the same folder.
+  if (!isCodexAccount(account) || mapLegacy(account.configDir, legacy) !== paths.accountCodexHome(account.id, env)) {
     throw new Error(`Refusing to run Codex on "${account.label}": it is not a Codex account`)
   }
 }
