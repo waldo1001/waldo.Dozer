@@ -141,7 +141,7 @@ Owned: see the frontmatter. Shared one-line edits: `docs/slices/STATUS.md` row, 
 ## Manual steps for waldo
 
 1. Write the term file outside the repo (for example `~/Documents/dozer-public-terms.txt`): customer names, colleague names, internal host names, anything you do not want public. One per line.
-2. `git fetch origin --prune --tags` in the checkout, then tell the session the term file's path; the session runs `node scripts/public-check.mjs --out ~/Documents/dozer-public-check.md --terms <path>` (P10).
+2. `git fetch origin --prune --tags '+refs/pull/*/head:refs/remotes/origin/pr/*'` in the checkout, then tell the session the term file's path; the session runs `node scripts/public-check.mjs --out ~/Documents/dozer-public-check.md --terms <path>` (P10).
 3. Go through the report with the session and decide per finding (P1); approve the `gh run delete` lines you want run.
 
 ## Done when
