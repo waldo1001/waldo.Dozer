@@ -238,7 +238,7 @@ that spec at the same time would pick the same one. `validate` fails on a number
 4. A decision not covered by `DECISIONS.md`: stop, report the question with options and your recommendation in the
    final message, and do not guess. Every unknown SDK behaviour: probe it with a script under `scripts/`, record the
    result in `docs/SDK-FACTS.md`.
-5. Done means: `npm test`, `npm run typecheck`, `npm run build` pass; the smoke check in the spec passed; README and
+5. Done means: `npm test`, `npm run typecheck`, `npm run build` pass; the smoke check in the spec passed; `docs/DEVELOPMENT.md` and
    `STATUS.md` updated; committed on main (decision 43) with the slice number in the commit title.
 
 ## Frontmatter and the dev loop
