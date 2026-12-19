@@ -24,7 +24,7 @@ A Mac can be a host. A Mac or a Windows PC can attach to a host; on a PC the tex
 ## Limits
 
 - Both Macs must run the same version of Dozer. A refusal reads `This Mac runs Dozer <mine>, <name> runs <theirs>. Update both to the same version.`
-- A host accepts at most 4 attached Macs: `<name> already has 4 computers attached.`
+- A host accepts at most 4 attached computers: `<name> already has 4 computers attached.`
 - Things that only work on this Mac answer `Not available on <name>.` and are greyed out: opening in Finder or VS Code, the built-in browser, and logging in or out. On a host, log in on the host itself (`Log in on <name> itself.`).
 - Attaching asks first if switching would drop text you are writing.
 - A lost connection (for example a closed laptop) does not detach you: the row reads `Reconnecting to <name>…`, and the window catches up when it is back. The window retries after 1, 2, 5, 10 and 30 seconds, then every 30 seconds, and at once when the Mac wakes. Drafts survive.

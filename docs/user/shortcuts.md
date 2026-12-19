@@ -14,7 +14,7 @@ Sessions and navigation:
 |---|---|
 | `⌘N` | New session: pick a profile and a folder |
 | `⌘⇧N` | New chat: pick an account |
-| `⌘K` | Quick switcher: find a session by title, folder or profile |
+| `⌘K` | Quick switcher: find an open session by title, folder, profile or account |
 | Ctrl+R | Find a space and start a session in it (Ctrl+R on Mac too) |
 | `⌘1` to `⌘9` | Open the nth entry of **Needs me** |
 | `⌘.` | Stop the open session |

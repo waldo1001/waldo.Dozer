@@ -18,7 +18,7 @@ Press `⌘N` (`Ctrl+N` on Windows) to start one. The first message you type star
 6. Attach files with the paperclip or `⌘⇧A` (`Ctrl+Shift+A` on Windows), by dropping them on the message box or by pasting. Images and PDFs reach Claude as they are, and text and code files as text. Any other kind of file, or a file that is too large, goes as its path, and only through the paperclip: a dropped or pasted file of that kind is refused with a note.
 7. Stop a working session with `⌘.` (`Ctrl+.` on Windows). Press **Done** (the check mark in the header) when you are finished: the session leaves the list but stays in the archive.
 
-Press `⌘K` (`Ctrl+K` on Windows) for a quick switcher that finds a session by title, folder or profile.
+Press `⌘K` (`Ctrl+K` on Windows) for a quick switcher that finds an open session by title, folder, profile or account.
 
 ## Limits
 

@@ -13,7 +13,7 @@ The **Chats** section of the sidebar lists your chats, newest first. Finished ch
 1. Press `⌘⇧N` (`Ctrl+Shift+N` on Windows), or click the chat icon in the **Chats** header. The **New chat** dialog opens.
 2. Pick the **Account**. The account of your newest chat is preselected. An account that is logged out reads `(needs login)`; **Start** is disabled and a **Log in** button appears.
 3. Press **Start** and type your message. The header reads `<account> · Chat`.
-4. The right panel of a chat has the **Overview** tab (with **Context**, **Connectors** and usage) and, on a Claude account, a **Browser** tab. There is no Files tab, no Terminal and no Tasks block.
+4. The right panel of a chat has the **Overview** tab (with **Context** and **Connectors**), a **Browser** tab (not on a Codex or GitHub Copilot account) and the **Usage** block. There is no Files tab, no Terminal and no Tasks block.
 5. Press **Done** (the check mark in the header) when you are finished. Open the **Done (n)** group to read an old chat. It shows the newest 50, then a link **Show all n in Archive**.
 6. In the **Archive** a chat shows `Chat` as its folder. **Resume** reopens it as a chat on its account.
 
