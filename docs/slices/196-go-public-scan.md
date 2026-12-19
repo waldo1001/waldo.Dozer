@@ -20,8 +20,8 @@ Out of scope: fixing, rewriting or deleting anything (P1: decided after the repo
 
 Recorded here so it is in one place; none of these is code of this slice.
 
-1. Anthropic has answered waldo's question about decision 38 (claude.ai login in a public app) and waldo has recorded the answer as a decision. Decision 38 stays in force until then.
-2. iFacto has agreed that its name and logo (`src/renderer/src/theme/ifacto/`) are published (P9).
+1. ~~Anthropic's answer about decision 38~~: not needed, waldo goes public without asking (decision 2223).
+2. ~~iFacto's OK for its name and logo~~: not needed (decision 2224, amends P9).
 3. Slices 196, 197 and 198 are done, the scan has run on the real repo (P10) and every finding has waldo's decision carried out.
 4. Slice 191 is unblocked about a week before and has landed (CLAUDE.local.md reminder, decision 2158).
 
