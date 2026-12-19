@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.1 (2026-12-19)
+
 - Fixed: ChatGPT (Codex) and GitHub Copilot accounts could not log in or start sessions after the move to Dozer ("it is not a Codex account").
 
 ## 1.0.0 (2026-12-18)
