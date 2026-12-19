@@ -68,10 +68,19 @@ jobs:
 
   windows:
     needs: pick
-    runs-on: ${{ needs.pick.outputs.runner == 'hosted' && 'windows-2025' || fromJSON('["self-hosted","Windows","X64"]') }}
+    if: ${{ !cancelled() }}
+    runs-on: ${{ needs.pick.outputs.runner == 'own' && fromJSON('["self-hosted","Windows","X64"]') || 'windows-2025' }}
     continue-on-error: true
     timeout-minutes: 60
     steps:
+      - name: Stop when pick did not succeed
+        if: ${{ needs.pick.result != 'success' }}
+        shell: cmd
+        env:
+          RESULT: ${{ needs.pick.result }}
+        run: |
+          echo ::error::pick ended as %RESULT%, so no runner was chosen. A failed pick never passes CI (decision 2225): fix pick and run this again.
+          exit /b 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:

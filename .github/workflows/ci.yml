@@ -69,9 +69,17 @@ jobs:
   # Decision 2071: the job has a name of its own, so the main ruleset can require this check alone (CI x64 also has a job `build`).
   ci-mac:
     needs: pick
-    runs-on: ${{ needs.pick.outputs.runner == 'hosted' && 'macos-26' || fromJSON('["self-hosted","claunes"]') }}
+    if: ${{ !cancelled() }}
+    runs-on: ${{ needs.pick.outputs.runner == 'own' && fromJSON('["self-hosted","claunes"]') || 'macos-26' }}
     timeout-minutes: 30
     steps:
+      - name: Stop when pick did not succeed
+        if: ${{ needs.pick.result != 'success' }}
+        env:
+          RESULT: ${{ needs.pick.result }}
+        run: |
+          echo "::error::pick ended as $RESULT, so no runner was chosen. A failed pick never passes CI (decision 2225): fix pick and run this again."
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:

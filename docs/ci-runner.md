@@ -148,6 +148,12 @@ Each of the three CI workflows starts with a job `pick` that chooses where the r
 `pick` runs on `ubuntu-latest`: free on a public repo; while the repo is private it costs at most a minute of billed Linux time per run.
 The `pick` log says `runner: own` or `runner: hosted`.
 
+A failed `pick` never passes CI (decision 2225): a skipped required check counts as passed, so the real job does not wait on `pick`
+alone. It always runs after it (`if: ${{ !cancelled() }}`) and its first step fails at once, with the message "pick ended as
+failure ...", when `pick` did not succeed. Only an explicit `own` from `pick` sends the job to our own runner; any other output,
+also an empty one after a failed `pick`, gives the hosted label, so the red job starts on GitHub's runner (billed on a private
+repo). To recover, fix the cause (GitHub status, billed Linux minutes) and run the workflow again.
+
 By hand: `gh workflow run ci-x64.yml -f runner=hosted` (also `own`, or `auto`). A run started with `hosted` has its own concurrency
 group, so it never cancels the run of the same branch on our runner. Releases (`release.yml`) and the agent bump stay on our own runners.
 
