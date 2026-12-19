@@ -21,11 +21,12 @@ const releaseScript = readFileSync(resolve(root, 'scripts/release.sh'), 'utf8')
 const code = (text: string): string => text.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n')
 
 // Slice 191 (decision 2183): each of the three CI workflows has a first job `pick` that chooses our own runner or GitHub's.
-const hostedOrOwn = (hosted: string, own: string): string => `runs-on: \${{ needs.pick.outputs.runner == 'hosted' && '${hosted}' || fromJSON('${own}') }}`
+// Decision 2225: only an explicit `own` from `pick` picks our runner; any other output (empty after a failed pick, `hosted`, anything) gets the hosted label.
+const ownOrHosted = (own: string, hosted: string): string => `runs-on: \${{ needs.pick.outputs.runner == 'own' && fromJSON('${own}') || '${hosted}' }}`
 const RUNS_ON = {
-  ci: hostedOrOwn('macos-26', '["self-hosted","claunes"]'),
-  x64: hostedOrOwn('macos-26-intel', '["self-hosted","claunes-x64"]'),
-  windows: hostedOrOwn('windows-2025', '["self-hosted","Windows","X64"]'),
+  ci: ownOrHosted('["self-hosted","claunes"]', 'macos-26'),
+  x64: ownOrHosted('["self-hosted","claunes-x64"]', 'macos-26-intel'),
+  windows: ownOrHosted('["self-hosted","Windows","X64"]', 'windows-2025'),
 }
 const groupOf = (name: string): string => `${name}-\${{ github.ref }}\${{ inputs.runner == 'hosted' && '-hosted' || '' }}`
 const GROUP = { ci: groupOf('ci'), x64: groupOf('ci-x64'), windows: groupOf('ci-windows') }
@@ -45,9 +46,9 @@ const PICK_RUN = [
   'echo "runner: $r"',
 ].join('\n')
 const WORKFLOWS = [
-  { file: 'ci.yml', text: ciYml, label: 'claunes', runsOn: RUNS_ON.ci, group: GROUP.ci },
-  { file: 'ci-x64.yml', text: ciX64Yml, label: 'claunes-x64', runsOn: RUNS_ON.x64, group: GROUP.x64 },
-  { file: 'ci-windows.yml', text: winYml, label: 'Windows', runsOn: RUNS_ON.windows, group: GROUP.windows },
+  { file: 'ci.yml', text: ciYml, label: 'claunes', job: 'ci-mac', runsOn: RUNS_ON.ci, group: GROUP.ci, own: '["self-hosted","claunes"]', hosted: 'macos-26' },
+  { file: 'ci-x64.yml', text: ciX64Yml, label: 'claunes-x64', job: 'build', runsOn: RUNS_ON.x64, group: GROUP.x64, own: '["self-hosted","claunes-x64"]', hosted: 'macos-26-intel' },
+  { file: 'ci-windows.yml', text: winYml, label: 'Windows', job: 'windows', runsOn: RUNS_ON.windows, group: GROUP.windows, own: '["self-hosted","Windows","X64"]', hosted: 'windows-2025' },
 ]
 /** The text of one job of a workflow file: from its key to the next job key (or the end). */
 const jobText = (text: string, name: string): string => {
@@ -102,6 +103,8 @@ describe('ci.yml', () => {
     expect(ciX64).toContain('name: CI x64\n')
     for (const s of [RUNS_ON.x64, 'uses: ./.github/actions/ci-checks', 'arch: x64', 'group: ci-x64-']) expect(ciX64Yml).toContain(s)
     expect(code(ciX64Yml)).not.toContain('npm run typecheck')
+    expect(ciX64Yml).toContain('gunter-mac-intel') // the runner's name since slice 190
+    expect(ciX64Yml).not.toContain('gunter-intel-claunes')
   })
 
   it('keeps the release and the agent bump on our own runners: no hosted image, no runner input (slice 191, decision 2183)', () => {
@@ -211,6 +214,29 @@ describe('which runner a CI workflow uses (slice 191, decision 2183)', () => {
     expect(jobText(text, 'pick')).toContain(`          ${GH_TOKEN_LINE}\n`)
   })
 
+  it.each(WORKFLOWS)('$file: a failed pick is never skipped over: the real job runs after it and fails at once (decision 2225)', ({ text, job }) => {
+    const j = jobText(text, job)
+    expect(j).toContain('    needs: pick\n    if: ${{ !cancelled() }}\n')
+    const steps = j.slice(j.indexOf('    steps:\n') + '    steps:\n'.length)
+    // The first step, before checkout, stops the job unless pick succeeded.
+    expect(steps.startsWith("      - name: Stop when pick did not succeed\n        if: ${{ needs.pick.result != 'success' }}\n")).toBe(true)
+    const first = steps.slice(0, steps.indexOf('\n      - ', 5))
+    expect(first).toContain('RESULT: ${{ needs.pick.result }}')
+    expect(first).toMatch(/exit (\/b )?1\b/)
+    expect(first).toContain('decision 2225')
+  })
+
+  it.each(WORKFLOWS)('$file: a runner output other than own (empty after a failed pick, hosted, anything) gets the hosted label', ({ text, own, hosted }) => {
+    const line = text.split('\n').find((l) => l.includes('needs.pick.outputs.runner'))
+    const m = /runs-on: \$\{\{ needs\.pick\.outputs\.runner == '([^']*)' && fromJSON\('([^']*)'\) \|\| '([^']*)' \}\}/.exec(line ?? '')
+    expect(m, line).not.toBeNull()
+    // The expression as GitHub evaluates `a == b && x || y`: x only when the output is exactly `own`.
+    const [, wanted = '', ownLabels = '', hostedLabel = ''] = m ?? []
+    const labels = (output: string | undefined): unknown => (output === wanted ? JSON.parse(ownLabels) : hostedLabel)
+    expect(labels('own')).toEqual(JSON.parse(own))
+    for (const out of [undefined, '', 'hosted', 'Own', 'own '] as const) expect(labels(out), String(out)).toBe(hosted)
+  })
+
   // The script runs under bash with a fake `gh` first on PATH; POSIX file modes and /bin/sh-style scripts do not run on the Windows job.
   describe.skipIf(process.platform === 'win32').each(WORKFLOWS)('the pick script of $file', ({ text }) => {
     // The script is the one in the workflow file, so a change there that the equality test above missed still shows here.
@@ -226,7 +252,8 @@ describe('which runner a CI workflow uses (slice 191, decision 2183)', () => {
         chmodSync(join(bin, 'gh'), 0o755)
         const out = join(dir, 'output')
         writeFileSync(out, '')
-        const r = spawnSync('bash', ['-c', script()], {
+        // GitHub runs a `run:` step with these flags (the default bash shell).
+        const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script()], {
           env: { PATH: `${bin}:${process.env.PATH ?? ''}`, GITHUB_OUTPUT: out, GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 'x', WANT: want, FORK: String(fork), PRIVATE: String(isPrivate), LABEL: 'claunes' },
           encoding: 'utf8',
         })

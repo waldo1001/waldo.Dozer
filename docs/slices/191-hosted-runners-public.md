@@ -126,6 +126,7 @@ Follows 444, 446, 462, 494, 1402, 1501, 2030, 2071 and 2126. waldo's answers of 
 - **P8** Go-live day: stop our runners, make the repo public, set the approval, start the runners.
 - **P9** Windows uses `windows-2025`: named in the runner table waldo asked to have implemented.
 - **P10** (2026-12-18, decision 2183; amends P1, P5 and P6) Prefer our own runners when they are online, on pull requests and on pushes to main, and fall back to hosted; releases stay on our own runners, with the Mac Mini building the Mac release. PRs from forks stay hosted, so P2 (2157) is unchanged. The manual input gets `auto` as its default.
+- Decisions 2225 and 2226 (waldo, 2026-12-19, after the review) amend this spec: the real job always runs after `pick` (`if: ${{ !cancelled() }}`), its first step fails when `needs.pick.result` is not `success`, and only an explicit `own` output picks our runner (`runs-on: ${{ needs.pick.outputs.runner == 'own' && fromJSON('[...]') || '<hosted label>' }}`, replacing the `== 'hosted'` form of rule 1); probe P-1 runs before landing, M1 agreed. The code and `tests/ciWorkflow.test.ts` are the reference where this text differs.
 
 ## Tests (Red first)
 
@@ -154,7 +155,7 @@ No app code changes, so no app launch on this Mac. P-1 launches the app on the f
 
 ## Manual steps for waldo
 
-- **M0** Before landing: create a fine-grained personal access token for the repository `waldo1001/waldo.Claunes.Agents` only, with the repository permission Administration: Read-only and nothing else, and store it with `gh secret set RUNNER_STATUS_TOKEN -R waldo1001/waldo.Claunes.Agents`. Check it with `GH_TOKEN=<token> gh api repos/waldo1001/waldo.Claunes.Agents/actions/runners --jq '.runners[].name'` (three names). waldo does this himself; an agent never creates, reads or stores the token.
+- **M0** Before landing: create a fine-grained personal access token for the repository `waldo1001/waldo.Dozer` only, with the repository permission Administration: Read-only and nothing else, and store it with `gh secret set RUNNER_STATUS_TOKEN -R waldo1001/waldo.Dozer`. Check it with `GH_TOKEN=<token> gh api repos/waldo1001/waldo.Dozer/actions/runners --jq '.runners[].name'` (three names). waldo does this himself; an agent never creates, reads or stores the token.
 - **M1** Before P-1: agree to the billed minutes. The worst case, all three at their timeout, is about $4.32 (2 x 30 min macOS, 60 min Windows).
 - **M2** Go-live day: wait until no job runs, then stop the runners. Mac Mini: `pm2 stop claunes-ci-runner`. Gunter: `./svc.sh stop` on the Intel Mac, and the runner service on the Windows PC. Settings > Actions > Runners must show all three offline.
 - **M3** Make the repo public. Then Settings > Actions > General: choose "Require approval for all external contributors", save, reload the page and check it is still selected.
