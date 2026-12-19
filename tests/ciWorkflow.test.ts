@@ -1,5 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 // Decisions 81 and 83: the invariants that protect the running app and the secrets, read from the workflow text
@@ -17,6 +19,54 @@ const ciX64 = `${ciX64Yml}\n${action}`
 const release = readFileSync(resolve(root, '.github/workflows/release.yml'), 'utf8')
 const releaseScript = readFileSync(resolve(root, 'scripts/release.sh'), 'utf8')
 const code = (text: string): string => text.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n')
+
+// Slice 191 (decision 2183): each of the three CI workflows has a first job `pick` that chooses our own runner or GitHub's.
+const hostedOrOwn = (hosted: string, own: string): string => `runs-on: \${{ needs.pick.outputs.runner == 'hosted' && '${hosted}' || fromJSON('${own}') }}`
+const RUNS_ON = {
+  ci: hostedOrOwn('macos-26', '["self-hosted","claunes"]'),
+  x64: hostedOrOwn('macos-26-intel', '["self-hosted","claunes-x64"]'),
+  windows: hostedOrOwn('windows-2025', '["self-hosted","Windows","X64"]'),
+}
+const groupOf = (name: string): string => `${name}-\${{ github.ref }}\${{ inputs.runner == 'hosted' && '-hosted' || '' }}`
+const GROUP = { ci: groupOf('ci'), x64: groupOf('ci-x64'), windows: groupOf('ci-windows') }
+const FORK_LINE = "FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}"
+const GH_TOKEN_LINE = 'GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}'
+// The `run:` script of `pick`, the same text in all three files (slice 191, rule 1).
+const PICK_RUN = [
+  'r=own',
+  'if [ "$WANT" = hosted ]; then r=hosted',
+  'elif [ "$PRIVATE" != true ] && [ "$FORK" = true ]; then r=hosted',
+  'elif [ "$PRIVATE" != true ] && [ "$WANT" = auto ]; then',
+  '  n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runners" --jq "[.runners[] | select(.status == \\"online\\") | select(any(.labels[]; .name == \\"$LABEL\\"))] | length" 2>/dev/null || echo 0)',
+  '  [ "${n:-0}" -gt 0 ] || r=hosted',
+  '  echo "online runners with label $LABEL: ${n:-0}"',
+  'fi',
+  'echo "runner=$r" >> "$GITHUB_OUTPUT"',
+  'echo "runner: $r"',
+].join('\n')
+const WORKFLOWS = [
+  { file: 'ci.yml', text: ciYml, label: 'claunes', runsOn: RUNS_ON.ci, group: GROUP.ci },
+  { file: 'ci-x64.yml', text: ciX64Yml, label: 'claunes-x64', runsOn: RUNS_ON.x64, group: GROUP.x64 },
+  { file: 'ci-windows.yml', text: winYml, label: 'Windows', runsOn: RUNS_ON.windows, group: GROUP.windows },
+]
+/** The text of one job of a workflow file: from its key to the next job key (or the end). */
+const jobText = (text: string, name: string): string => {
+  const start = text.indexOf(`\n  ${name}:\n`)
+  expect(start, name).toBeGreaterThan(-1)
+  const rest = text.slice(start + 1)
+  const next = rest.slice(1).search(/\n  [a-z0-9-]+:\n/)
+  return next < 0 ? rest : rest.slice(0, next + 1)
+}
+/** The `run: |` script of `pick`, unindented. */
+const pickRun = (text: string): string => {
+  const pick = jobText(text, 'pick')
+  const at = pick.indexOf('\n        run: |\n')
+  expect(at, 'run block of pick').toBeGreaterThan(-1)
+  const lines = pick.slice(at + '\n        run: |\n'.length).split('\n')
+  // The script ends at the first line that is not indented as its body (a comment or key of the next job is not part of it).
+  const end = lines.findIndex((l) => l.trim() !== '' && !l.startsWith(' '.repeat(10)))
+  return (end < 0 ? lines : lines.slice(0, end)).map((l) => l.replace(/^ {10}/, '')).join('\n').trimEnd()
+}
 
 describe('ci.yml', () => {
   it('never builds into dist/ and never runs a release', () => {
@@ -42,22 +92,20 @@ describe('ci.yml', () => {
   })
 
   it('runs on the arm64 runner only, and checks the arch (decision 549: x64 lives in ci-x64.yml)', () => {
-    for (const s of ['runs-on: [self-hosted, claunes]', 'default: arm64', 'claude-agent-sdk-darwin-$ARCH', 'x64) TRIPLE=x86_64-apple-darwin; MACHO=x86_64', 'arm64) TRIPLE=aarch64-apple-darwin; MACHO=arm64', 'scripts/check-bundle-arch.sh "$APP" "$MACHO"']) expect(ci).toContain(s) // old name: the runner labels stay (slice 191 reworks the runners)
+    for (const s of [RUNS_ON.ci, 'default: arm64', 'claude-agent-sdk-darwin-$ARCH', 'x64) TRIPLE=x86_64-apple-darwin; MACHO=x86_64', 'arm64) TRIPLE=aarch64-apple-darwin; MACHO=arm64', 'scripts/check-bundle-arch.sh "$APP" "$MACHO"']) expect(ci).toContain(s)
     expect(code(ciYml)).not.toContain('arch: x64')
-    expect(code(ci)).not.toContain('claunes-x64') // old name: the runner labels stay (slice 191 reworks the runners)
+    expect(code(ci)).not.toContain('claunes-x64')
     expect(code(ci)).not.toContain('matrix')
   })
 
   it('has the optional x64 CI as its own workflow on the Intel runner (decision 549)', () => {
     expect(ciX64).toContain('name: CI x64\n')
-    for (const s of ['runs-on: [self-hosted, claunes-x64]', 'uses: ./.github/actions/ci-checks', 'arch: x64', 'group: ci-x64-']) expect(ciX64Yml).toContain(s) // old name: the runner labels stay (slice 191 reworks the runners)
+    for (const s of [RUNS_ON.x64, 'uses: ./.github/actions/ci-checks', 'arch: x64', 'group: ci-x64-']) expect(ciX64Yml).toContain(s)
     expect(code(ciX64Yml)).not.toContain('npm run typecheck')
-    expect(code(ciX64Yml)).not.toContain('secrets.')
   })
 
-  it('uses no GitHub-hosted macOS runner in either workflow', () => {
-    expect(code(ci)).not.toContain('macos-15')
-    expect(code(release)).not.toContain('macos-15')
+  it('keeps the release and the agent bump on our own runners: no hosted image, no runner input (slice 191, decision 2183)', () => {
+    for (const text of [release, bump]) expect(code(text)).not.toMatch(/macos-\d|windows-20\d\d|ubuntu-latest|inputs\.runner/)
   })
 
   it('runs the bundled Codex on a fresh CODEX_HOME, here, in ci-x64 and in the release script (slice 65, decision 1404)', () => {
@@ -87,7 +135,7 @@ describe('ci.yml', () => {
 
   it('can be dispatched, cancels superseded runs and has read-only permissions', () => {
     expect(ciYml).toContain('workflow_dispatch')
-    expect(ciYml).toMatch(/concurrency:\s*\n\s+group: ci-\$\{\{ github\.ref \}\}\s*\n\s+cancel-in-progress: true/)
+    expect(ciYml).toContain(`group: ${GROUP.ci}\n  cancel-in-progress: true`)
     expect(ciYml).toMatch(/permissions:\s*\n\s+contents: read/)
   })
 
@@ -108,26 +156,98 @@ describe('the windows workflow (slice 113, P7, P9; decision 1402)', () => {
   })
 
   it('is report only, on the self-hosted Windows runner (the Actions budget ran out, decision 1404), and runs the Windows script', () => {
-    expect(winYml).toContain('runs-on: [self-hosted, Windows, X64]')
+    expect(winYml).toContain(RUNS_ON.windows)
     expect(winYml).toContain('continue-on-error: true')
     expect(winYml).toContain('run: node scripts/ci-windows.mjs')
   })
 
   it('cancels superseded runs, so runs queued while the runner is offline do not pile up, and has read-only permissions', () => {
-    expect(winYml).toMatch(/concurrency:\s*\n\s+group: ci-windows-\$\{\{ github\.ref \}\}\s*\n\s+cancel-in-progress: true/)
+    expect(winYml).toContain(`group: ${GROUP.windows}\n  cancel-in-progress: true`)
     expect(winYml).toMatch(/permissions:\s*\n\s+contents: read/)
-    expect(winYml).not.toContain('secrets.')
   })
 
-  it('leaves the Mac build job on the self-hosted runner', () => {
-    expect(ciYml).toContain('runs-on: [self-hosted, claunes]') // old name: the runner labels stay (slice 191 reworks the runners)
+  it('leaves the Mac build job on our own runner unless pick says hosted', () => {
+    expect(ciYml).toContain(RUNS_ON.ci)
+    expect(ciYml).toContain('needs: pick\n')
   })
 
   it('names the Mac job ci-mac, a check name no other workflow uses (the main ruleset requires it, decision 2071)', () => {
-    expect(ciYml).toMatch(/^jobs:\n(?:  #.*\n)*  ci-mac:\n/m)
+    expect(ciYml).toMatch(/^jobs:\n(?:.*\n)*?  ci-mac:\n/m)
     for (const file of ['ci-x64.yml', 'ci-windows.yml', 'release.yml', 'agents-bump.yml']) {
       expect(readFileSync(resolve(root, `.github/workflows/${file}`), 'utf8'), file).not.toMatch(/^  ci-mac:$/m)
     }
+  })
+})
+
+describe('which runner a CI workflow uses (slice 191, decision 2183)', () => {
+  it.each(WORKFLOWS)('$file: pick runs on ubuntu-latest, the job needs it and asks for the runner of rule 1', ({ text, runsOn }) => {
+    expect(jobText(text, 'pick')).toContain('    runs-on: ubuntu-latest\n')
+    expect(text).toContain('    needs: pick\n')
+    expect(text).toContain(`    ${runsOn}\n`)
+  })
+
+  it.each(WORKFLOWS)('$file: exactly two lines contain runs-on:', ({ text }) => {
+    expect(text.split('\n').filter((l) => l.includes('runs-on:'))).toHaveLength(2)
+  })
+
+  it.each(WORKFLOWS)('$file: pick knows a fork and its own runner label', ({ text, label }) => {
+    expect(text).toContain(`          ${FORK_LINE}\n`)
+    expect(text).toContain(`          LABEL: ${label}\n`)
+  })
+
+  it.each(WORKFLOWS)('$file: the run block of pick is the one of rule 1', ({ text }) => {
+    expect(pickRun(text)).toBe(PICK_RUN)
+  })
+
+  it.each(WORKFLOWS)('$file: a manual start can force own or hosted, and the group keeps hosted runs apart', ({ text, group }) => {
+    expect(text).toContain('options: [auto, own, hosted]')
+    expect(text).toContain('default: auto')
+    expect(text).toContain(`group: ${group}\n  cancel-in-progress: true`)
+  })
+
+  it.each(WORKFLOWS)('$file: the only secret is the read-only token in the GH_TOKEN line of pick', ({ text }) => {
+    const lines = code(text).split('\n').filter((l) => l.includes('secrets.'))
+    expect(lines.map((l) => l.trim())).toEqual([GH_TOKEN_LINE])
+    expect(jobText(text, 'pick')).toContain(`          ${GH_TOKEN_LINE}\n`)
+  })
+
+  // The script runs under bash with a fake `gh` first on PATH; POSIX file modes and /bin/sh-style scripts do not run on the Windows job.
+  describe.skipIf(process.platform === 'win32').each(WORKFLOWS)('the pick script of $file', ({ text }) => {
+    // The script is the one in the workflow file, so a change there that the equality test above missed still shows here.
+    const script = (): string => pickRun(text)
+    const run = (want: string, isPrivate: boolean, fork: boolean, gh: { count: number } | 'fails'): { runner: string; ghCalled: boolean } => {
+      const dir = mkdtempSync(join(tmpdir(), 'dozer-pick-'))
+      try {
+        const bin = join(dir, 'bin')
+        spawnSync('mkdir', ['-p', bin])
+        const calls = join(dir, 'gh-calls')
+        const body = gh === 'fails' ? 'exit 1' : `echo ${gh.count}`
+        writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho called >> "${calls}"\n${body}\n`)
+        chmodSync(join(bin, 'gh'), 0o755)
+        const out = join(dir, 'output')
+        writeFileSync(out, '')
+        const r = spawnSync('bash', ['-c', script()], {
+          env: { PATH: `${bin}:${process.env.PATH ?? ''}`, GITHUB_OUTPUT: out, GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 'x', WANT: want, FORK: String(fork), PRIVATE: String(isPrivate), LABEL: 'claunes' },
+          encoding: 'utf8',
+        })
+        expect(r.status, r.stderr).toBe(0)
+        const runner = /^runner=(.*)$/m.exec(readFileSync(out, 'utf8'))?.[1] ?? ''
+        let ghCalled = true
+        try { readFileSync(calls) } catch { ghCalled = false }
+        return { runner, ghCalled }
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+
+    it('auto, public, not a fork, one runner online: own', () => expect(run('auto', false, false, { count: 1 })).toEqual({ runner: 'own', ghCalled: true }))
+    it('auto, public, no runner online: hosted', () => expect(run('auto', false, false, { count: 0 }).runner).toBe('hosted'))
+    it('auto, public, the API call fails: hosted', () => expect(run('auto', false, false, 'fails').runner).toBe('hosted'))
+    it('auto, public, a fork, one runner online: hosted', () => expect(run('auto', false, true, { count: 1 }).runner).toBe('hosted'))
+    it('own, public, a fork: hosted (an outside PR never reaches our machines)', () => expect(run('own', false, true, { count: 1 }).runner).toBe('hosted'))
+    it('own, public, not a fork: own, without asking the API', () => expect(run('own', false, false, { count: 0 })).toEqual({ runner: 'own', ghCalled: false }))
+    it('auto, private, a fork: own, without calling gh', () => expect(run('auto', true, true, { count: 0 })).toEqual({ runner: 'own', ghCalled: false }))
+    it('hosted, private: hosted', () => expect(run('hosted', true, false, { count: 1 }).runner).toBe('hosted'))
   })
 })
 
