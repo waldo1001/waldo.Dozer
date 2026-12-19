@@ -106,7 +106,7 @@ Follows 4 (private until decided), 38 (stays in force; go-live item 1), 2126 and
 - `findInText('x sk-ant-' + 'a'.repeat(30), BUILT_IN_PATTERNS, [])` has one item with key `anthropic-key`, masked `sk-***`, line 1.
 - `findInText` with `sk-ant-...` does not also report `openai-key`.
 - `findInText('ghp_' + 'A'.repeat(36))` reports `github-token`; `ghp_[redacted]` reports nothing.
-- `findInText('a@users.noreply.github.com noreply@anthropic.com me@ifacto.be')` reports exactly one item: key `email`, masked `me@***`.
+- `findInText('a@users.noreply.github.com noreply@anthropic.com me@private.example')` reports exactly one item: key `email`, masked `me@***`.
 - `findInText('/Users/runner/work /Users/alice/x C:\\Users\\bob\\y')` reports two `home-path` items, `/Us***` each, not the runner one.
 - `findInText('ip 192.168.1.20 and 8.8.8.8')` reports one `private-ip`.
 - `findInText('line1\nACME corp', [], ['acme'])` reports key `term #1`, line 2 (case-insensitive).
