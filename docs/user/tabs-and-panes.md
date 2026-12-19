@@ -4,7 +4,7 @@ A space shows its live sessions as tabs, and you can split the window to see two
 
 ## What it is
 
-When you click a space's name in the sidebar, the main area shows that folder's live sessions as tabs, oldest first, with **+** and **Split** at the end of the strip. A plain chat has its own workspace in the same way. Tabs, the split, the widths and the last folder are remembered across restarts, and the app reopens the last folder on its session.
+When you click a space's name in the sidebar, the main area shows that folder's live sessions as tabs, oldest first, with **+** and **Split** at the end of the strip (while two panes show, the button reads **Unsplit**). A plain chat has its own workspace in the same way. Tabs, the split, the widths and the last folder are remembered across restarts, and the app reopens the last folder on its session.
 
 ## How to use it
 
@@ -20,7 +20,7 @@ The sidebar, **Needs me**, `⌘1` to `⌘9` and `⌘K` (`Ctrl+1` to `Ctrl+9` and
 
 - Two panes need at least 720 px of width in the main area.
 - A session from another Mac is never a tab and never a split pane; it opens in its own view.
-- On some non-US keyboard layouts (Belgian or French AZERTY, for example), `⌘⇧[`, `⌘⇧]` and `⌘\` need Alt and may not fire. `Ctrl+Tab` always works for tabs, and the **Split** button and the **Panel** button (the window icon) work as well.
+- On some non-US keyboard layouts (Belgian or French AZERTY, for example), `⌘⇧[`, `⌘⇧]` and `⌘\` need Alt and may not fire. `Ctrl+Tab` always works for tabs, and the **Split** button and the panel button (the window icon) work as well.
 - Both panes count as viewed for notifications while the window is focused.
 
 ## Tips

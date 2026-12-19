@@ -12,8 +12,8 @@ A Codex account on the Go plan shows one **Monthly** window, and a GitHub Copilo
 
 ## How to use it
 
-1. Open the right panel with `⌘\` (`Ctrl+\` on Windows) or the **Panel** button (the window icon at the right of the header), and look at **Usage** at the bottom. Click its heading to fold it.
-2. When the panel is out of sight, a dot on the **Panel** button warns from 70 %.
+1. Open the right panel with `⌘\` (`Ctrl+\` on Windows) or the panel button (the window icon at the right of the header), and look at **Usage** at the bottom. Click its heading to fold it.
+2. When the panel is out of sight, a dot on the panel button warns from 70 %.
 3. Open an account or a profile from **Settings** and look at the **Usage** card. **Refresh** asks again. `Updated 14:32` says when the figures came in; `Refresh failed.` keeps the old rows.
 4. To turn the meter off, open **Settings**, find the **Usage meter** card and untick **Show the usage meter**. Off means no usage section and no usage requests.
 5. When a session runs out, it is marked in **Needs me** and offers **Continue on another account…** (see that page).
@@ -21,7 +21,7 @@ A Codex account on the Go plan shows one **Monthly** window, and a GitHub Copilo
 ## Limits
 
 - Dozer asks for usage at most once per account per minute.
-- There is no meter for an account that logs in with an API key, and the right panel shows none when no process of the account is running.
+- There is no meter for an account that logs in with an API key, and the right panel shows none until Dozer has the figures of the account. After a session has run, the last figures stay in view.
 - A signed-out account or an account with the meter off has no **Usage** card.
 - The **Usage meter** setting is for the whole app, not per account.
 

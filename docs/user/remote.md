@@ -12,7 +12,7 @@ A Mac can be a host. A Mac or a Windows PC can attach to a host; on a PC the tex
 
 ## How to use it
 
-1. **On the host:** open **Settings**, find the **Remote access** card and tick **Let my other Macs attach to this Mac**. The card shows `Attach from another Mac with the target <user>@<name>` and how many are attached.
+1. **On the host:** open **Settings**, find the **Remote access** card and tick **Let my other computers attach to this Mac**. The card shows `Attach from another computer with the target <user>@<name>` and how many are attached.
 2. **On the other Mac:** open **Settings**, find the **Remote hosts** card and add the host: a name and an ssh target such as `me@macmini`. You can add up to 8.
 3. At the top of the sidebar a row reads `This Mac`, `Connecting to <name>…`, `On <name>` or `Reconnecting to <name>…`. Click it for a menu with **This Mac**, one item per host and **Manage hosts…**. Choose a host to attach; choose **This Mac** to come back.
 4. While attached, the window shows the host's sessions, spaces, accounts and schedules. Calls run on the host; your own settings, updates and quit dialog stay local.
@@ -24,11 +24,11 @@ A Mac can be a host. A Mac or a Windows PC can attach to a host; on a PC the tex
 ## Limits
 
 - Both Macs must run the same version of Dozer. A refusal reads `This Mac runs Dozer <mine>, <name> runs <theirs>. Update both to the same version.`
-- A host accepts at most 4 attached Macs: `<name> already has 4 Macs attached.`
+- A host accepts at most 4 attached Macs: `<name> already has 4 computers attached.`
 - Things that only work on this Mac answer `Not available on <name>.` and are greyed out: opening in Finder or VS Code, the built-in browser, and logging in or out. On a host, log in on the host itself (`Log in on <name> itself.`).
 - Attaching asks first if switching would drop text you are writing.
 - A lost connection (for example a closed laptop) does not detach you: the row reads `Reconnecting to <name>…`, and the window catches up when it is back. The window retries after 1, 2, 5, 10 and 30 seconds, then every 30 seconds, and at once when the Mac wakes. Drafts survive.
-- A host that does not listen reads `<name> does not accept other Macs. Turn on Remote access in its Settings.`; anything else is `Could not reach <name>.`
+- A host that does not listen reads `<name> does not accept other computers. Turn on Remote access in its Settings.`; anything else is `Could not reach <name>.`
 
 ## Tips
 

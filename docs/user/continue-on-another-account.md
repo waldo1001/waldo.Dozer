@@ -27,7 +27,7 @@ Continuing copies the transcript (new files only, the old ones stay) into the co
 
 ### Keep working when the 5-hour limit hits
 
-1. Watch the **Usage** block of the right panel. A session near its limit warns with a dot on the **Panel** button (the window icon at the right of the header) from 70 %.
+1. Watch the **Usage** block of the right panel. A session near its limit warns with a dot on the panel button (the window icon at the right of the header) from 70 %.
 2. When the banner appears, press **Continue on another account…**, pick your other profile and start.
 3. In the new session paste:
 

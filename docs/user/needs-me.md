@@ -10,13 +10,13 @@ With many sessions open you should not have to look at each one. **Needs me** li
 - a session that ran out of usage, with the reason `out of usage · resets at 14:05` (the time of the reset),
 - a scheduled run that finished with news (`Scheduled · <summary>`) and a schedule that could not run (`<name> could not run`).
 
-The badges on sessions everywhere: green is working (also an idle session whose subagent or background task still runs), orange is waiting for you, grey is idle, bold is unread, red is an error, and a pause sign is interrupted.
+The badges on sessions everywhere: green is working (also an idle session whose subagent or background task still runs), orange is waiting for you, grey is idle, blue with a bold title is a finished turn you have not read, red is an error, and a pause sign is interrupted.
 
 ## How to use it
 
 1. Look at **Needs me** at the top of the sidebar. Click an entry to open that session.
 2. Press `⌘1` to `⌘9` (`Ctrl+1` to `Ctrl+9` on Windows) to open the nth entry without the mouse. The numbers follow the order of the list.
-3. Press `⌘K` (`Ctrl+K`) for the quick switcher: it finds any session by title, folder or profile.
+3. Press `⌘K` (`Ctrl+K`) for the quick switcher: it finds an open session by title, folder, profile or account.
 4. Answer the card in the session (permission, question or plan) and the entry leaves the list.
 5. Open **Agents** at the bottom of the sidebar, or press `⌘⇧B` (`Ctrl+Shift+B`), for a picture of every open session, with an amber pill on its row that counts the sessions that need you. Its tabs are described on the [Agents](agents.md) page.
 

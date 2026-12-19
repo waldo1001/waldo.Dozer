@@ -12,7 +12,7 @@ The installed copy of Dozer checks the GitHub releases of the project with your 
 2. Press **Check now** to look right away. While it works the button reads `Checking…`.
 3. When the state line says `<version> is ready. It installs when you restart or quit.`, press **Restart now** in the sidebar footer, or just keep working: the update installs at your next quit. On Windows, closing the window does not quit Dozer: open it again and the update installs, or choose Quit.
    An update is copied beside the running version first and takes its place only when the copy is complete and verified. If the install fails, your current version stays, opens again after Restart now, and Settings > Updates says so; the next check tries again.
-4. If you do not want automatic checks, untick the switch. The state line then says `Automatic checks are off.`
+4. If you do not want automatic checks, untick the switch. The automatic checks stop. The state line says `Automatic checks are off.` right away when no check has run since Dozer started, and otherwise after the next start.
 
 The state line can also read:
 
