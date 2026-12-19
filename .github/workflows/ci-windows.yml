@@ -1,11 +1,16 @@
 name: CI Windows
 
-# Slice 113 (P7, P9): report only. No secrets, no artifact upload (decision 494).
+# Slice 113 (P7, P9): report only. The only secret is the read-only runner-status token of `pick`; no artifact upload (decision 494).
 # Decision 1402: its own workflow, never a job in ci.yml. dozer-release and dev-loop wait on the CI run with
 # `gh run watch`; a Windows job queued while its runner is offline would hold that run open for up to 24 hours. Mac builds
 # and releases never wait on Windows.
-# Runs on a self-hosted Windows runner on Gunter's machine (the default labels GitHub gives a Windows x64 runner). The repo is
-# private, so only collaborators' pull requests reach it; do not point this at a public fork.
+# Runs on a self-hosted Windows runner on Gunter's machine (the default labels GitHub gives a Windows x64 runner), or on windows-2025
+# when `pick` says hosted (slice 191).
+
+# Slice 191 (decision 2183): a first job `pick` chooses the runner. On a public repo a run uses our own runner when it is online and
+# GitHub's hosted runner otherwise; a pull request from a fork always runs hosted; while the repo is private everything runs on our
+# own runner. A manual start can force `own` or `hosted` (docs/ci-runner.md). A pull request can edit this file, so the approval
+# setting for outside contributors, not this file, protects our machines.
 
 on:
   push:
@@ -21,17 +26,49 @@ on:
       - 'CHANGELOG.md'
   pull_request:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Runner: auto (own when online, else GitHub), own (self-hosted) or hosted (GitHub; billed while the repo is private)'
+        type: choice
+        options: [auto, own, hosted]
+        default: auto
 
 concurrency:
-  group: ci-windows-${{ github.ref }}
+  group: ci-windows-${{ github.ref }}${{ inputs.runner == 'hosted' && '-hosted' || '' }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  pick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      runner: ${{ steps.p.outputs.runner }}
+    steps:
+      - id: p
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          WANT: ${{ inputs.runner || 'auto' }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          PRIVATE: ${{ github.event.repository.private }}
+          LABEL: Windows
+        run: |
+          r=own
+          if [ "$WANT" = hosted ]; then r=hosted
+          elif [ "$PRIVATE" != true ] && [ "$FORK" = true ]; then r=hosted
+          elif [ "$PRIVATE" != true ] && [ "$WANT" = auto ]; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runners" --jq "[.runners[] | select(.status == \"online\") | select(any(.labels[]; .name == \"$LABEL\"))] | length" 2>/dev/null || echo 0)
+            [ "${n:-0}" -gt 0 ] || r=hosted
+            echo "online runners with label $LABEL: ${n:-0}"
+          fi
+          echo "runner=$r" >> "$GITHUB_OUTPUT"
+          echo "runner: $r"
+
   windows:
-    runs-on: [self-hosted, Windows, X64]
+    needs: pick
+    runs-on: ${{ needs.pick.outputs.runner == 'hosted' && 'windows-2025' || fromJSON('["self-hosted","Windows","X64"]') }}
     continue-on-error: true
     timeout-minutes: 60
     steps:

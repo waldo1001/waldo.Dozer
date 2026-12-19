@@ -2,10 +2,15 @@ name: CI
 
 # Decision 83: typecheck, test, build, then package an ad-hoc bundle, check it and launch it once on the fake SDK.
 # Decision 494: no artifact upload (nothing consumed it; ~285 MB per push filled the account's Actions storage).
-# Nothing here signs with a real identity or touches a secret.
+# Nothing here signs with a real identity; the only secret is the read-only runner-status token of `pick`, and the real job gets none.
 # Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md). The smoke
 # launches the test copy in waldo's GUI session there, on a scratch DOZER_HOME, and stops only its own pid.
 # The x64 leg lives in ci-x64.yml: optional, so an offline Intel runner never holds up this workflow or a PR.
+
+# Slice 191 (decision 2183): a first job `pick` chooses the runner. On a public repo a run uses our own runner when it is online and
+# GitHub's hosted runner otherwise; a pull request from a fork always runs hosted; while the repo is private everything runs on our
+# own runner. A manual start can force `own` or `hosted` (docs/ci-runner.md). A pull request can edit this file, so the approval
+# setting for outside contributors, not this file, protects our machines.
 
 on:
   push:
@@ -21,18 +26,50 @@ on:
       - 'CHANGELOG.md'
   pull_request:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'Runner: auto (own when online, else GitHub), own (self-hosted) or hosted (GitHub; billed while the repo is private)'
+        type: choice
+        options: [auto, own, hosted]
+        default: auto
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ inputs.runner == 'hosted' && '-hosted' || '' }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  pick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      runner: ${{ steps.p.outputs.runner }}
+    steps:
+      - id: p
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          WANT: ${{ inputs.runner || 'auto' }}
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          PRIVATE: ${{ github.event.repository.private }}
+          LABEL: claunes
+        run: |
+          r=own
+          if [ "$WANT" = hosted ]; then r=hosted
+          elif [ "$PRIVATE" != true ] && [ "$FORK" = true ]; then r=hosted
+          elif [ "$PRIVATE" != true ] && [ "$WANT" = auto ]; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runners" --jq "[.runners[] | select(.status == \"online\") | select(any(.labels[]; .name == \"$LABEL\"))] | length" 2>/dev/null || echo 0)
+            [ "${n:-0}" -gt 0 ] || r=hosted
+            echo "online runners with label $LABEL: ${n:-0}"
+          fi
+          echo "runner=$r" >> "$GITHUB_OUTPUT"
+          echo "runner: $r"
+
   # Decision 2071: the job has a name of its own, so the main ruleset can require this check alone (CI x64 also has a job `build`).
   ci-mac:
-    runs-on: [self-hosted, claunes]
+    needs: pick
+    runs-on: ${{ needs.pick.outputs.runner == 'hosted' && 'macos-26' || fromJSON('["self-hosted","claunes"]') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

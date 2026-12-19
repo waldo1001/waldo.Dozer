@@ -1,7 +1,7 @@
 # CI runner: waldo's Mac Mini (decisions 444-446)
 
 `ci.yml` and `release.yml` run on a self-hosted GitHub Actions runner on the Mac Mini (`waldomacmini1`), not on GitHub-hosted
-`macos-15`: self-hosted jobs use no billed Actions minutes. Modelled on waldo.Jarvis (`docs/ci-runner-runbook.md` there).
+runners: self-hosted jobs use no billed Actions minutes. `CI` can also run hosted (see "GitHub-hosted runners" below). Modelled on waldo.Jarvis (`docs/ci-runner-runbook.md` there).
 
 | What | Value |
 |---|---|
@@ -21,7 +21,7 @@ pm2 restart claunes-ci-runner    # runner shows offline in Settings → Actions 
 pm2 logs claunes-ci-runner
 ```
 
-From anywhere: `gh api repos/waldo1001/waldo.Claunes.Agents/actions/runners --jq '.runners[]|"\(.name) \(.status) \(.busy)"'`.
+From anywhere: `gh api repos/waldo1001/waldo.Dozer/actions/runners --jq '.runners[]|"\(.name) \(.status) \(.busy)"'`.
 
 ## The GUI session after a reboot
 
@@ -54,8 +54,8 @@ Then rerun the failed job: `gh run rerun <run id> --failed`.
 
 1. Download `actions-runner-osx-arm64-<V>.tar.gz` from github.com/actions/runner releases, check its SHA-256 against the release
    notes, unpack it into `~/actions-runner-claunes`.
-2. Token (valid one hour): `gh api -X POST repos/waldo1001/waldo.Claunes.Agents/actions/runners/registration-token --jq .token`.
-3. `./config.sh --url https://github.com/waldo1001/waldo.Claunes.Agents --token <token> --name macmini-claunes --labels claunes --work _work --unattended`
+2. Token (valid one hour): `gh api -X POST repos/waldo1001/waldo.Dozer/actions/runners/registration-token --jq .token`.
+3. `./config.sh --url https://github.com/waldo1001/waldo.Dozer --token <token> --name macmini-claunes --labels claunes --work _work --unattended`
 4. `pm2 start ~/actions-runner-claunes/run.sh --name claunes-ci-runner --interpreter bash --cwd ~/actions-runner-claunes --restart-delay 5000 --max-restarts 20 && pm2 save`
 
 Remove: `./config.sh remove --token <token>`, then `pm2 delete claunes-ci-runner && pm2 save`.
@@ -67,7 +67,7 @@ build host's arch, so x64 needs an Intel Mac).
 
 | What | Value |
 |---|---|
-| Runner name / labels | `gunter-intel-claunes` / `self-hosted,macOS,X64,claunes-x64`; it must not carry `claunes` |
+| Runner name / labels | `gunter-mac-intel` / `self-hosted,macOS,X64,claunes-x64`; it must not carry `claunes` |
 | Directory | `~/actions-runner-claunes-x64` |
 | Process | as `gunterpeeters` in his GUI session through the runner's own `./svc.sh install && ./svc.sh start` (a LaunchAgent) |
 | Download | `actions-runner-osx-x64-<V>.tar.gz` from github.com/actions/runner releases |
@@ -77,8 +77,8 @@ Register (on Gunter's Mac):
 1. Download `actions-runner-osx-x64-<V>.tar.gz` from github.com/actions/runner releases, check its SHA-256 against the release notes
    (`shasum -a 256 <file>`), unpack it into `~/actions-runner-claunes-x64`.
 2. waldo creates the token (valid one hour; needs repo admin):
-   `gh api -X POST repos/waldo1001/waldo.Claunes.Agents/actions/runners/registration-token --jq .token`.
-3. `./config.sh --url https://github.com/waldo1001/waldo.Claunes.Agents --token <token> --name gunter-intel-claunes --labels claunes-x64 --work _work --unattended`
+   `gh api -X POST repos/waldo1001/waldo.Dozer/actions/runners/registration-token --jq .token`.
+3. `./config.sh --url https://github.com/waldo1001/waldo.Dozer --token <token> --name gunter-mac-intel --labels claunes-x64 --work _work --unattended`
    Never `--labels claunes` (the Mac Mini's command above): that label would let this Mac take a job with the signing secrets.
 4. `./svc.sh install && ./svc.sh start` (LaunchAgent as `gunterpeeters`; runs while he is logged in).
 
@@ -87,7 +87,7 @@ Jobs there can read Gunter's home folder (accepted). The x64 job gets no secret.
 Offline: `CI x64` is its own workflow: its check stays pending and blocks nothing (never make it a required check). A release has no Intel
 asset (decision 1415), so this runner never blocks a release.
 
-Safety: the x64 job gets no secret; the smoke uses a scratch `CLAUNES_HOME` and stops only its own pid.
+Safety: the x64 job gets no secret; the smoke uses a scratch `DOZER_HOME` and stops only its own pid.
 
 ## Agent bumps (slice 86)
 
@@ -121,11 +121,69 @@ The token (decision 984): the bump job checks out with `persist-credentials: fal
 
 ## Mac Mini down for long
 
-Jobs wait in the queue (decision 446). To use GitHub-hosted runners again (billed), set `runs-on: macos-15` in all three workflows (`ci.yml`, `release.yml`, `agents-bump.yml`).
+Jobs for `release.yml` and `agents-bump.yml` wait in the queue (decision 446): they stay on our own runners.
+`CI`, `CI x64` and `CI Windows` choose by themselves, see the next section: a public repo falls back to GitHub's runners when the
+runner is offline. A private repo does not: start the run on GitHub's runner by hand (billed minutes):
+
+```bash
+gh workflow run ci.yml -f runner=hosted        # or ci-x64.yml, ci-windows.yml
+```
+
+## GitHub-hosted runners (slice 191)
+
+Each of the three CI workflows starts with a job `pick` that chooses where the real job runs. The real job is `ci-mac` (`CI`), `build`
+(`CI x64`) and `windows` (`CI Windows`); only `ci-mac` is a required check (decision 2071), `pick` is not.
+
+| Started by | Private repo | Public repo |
+|---|---|---|
+| pull request from a fork | own | hosted |
+| pull request from a branch of this repo | own | own when its runner is online, else hosted |
+| push to main | own | own when its runner is online, else hosted |
+| by hand, `auto` (the default) | own | own when its runner is online, else hosted |
+| by hand, `own` | own | own |
+| by hand, `hosted` | hosted (billed) | hosted |
+
+"Own" is the self-hosted runner of that workflow; "hosted" is `macos-26` (`CI`), `macos-26-intel` (`CI x64`) and `windows-2025`
+(`CI Windows`). "Online" is the runner's status, not whether it is busy: an online runner that is busy keeps the job in its queue.
+`pick` runs on `ubuntu-latest`: free on a public repo; while the repo is private it costs at most a minute of billed Linux time per run.
+The `pick` log says `runner: own` or `runner: hosted`.
+
+By hand: `gh workflow run ci-x64.yml -f runner=hosted` (also `own`, or `auto`). A run started with `hosted` has its own concurrency
+group, so it never cancels the run of the same branch on our runner. Releases (`release.yml`) and the agent bump stay on our own runners.
+
+On a public repo `pick` asks GitHub which runners are online (`GET /repos/{owner}/{repo}/actions/runners`). That needs the repository
+permission Administration (read), which the workflow's own token cannot have. So there is a repository secret `RUNNER_STATUS_TOKEN`:
+
+- A fine-grained personal access token of waldo, for the repository `waldo1001/waldo.Dozer` only, with the permission
+  Administration: Read-only and nothing else. It can list the runners and cannot change anything. Only the `GH_TOKEN` line of `pick`
+  uses it; the real job gets no secret, and GitHub does not pass secrets to pull requests from forks.
+- Store it with `gh secret set RUNNER_STATUS_TOKEN -R waldo1001/waldo.Dozer`. Check it:
+  `GH_TOKEN=<token> gh api repos/waldo1001/waldo.Dozer/actions/runners --jq '.runners[].name'` must print the three runner names.
+- Renew it before it expires (the date is on github.com > Settings > Developer settings > Personal access tokens), and store the new
+  one the same way. An expired or missing token does not break CI: `pick` then counts no online runner and a public repo runs hosted.
+
+Before approving an outside pull request's run, read its changes under `.github/`, `scripts/`, `package.json` and `package-lock.json`,
+and never approve a run whose diff names `self-hosted` or `RUNNER_STATUS_TOKEN`. A pull request can edit the workflow files, so the
+approval setting, not the files, protects our machines.
+
+### Go-live day (waldo does these by hand)
+
+1. Before landing: create the token above and store it as `RUNNER_STATUS_TOKEN`. Before the proof run: agree to the billed minutes
+   (the worst case, all three workflows at their timeout, is about $4.32 while the repo is private).
+2. Wait until no job runs, then stop the three runners: Mac Mini `pm2 stop claunes-ci-runner`; Gunter's Intel Mac `./svc.sh stop`;
+   the runner service on Gunter's Windows PC. Settings > Actions > Runners must show all three offline.
+3. Make the repo public. Then Settings > Actions > General: choose "Require approval for all external contributors", save, reload the
+   page and check it is still selected.
+4. Start the three runners again.
+5. Check: open a small pull request from a branch. With the three runners online each `pick` log says `runner: own`. Stop one runner
+   (for example `pm2 stop claunes-ci-runner`) and push to the pull request again: that workflow's `pick` says `runner: hosted` and it
+   runs on its hosted image; start the runner again. Then have an account that is not a collaborator open a pull request from a fork:
+   its runs wait for approval, and once approved every `pick` says `runner: hosted`. If any of this fails, stop the three runners
+   again (step 2) and leave them off.
 
 ## Safety
 
-- CI: fake SDK, scratch `CLAUNES_HOME`, the test copy stops only its own pid (`scripts/smoke.sh`). It never touches a Claunes app running on
+- CI: fake SDK, scratch `DOZER_HOME`, the test copy stops only its own pid (`scripts/smoke.sh`). It never touches a Dozer app running on
   the Mac Mini or its `~/.claude`.
 - Release: the Developer ID certificate and notary key are written to `RUNNER_TEMP` and a temporary keychain, which the
   `Clean up keychain` step deletes even when a step fails. The login keychain is only on the search list, never written to.
