@@ -11,3 +11,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 191 | blocked (waits for waldo's decision to make the repo public (decision 2126)) |
 | 196 | in progress (since 2026-12-19, waldo@waldos-Mac-3, branch feat/loop-196) |
 | 197 | in progress (since 2026-12-19, waldo@waldos-Mac-3, branch feat/loop-197) |
+| 198 | in progress (since 2026-12-19, waldo@waldos-Mac-3, branch feat/loop-198) |
