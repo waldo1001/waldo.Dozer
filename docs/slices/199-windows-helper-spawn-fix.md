@@ -1,0 +1,207 @@
+---
+slice: 199
+title: Windows update helper spawn fix
+parts: 199a, 199b
+depends: 194
+owns.199a: tests/updatesWindowsSpawn.real.test.ts, scripts/probe-helper-survives.mjs
+edits.199a: src/main/updates/helperWindows.ts, tests/updatesWindowsHelper.test.ts
+owns.199b: tests/updatesNoResult.test.ts
+edits.199b: src/main/updates/service.ts, src/main/ipc/updates.ts, src/shared/contracts.ts, src/renderer/src/updates/updateText.ts, src/renderer/src/updates/UpdatesCard.tsx, tests/updateTextWindows.test.ts, docs/user/updates.md, CHANGELOG.md
+---
+
+# Slice 199: Windows update helper spawn fix
+
+`queued`, not approved yet (choices by Gunter on 2026-12-20, waiting for waldo's approval). Depends on: 194 (done).
+Nothing else edits the helper files now. Decisions: 1351 (update after quit), slice 118 B10, slice 130 B10/B11, slice 174 B3/B4, slice 193 B5/P6; P1-P8 below. Owns: see the frontmatter.
+Two parts: 199a, then 199b.
+
+## Goal
+
+On Windows the update helper really runs: after a quit or a restart the new version is copied into the app's folder. Today
+`spawnWindowsHelper` starts `powershell.exe` with `detached: true`, and on this Windows 11 PC (build 26300) PowerShell then exits right away
+with code 0 without running one line. Nothing gets installed, and nothing shows that it failed. 199a removes `detached` and proves with a real
+spawn test that the script runs. 199b detects a helper that left no trace, and on Windows a failed install shows how to install by hand, with a
+button that opens the staged folder. Out of scope: any other change to the helper script, the Mac helper, the download and verification, and
+the quit behaviour of decision 22 (closing the window keeps Dozer running).
+
+## Verified against the code (2026-12-20, dfef481b)
+
+| Fact | Where (file:line, command) | Consequence for this slice |
+|---|---|---|
+| `spawnWindowsHelper` spawns `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand <b64>` with `{ detached: true, windowsHide: true, stdio: 'ignore', env: childEnv }`, then `child.unref()` | `src/main/updates/helperWindows.ts:199-215` (`detached: true` at 208) | 199a removes `detached: true` and keeps everything else |
+| The unit test asserts `detached: true` | `tests/updatesWindowsHelper.test.ts:242-253` | 199a changes the assertion to "no `detached` key" |
+| No test starts the helper the way the app does: the real tests use `spawnSync` without `detached` | `tests/updatesWindowsHelper.real.test.ts:31,112`, `tests/updatesWindowsElevate.real.test.ts:42,67` | 199a adds a real test through `spawnWindowsHelper` itself |
+| Spawn matrix on this PC (Windows 11 Pro 10.0.26300, Node 24.22.3), the real script in test mode on temp folders, fake `Dozer.exe` without version, pid 999999: `detached`+`stdio:'ignore'`: exit 0, no log; `detached`+`stdio:'pipe'`: exit 0, no log, no output; not detached + `'ignore'`: exit 1 (`unverified`), log written; `detached` without `-WindowStyle Hidden`: exit 0, no log; `detached`, trivial `[IO.File]::WriteAllText`: exit 0, no file (with `-EncodedCommand` and with `-Command`, small and full environment); `cmd.exe /c echo` with `detached`: exit 0, file written | session of 2026-12-20, scratch scripts under `%TEMP%` (removed) | The fault is `detached` with `powershell.exe`, not the script, not `-WindowStyle Hidden`, not the environment |
+| The generated script with the real paths parses without errors (`[Parser]::ParseFile`) and its `-EncodedCommand` is 23 552 characters (< `ENCODED_LIMIT` 30 000) | same session | The script itself needs no change |
+| Real copy: the log says `update helper started` (version 1.0.2) at 11:59:53 and 12:09:19 UTC, and there is no `<home>\logs\update-helper.log` and no `<home>\updates\last-result.json`; `Programs\Dozer\Dozer.exe` is still FileVersion 1.0.0 | `~/.dozer/logs/dozer-2026-12-20.log`, `ls ~/.dozer/logs ~/.dozer/updates`, `(Get-Item …).VersionInfo` | Same symptom as the matrix: the helper was spawned and ran nothing |
+| A process without `detached`, spawned from this session, is ended when its parent exits (a `Start-Sleep 3` child never wrote its file) | same session | Whether the helper outlives Dozer cannot be tested from a session: probe 1 runs from a normal terminal (M1) |
+| `startWindowsHelper(pid, version)` returns `true` after `spawnWindowsHelper` returned, `false` after logging its error | `src/main/updates/service.ts:375-392` | 199b writes `helperStarted` right after a `true` |
+| `State` holds `skipped`, `check`, `autoTried`; `writeState` keeps the file's `autoTried` unless the state has its own | `service.ts:45-49`, `service.ts:411-423` | 199b adds `helperStarted` and keeps it the same way |
+| `start()` reads `last-result.json` (then deletes it), maps `unverified` and `failed`, then makes a staged folder `ready` only while the status is `idle` | `service.ts:100-124`, `readLastResult` at `service.ts:426-441` | 199b adds the no-result case between the `failed` branch and the `off` branch |
+| `onWillQuit` starts the Windows helper when the status is `ready`; `installAtStart` starts it at app start | `service.ts:341-347`, `service.ts:160-169` | Both go through `startWindowsHelper`, so one write there covers both |
+| `install-failed` is in `UpdateStatus` with `version` and `step`; a later check replaces it (slice 193 B5) | `src/shared/contracts.ts:771-772`, `service.ts:110-113` | 199b reuses the kind with step `no-result`; P6 keeps the replacement |
+| `updateLineText(status, timeZone, windows)` returns for `install-failed`: `The update to ${version} failed. Your current version still works; Check now tries again.`; `sidebarLine` returns `Update ${version} failed` | `src/renderer/src/updates/updateText.ts:38-39,60` | 199b changes only the Windows line |
+| `UpdatesCardView` shows **Restart now** only for `ready`, and gets the line as a prop; `UpdatesCard` knows Windows from `isWindowsRenderer` | `src/renderer/src/updates/UpdatesCard.tsx:21-57`, import at line 5 | 199b adds **Show update folder** the same way |
+| `DozerApi['updates']` has `status`, `check`, `restart`; handlers in `updatesHandlers` | `contracts.ts:1020-1026`, `src/main/ipc/updates.ts:8-23` | 199b adds `showFolder()` (contracts are add-only) |
+| Electron's `shell.openPath` is already used for folders (resolves `''` or an error message) | `src/main/files/service.ts:29,460` | `showFolder` uses `shell.openPath` |
+| The app has no viewer for the guide: the guide is served only to sessions by the help server | `src/main/help/{guide,server}.ts`; no guide link in `src/renderer/src` (`grep -rn "openGuide\|docs/user" src/renderer/src`: no hit) | The message names the guide page in text (P4) |
+| A test copy may not update (`windowsUpdateRefusal` reason `test`) | `src/main/updates/windowsAppFolder.ts:40` | Probe 1 is a plain Electron script, not a test copy of Dozer |
+
+## Probes (199a, step 1, before any code)
+
+1. **The helper outlives the app** (`scripts/probe-helper-survives.mjs`, new, 199a). M1: Gunter or waldo runs it from Windows Terminal, **not from a Dozer tab**
+   (a session ends its children). Usage: `node scripts/probe-helper-survives.mjs`. It writes a temp Electron main file under `os.tmpdir()`, starts the
+   repo's own `node_modules/electron` with it, and waits. The Electron main spawns
+   `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand <b64 of "Start-Sleep 5; [IO.File]::WriteAllText('<tmp>\\survived.txt','ok')">`
+   with exactly the options of the fixed `spawnWindowsHelper` (`{ windowsHide: true, stdio: 'ignore', env: <the same five variables> }`, `unref()`), then calls
+   `app.exit(0)` at once. The probe waits 15 s and prints exactly one line: `PROBE survived: yes` (file there, exit 0) or `PROBE survived: no` (exit 1).
+   It writes only under its own temp folder and deletes that folder at the end (temp data, like decision 80's run files).
+   - `yes`: go on with B1.
+   - `no`: stop. Do not try another way to start the helper; report to the session with the probe output (P1).
+
+## Behaviour
+
+### 199a: the spawn
+
+**B1.** `spawnWindowsHelper` (`src/main/updates/helperWindows.ts`) spawns with `{ windowsHide: true, stdio: 'ignore', env: childEnv }`: the
+`detached` key is gone, everything else stays (the arguments, the five-variable environment, `child.on('error', …)`, `child.unref()`, the log line
+`update helper started`). The doc comment above it says: `Not detached: a detached powershell.exe exits 0 without running the script (slice 199).`
+
+**B2.** Nothing else in `helperWindows.ts` changes.
+
+### 199b: no trace and install by hand
+
+**B3. `helperStarted`** (`service.ts`). `State` gets `helperStarted?: string`. `readState` reads it like `autoTried` (a string or absent). `writeState`
+keeps the file's `helperStarted` unless the state has its own key, exactly as for `autoTried`. In `startWindowsHelper`, right after
+`spawnWindowsHelper` returned (before `return true`), write `{ ...this.readState(), helperStarted: version }`. A failed write does not change the return value.
+
+**B4. No result at start** (`start()`). After `readLastResult()`:
+- `result` present (any outcome): clear `helperStarted` (write the state without the key), then the existing branches as today.
+- `result` absent, platform `win32`, `helperStarted` is a version `X.Y.Z` and `isNewer(helperStarted, this.deps.current)`: log
+  `info updates 'the update helper left no result' { version }`, clear `helperStarted`, set
+  `{ kind: 'install-failed', current, version: helperStarted, step: 'no-result' }`. No `skipped` is written (like slice 193 B5).
+- `result` absent and `helperStarted` not newer than the current version (the install worked, or an older value): clear `helperStarted`, nothing else.
+- On the Mac `helperStarted` is never written, so nothing changes there.
+
+**B5. A later check replaces it** (P6). As for `install-failed` today: the next check (after 60 s, or **Check now**) sets `ready` again when the version
+is still staged, and the next quit or **Restart now** tries again.
+
+**B6. The Windows line** (`updateLineText` in `src/renderer/src/updates/updateText.ts`). For `install-failed` with `windows === true`, for every `step`
+(`no-result` and the helper's own steps), the line is exactly:
+`The update to ${version} did not install. Quit Dozer, then copy the folder ${version}\Dozer over your Dozer folder. See Updates in the guide.`
+With `windows === false` the line stays `The update to ${version} failed. Your current version still works; Check now tries again.`
+`sidebarLine` stays `Update ${version} failed` on both platforms.
+
+**B7. Show update folder** (`UpdatesCardView`). Prop `windows: boolean` and `onShowFolder(): void`. When `status.kind === 'install-failed'` and
+`windows`, a button `Show update folder` follows the line, like **Restart now** for `ready`. `UpdatesCard` passes `isWindowsRenderer()` and a handler
+that calls `api.updates.showFolder()` and puts `ipcMessage(e)` in the card's `error` on a rejection.
+
+**B8. `updates.showFolder()`** (`src/main/ipc/updates.ts`, `UpdateService.updateFolder()` in `service.ts`). `updateFolder(): string` returns
+`join(this.updatesDir, version)` when the platform is `win32`, the status is `install-failed` and that folder exists; otherwise it throws
+`No update folder to show.`. The handler calls `shell.openPath(folder)` and throws its message when it resolves to a non-empty string. Without a
+service it throws `No update folder to show.`.
+
+## Interfaces
+
+```ts
+// src/shared/contracts.ts, DozerApi['updates'] (add-only)
+/** Slice 199: Windows only; opens <home>\updates\<version> in Explorer while the status is install-failed. Rejects `No update folder to show.` otherwise. */
+showFolder(): Promise<void>
+
+// src/main/updates/service.ts
+interface State { skipped?: string; check?: string; autoTried?: string; helperStarted?: string }
+updateFolder(): string
+
+// src/renderer/src/updates/UpdatesCard.tsx
+export interface UpdatesCardViewProps { /* existing */ windows: boolean; onShowFolder(): void }
+```
+
+```
+node scripts/probe-helper-survives.mjs      # prints PROBE survived: yes|no; exit 0|1
+```
+
+## Decisions
+
+Follows 1351 (update is a folder swap after quit), slice 118 B10 (helper environment, no wait), slice 130 B10/B11 (elevation reads its own
+`-EncodedCommand`: unchanged, the command line stays the same), slice 174 B3/B4 (`autoTried`, unchanged), slice 193 B5/P6 (`install-failed` replaced by
+the next check). Choices made by Gunter on 2026-12-20 (to be confirmed by waldo before release):
+
+- **P1** Start PowerShell without `detached`. Probe 1 first, from a normal terminal; when it says `no`, the coder stops and reports. No other way to start.
+- **P2** A real test starts the helper through `spawnWindowsHelper` itself (Windows only, in the Windows CI job) and waits up to 30 s for `last-result.json`.
+- **P3** Windows users stuck on a broken helper also get a message in the app, not only a guide note.
+- **P4** The message is text plus a button `Show update folder` that opens `<home>\updates\<version>` in Explorer.
+- **P5** Shown for both a failed install and a helper that left no result (`install-failed`, step `no-result`).
+- **P6** Detected with a new `helperStarted` field in `updates/state.json`, written after every successful spawn (quit and start).
+- **P7** The message stays until the next check, as `install-failed` does today.
+- **P8** The Windows line reads `The update to <version> did not install. Quit Dozer, then copy the folder <version>\Dozer over your Dozer folder. See Updates in the guide.`; two parts, 199a then 199b.
+
+## Tests (Red first)
+
+### 199a
+
+- `tests/updatesWindowsHelper.test.ts` (fake `spawn`, existing case at line 242): `spawnWindowsHelper(...)` → the options have `windowsHide: true`, `stdio: 'ignore'`, and `'detached' in options` is `false`; `child.unref` called once. Rename the case to `starts powershell.exe by absolute path, hidden, not detached, …`.
+- `tests/updatesWindowsSpawn.real.test.ts` (new, `describe.skipIf(process.platform !== 'win32')`), case `runs the script when started like the app`: temp root under `os.tmpdir()` with `home\updates\7.7.7\Dozer\Dozer.exe` (a text file, so no version) and `target` = `<root>\apps\Dozer` holding `Dozer.exe`; pid of a child `process.execPath -e 0` that has exited; call the real `spawnWindowsHelper({ app: 'Dozer', pid, staged, target, version: '7.7.7', reopen: false, home, appEntries: [...WINDOWS_APP_ENTRIES], env: process.env })`; poll every 250 ms up to 30 s → `home\updates\last-result.json` holds `"outcome": "unverified"` and `"step": "version"`, and `home\logs\update-helper.log` holds `unverified (version)`; the target still holds its `Dozer.exe` unchanged. (No test switch is passed: `unverified` stops before step 3, so nothing is recycled, and `reopen: false` starts nothing.)
+- **Mutation 199a:** put `detached: true` back in `spawnWindowsHelper`: `runs the script when started like the app` fails (no `last-result.json` after 30 s) on the Windows job, and the unit case fails on every platform.
+
+### 199b
+
+New file `tests/updatesNoResult.test.ts`, with the mocks and rig of `tests/updatesStartInstall.test.ts` (copy them: the rig is not exported), platform `win32`, current `1.0.0`:
+
+- **N1** `installAtStart(4242)` with `1.0.2` staged → `true`; `state.json` holds `"helperStarted": "1.0.2"` and still `"autoTried": "1.0.2"`.
+- **N2** `onWillQuit(7)` with status `ready` 1.0.2 → `state.json` holds `helperStarted` `1.0.2`.
+- **N3** `spawnWindowsHelper` mocked to throw, `installAtStart(1)` → `false`; `state.json` has no `helperStarted`.
+- **N4** `state.json` `{ "helperStarted": "1.0.2" }`, no `last-result.json`, new service `start()` → `status()` is `{ kind: 'install-failed', current: '1.0.0', version: '1.0.2', step: 'no-result' }`; `state.json` has no `helperStarted`; no `skipped`.
+- **N5** N4 setup with `last-result.json` `{ version: '1.0.2', outcome: 'failed', step: 'copy' }` → status `install-failed` step `copy`; `helperStarted` cleared.
+- **N6** `{ "helperStarted": "1.0.0" }` (equal to current) → status not `install-failed` (`idle` or `ready`); `helperStarted` cleared.
+- **N7** N4 setup on platform `darwin` → status not `install-failed`.
+- **N8** after N4, `check(true)` with the fake `gh` reporting 1.0.2 and the folder still staged → status `ready` 1.0.2.
+- **N9** after N4, `updateFolder()` → `join(home, 'updates', '1.0.2')`; with status `ready` it throws `No update folder to show.`; on `darwin` it throws the same.
+- `tests/updateTextWindows.test.ts`: `updateLineText({ kind: 'install-failed', current: '1.0.0', version: '1.0.2', step: 'no-result' }, TZ, true)` → the B6 Windows text exactly; same with step `copy` → same text; with `windows === false` → the existing Mac text; `sidebarLine` → `Update 1.0.2 failed`.
+- `tests/updateTextWindows.test.ts` (render `UpdatesCardView` as the existing card tests do): `install-failed` + `windows: true` → a button named `Show update folder`, clicking it calls `onShowFolder` once; `windows: false` → no such button; `ready` + `windows: true` → no such button.
+- **Mutation 199b:** in `start()`, drop the `isNewer(helperStarted, current)` test: N6 fails (status becomes `install-failed`).
+
+## Smoke
+
+199a: `npm test`, `npm run typecheck`, `npm run build` on this Windows PC; the Windows CI job runs the real test. Then
+`DOZER_HOME=<scratch> node scripts/smoke-windows.mjs latest <port>` (scratch `DOZER_HOME`, test copy, hidden window, stops only its own pid): the
+test copy starts and shows its banner. A test copy never updates (refusal `test`), so the install itself is M2.
+
+199b: same commands, then the smoke-windows test copy with a scratch `DOZER_HOME`: Settings > Updates shows `This copy does not update itself: it is a test copy.`
+(unchanged). The new line and button are covered by the render tests; the real copy is M2.
+
+### Manual steps (Gunter or waldo)
+
+- **M1 (199a, before B1):** run `node scripts/probe-helper-survives.mjs` from Windows Terminal, not from a Dozer tab. Paste the `PROBE survived:` line into the coder's session.
+- **M2 (after the release with 199a):** the copy on 1.0.0/1.0.2 cannot install that release itself (its own helper is the broken one): install it once by hand as the guide says. Then on the next release, quit Dozer through the app menu and check that `Programs\Dozer\Dozer.exe` has the new version, and that `~/.dozer/logs/update-helper.log` ends with `installed (done)`.
+
+## User guide and changelog
+
+`docs/user/updates.md` (199b):
+- In "The state line can also read", replace the `install-failed` bullet with: ``- `The update to <version> failed. Your current version still works; Check now tries again.`: the footer says `Update <version> failed`. On Windows the line reads `The update to <version> did not install. Quit Dozer, then copy the folder <version>\Dozer over your Dozer folder. See Updates in the guide.`, with a **Show update folder** button.``
+- New section under Tips: `### Install an update by hand on Windows` with the steps: 1. Choose Quit in the app menu and check in Task Manager that no `Dozer.exe` runs. 2. Open the folder `<your home>\.dozer\updates\<version>` (or use **Show update folder** before you quit). 3. Rename the folder of the app (usually `%LOCALAPPDATA%\Programs\Dozer`) to `Dozer.previous`. 4. Copy the folder `Dozer` from the update folder to where the app was. 5. Start Dozer; when the new version runs, move `Dozer.previous` to the Recycle Bin. And one sentence: `Dozer 1.0.0 to 1.0.2 cannot install the next version by themselves on Windows: install it once this way.`
+
+`CHANGELOG.md`, under `## Unreleased`:
+- 199a: `- On Windows, updates install again after a quit or a restart. If you run 1.0.0 to 1.0.2 on Windows, install this version once by hand: see Updates in the guide.`
+- 199b: `- On Windows, when an update does not install, Settings > Updates says how to install it by hand and opens the update folder for you.`
+
+## Files
+
+- 199a owns `tests/updatesWindowsSpawn.real.test.ts`, `scripts/probe-helper-survives.mjs`; edits `src/main/updates/helperWindows.ts` (B1 only), `tests/updatesWindowsHelper.test.ts` (the one case), `CHANGELOG.md` (its line).
+- 199b owns `tests/updatesNoResult.test.ts`; edits `src/main/updates/service.ts` (B3, B4, B8), `src/main/ipc/updates.ts` (one handler), `src/shared/contracts.ts` (one method, add-only), `src/renderer/src/updates/updateText.ts` (B6), `src/renderer/src/updates/UpdatesCard.tsx` (B7), `tests/updateTextWindows.test.ts`, `docs/user/updates.md`, `CHANGELOG.md` (its line).
+- Shared: one `STATUS.md` row per part, one `docs/slices/README.md` row, a `docs/DEVELOPMENT.md` dev log line per part.
+
+## Done when
+
+The README rules hold, `npm test`, typecheck and build pass on Windows, the Windows CI job runs the real test green, M1 said `yes` (199a), the
+`STATUS.md` row is `done`, `dozer-reviewer` returned LAND, then the coder lands (a collaborator: `gh pr merge --auto`, waldo approves).
+
+## Sonnet-codeable checklist (the spec session ticks every box before handing over)
+
+- [x] Every file to create or edit is named with its path; every function with its signature.
+- [x] Every behaviour has the literal strings, numbers and exit codes it needs.
+- [x] The spec names the guide page and the changelog line, or says "Nothing visible to the user."
+- [x] Every claim about existing code has a file:line or command in the verification table.
+- [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
+- [ ] Every choice is a `P<n>` with waldo's answer, or already a numbered decision. No open choices, no assumptions. (P1-P8 are Gunter's answers; waldo confirms them at release.)
+- [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1. (Survival of a non-detached child after the app exits: probe 1.)
+- [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
