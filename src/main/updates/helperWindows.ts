@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { win32 } from 'node:path'
 import { log } from '../platform/log'
 
@@ -6,6 +6,8 @@ import { log } from '../platform/log'
 export const ENCODED_LIMIT = 30_000
 export const WINDOWS_HELPER_WAIT_S = 120
 export const WINDOWS_RENAME_S = 30
+/** Slice 199: the longest the app waits for the launcher to have started the helper. */
+export const LAUNCHER_WAIT_MS = 15_000
 
 /** A PowerShell single-quoted literal: `'` and U+2018 to U+201B are all single quotes to PowerShell, so each is doubled. */
 export function psQuote(value: string): string {
@@ -79,13 +81,16 @@ export function windowsHelperScript(input: HelperInput): string {
     "function Full($path) { return [IO.Path]::GetFullPath($path).TrimEnd('\\') }",
     // The Recycle Bin, never a delete. A reparse point is refused. Test mode only: a Move into a folder of the test instead of the Bin.
     "function Recycle($path) { if (Reparse $path) { throw ('reparse point: ' + $path) }; if ($testMode -and $env:DOZER_TEST_RECYCLE_DIR) { Move-Item -LiteralPath $path -Destination (Join-Path $env:DOZER_TEST_RECYCLE_DIR ([guid]::NewGuid().ToString())) } else { Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, 'OnlyErrorDialogs', 'SendToRecycleBin') } }",
+    // Slice 199: an exited process that another process still holds a handle to (Chromium's children do) is still found by Get-Process; only HasExited tells.
+    '$wait = ' + WINDOWS_HELPER_WAIT_S,
+    'function AppAlive { $p = Get-Process -Id ([int]$appPid) -ErrorAction SilentlyContinue; return [bool]($p -and -not $p.HasExited) }',
     // Access denied: the exception or its inner exception is an UnauthorizedAccessException (slice 130 B10).
     'function IsDenied($err) { $e = $err.Exception; return (($e -is [UnauthorizedAccessException]) -or ($e.InnerException -is [UnauthorizedAccessException])) }',
     // Reopen like `open` on the Mac: Explorer hands the launch to the running shell, so the app gets the user's real environment (and an elevated run opens it un-elevated).
     // Slice 194 B2: only an exe that is there; the words mirror the Mac reopen_old.
     "function Reopen { if ($reopenArg -eq '1') { $exePath = Join-Path $target '" + exeName + "'; if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) { Say ('nothing to reopen: ' + $exePath); return }; Say ('opening ' + $target); Start-Process -FilePath (Join-Path $env:SystemRoot 'explorer.exe') -ArgumentList ('\"' + $exePath + '\"') } }",
     // Slice 193 B4.2: a refusal leaves the old app intact; wait for it to exit first (its single-instance lock), then reopen it. Test mode never reopens.
-    `function Refuse($step) { Result 'refused' $step; if (-not $testMode) { Wait-Process -Id ([int]$appPid) -Timeout ${WINDOWS_HELPER_WAIT_S} -ErrorAction SilentlyContinue; if (-not (Get-Process -Id ([int]$appPid) -ErrorAction SilentlyContinue)) { Reopen } }; exit 4 }`,
+    `function Refuse($step) { Result 'refused' $step; if (-not $testMode) { Wait-Process -Id ([int]$appPid) -Timeout ${WINDOWS_HELPER_WAIT_S} -ErrorAction SilentlyContinue; if (-not (AppAlive)) { Reopen } }; exit 4 }`,
     '',
     '# step 0: arguments and guards',
     'Say ("update helper: pid " + $appPid + ", version " + $version)',
@@ -112,7 +117,9 @@ export function windowsHelperScript(input: HelperInput): string {
     '',
     '# step 1: wait for the app to exit',
     `Wait-Process -Id ([int]$appPid) -Timeout ${WINDOWS_HELPER_WAIT_S} -ErrorAction SilentlyContinue`,
-    "if (Get-Process -Id ([int]$appPid) -ErrorAction SilentlyContinue) { Result 'waited' 'wait'; exit 3 }",
+    // Slice 199: Wait-Process may return early; poll until the app is gone or the time is up.
+    '$until = [DateTime]::UtcNow.AddSeconds($wait); while ((AppAlive) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 250 }',
+    "if (AppAlive) { Result 'waited' 'wait'; exit 3 }",
     "Say 'the app has exited'",
     '',
     '# step 2: the staged exe says the version',
@@ -204,7 +211,8 @@ export const WINDOWS_LAUNCHER_SCRIPT =
  * Slice 118 B10, slice 199 B1: starts the launcher hidden, with an environment of only SystemRoot, LOCALAPPDATA, USERPROFILE, TEMP,
  * a PATH of the system folders (those with a value) and DOZER_HELPER_SCRIPT. Two stages (slice 199): a detached powershell.exe exits 0
  * without running anything, and a non-detached one dies with the app; the launcher starts the helper with Start-Process and exits.
- * Never waits for it; stdio is ignored and the child is unref'd.
+ * Waits for the launcher only (a second or two, at most LAUNCHER_WAIT_MS), never for the helper: a launcher that is still starting when the
+ * app exits is ended with it (the job of the child), so the app must not exit before the launcher has started the helper.
  */
 export function spawnWindowsHelper(input: HelperInput & { env: NodeJS.ProcessEnv }): void {
   const { env, ...rest } = input
@@ -216,13 +224,14 @@ export function spawnWindowsHelper(input: HelperInput & { env: NodeJS.ProcessEnv
   childEnv['PATH'] = `${systemRoot}\\System32;${systemRoot}`
   childEnv['DOZER_HELPER_SCRIPT'] = encoded
   const launcher = Buffer.from(WINDOWS_LAUNCHER_SCRIPT, 'utf16le').toString('base64')
-  const child = spawn(powershellPath(systemRoot), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', launcher], {
+  const run = spawnSync(powershellPath(systemRoot), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', launcher], {
     windowsHide: true,
     stdio: 'ignore',
-    env: childEnv
+    env: childEnv,
+    timeout: LAUNCHER_WAIT_MS
   })
-  child.on('error', (error) => log('error', 'updates', 'the update helper did not start', { error: error.message }))
-  child.unref()
+  if (run.error) return log('error', 'updates', 'the update helper did not start', { error: run.error.message })
+  if (run.status !== 0) return log('error', 'updates', 'the update helper launcher failed', { status: run.status })
   log('info', 'updates', 'update helper started', { version: input.version, reopen: input.reopen })
 }
 
