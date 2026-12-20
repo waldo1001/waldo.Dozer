@@ -11,7 +11,7 @@ edits.199b: src/main/updates/service.ts, src/main/ipc/updates.ts, src/shared/con
 
 # Slice 199: Windows update helper spawn fix
 
-`queued`, not approved yet (choices by Gunter on 2026-12-20, waiting for waldo's approval). Depends on: 194 (done).
+`queued`, not approved yet: choices by Gunter on 2026-12-20; waldo approves by merging PR #139 (then P1-P9 get their numbers in `DECISIONS.md`). Depends on: 194 (done).
 Nothing else edits the helper files now. Decisions: 1351 (update after quit), slice 118 B10, slice 130 B10/B11, slice 174 B3/B4, slice 193 B5/P6; P1-P9 below. Owns: see the frontmatter.
 Two parts: 199a, then 199b.
 
