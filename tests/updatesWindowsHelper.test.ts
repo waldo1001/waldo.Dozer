@@ -5,7 +5,7 @@ vi.mock('node:child_process', async (importOriginal) => ({ ...(await importOrigi
 vi.mock('../src/main/platform/log', () => ({ log: () => undefined }))
 
 import { WINDOWS_APP_ENTRIES } from '../src/main/updates/windowsAppFolder'
-import { psQuote, spawnWindowsHelper, windowsHelperScript } from '../src/main/updates/helperWindows'
+import { WINDOWS_LAUNCHER_SCRIPT, psQuote, spawnWindowsHelper, windowsHelperScript } from '../src/main/updates/helperWindows'
 
 const input = {
   app: 'Claunes Agents' as const,
@@ -239,7 +239,9 @@ describe('spawnWindowsHelper', () => {
   const { env: _unused, ...rest } = { env, ...input }
   void _unused
 
-  it('starts powershell.exe by absolute path, hidden, detached, with the script as UTF-16LE base64', () => {
+  const decode = (b64: string) => Buffer.from(b64, 'base64').toString('utf16le')
+
+  it('starts the launcher powershell.exe, hidden, not detached, with the helper in DOZER_HELPER_SCRIPT', () => {
     const child = fakeChild()
     spawnWindowsHelper({ ...rest, env })
     expect(spawn).toHaveBeenCalledTimes(1)
@@ -247,18 +249,21 @@ describe('spawnWindowsHelper', () => {
     expect(file).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
     expect(args.slice(0, 5)).toEqual(['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand'])
     expect(args).toHaveLength(6)
-    expect(args[5].length).toBeLessThan(30_000)
-    expect(Buffer.from(args[5], 'base64').toString('utf16le')).toBe(windowsHelperScript(rest))
-    expect(options).toMatchObject({ detached: true, windowsHide: true, stdio: 'ignore' })
+    expect(decode(args[5])).toBe(WINDOWS_LAUNCHER_SCRIPT)
+    const encoded = options.env['DOZER_HELPER_SCRIPT'] as string
+    expect(encoded.length).toBeLessThan(30_000)
+    expect(decode(encoded)).toBe(windowsHelperScript(rest))
+    expect(options).toMatchObject({ windowsHide: true, stdio: 'ignore' })
+    expect('detached' in options).toBe(false)
     expect(child.unref).toHaveBeenCalledTimes(1)
     expect(child.on).toHaveBeenCalledWith('error', expect.any(Function))
   })
 
-  it('gives the helper an env of only the five names; the test switches and secrets are never passed on', () => {
+  it('gives the launcher an env of only the five names and the helper script; the test switches and secrets are never passed on', () => {
     fakeChild()
     spawnWindowsHelper({ ...rest, env })
     const passed = spawn.mock.calls[0]![2].env as Record<string, string>
-    expect(Object.keys(passed).sort()).toEqual(['LOCALAPPDATA', 'PATH', 'SystemRoot', 'TEMP', 'USERPROFILE'])
+    expect(Object.keys(passed).sort()).toEqual(['DOZER_HELPER_SCRIPT', 'LOCALAPPDATA', 'PATH', 'SystemRoot', 'TEMP', 'USERPROFILE'])
     expect(passed['PATH']).toBe('C:\\Windows\\System32;C:\\Windows')
     expect(passed['TEMP']).toBe('C:\\Temp')
   })
@@ -267,7 +272,7 @@ describe('spawnWindowsHelper', () => {
     fakeChild()
     spawnWindowsHelper({ ...rest, env: { LOCALAPPDATA: 'C:\\L', USERPROFILE: '' } })
     const passed = spawn.mock.calls[0]![2].env as Record<string, string>
-    expect(Object.keys(passed).sort()).toEqual(['LOCALAPPDATA', 'PATH', 'SystemRoot'])
+    expect(Object.keys(passed).sort()).toEqual(['DOZER_HELPER_SCRIPT', 'LOCALAPPDATA', 'PATH', 'SystemRoot'])
     expect(passed['SystemRoot']).toBe('C:\\Windows')
     expect(spawn.mock.calls[0]![0]).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
   })
@@ -282,8 +287,14 @@ describe('spawnWindowsHelper', () => {
       home: `C:\\${'h'.repeat(250)}`
     }
     spawnWindowsHelper({ ...big, env })
-    expect(spawn.mock.calls[0]![1][5].length).toBeLessThan(30_000)
+    expect((spawn.mock.calls[0]![2].env as Record<string, string>)['DOZER_HELPER_SCRIPT']!.length).toBeLessThan(30_000)
     expect(() => spawnWindowsHelper({ ...big, home: `C:\\${'h'.repeat(12_000)}`, env })).toThrow(/too long/)
+  })
+
+  it('the launcher starts the helper with Start-Process, hidden, and passes the script on from the environment', () => {
+    expect(WINDOWS_LAUNCHER_SCRIPT).toContain('Start-Process')
+    expect(WINDOWS_LAUNCHER_SCRIPT).toContain('-WindowStyle Hidden')
+    expect(WINDOWS_LAUNCHER_SCRIPT.endsWith("'-EncodedCommand',$env:DOZER_HELPER_SCRIPT")).toBe(true)
   })
 
   it('a bad argument throws before anything starts', () => {

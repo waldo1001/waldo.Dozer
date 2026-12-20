@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On Windows, updates install again after a quit or a restart. If you run 1.0.0 to 1.0.2 on Windows, install this version once by hand: see Updates in the guide.
 - The guide was checked against the app and corrected where it was wrong.
 
 ## 1.0.2 (2026-12-19)

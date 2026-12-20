@@ -193,8 +193,18 @@ export function windowsHelperScript(input: HelperInput): string {
 }
 
 /**
- * Slice 118 B10: starts the script detached and hidden, with an environment of only SystemRoot, LOCALAPPDATA, USERPROFILE, TEMP
- * and a PATH of the system folders (those with a value). Never waits for it; stdio is ignored and the child is unref'd.
+ * Slice 199 B2: the launcher. It starts the helper as a process of its own and exits; the helper script is in the environment
+ * variable DOZER_HELPER_SCRIPT (a command line holds at most 32 767 characters), so the helper's own command line is
+ * `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand <script>`, which the elevation of slice 130 reads back.
+ */
+export const WINDOWS_LAUNCHER_SCRIPT =
+  "Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand',$env:DOZER_HELPER_SCRIPT"
+
+/**
+ * Slice 118 B10, slice 199 B1: starts the launcher hidden, with an environment of only SystemRoot, LOCALAPPDATA, USERPROFILE, TEMP,
+ * a PATH of the system folders (those with a value) and DOZER_HELPER_SCRIPT. Two stages (slice 199): a detached powershell.exe exits 0
+ * without running anything, and a non-detached one dies with the app; the launcher starts the helper with Start-Process and exits.
+ * Never waits for it; stdio is ignored and the child is unref'd.
  */
 export function spawnWindowsHelper(input: HelperInput & { env: NodeJS.ProcessEnv }): void {
   const { env, ...rest } = input
@@ -204,8 +214,9 @@ export function spawnWindowsHelper(input: HelperInput & { env: NodeJS.ProcessEnv
   const childEnv: Record<string, string> = { SystemRoot: systemRoot }
   for (const name of ['LOCALAPPDATA', 'USERPROFILE', 'TEMP']) if (env[name]) childEnv[name] = env[name]
   childEnv['PATH'] = `${systemRoot}\\System32;${systemRoot}`
-  const child = spawn(powershellPath(systemRoot), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], {
-    detached: true,
+  childEnv['DOZER_HELPER_SCRIPT'] = encoded
+  const launcher = Buffer.from(WINDOWS_LAUNCHER_SCRIPT, 'utf16le').toString('base64')
+  const child = spawn(powershellPath(systemRoot), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', launcher], {
     windowsHide: true,
     stdio: 'ignore',
     env: childEnv
