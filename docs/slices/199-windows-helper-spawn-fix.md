@@ -12,15 +12,16 @@ edits.199b: src/main/updates/service.ts, src/main/ipc/updates.ts, src/shared/con
 # Slice 199: Windows update helper spawn fix
 
 `queued`, not approved yet (choices by Gunter on 2026-12-20, waiting for waldo's approval). Depends on: 194 (done).
-Nothing else edits the helper files now. Decisions: 1351 (update after quit), slice 118 B10, slice 130 B10/B11, slice 174 B3/B4, slice 193 B5/P6; P1-P8 below. Owns: see the frontmatter.
+Nothing else edits the helper files now. Decisions: 1351 (update after quit), slice 118 B10, slice 130 B10/B11, slice 174 B3/B4, slice 193 B5/P6; P1-P9 below. Owns: see the frontmatter.
 Two parts: 199a, then 199b.
 
 ## Goal
 
 On Windows the update helper really runs: after a quit or a restart the new version is copied into the app's folder. Today
 `spawnWindowsHelper` starts `powershell.exe` with `detached: true`, and on this Windows 11 PC (build 26300) PowerShell then exits right away
-with code 0 without running one line. Nothing gets installed, and nothing shows that it failed. 199a removes `detached` and proves with a real
-spawn test that the script runs. 199b detects a helper that left no trace, and on Windows a failed install shows how to install by hand, with a
+with code 0 without running one line; without `detached` it runs, but Node puts it in a job that ends it when Dozer exits. Nothing gets
+installed, and nothing shows that it failed. 199a starts the helper in two stages: a short launcher PowerShell (not detached) starts the real
+helper with `Start-Process` and exits, so the helper is no child of Dozer; a real spawn test proves that the script runs. 199b detects a helper that left no trace, and on Windows a failed install shows how to install by hand, with a
 button that opens the staged folder. Out of scope: any other change to the helper script, the Mac helper, the download and verification, and
 the quit behaviour of decision 22 (closing the window keeps Dozer running).
 
@@ -34,7 +35,10 @@ the quit behaviour of decision 22 (closing the window keeps Dozer running).
 | Spawn matrix on this PC (Windows 11 Pro 10.0.26300, Node 24.22.3), the real script in test mode on temp folders, fake `Dozer.exe` without version, pid 999999: `detached`+`stdio:'ignore'`: exit 0, no log; `detached`+`stdio:'pipe'`: exit 0, no log, no output; not detached + `'ignore'`: exit 1 (`unverified`), log written; `detached` without `-WindowStyle Hidden`: exit 0, no log; `detached`, trivial `[IO.File]::WriteAllText`: exit 0, no file (with `-EncodedCommand` and with `-Command`, small and full environment); `cmd.exe /c echo` with `detached`: exit 0, file written | session of 2026-12-20, scratch scripts under `%TEMP%` (removed) | The fault is `detached` with `powershell.exe`, not the script, not `-WindowStyle Hidden`, not the environment |
 | The generated script with the real paths parses without errors (`[Parser]::ParseFile`) and its `-EncodedCommand` is 23 552 characters (< `ENCODED_LIMIT` 30 000) | same session | The script itself needs no change |
 | Real copy: the log says `update helper started` (version 1.0.2) at 11:59:53 and 12:09:19 UTC, and there is no `<home>\logs\update-helper.log` and no `<home>\updates\last-result.json`; `Programs\Dozer\Dozer.exe` is still FileVersion 1.0.0 | `~/.dozer/logs/dozer-2026-12-20.log`, `ls ~/.dozer/logs ~/.dozer/updates`, `(Get-Item …).VersionInfo` | Same symptom as the matrix: the helper was spawned and ran nothing |
-| A process without `detached`, spawned from this session, is ended when its parent exits (a `Start-Sleep 3` child never wrote its file) | same session | Whether the helper outlives Dozer cannot be tested from a session: probe 1 runs from a normal terminal (M1) |
+| This session's shell is in a Windows job (`IsProcessInJob` = True), and a child it starts without `detached` dies with its parent; output from a Dozer Terminal tab showed the same | session of 2026-12-20 | A survival probe must start its run through `explorer.exe` (outside any job), as the helper's own `Reopen` does |
+| Probes started through `explorer.exe` (outside Dozer), a throwaway Electron main spawning `powershell.exe` with `{ windowsHide: true, stdio: 'ignore', env: <five variables> }` and `unref()`: Electron exits at once → `PROBE survived: no`; Electron waits 10 s → `yes` (PowerShell runs, and is killed when Electron exits: Node/libuv puts a non-detached child in a kill-on-close job); two stages (that PowerShell runs `Start-Process … -WindowStyle Hidden` with the real work and exits; Electron exits after 2.2 s) → `yes` | session of 2026-12-20, scratch `probe-helper-survives.mjs`, `probe-delay.mjs`, `probe-twostage.mjs` under `%TEMP%` | Neither `detached` nor plain non-detached works; two stages do (P1) |
+| Two stages with the real helper script (test mode, temp folders, pid 999999, fake exe) in the variable `DOZER_HELPER_SCRIPT` of the launcher, which passes `-EncodedCommand $env:DOZER_HELPER_SCRIPT` to `Start-Process`; Electron exits at once → `update-helper.log` ends with `unverified (version)` and `last-result.json` holds `"outcome": "unverified"` | same session, `probe199-real-*` under `%TEMP%` | The helper's command line is the same as today, so the elevation of slice 130 (which reads `-EncodedCommand` from its own command line) is unchanged (P9) |
+| An environment variable holds at most 32 767 characters; the launcher command with the script inside would be about 63 000 (over the 32 767 of a command line) | Windows `SetEnvironmentVariable` and `CreateProcess` limits; `ENCODED_LIMIT` 30 000 at `helperWindows.ts:6` | The script goes through `DOZER_HELPER_SCRIPT`; `ENCODED_LIMIT` keeps it under both limits |
 | `startWindowsHelper(pid, version)` returns `true` after `spawnWindowsHelper` returned, `false` after logging its error | `src/main/updates/service.ts:375-392` | 199b writes `helperStarted` right after a `true` |
 | `State` holds `skipped`, `check`, `autoTried`; `writeState` keeps the file's `autoTried` unless the state has its own | `service.ts:45-49`, `service.ts:411-423` | 199b adds `helperStarted` and keeps it the same way |
 | `start()` reads `last-result.json` (then deletes it), maps `unverified` and `failed`, then makes a staged folder `ready` only while the status is `idle` | `service.ts:100-124`, `readLastResult` at `service.ts:426-441` | 199b adds the no-result case between the `failed` branch and the `off` branch |
@@ -49,25 +53,34 @@ the quit behaviour of decision 22 (closing the window keeps Dozer running).
 
 ## Probes (199a, step 1, before any code)
 
-1. **The helper outlives the app** (`scripts/probe-helper-survives.mjs`, new, 199a). M1: Gunter or waldo runs it from Windows Terminal, **not from a Dozer tab**
-   (a session ends its children). Usage: `node scripts/probe-helper-survives.mjs`. It writes a temp Electron main file under `os.tmpdir()`, starts the
-   repo's own `node_modules/electron` with it, and waits. The Electron main spawns
-   `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand <b64 of "Start-Sleep 5; [IO.File]::WriteAllText('<tmp>\\survived.txt','ok')">`
-   with exactly the options of the fixed `spawnWindowsHelper` (`{ windowsHide: true, stdio: 'ignore', env: <the same five variables> }`, `unref()`), then calls
-   `app.exit(0)` at once. The probe waits 15 s and prints exactly one line: `PROBE survived: yes` (file there, exit 0) or `PROBE survived: no` (exit 1).
-   It writes only under its own temp folder and deletes that folder at the end (temp data, like decision 80's run files).
-   - `yes`: go on with B1.
-   - `no`: stop. Do not try another way to start the helper; report to the session with the probe output (P1).
+1. **The helper outlives the app** (`scripts/probe-helper-survives.mjs`, new, 199a). Usage: `node scripts/probe-helper-survives.mjs`; the coder runs it
+   from the session. It makes a temp folder under `os.tmpdir()` with a throwaway Electron main and a `run.cmd`, and starts `run.cmd` through
+   `%SystemRoot%\explorer.exe`, so the run is outside the session's job. `run.cmd` starts the repo's `node_modules\electron\dist\electron.exe` on that
+   main. The Electron main does exactly what the fixed `spawnWindowsHelper` does (B1: the launcher, `DOZER_HELPER_SCRIPT`, the same options and
+   environment), with as helper script `Start-Sleep 5; [IO.File]::WriteAllText('<tmp>\survived.txt','ok')`, and calls `app.exit(0)` when the launcher
+   exits (at most 10 s). The probe waits up to 40 s for `survived.txt` and prints exactly one line: `PROBE survived: yes` (exit 0) or
+   `PROBE survived: no` (exit 1). It writes only under its own temp folder and deletes it at the end (temp data, like decision 80's run files).
+   A console window of `run.cmd` may flash.
+   - `yes`: go on with B1. The run of 2026-12-20 with a scratch copy said `yes`.
+   - `no`: stop. Do not try another way to start the helper; report to the session with the probe output.
 
 ## Behaviour
 
 ### 199a: the spawn
 
-**B1.** `spawnWindowsHelper` (`src/main/updates/helperWindows.ts`) spawns with `{ windowsHide: true, stdio: 'ignore', env: childEnv }`: the
-`detached` key is gone, everything else stays (the arguments, the five-variable environment, `child.on('error', …)`, `child.unref()`, the log line
-`update helper started`). The doc comment above it says: `Not detached: a detached powershell.exe exits 0 without running the script (slice 199).`
+**B1. Two stages** (`spawnWindowsHelper` in `src/main/updates/helperWindows.ts`). `encoded` (the UTF-16LE base64 of `windowsHelperScript(rest)`)
+and the `ENCODED_LIMIT` check stay. The child environment is the five variables of today plus `DOZER_HELPER_SCRIPT` = `encoded`. The spawn is
+`powershell.exe` (same absolute path) with `['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', <UTF-16LE base64 of WINDOWS_LAUNCHER_SCRIPT>]`
+and `{ windowsHide: true, stdio: 'ignore', env: childEnv }`: no `detached` key. `child.on('error', …)`, `child.unref()` and the log line
+`update helper started` stay. The doc comment says: `Two stages (slice 199): a detached powershell.exe exits 0 without running anything, and a non-detached one dies with the app; the launcher starts the helper with Start-Process and exits.`
 
-**B2.** Nothing else in `helperWindows.ts` changes.
+**B2. The launcher** (new exported constant in `helperWindows.ts`), exactly this TypeScript:
+```ts
+export const WINDOWS_LAUNCHER_SCRIPT = "Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe') -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand',$env:DOZER_HELPER_SCRIPT"
+```
+So the helper runs as `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand <encoded>`, the command line of today. Nothing
+else in `helperWindows.ts` changes (the script, `validate`, the elevation, `recycleInUpdatesCommand`). `spawnWindowsHelper` still passes no
+`DOZER_TEST_*` variable.
 
 ### 199b: no trace and install by hand
 
@@ -126,7 +139,8 @@ Follows 1351 (update is a folder swap after quit), slice 118 B10 (helper environ
 `-EncodedCommand`: unchanged, the command line stays the same), slice 174 B3/B4 (`autoTried`, unchanged), slice 193 B5/P6 (`install-failed` replaced by
 the next check). Choices made by Gunter on 2026-12-20 (to be confirmed by waldo before release):
 
-- **P1** Start PowerShell without `detached`. Probe 1 first, from a normal terminal; when it says `no`, the coder stops and reports. No other way to start.
+- **P1** Start the helper in two stages: a launcher PowerShell, not detached, starts the helper with `Start-Process` and exits. (The first answer, "without `detached`", was replaced after the probes of 2026-12-20 showed that a non-detached child dies with Electron.) Probe 1 first; when it says `no`, the coder stops and reports.
+- **P9** The helper script reaches the launcher in the environment variable `DOZER_HELPER_SCRIPT`, not on its command line and not in a file, so the helper's own command line, and with it the elevation, stays as it is.
 - **P2** A real test starts the helper through `spawnWindowsHelper` itself (Windows only, in the Windows CI job) and waits up to 30 s for `last-result.json`.
 - **P3** Windows users stuck on a broken helper also get a message in the app, not only a guide note.
 - **P4** The message is text plus a button `Show update folder` that opens `<home>\updates\<version>` in Explorer.
@@ -139,9 +153,11 @@ the next check). Choices made by Gunter on 2026-12-20 (to be confirmed by waldo 
 
 ### 199a
 
-- `tests/updatesWindowsHelper.test.ts` (fake `spawn`, existing case at line 242): `spawnWindowsHelper(...)` → the options have `windowsHide: true`, `stdio: 'ignore'`, and `'detached' in options` is `false`; `child.unref` called once. Rename the case to `starts powershell.exe by absolute path, hidden, not detached, …`.
+- `tests/updatesWindowsHelper.test.ts` (fake `spawn`, existing case at line 242): `spawnWindowsHelper(...)` → the file is the absolute `powershell.exe`; the last argument decodes (base64, UTF-16LE) to `WINDOWS_LAUNCHER_SCRIPT`; `options.env.DOZER_HELPER_SCRIPT` decodes to `windowsHelperScript(...)` of the same input; `options.env` has exactly the keys `SystemRoot`, `PATH`, `DOZER_HELPER_SCRIPT` and those of `LOCALAPPDATA`, `USERPROFILE`, `TEMP` that were set; `windowsHide: true`, `stdio: 'ignore'`, `'detached' in options` is `false`; `child.unref` called once. Rename the case to `starts the launcher powershell.exe, hidden, not detached, with the helper in DOZER_HELPER_SCRIPT`.
+- `tests/updatesWindowsHelper.test.ts`: `WINDOWS_LAUNCHER_SCRIPT` contains `Start-Process` and `-WindowStyle Hidden`, and ends with `'-EncodedCommand',$env:DOZER_HELPER_SCRIPT`.
 - `tests/updatesWindowsSpawn.real.test.ts` (new, `describe.skipIf(process.platform !== 'win32')`), case `runs the script when started like the app`: temp root under `os.tmpdir()` with `home\updates\7.7.7\Dozer\Dozer.exe` (a text file, so no version) and `target` = `<root>\apps\Dozer` holding `Dozer.exe`; pid of a child `process.execPath -e 0` that has exited; call the real `spawnWindowsHelper({ app: 'Dozer', pid, staged, target, version: '7.7.7', reopen: false, home, appEntries: [...WINDOWS_APP_ENTRIES], env: process.env })`; poll every 250 ms up to 30 s → `home\updates\last-result.json` holds `"outcome": "unverified"` and `"step": "version"`, and `home\logs\update-helper.log` holds `unverified (version)`; the target still holds its `Dozer.exe` unchanged. (No test switch is passed: `unverified` stops before step 3, so nothing is recycled, and `reopen: false` starts nothing.)
 - **Mutation 199a:** put `detached: true` back in `spawnWindowsHelper`: `runs the script when started like the app` fails (no `last-result.json` after 30 s) on the Windows job, and the unit case fails on every platform.
+- The real test cannot prove survival after the parent exits (vitest stays alive while it polls): that is probe 1.
 
 ### 199b
 
@@ -171,7 +187,6 @@ test copy starts and shows its banner. A test copy never updates (refusal `test`
 
 ### Manual steps (Gunter or waldo)
 
-- **M1 (199a, before B1):** run `node scripts/probe-helper-survives.mjs` from Windows Terminal, not from a Dozer tab. Paste the `PROBE survived:` line into the coder's session.
 - **M2 (after the release with 199a):** the copy on 1.0.0/1.0.2 cannot install that release itself (its own helper is the broken one): install it once by hand as the guide says. Then on the next release, quit Dozer through the app menu and check that `Programs\Dozer\Dozer.exe` has the new version, and that `~/.dozer/logs/update-helper.log` ends with `installed (done)`.
 
 ## User guide and changelog
@@ -192,7 +207,7 @@ test copy starts and shows its banner. A test copy never updates (refusal `test`
 
 ## Done when
 
-The README rules hold, `npm test`, typecheck and build pass on Windows, the Windows CI job runs the real test green, M1 said `yes` (199a), the
+The README rules hold, `npm test`, typecheck and build pass on Windows, the Windows CI job runs the real test green, probe 1 said `yes` (199a), the
 `STATUS.md` row is `done`, `dozer-reviewer` returned LAND, then the coder lands (a collaborator: `gh pr merge --auto`, waldo approves).
 
 ## Sonnet-codeable checklist (the spec session ticks every box before handing over)
@@ -202,6 +217,6 @@ The README rules hold, `npm test`, typecheck and build pass on Windows, the Wind
 - [x] The spec names the guide page and the changelog line, or says "Nothing visible to the user."
 - [x] Every claim about existing code has a file:line or command in the verification table.
 - [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
-- [ ] Every choice is a `P<n>` with waldo's answer, or already a numbered decision. No open choices, no assumptions. (P1-P8 are Gunter's answers; waldo confirms them at release.)
-- [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1. (Survival of a non-detached child after the app exits: probe 1.)
+- [ ] Every choice is a `P<n>` with waldo's answer, or already a numbered decision. No open choices, no assumptions. (P1-P9 are Gunter's answers; waldo confirms them at release.)
+- [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1. (Survival of the two-stage helper after the app exits: probe 1, already run once with a scratch copy.)
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
