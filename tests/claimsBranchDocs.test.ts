@@ -48,6 +48,12 @@ describe('claims on the branch slice-claims (slice 181b)', () => {
     expect(spec).toContain('git show origin/slice-claims:claims.md > "$t/claims.md" &&')
   })
 
+  it('dozer-spec never writes a blocked row into STATUS.md: a new spec is todo (not approved yet) until waldo releases it', () => {
+    expect(spec).not.toContain('blocked (not approved yet)')
+    expect(spec).toContain('`todo (not approved yet)`')
+    expect(spec).toContain('never `blocked` or `in progress`')
+  })
+
   it('STATUS.md header line 3 is the rule 13 text', () => {
     expect(status.split('\n')[2]).toBe(
       'Rows here change only through pull requests. Claims and blocked notes live in claims.md on the branch slice-claims, written with node scripts/slice-queue.mjs claim, release and unblock. States: todo, in progress (since YYYY-MM-DD, user@host, branch b), done (commit), blocked (why). A claim older than 2 days is free.'
