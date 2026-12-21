@@ -26,8 +26,10 @@ export interface LedgerEntry {
   needs?: Need
   reruns?: string[]
   judgedHead?: string
+  fix?: FixState
+  fixFor?: string
 }
-export interface WatchState { version: 1; watermark: string | null; items: Record<string, LedgerEntry>; stubRuns: Record<string, number>; list: string[] }
+export interface WatchState { version: 1; watermark: string | null; items: Record<string, LedgerEntry>; stubRuns: Record<string, number>; fixRuns: Record<string, number>; list: string[] }
 export interface GhRow {
   number: number
   title: string
@@ -44,7 +46,7 @@ export interface WatchItem {
   url: string
   author: string
   updatedAt: string
-  reason: 'new' | 'updated' | 'retry' | 'checks finished'
+  reason: 'new' | 'updated' | 'retry' | 'checks finished' | 'fix again'
   lastVerdict: string | null
   bump: boolean
 }
@@ -122,3 +124,24 @@ export function autoMergeReady(
 export function setNeed(state: WatchState, name: string, need: { kind: NeedKind; text: string } | null, now: string): WatchState
 export function needsList(rows: { name: string; need: Need; unread?: boolean }[], now: string): { text: string; list: string[] }
 export function parseJsonArrays(text: string): unknown[]
+
+// Slice 202b
+export const FIX_ATTEMPTS: 3
+export const FIX_RUN_CAP: 2
+export interface FixState { attempts: number; startHead: string; pushedHead?: string }
+export interface DiffEntry { path: string; oldMode: string; newMode: string; added: number | null; deleted: number | null }
+export function nextAttempt(fix: FixState | undefined, head: string): FixState | null
+export function countFixRun(state: WatchState, doneAt: string): WatchState
+export function fixRunsLeft(state: WatchState, doneAt: string): number
+export function patchRefusal(entries: DiffEntry[]): string | null
+export function parseDiffEntries(raw: string, numstat: string): DiffEntry[]
+export function parseFixNote(text: string): { title: string; problem: string; change: string; test: string }
+export function approveRefusal(pr: { state: string; baseRefName: string; isCrossRepository: boolean; headRefOid: string }, entry: { verdict?: string; judgedHead?: string }): string | null
+export function approvedOnHead(reviews: { login: string; state: string; commit_id: string; submitted_at: string }[], self: string, head: string): boolean
+export function fixPrRefusal(
+  pr: { state: string; author: string; isCrossRepository: boolean; headRefName: string; baseRefName: string },
+  entry: LedgerEntry,
+  who: { trusted: boolean; approved: boolean }
+): { code: 9 | 13; reason: string } | null
+export function fixIssueRefusal(issue: { state: string; author: string }, entry: LedgerEntry, trusted: boolean): { code: 9 | 13; reason: string } | null
+export function orderItems<T extends { reason: string; updatedAt: string }>(items: T[]): T[]

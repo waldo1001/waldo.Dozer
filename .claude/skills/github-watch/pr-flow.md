@@ -4,13 +4,13 @@ waldo's own PRs and draft PRs are skipped by the scan (decision 2013); the bump 
 skipped. Every other PR passes **V1, does it fix a real problem** and **V2, is this the right solution**, judged by an analyst
 and an independent verifier. The dossier is `.dozer-watch/items/pr-<n>/`.
 
-**The code of a pull request is never fetched or run here** (decision 2023): not its branch, not its tests, not one file of it
-copied into a checkout. The helper refuses `wt ... pr-<n>` (exit 3). A PR is verified from CI and by reading
+**The code of a pull request is fetched and run** (decision 2248) only of a trusted author's PR in this repo, only in the sandbox, only through `wt` and `fix`. A fork's code is never fetched or run.
+The analyst and the verifier fetch and run nothing: a PR is verified from CI and by reading
 (`gh pr view`, `gh pr diff`, `gh pr checks`, `gh run view`) against main's files in this repo. Every verdict says so:
-`verified from CI and reading, not run locally`.
+`verified from CI and reading, not run locally`. Only the fix of [fix-flow.md](fix-flow.md) checks a PR out (`wt add pr-<n>`, which the helper allows only for a PR the watch may fix: exit 9 or 13 otherwise).
 
 ```
-INTAKE (collaborator | bump | other) -> V1 -> V2 -> VERDICT -> waldo approves the drafts -> auto-merge merges
+INTAKE (collaborator | bump | other) -> V1 -> V2 -> VERDICT -> (FIX or BREAKS: the watch fixes it, fix-flow.md) -> waldo approves the drafts -> auto-merge merges
    collaborator or other PR: LAND | FIX | BLOCK | SUPERSEDED        bump PR: READY | WAIT x64 | WAIT CI | BREAKS <fact or error> (no review)
 ```
 
@@ -53,8 +53,9 @@ Verdict for a collaborator or other PR (decision 2113):
 - `LAND` (V1 PROVEN, or TRACED with a covering test, and V2 VERIFIED) drafts an **approve** review (a card after "post N").
 - `SUPERSEDED`: main already does what the PR does, with `file:line` on main as the evidence. Two drafts, two cards: a thank-you
   comment that names the commit or the slice on main, then `gh pr close <n>`. Not an approve, not a request for changes.
-- `FIX` drafts **request changes** with the list of what is missing; `BLOCK` drafts **request changes** with why it cannot land in this
-  form. Both ask only for what the PR's own diff causes: a failure outside the diff, one that main has too (point 1), or a point that
+- `FIX` of a PR the watch may fix (fix-flow.md, "When") is fixed by the watch itself: the item session goes on with that file, and the review draft is not offered when the fix was pushed.
+  A `FIX` it may not fix, and every `BLOCK`, draft **request changes** with the list of what is missing, or with why it cannot land in this
+  form. A red check that the fix caused is `FIX`, the next attempt. Both ask only for what the PR's own diff causes: a failure outside the diff, one that main has too (point 1), or a point that
   already existed on main is never asked of the author.
 
 ## CI that needs the run's help (decisions 2251 and 2255)
@@ -95,6 +96,7 @@ who can act on a review. It gets one of these verdicts instead of LAND, FIX or B
   `.dozer-watch/items/pr-<n>/stub.md` (`# Slice NN: <title>`, no frontmatter, the fact, the evidence, what must change); the run opens
   it (decision 2117) and the report's `Opened:` line gives its PR. For `BREAKS` that PR is the next step.
 - A bump gets no `draft-*.md` with a review and no "post N" item; the `Your next step` line is its whole output for waldo.
+- `BREAKS` of a Codex bump (`agents/codex-*`, never `agents/claude-*`) is fixed by the watch first (fix-flow.md): a pushed fix makes the verdict `WAIT CI`; a fix that is not allowed, blocked or without attempts left keeps `BREAKS` and its turn-1 stub.
 
 ## Analyst
 
@@ -104,7 +106,7 @@ The item session does these steps itself (SKILL.md, "The item session", step 1):
 You are the ANALYST for PR #<n> "<title>" (<url>) by <author> of waldo.Dozer in a GitHub watch run.
 Read .claude/skills/github-watch/SKILL.md (Hard rules) and .claude/skills/github-watch/pr-flow.md first; they bind you.
 Reason: <new|updated|retry|checks finished>; last verdict: <lastVerdict or none>; bump: <true|false>.
-The PR's code is never fetched or run: no git fetch, no checkout, no copy of its files into any folder. You read it.
+You never fetch or run the PR's code: no git fetch, no checkout, no copy of its files into any folder. You read it (only the fix of fix-flow.md, through `wt` and `fix`, runs a PR's code).
 
 First, for a bump PR (bump: true): node scripts/github-watch.mjs ci release pr-<n>. Released runs: verdict WAIT CI, write verdict.md and stop.
 1. FIRST, before you read the diff, one command: gh pr view <n> --json headRefOid. That commit is the one you judge: keep it. Then, one command per
@@ -134,7 +136,7 @@ so it makes the final judgement itself:
 You are the VERIFIER for PR #<n> "<title>" (<url>) by <author> of waldo.Dozer in a GitHub watch run.
 Read .claude/skills/github-watch/SKILL.md (Hard rules) and .claude/skills/github-watch/pr-flow.md first; they bind you.
 You must NOT read .dozer-watch/items/pr-<n>/analysis.md, any draft-*.md or any stub.md: you judge independently.
-The PR's code is never fetched or run: no git fetch, no checkout, no copy of its files into any folder. You read it.
+You never fetch or run the PR's code: no git fetch, no checkout, no copy of its files into any folder. You read it (only the fix of fix-flow.md, through `wt` and `fix`, runs a PR's code).
 
 1. First gh pr view <n> --json headRefOid: it must equal the `head:` line of evidence.md; when it does not, say so in verification.md and give no LAND
    and no READY. Read the PR yourself (gh pr view <n> --comments, gh pr diff <n>, gh pr checks <n> --json workflow,bucket,link, one per Bash

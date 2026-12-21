@@ -29,10 +29,16 @@ history beyond the one commit of the checkout) cannot be a V1 test: use `TRACED`
 
 | Verdict | When |
 |---|---|
-| `CAUSE PROVEN` (bug) | A minimal throwaway patch under the worktree's `src/` turns the V1 test green, and `wt reset` turns it red again. The patch is never posted as a fix: the fix goes through a slice and the dev-loop. |
+| `CAUSE PROVEN` (bug) | A minimal throwaway patch under the worktree's `src/` turns the V1 test green, and `wt reset` turns it red again. The throwaway patch is never posted. A small, decision-free bug is fixed by the watch itself (`small fix: yes`, below and [fix-flow.md](fix-flow.md)); every other goes through a slice and the dev-loop. |
 | `CAUSE LIKELY` (bug) | `TRACED` bugs, or a patch that only partly helps: names what is still unexplained. |
 | `FITS` (feature) | The direction does not touch any decision, safety rule or SDK fact negatively; the ones checked are listed. |
 | `NEEDS DECISION` (feature) | It needs waldo to decide something new or to revise decision N: the one-line question goes in the report. |
+
+## Small fix (decision 2250)
+
+The verifier of an issue with `CONFIRMED` and `CAUSE PROVEN` writes one more line in `verification.md`: `small fix: yes` when the fix needs no decision of waldo and touches no SDK fact and no safety
+rule (and so fits the limits of fix-flow.md), else `small fix: no`. The item session follows [fix-flow.md](fix-flow.md) only for an issue by waldo or a collaborator (the helper checks the author)
+whose agreed verdict is `CONFIRMED` with `CAUSE PROVEN` and whose `verification.md` says `small fix: yes`. The stub of such an issue is opened as before when the fix was not pushed.
 
 ## Slice stubs
 
@@ -100,7 +106,8 @@ You must NOT read .dozer-watch/items/issue-<n>/analysis.md, any draft-*.md or st
 3. Give your own V1 and V2 verdicts per issue-flow.md, including cause versus symptom and the decisions and safety rules involved.
    A CONFIRMED with CAUSE PROVEN is agreed only when you reached both yourself.
 4. Write .dozer-watch/items/issue-<n>/verification.md: verdicts, the experiments you ran (commands, exit codes), and every point
-   where the evidence did not hold. End with wt reset. Last line: your V1 and V2 verdicts.
+   where the evidence did not hold. For a CONFIRMED with CAUSE PROVEN add the line `small fix: yes|no`: yes only when the fix needs no decision of waldo and touches no SDK fact, no safety rule and
+   no decision (the line is what lets the watch fix it). End with wt reset. Last line: your V1 and V2 verdicts.
 ```
 
 ## Close the loop
