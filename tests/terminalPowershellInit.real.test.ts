@@ -20,8 +20,8 @@ function findPwsh(): string | undefined {
 // Interactive pwsh needs about 5 s to its first prompt on a quiet Mac and more under load (slice 123): the first prompt gets its own long wait
 const FIRST_PROMPT_MS = 45_000
 const STEP_MS = 20_000
-// The prompt marker is printed before PSReadLine is ready to read: a step typed at once is sometimes swallowed (its Enter is lost) and the
-// wait for the next marker runs to its limit, also on a quiet Mac. Each step therefore waits until the pty has been silent for SETTLE_MS.
+// The prompt marker comes before PSReadLine reads input: a step typed in between is echoed by the tty and its Enter is lost (hosted x64,
+// slice 203). So each step waits for PSReadLine's ESC[6n after the marker, then for SETTLE_MS (250 ms) of silence.
 const SETTLE_MS = 250
 const SETTLE_MAX_MS = 5_000
 const pwsh = process.platform === 'win32' ? undefined : findPwsh()
@@ -52,6 +52,14 @@ async function session(profile: string, steps: string[], noHistory = false): Pro
   const waitFor = async (n: number, ms: number): Promise<void> => {
     for (const end = Date.now() + ms; count() < n && Date.now() < end; ) await sleep(50)
   }
+  // PSReadLine's ESC[6n after the LAST prompt marker: it has started to read input (one before the marker, in the same chunk, does not count)
+  const ready = async (ms: number): Promise<boolean> => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(25)) {
+      const at = out.lastIndexOf(PROMPT_MARKER)
+      if (at !== -1 && out.indexOf('\x1b[6n', at + PROMPT_MARKER.length) !== -1) return true
+    }
+    return false
+  }
   const settle = async (): Promise<void> => {
     for (const end = Date.now() + SETTLE_MAX_MS; Date.now() - lastData < SETTLE_MS && Date.now() < end; ) await sleep(25)
   }
@@ -66,6 +74,14 @@ async function session(profile: string, steps: string[], noHistory = false): Pro
   }
   let n = 1
   for (const step of steps) {
+    if (!(await ready(STEP_MS))) {
+      try {
+        pty.kill('SIGKILL')
+      } catch {
+        // gone
+      }
+      throw new Error(`pwsh was not ready after prompt ${count()} in 20 s`)
+    }
     await settle()
     pty.write(step + '\r')
     await waitFor(++n, STEP_MS)
