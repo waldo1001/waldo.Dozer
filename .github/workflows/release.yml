@@ -6,7 +6,7 @@ name: Release
 # or NOTARY_APPLE_ID + NOTARY_TEAM_ID + NOTARY_PASSWORD.
 # Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md). The signing
 # keychain is a temporary one in RUNNER_TEMP, deleted by the last step even when a step fails.
-# Decision 1415: no Intel (x64) Mac asset in a release. The Intel Mac only runs CI x64 (ci-x64.yml); build-x64, sign-x64 and
+# Decision 1415: no Intel (x64) Mac asset in a release. build-x64, sign-x64 and
 # publish-x64 are gone, which also drops their artifact hand-offs (the Actions artifact storage quota failed release 0.18.0).
 # Decision 1416: no Actions artifact at all. build-arm64 and publish are one job, publish; the quota also failed release 0.18.1.
 # The intel job (amends 1415) builds the ad hoc Intel Mac app on GitHub's hosted Intel Mac (decision 2247) and adds it as -intel-unsigned.zip
@@ -183,9 +183,9 @@ jobs:
         run: gh release upload "$TAG" "dist/waldo.Dozer-$VERSION-intel-unsigned.zip" "dist/waldo.Dozer-$VERSION-intel-unsigned.zip.sha256" --clobber
 
   sign-intel:
-    # Slice 136: signs, notarizes and staples the Intel zip on the Mac Mini, so the certificate never reaches the Intel Mac.
+    # Slice 136: signs, notarizes and staples the Intel zip on the Mac Mini, so the certificate never reaches the machine that builds it.
     # The app comes and goes through the release itself, never an Actions artifact or cache (decisions 1416, 494).
-    # Nothing needs this job: the arm64 release never waits for the Intel Mac (decision 1501). Re-run alone: gh run rerun <id> --failed.
+    # Nothing needs this job: the arm64 release never waits for the Intel zip (decision 1501). Re-run alone: gh run rerun <id> --failed.
     needs: intel
     runs-on: [self-hosted, claunes]
     timeout-minutes: 60

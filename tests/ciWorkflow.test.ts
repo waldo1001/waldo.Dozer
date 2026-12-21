@@ -99,7 +99,7 @@ describe('ci.yml', () => {
     expect(code(ci)).not.toContain('matrix')
   })
 
-  it('has the optional x64 CI as its own workflow on the Intel runner (decision 549)', () => {
+  it('has the optional x64 CI as its own workflow on an Intel Mac (decision 549)', () => {
     expect(ciX64).toContain('name: CI x64\n')
     for (const s of [RUNS_ON.x64, 'uses: ./.github/actions/ci-checks', 'arch: x64', 'group: ci-x64-']) expect(ciX64Yml).toContain(s)
     expect(code(ciX64Yml)).not.toContain('npm run typecheck')
@@ -160,7 +160,7 @@ describe('the windows workflow (slice 113, P7, P9; decision 1402)', () => {
     expect(winYml).not.toMatch(/^name: CI$/m)
   })
 
-  it('is report only, on the self-hosted Windows runner (the Actions budget ran out, decision 1404), and runs the Windows script', () => {
+  it('is report only, GitHub-hosted by default (decision 2247), and runs the Windows script', () => {
     expect(winYml).toContain(RUNS_ON.windows)
     expect(winYml).toContain('continue-on-error: true')
     expect(winYml).toContain('run: node scripts/ci-windows.mjs')
