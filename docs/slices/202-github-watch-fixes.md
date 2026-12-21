@@ -9,13 +9,15 @@ owns.202b: scripts/github-watch.mjs, scripts/lib/githubWatch.mjs, scripts/lib/gi
 
 # Slice 202: GitHub watch fixes by itself
 
-`queued`, released by waldo 2026-12-21. Depends on: 189 (done). Decisions: 980, 1501, 2012-2038, 2109-2122, 2132-2136, 2155; 2248-2265 (P1-P18 below, P<n> = decision 2247+n). Owns: see the frontmatter.
+`queued`, released by waldo 2026-12-21. Depends on: 189 (done). Decisions: 980, 1501, 2012-2038, 2109-2122, 2132-2136, 2155; 2248-2271 (P1-P24 below, P<n> = decision 2247+n). Owns: see the frontmatter.
 
 ## Goal
 
 The GitHub watch only judges today, so work stands still until waldo acts. Afterwards it releases and reruns blocked CI, turns on auto-merge after waldo's approval, and shows one list of everything that waits for him (202a). It also fixes small problems itself, on a collaborator's PR branch or in a PR for a proven bug, with an independent review and at most 3 attempts (202b).
 
 Out of scope: approving a PR or a spec (always waldo); merging without his word; fixing for outsiders or forks; Claude bumps (P5); the live probes of a bump; fixing in `scripts/`, `.github/`, dependencies, specs or decisions; changing the schedule's times; app code.
+
+Revised 2026-12-21 after 202a landed (911c616): rules 13 to 15 of 202b (P19 to P24).
 
 ## Verified against the code (2026-12-21, commit 1ed060e)
 
@@ -43,6 +45,15 @@ Out of scope: approving a PR or a spec (always waldo); merging without his word;
 | `Bash(node scripts/github-watch.mjs *)` is allowed without a card | `.claude/settings.json` | Every write without a card goes through the helper, which enforces the limits |
 | Two tests pin the skill text: `gh pr merge` appears exactly twice, and `run rerun` is named only to forbid it | `tests/githubWatchSkillCommands.test.ts` | Both change in 202a |
 | No user guide page mentions the watch | `grep -ril "github watch" docs/user` | Nothing visible to the user |
+| `gh pr review` has `--approve`, `--body`, `--body-file`, `--comment` and `--request-changes`, and no flag for a commit | `gh pr review --help` | The approval card cannot be bound to the judged commit with it (P19) |
+| The REST call that creates a review takes `commit_id`, `event` and `body`; `gh api -F key=@<path>` reads a value from a file | GitHub REST docs, "Create a review for a pull request"; `gh api --help` | The card posts the approval on the judged commit (rule 14) |
+| `approve <k>` and the table row "PR approve (LAND)" use `gh pr review <n> --approve --body-file ...`; `post <k>` posts every draft of the item | `.claude/skills/github-watch/posting.md:15,17,51` (911c616) | Both paths change (rule 14, P21) |
+| 202a's `merge check pr-<n>`: open, base `main`, `ci-mac` green, verdict exactly `LAND` or `READY`, `judgedHead` equal to the head, else exit 13; it writes nothing | `scripts/github-watch.mjs:813` `mergeCheck`; `checkedHead` at `:702` | `approve check` follows it (rule 13) |
+| The ledger holds `judgedHead` only for a PR judged `LAND` or `READY`, from the `head:` line of evidence.md | `.claude/skills/github-watch/SKILL.md` Turn 1 step 2.4; `scripts/github-watch.mjs` `ledger set --judged-head` | No `judgedHead` means nothing to approve |
+| A push to the PR moves its `updatedAt`, so the next scan offers it again | decision 2134; the 202a review of `selectItems` | P20 needs no recheck of its own |
+| Step 2.5 describes `WAIT CI` only as "a check of `CI` or `CI x64` is still pending or running" | `.claude/skills/github-watch/SKILL.md:66` | Rule 15a |
+| Nothing removes or renames a `verdict.md` of an earlier run before an item session starts; a session without a new one is STUCK, but an old one would be read | `.claude/skills/github-watch/SKILL.md:54-72,131` | Rule 15b; CLAUDE.md allows no hard delete here, so it is renamed (P23) |
+| Step 4 counts a flake from the `flakes:` lines of `analysis.md` and `verification.md` of any agreed item | `.claude/skills/github-watch/SKILL.md:87` | Rule 15c: a `WAIT CI | released` or `| head moved` item has no files of this run |
 
 [PR #146](https://github.com/waldo1001/waldo.Dozer/pull/146), which changed `scripts/github-watch.mjs` (`rmTree`) and `tests/githubWatch.test.ts`, landed as cceb288 before this spec was released: build on it.
 
@@ -151,6 +162,21 @@ New exit codes: `9` not trusted, `10` the fix cap of the run, `11` the attempts 
 11. **Permissions.** `.claude/settings.json` adds only these `Edit` rules: `/.dozer-watch/wt/pr-*/src/**/*.ts`, `.tsx` and `.css`; `/.dozer-watch/wt/issue-*/src/**/*.css`; for both `pr-*` and `issue-*`: `tests/**/*.ts`, `docs/user/*.md`, `CHANGELOG.md`. No `Bash` rule is added.
 12. **Texts.** `CLAUDE.md` (the GitHub watch line), `SKILL.md`, `pr-flow.md` and the header of the helper stop saying that PR code is never fetched or run; they say: only of a trusted author's PR in this repo, only in the sandbox, only through `wt` and `fix`. A fork's code is never fetched or run.
 
+13. **`approve check pr-<n>`** (P19, P21). Prints `{"head":"<sha>"}` when the PR is open, its base is `main`, it is not cross-repository, the ledger verdict is exactly `LAND`, and `judgedHead` equals `headRefOid`; else exit 13 with the reason of `approveRefusal`. It writes nothing. The pure part is `approveRefusal(pr, entry)` in `scripts/lib/githubWatch.mjs`, checked in this order, with these literal reasons:
+    - `the PR is not open (<state>)`
+    - `the base is <baseRefName>, not main`
+    - `the PR comes from another repository`
+    - `the verdict is <verdict or none>, not LAND`
+    - `pushed after the verdict: judged <judgedHead or no commit>, head <headRefOid>`
+14. **Every approval card** (P19, P20, P21, P24), in `posting.md`. `approve <k>`, and `post <k>` of an item whose drafts hold an approval, first run `approve check pr-<n>`:
+    - Exit 0: the card is `gh api repos/{owner}/{repo}/pulls/<n>/reviews -X POST -f event=APPROVE -f commit_id=<head> -F body=@.dozer-watch/items/pr-<n>/draft-<j>.md`, with `<head>` from the check. A push between the check and the card leaves the approval on the older commit, where it does not count. Then, for `approve <k>`, `merge auto` as before. The row "PR approve (LAND)" of the command table has the same command. `gh pr review <n> --approve` appears nowhere in the skill files any more.
+    - Exit 13 whose reason starts with `pushed after the verdict`: post nothing of that item, no draft at all (P24); run `ledger needs pr-<n> --kind question --text "Pushed after the verdict (judged <first 7 characters of judgedHead>, head now <first 7 characters of head>). Nothing approved; the next run judges it again."` and say that line to waldo. The push is new activity, so the next scan judges the new head (P20); this run starts no new item session.
+    - Any other exit 13: post nothing of that item, tell waldo the reason, leave the need as it is.
+15. **Three repairs from the 202a review** (P23), in `SKILL.md`:
+    - a. Step 2.5: the bracket after `WAIT CI` reads, literally: (a check of `CI` or `CI x64` is still pending or running, or `ci release` just started its runs, or the head moved while judging).
+    - b. Step 2.1: before `start_session`, when `.dozer-watch/items/<name>/verdict.md` exists, the run renames it to `verdict-<doneAt>.md` (`<doneAt>` of the scan, with `:` replaced by `-`; an existing file of that name is never overwritten: add `-2`, `-3`). Nothing is deleted. A session that ends without a new `verdict.md` is then STUCK, never an old verdict.
+    - c. Step 4: an item recorded `WAIT CI` because its `verdict.md` starts with `WAIT CI | released` or `WAIT CI | head moved while judging` found no flakes; the `flakes:` lines in its folder are from an earlier run and are not counted.
+
 ## Interfaces
 
 ```
@@ -158,6 +184,7 @@ node scripts/github-watch.mjs ci release pr-<n>
 node scripts/github-watch.mjs ci rerun pr-<n> --workflow <ci.yml|ci-x64.yml>
 node scripts/github-watch.mjs merge auto
 node scripts/github-watch.mjs merge check pr-<n>
+node scripts/github-watch.mjs approve check pr-<n>      # 202b, rule 13
 node scripts/github-watch.mjs needs-you [--item <k>]
 node scripts/github-watch.mjs ledger needs <name> --kind <approve|merge|post|spec|question> --text <text> | --clear
 node scripts/github-watch.mjs fix start <pr-<n>|issue-<n>> --run <doneAt>
@@ -184,6 +211,7 @@ export interface FixState { attempts: number; startHead: string; pushedHead?: st
 export function nextAttempt(fix: FixState | undefined, head: string): FixState | null
 export function patchRefusal(entries: { path: string; oldMode: string; newMode: string; added: number | null; deleted: number | null }[]): string | null
 export function parseFixNote(text: string): { title: string; problem: string; change: string; test: string }
+export function approveRefusal(pr: { state: string; baseRefName: string; isCrossRepository: boolean; headRefOid: string }, entry: { verdict?: string; judgedHead?: string }): string | null
 ```
 
 `LedgerEntry` gains `needs`, `reruns`, `judgedHead` (202a), `fix`, `fixFor` (202b); `WatchState` gains `list` (202a) and `fixRuns` (202b). `parseState` drops malformed values of each, as it does for `stubRuns`; a state file from before this slice stays valid.
@@ -210,6 +238,12 @@ Amends 2013, 2015, 2016, 2023, 2033, 2110, 2112 and 2114. Kept: 119 (a spec is w
 - **P16** The CI release was tried on #142 before this spec. waldo, 2026-12-21.
 - **P17** An approved PR is never fixed: waldo's approval overrules the watch's `FIX` (as on #146). waldo, 2026-12-21.
 - **P18** The replies are `approve`, `merge`, `post`, `retry` and `skip` with a number. waldo, 2026-12-21.
+- **P19** `approve <k>` first checks with the helper that the PR's head is still the judged commit, and the approval card is bound to that commit through the REST call. waldo, 2026-12-21.
+- **P20** A push after the verdict: nothing is approved, the need becomes a `question`, and the next scheduled run judges the new head. waldo, 2026-12-21.
+- **P21** The check holds for every approval card, also one that `post <k>` posts. waldo, 2026-12-21.
+- **P22** The text of that need: `Pushed after the verdict (judged <7>, head now <7>). Nothing approved; the next run judges it again.` waldo, 2026-12-21.
+- **P23** The three points of the last 202a review go into 202b: the `WAIT CI` wording, an old `verdict.md` renamed to `verdict-<doneAt>.md` (never deleted), and no old flakes on a released or head-moved `WAIT CI`. waldo, 2026-12-21.
+- **P24** When the head moved, `post <k>` posts no draft of that item at all. waldo, 2026-12-21.
 
 ## Tests (Red first)
 
@@ -239,14 +273,18 @@ The CLI tests use a temp git repo with a bare temp origin and a fake `gh` that l
 19. `fix push` with another hash: 12; after the author pushed meanwhile: 13 and the author's commit is still the tip; each no write.
 20. `fix push issue-7`: branch `fix/watch-issue-7`, a PR whose body starts with `Fixes #7`, and both ledger entries of rule 8.
 21. `selectItems` and `selectRechecks`: an own PR with `fixFor` is an item, one without is skipped; `FIXING` comes back with reason `fix again`.
+24. (202b) `approveRefusal`: null for an open PR on `main` from this repo with verdict `LAND` and `judgedHead` equal to the head; each reason of rule 13, literally, for state `MERGED`, base `spec-1`, cross-repository, verdict `READY`, no verdict, no `judgedHead`, and a `judgedHead` other than the head.
+25. (202b) `approve check pr-5`: prints `{"head":"<sha>"}` when it matches; exit 13 with `pushed after the verdict` when the head moved; the call log holds no write in either case.
 
 `tests/githubWatch.test.ts` (202b): the test at line 421 now expects exit 9 for `wt add` of an untrusted author's PR and "no checkout" for `wt test`, `wt typecheck` and `wt reset` of a PR that was never added.
 
 `tests/githubWatchSkillCommands.test.ts`:
 22. (202a) The reply table has the five replies; `ci rerun` is the only way to rerun; `gh pr merge` appears only in the `Never` list, the `READY` text and the `merge <k>` row; the report starts with `needs-you`.
 23. (202b) `fix-flow.md` is in `FILES`; it names `fix start`, `fix diff`, `fix push`, `wt rm` in that order, model `sonnet` for the coder and `opus` for the reviewer, and the sentence about comments of outsiders. `.claude/settings.json` has exactly the new `Edit` rules and no new `Bash` rule.
+26. (202b) `posting.md`: `gh pr review` never appears with `--approve`; the `approve <k>` row and the row "PR approve (LAND)" name `approve check` before `-f commit_id=<head>`; the `post <k>` row names `approve check` for an approval draft; the literal need text of rule 14 is there.
+27. (202b) `SKILL.md`: step 2.5 has the bracket of rule 15a; step 2.1 renames an old `verdict.md` to `verdict-<doneAt>.md` before `start_session` and the word `rm` is not used for it; step 4 names `WAIT CI | released` and `WAIT CI | head moved while judging` as items without flakes.
 
-**Mutation 202a:** drop the `commit_id === headRefOid` check from `autoMergeReady`: test 6 must fail. **Mutation 202b:** drop the `src/` line limit from `patchRefusal`: test 14 must fail.
+**Mutation 202a:** drop the `commit_id === headRefOid` check from `autoMergeReady`: test 6 must fail. **Mutation 202b:** drop the `src/` line limit from `patchRefusal`: test 14 must fail. A second one: drop the `judgedHead` comparison from `approveRefusal`: tests 24 and 25 must fail.
 
 ## Smoke
 
