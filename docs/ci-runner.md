@@ -65,8 +65,7 @@ Remove: `./config.sh remove --token <token>`, then `pm2 delete claunes-ci-runner
 Since decision 2247 nothing uses this runner by itself: `CI x64` runs on GitHub's `macos-26-intel`. It is only used by a manual start
 with `-f runner=own` or `auto`.
 
-The x64 leg (`ci-x64.yml` only; decision 1415 removed the x64 jobs from `release.yml`, so a release has no Intel asset) runs on a second self-hosted runner on Gunter's Intel Mac (Electron is packaged for the
-build host's arch, so x64 needs an Intel Mac).
+It is a second self-hosted runner, on Gunter's Intel Mac (Electron is packaged for the build host's arch, so x64 needs an Intel Mac).
 
 | What | Value |
 |---|---|
@@ -87,8 +86,8 @@ Register (on Gunter's Mac):
 
 Jobs there can read Gunter's home folder (accepted). The x64 job gets no secret.
 
-Offline: `CI x64` is its own workflow: its check stays pending and blocks nothing (never make it a required check). A release has no Intel
-asset (decision 1415), so this runner never blocks a release.
+Offline: only a run started with `own` waits for it. `CI x64` is its own workflow and blocks nothing (never make it a required check), and
+a release does not use this runner.
 
 Safety: the x64 job gets no secret; the smoke uses a scratch `DOZER_HOME` and stops only its own pid.
 
@@ -188,9 +187,9 @@ approval setting, not the files, protects our machines.
 3. Make the repo public. Then Settings > Actions > General: choose "Require approval for all external contributors", save, reload the
    page and check it is still selected.
 4. Start the three runners again.
-5. Check: open a small pull request from a branch. With the three runners online each `pick` log says `runner: own`. Stop one runner
-   (for example `pm2 stop claunes-ci-runner`) and push to the pull request again: that workflow's `pick` says `runner: hosted` and it
-   runs on its hosted image; start the runner again. Then have an account that is not a collaborator open a pull request from a fork:
+5. Check: open a small pull request from a branch. With the Mac Mini online the `pick` log of `CI` says `runner: own`; `CI x64` and `CI Windows` say
+   `runner: hosted` (decision 2247). Stop the Mac Mini's runner (`pm2 stop claunes-ci-runner`) and push to the pull request again: `CI`
+   now says `runner: hosted` too and runs on its hosted image; start the runner again. Then have an account that is not a collaborator open a pull request from a fork:
    its runs wait for approval, and once approved every `pick` says `runner: hosted`. If any of this fails, stop the three runners
    again (step 2) and leave them off.
 
