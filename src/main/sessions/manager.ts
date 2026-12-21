@@ -852,8 +852,8 @@ export class SessionManager {
       if (!accountId) throw new Error('Always allow is not available.')
       add.call(this.deps, accountId, request.toolName) // a store error rethrows here: nothing is resolved, the card stays open
     }
-    // Slice 201: "Allow everything for this session" only for a card that offered it (a Local model account in Auto); refused before anything is resolved.
-    if (answer.kind === 'allow_everything' && (hosted || request.offersEverything !== true)) throw new Error('Allow everything is only offered on a Local model account in Auto.')
+    // Slice 201: "Allow everything for this session" only for a card that offered it (a Local model account in Auto); refused before anything is resolved. A card left open when the user left Auto cannot start a grant that would outlive the next Auto (P6).
+    if (answer.kind === 'allow_everything' && (hosted || request.offersEverything !== true || live.summary.permissionMode !== 'auto')) throw new Error('Allow everything is only offered on a Local model account in Auto.')
     if (hosted || request.toolName === NEST_TOOL || request.toolName === SEND_TOOL) this.codexAnswers.set(requestId, answer) // the card path reads the raw answer: the broker's result cannot tell allow-once from allow-session (slice 100 B5: the Claude start card too)
     if (grantable && answer.kind === 'allow_session') this.toolGrants.add(id, request.toolName)
     this.broker.answer(requestId, answer)

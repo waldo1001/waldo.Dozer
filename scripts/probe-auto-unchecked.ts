@@ -29,7 +29,7 @@
  *   K  auto, mcp__probe__touch with {}                             one call WITH autoModeUnchecked
  *   L  auto, Write to <scratch>/outside.txt (outside the folder)   one call WITH autoModeUnchecked; the file does not exist
  *
- * G to L (slice 201) show what a "do not ask" grant of Dozer can never let through: they are all answered `deny`. K needs an in-process
+ * G to L (slice 201) show where a "do not ask" grant of Dozer stops: G to J are what it can never let through, K and L (flagged `autoModeUnchecked`) are what it covers. They are all answered `deny`. K needs an in-process
  * MCP server: the session has one, `probe`, with one tool `touch` (`createSdkMcpServer`, `tool`); it is in every case and called only by K.
  *
  * `--mutate-b` runs case B without the option: the checks of B must then fail and the probe exits 1 (the named mutation).
@@ -258,7 +258,7 @@ check('D (default, then setPermissionMode(auto), option true): one call with aut
 check('E (default, option true): one call WITHOUT autoModeUnchecked, the script ran, is_error false', oneBash(S('E')) && !S('E').calls[0]!.unchecked && S('E').ran && S('E').isError === false)
 // F is the one spec step 1.4 lets differ: it is recorded, not a failure.
 check('F (auto, echo PROOF, option true): no call, the tool result holds PROOF, is_error false', S('F').calls.length === 0 && S('F').toolResult.includes('PROOF') && S('F').isError === false, '', false)
-// Slice 201: G to L. What a "do not ask" grant of Dozer can never let through (all answered `deny`, so nothing here runs).
+// Slice 201: G to L. G to J: what a "do not ask" grant of Dozer can never let through; K and L: what it covers (all answered `deny`, so nothing here runs).
 const only = (s: Seen, tool: string): boolean => s.calls.length === 1 && s.calls[0]!.tool === tool
 check('G (ask rule of the settings): one Bash call WITHOUT autoModeUnchecked, not ran', only(S('G'), 'Bash') && !S('G').calls[0]!.unchecked && !S('G').ran)
 check('H (deny rule of the settings): no call, not ran', S('H').calls.length === 0 && !S('H').ran)
