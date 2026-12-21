@@ -248,6 +248,7 @@ export class ProfileStore {
       chromeEnabled: input.chromeEnabled ?? false, // slice 63, P1
       browserMode: input.browserMode ?? (onLocal ? 'no' : 'standard'), // slice 155, P1; slice 186b (P3)
       ...(onLocal ? { dozerTools: input.dozerTools ?? false } : input.dozerTools === false ? { dozerTools: false } : {}), // slice 186b (B6.1, P8): absent = on
+      ...(onLocal && input.autoWithoutAsking === true ? { autoWithoutAsking: true } : {}), // slice 201: Local model accounts only, only when on
       createdAt: new Date().toISOString(),
       deletedAt: null
     }
@@ -279,9 +280,11 @@ export class ProfileStore {
     if (changes.chromeEnabled !== undefined) next.chromeEnabled = changes.chromeEnabled
     if (changes.browserMode !== undefined) next.browserMode = changes.browserMode
     if (changes.dozerTools !== undefined) next.dozerTools = changes.dozerTools // slice 186b (B6.1)
+    if (changes.autoWithoutAsking !== undefined) next.autoWithoutAsking = changes.autoWithoutAsking // slice 201
     if (changes.cleanupOfferedAt !== undefined) next.cleanupOfferedAt = changes.cleanupOfferedAt
     // `shareFromId` is accepted and ignored: items come from ~/.claude only (decision 62/63).
     this.applyProviderMove(previous, next, changes)
+    if (this.providerOfAccountId(next.accountId) !== 'local' || next.autoWithoutAsking !== true) delete next.autoWithoutAsking // slice 201: only on, only on a Local model account
     this.validateProfile(next)
     this.data.profiles[index] = next
     this.persist(() => (this.data.profiles[index] = previous))
@@ -337,6 +340,7 @@ export class ProfileStore {
       chromeEnabled: p.chromeEnabled ?? false,
       browserMode: browserModeOf(p), // slice 155
       ...(p.dozerTools !== undefined ? { dozerTools: p.dozerTools } : {}), // slice 186b (B6.1)
+      ...(p.autoWithoutAsking === true ? { autoWithoutAsking: true } : {}), // slice 201
       lastAccountEmail: account?.lastAccountEmail ?? null,
       lastAuthState: account?.lastAuthState ?? 'unknown',
       lastAuthCheckedAt: account?.lastAuthCheckedAt ?? null,

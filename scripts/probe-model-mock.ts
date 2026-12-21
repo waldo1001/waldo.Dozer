@@ -16,6 +16,8 @@
  * `Bash` tool answered, or the refusal text when the command did not run), so a probe can tell "the command ran" from "it was denied".
  * Nothing here reads a file, a token, the environment or the network beyond its own socket.
  *
+ * Slice 201: `opts.tool` (a tool name and its input) replaces the `Bash` call of the first main turn; without it nothing changes.
+ *
  * Bundled into `scripts/probe-bash-permissions.ts`; also usable alone: `startModelMock({ command: 'echo hi' })`.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -87,7 +89,7 @@ function streamMessage(res: ServerResponse, model: string, blocks: ({ kind: 'tex
   res.end()
 }
 
-export async function startModelMock(opts: { command: string }): Promise<ModelMock> {
+export async function startModelMock(opts: { command: string; tool?: { name: string; input: Record<string, unknown> } }): Promise<ModelMock> {
   let requests = 0
   let toolCalls = 0
   let doneReplies = 0
@@ -122,7 +124,7 @@ export async function startModelMock(opts: { command: string }): Promise<ModelMo
       ? [{ kind: 'text', text: 'ok' }]
       : results
         ? [{ kind: 'text', text: 'done' }]
-        : [{ kind: 'tool', id: `toolu_probe_${requests}`, name: 'Bash', input: { command: opts.command, description: 'probe command' } }]
+        : [{ kind: 'tool', id: `toolu_probe_${requests}`, name: opts.tool?.name ?? 'Bash', input: opts.tool?.input ?? { command: opts.command, description: 'probe command' } }]
     if (main) {
       if (results) doneReplies += 1
       else toolCalls += 1

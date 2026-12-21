@@ -134,6 +134,7 @@ export function parseAnswer(value: unknown): PermissionAnswer {
     case 'allow_once':
     case 'allow_session':
     case 'allow_always': // slice 111
+    case 'allow_everything': // slice 201
       return { kind: value['kind'] }
     case 'deny':
       if (value['note'] !== undefined && typeof value['note'] !== 'string') throw new Error('Invalid answer')

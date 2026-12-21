@@ -25,7 +25,7 @@ If the server answers `403`, use the short name or the IP address of the Mac, fo
 - A local account has no login and no usage figures: its screen has no Login or Usage card.
 - The model of an account cannot change; add another account for another model.
 - There are no generated titles for local sessions (the first message is the title) and no prompt suggestions.
-- **Auto** has no safety check on a local server. What Claude Code cannot allow by itself, such as running a script, asks you on a card. A scheduled run in Auto waits for that card in **Needs me**.
+- **Auto** has no safety check on a local server. What Claude Code cannot allow by itself, such as running a script, asks you on a card. **Allow everything for this session** on that card stops the asking for that session, until you leave Auto or quit Dozer. **Run without asking in Auto** in the profile does it for every session and scheduled run of the profile, at once. Those actions then run unchecked. Your own deny and ask rules, questions and the built-in block on large deletes still hold. Without either, a scheduled run waits for its card in **Needs me**.
 - The model menu of a local session has only that one model.
 - An unreachable server or a missing model shows as a pill on the account, `unreachable` or `model missing`. It never adds to the amber count on Settings and never shows in Needs me.
 - Claude Code starts summarizing the conversation at about 85 percent of the context window you set, and it cannot summarize at all below about 20000 tokens. Keep it well above that.
