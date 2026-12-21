@@ -26,7 +26,8 @@
 //   node scripts/github-watch.mjs fix start <pr-<n>|issue-<n>> --run <doneAt>   counts an attempt (at most 3 per item, 2 starts per run), makes the checkout, prints {"attempt","of","dir"}
 //   node scripts/github-watch.mjs fix diff <pr-<n>|issue-<n>>   the patch of the checkout on stdout and its sha256 on stderr; exit 12 when it is not allowed
 //   node scripts/github-watch.mjs fix push <pr-<n>|issue-<n>> --sha256 <hex>   one commit from items/<name>/fix.md and that patch: onto the PR's branch, or a branch fix/watch-issue-<n> and a PR
-//   node scripts/github-watch.mjs fix reset <pr-<n>|issue-<n>>   attempts back to 0
+//   node scripts/github-watch.mjs fix reset <pr-<n>|issue-<n>>   attempts back to 0 (and a block cleared)
+//   node scripts/github-watch.mjs fix block <pr-<n>|issue-<n>>   the fix reviewer blocked the head of the last attempt: fix start refuses it (exit 11) until a new head or fix reset
 //   node scripts/github-watch.mjs wt add <name> [--no-install]   issue-<n> (main, to reproduce an issue), pr-<n> (the head of a trusted author's PR that may be fixed), stub-<n> (a worktree for a spec file)
 //   node scripts/github-watch.mjs wt test <name> [-- <vitest args>]   contained, 127.0.0.1 only
 //   node scripts/github-watch.mjs wt typecheck <name>                 contained
@@ -1007,7 +1008,7 @@ function fixStart(args) {
       const before = s.items[counter]?.fix
       // An issue has no head of its own: its count goes on over all runs, whatever main did meanwhile.
       const next = nextAttempt(before, head ?? before?.startHead ?? mainSha)
-      if (!next) throw new Refusal(`${counter}: the ${FIX_ATTEMPTS} attempts are used`, 11)
+      if (!next) throw new Refusal(before?.blockedHead === (head ?? before?.startHead) && before?.attempts < FIX_ATTEMPTS ? `${counter}: the fix reviewer blocked this head: no further attempt on it` : `${counter}: the ${FIX_ATTEMPTS} attempts are used`, 11)
       attempt = head === undefined ? { ...next, startHead: mainSha } : next
       return applyLedger(countFixRun(s, doneAt), counter, { fix: attempt })
     })
@@ -1213,7 +1214,22 @@ function fixReset(args) {
   const counter = counterName(name)
   const next = updateState((s) => {
     const fix = s.items[counter]?.fix
-    return fix ? applyLedger(s, counter, { fix: { ...fix, attempts: 0 } }) : s
+    if (!fix) return s
+    const { blockedHead: _cleared, ...rest } = fix
+    return applyLedger(s, counter, { fix: { ...rest, attempts: 0 } })
+  })
+  process.stdout.write(JSON.stringify(next.items[counter]?.fix ?? null) + '\n')
+}
+
+/** Rule 5.5: the fix reviewer said `BLOCK` on the head the attempt started from: `fix start` refuses that head from now on (exit 11). A new head from the author, or `fix reset`, clears it. */
+function fixBlock(args) {
+  const name = args[0]
+  fixItem(name, 'fix block')
+  const counter = counterName(name)
+  if (!readState().items[counter]?.fix) fail(`no fix was started for ${name}: nothing to block`, 13)
+  const next = updateState((s) => {
+    const fix = s.items[counter]?.fix
+    return fix ? applyLedger(s, counter, { fix: { ...fix, blockedHead: fix.startHead } }) : s
   })
   process.stdout.write(JSON.stringify(next.items[counter]?.fix ?? null) + '\n')
 }
@@ -1293,7 +1309,8 @@ switch (command) {
     else if (sub === 'diff') fixDiff(rest)
     else if (sub === 'push') fixPush(rest)
     else if (sub === 'reset') fixReset(rest)
-    else fail('fix start <item> --run <doneAt> | fix diff <item> | fix push <item> --sha256 <hex> | fix reset <item>')
+    else if (sub === 'block') fixBlock(rest)
+    else fail('fix start <item> --run <doneAt> | fix diff <item> | fix push <item> --sha256 <hex> | fix reset <item> | fix block <item>')
     break
   case 'stub':
     if (sub !== 'open') fail('stub open <item> --run <doneAt> --source <url>')
@@ -1380,6 +1397,6 @@ switch (command) {
   }
   default:
     fail(
-      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen|stuck|needs <name> | needs-you [--item <k>] | ci release|rerun pr-<n> | merge auto|check | approve check pr-<n> | item archive-verdict <name> --run <doneAt> | fix start|diff|push|reset <item> | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
+      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen|stuck|needs <name> | needs-you [--item <k>] | ci release|rerun pr-<n> | merge auto|check | approve check pr-<n> | item archive-verdict <name> --run <doneAt> | fix start|diff|push|reset|block <item> | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
     )
 }

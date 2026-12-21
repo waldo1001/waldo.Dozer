@@ -62,7 +62,9 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    3. Check `verdict.md` against the last lines of `analysis.md` and `verification.md` yourself: `agree` only when both name the
       same verdict; otherwise record `DISPUTED`, whatever `verdict.md` says. Exception: a `verdict.md` that starts with `WAIT CI | released` or
       `WAIT CI | head moved while judging` has no analyst and verifier files (older ones in the folder do not count): record `WAIT CI`.
-      A `verdict.md` that starts with `FIXING |` or `WAIT CI | fixed` follows a fix attempt of the session (fix-flow.md): the analyst and the verifier agreed before it; record its first field (`FIXING`, `WAIT CI`).
+      A `verdict.md` that starts with `FIXING |` or `WAIT CI | fixed` follows a fix attempt of the session (fix-flow.md). It still gets the agreement check against `analysis.md` and `verification.md` of this run:
+      both must name the same verdict (`FIX`, `BREAKS ...` or the V1 and V2 of the issue); disagreement is `DISPUTED`, with a `question` need, whatever `verdict.md` says (a fix pushed on a disagreement is reported to waldo, not hidden).
+      When they agree, record its first field (`FIXING`, `WAIT CI`).
    4. `node scripts/github-watch.mjs ledger set <name> --verdict "<the first field of verdict.md>" --seen <the scan row's updatedAt>` (for `WAIT CI | fixed` and `FIXING` leave `--seen` out: `fix push` wrote it after its own comment); for a pull
       request judged `LAND` or `READY` add `--judged-head <the 40 character head from the line head: of its evidence.md>` (what `merge check` compares).
    5. Say what the item needs from waldo, one need per item (decision 2258): `node scripts/github-watch.mjs ledger needs <name> --kind <kind> --text "<one line, 1 to 200 characters>"`.

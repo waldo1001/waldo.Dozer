@@ -93,13 +93,16 @@ function parseList(value) {
   return value.filter((n) => typeof n === 'string' && ITEM_NAME_RE.test(n))
 }
 
-/** `fix` (slice 202b): `{ attempts: 0 to FIX_ATTEMPTS, startHead, pushedHead? }`; anything else is dropped. */
+/** `fix` (slice 202b): `{ attempts: 0 to FIX_ATTEMPTS, startHead, pushedHead?, blockedHead? }`; anything else is dropped. */
 function parseFix(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null
   if (!Number.isInteger(v.attempts) || v.attempts < 0 || v.attempts > FIX_ATTEMPTS) return null
   if (typeof v.startHead !== 'string' || !SHA_RE.test(v.startHead)) return null
-  if (v.pushedHead !== undefined && !(typeof v.pushedHead === 'string' && SHA_RE.test(v.pushedHead))) return null
-  return v.pushedHead === undefined ? { attempts: v.attempts, startHead: v.startHead } : { attempts: v.attempts, startHead: v.startHead, pushedHead: v.pushedHead }
+  for (const key of ['pushedHead', 'blockedHead']) if (v[key] !== undefined && !(typeof v[key] === 'string' && SHA_RE.test(v[key]))) return null
+  const out = { attempts: v.attempts, startHead: v.startHead }
+  if (v.pushedHead !== undefined) out.pushedHead = v.pushedHead
+  if (v.blockedHead !== undefined) out.blockedHead = v.blockedHead
+  return out
 }
 
 /** The keys of a ledger entry that came with slices 202a and 202b; a malformed value is dropped, the other keys stay as they are. */
@@ -675,13 +678,16 @@ const FIX_RUNS_KEPT = 20
 
 /**
  * Rule 3: the `fix` of the next attempt, or null when the attempts are used. `fix` is the ledger's `{ attempts, startHead, pushedHead? }` (or undefined), `head` the PR's head now.
- * A head that is neither `startHead` nor `pushedHead` means the author pushed: the count starts again at 1. The next attempt always starts from `head`.
+ * A head that is neither `startHead` nor `pushedHead` means the author pushed: the count (and a block) starts again at 1. A head the reviewer blocked (`blockedHead`) gets no attempt.
+ * The next attempt always starts from `head`.
  */
 export function nextAttempt(fix, head) {
   if (!fix) return { attempts: 1, startHead: head }
   const known = head === fix.startHead || (fix.pushedHead !== undefined && head === fix.pushedHead)
   if (!known) return { attempts: 1, startHead: head }
   if (fix.attempts >= FIX_ATTEMPTS) return null
+  // The fix reviewer blocked this head (`fix block`): no further attempt on it. A new head from the author starts again above.
+  if (fix.blockedHead === head) return null
   const next = { attempts: fix.attempts + 1, startHead: head }
   if (fix.pushedHead !== undefined) next.pushedHead = fix.pushedHead
   return next
@@ -718,7 +724,7 @@ function patchPathAllowed(path) {
 /**
  * Rule 4: why a patch may not be pushed, or null. `entries` are `{ path, oldMode, newMode, added, deleted }` of the staged diff (`parseDiffEntries`); `added` and `deleted`
  * are null for a binary file. Only src/, tests/, docs/user/ and CHANGELOG.md, only plain files (100644, no mode change), at most 5 files and 150 added plus deleted
- * lines under src/ (tests, guide and changelog lines do not count), and at least one file under tests/.
+ * lines under src/ (tests, guide and changelog files and lines do not count), and at least one file under tests/.
  */
 export function patchRefusal(entries) {
   if (entries.length === 0) return 'the patch is empty'
@@ -732,8 +738,10 @@ export function patchRefusal(entries) {
   }
   const binary = entries.find((e) => e.path.startsWith('src/') && (e.added === null || e.deleted === null))
   if (binary) return `${binary.path} is a binary file under src/`
-  if (entries.length > PATCH_FILES_MAX) return `the patch changes more than ${PATCH_FILES_MAX} files (${entries.length})`
-  const lines = entries.filter((e) => e.path.startsWith('src/')).reduce((n, e) => n + (e.added ?? 0) + (e.deleted ?? 0), 0)
+  // P6 (decision 2253): the 5 files and the 150 lines are those under src/; tests, guide and changelog do not count.
+  const src = entries.filter((e) => e.path.startsWith('src/'))
+  if (src.length > PATCH_FILES_MAX) return `the patch changes more than ${PATCH_FILES_MAX} files under src/ (${src.length})`
+  const lines = src.reduce((n, e) => n + (e.added ?? 0) + (e.deleted ?? 0), 0)
   if (lines > PATCH_SRC_LINES_MAX) return `the patch changes more than ${PATCH_SRC_LINES_MAX} lines under src/ (${lines})`
   if (!entries.some((e) => e.path.startsWith('tests/'))) return 'no test file under tests/ changes: a fix comes with a test'
   return null
@@ -816,7 +824,10 @@ export function fixPrRefusal(pr, entry, { trusted, approved }) {
   return null
 }
 
-/** Rule 1 for an issue: an open issue of a trusted author with an agreed `CONFIRMED`. */
+/**
+ * Rule 1 for an issue: an open issue of a trusted author whose ledger verdict is `CONFIRMED`. `CAUSE PROVEN` and `small fix: yes` (the verifier's line in verification.md)
+ * are not checked here: the helper cannot read them from the ledger, so they stay with the skill (fix-flow.md, "When").
+ */
 export function fixIssueRefusal(issue, entry, trusted) {
   const no = (code, reason) => ({ code, reason })
   if (issue.state !== 'OPEN') return no(13, `the issue is not open (${issue.state})`)
