@@ -20,6 +20,8 @@ export interface RemoteHostDeps {
   checkEveryMs?: number
   /** Slice 126a: the ceiling of one answer. Default `MAX_ANSWER_BYTES`; a test makes it small. */
   maxAnswerBytes?: number
+  /** How long a slow client gets to read its `bye` before the socket is cut. Default 2000; a test on a loaded machine needs longer. */
+  slowClientGraceMs?: number
   /** Slice 134: adds `originKey` to the summaries of `sessions:listOpen` and `session:summary`. A throw leaves the summary as is. */
   decorate?(summary: SessionSummary): SessionSummary
 }
@@ -144,7 +146,7 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
     const wasAttached = client.attached && !client.watch
     client.attached = false
     client.socket.end(encodeFrame({ t: 'bye', reason }))
-    const kill = setTimeout(() => drop(client), reason === 'slow client' ? 2000 : 500)
+    const kill = setTimeout(() => drop(client), reason === 'slow client' ? (deps.slowClientGraceMs ?? 2000) : 500)
     kill.unref()
     client.socket.once('close', () => clearTimeout(kill))
     if (wasAttached && !stopping) deps.onClients(attachedCount())
