@@ -1419,7 +1419,7 @@ stub `security` first on PATH. The command is `sh proof.sh` (writes `proof.txt`,
 | K | `auto`, `mcp__probe__touch` with `{}` (an in-process MCP server, `createSdkMcpServer`) | `true` | deny | one call with `autoModeUnchecked: true` |
 | L | `auto`, `Write` to `<scratch>/outside.txt` (outside the working folder) | `true` | deny | one call with `autoModeUnchecked: true`; the file does not exist |
 
-G to L were added in slice 201 (2026-12-21, SDK 0.3.353, CLI 2.1.353; the spec's session saw them on 0.3.349 / 2.1.349 first): what a "do not ask" grant of Dozer can never let through. A call covered by a settings `ask` rule or `AskUserQuestion` still reaches `canUseTool` without the flag, a `deny` rule and a recursive delete of the home never reach it, and an MCP tool and a `Write` outside the folder are flagged `autoModeUnchecked`.
+G to L were added in slice 201 (2026-12-21, SDK 0.3.353, CLI 2.1.353; the spec's session saw them on 0.3.349 / 2.1.349 first): where a "do not ask" grant of Dozer stops. G to J are what it can never let through: a call covered by a settings `ask` rule or `AskUserQuestion` still reaches `canUseTool` without the flag, and a `deny` rule and a recursive delete of the home never reach it. K and L are what it covers: an MCP tool and a `Write` outside the folder are flagged `autoModeUnchecked`, so the grant lets them through.
 
 So the option is safe to set whatever the start mode is, and a deny no longer fails the turn. `--mutate-b` (B without the option) makes the B checks fail and the probe exit 1.
 

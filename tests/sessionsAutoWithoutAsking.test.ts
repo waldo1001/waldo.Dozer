@@ -153,6 +153,40 @@ describe('Allow everything for this session (slice 201)', () => {
     expect(h.requests(h.id)).toHaveLength(2)
   })
 
+  it('T16: a card answered after leaving Auto through setPermissionMode refuses allow_everything, stays pending, and no grant is kept', async () => {
+    const h = await started()
+    const call = unchecked(h.run, 'Bash', { command: 'a' })
+    await flush()
+    const request = h.requests(h.id)[0]!
+    await h.manager.setPermissionMode(h.id, 'default')
+    await expect(h.manager.answer(h.id, request.id, { kind: 'allow_everything' })).rejects.toThrow('Allow everything is only offered on a Local model account in Auto.')
+    expect(permissionEvents(h, h.id, 'permission_resolved')).toBe(0)
+    await h.manager.answer(h.id, request.id, { kind: 'allow_once' })
+    await expect(call).resolves.toMatchObject({ behavior: 'allow' })
+    await h.manager.setPermissionMode(h.id, 'auto')
+    void unchecked(h.run, 'Bash', { command: 'b' })
+    await flush()
+    expect(h.requests(h.id)).toHaveLength(2)
+  })
+
+  it('T17: the same through a system/status frame', async () => {
+    const h = await started()
+    const call = unchecked(h.run, 'Bash', { command: 'a' })
+    await flush()
+    const request = h.requests(h.id)[0]!
+    h.run.emit({ type: 'system', subtype: 'status', permissionMode: 'plan', session_id: h.id } as never)
+    await flush()
+    await expect(h.manager.answer(h.id, request.id, { kind: 'allow_everything' })).rejects.toThrow('Allow everything is only offered on a Local model account in Auto.')
+    expect(permissionEvents(h, h.id, 'permission_resolved')).toBe(0)
+    await h.manager.answer(h.id, request.id, { kind: 'allow_once' })
+    await expect(call).resolves.toMatchObject({ behavior: 'allow' })
+    h.run.emit({ type: 'system', subtype: 'status', permissionMode: 'auto', session_id: h.id } as never)
+    await flush()
+    void unchecked(h.run, 'Bash', { command: 'b' })
+    await flush()
+    expect(h.requests(h.id)).toHaveLength(2)
+  })
+
   it('T12: the grant is per session: a second session of the same profile asks', async () => {
     const h = await started()
     void unchecked(h.run, 'Bash', { command: 'a' })
