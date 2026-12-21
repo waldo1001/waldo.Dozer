@@ -56,7 +56,8 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    2. `wait_for_session` until it ends (call again after 10 minutes, at most 6 times). It leaves in `.dozer-watch/items/<name>/`:
       `evidence.md`, `analysis.md` with the drafts, `verification.md`, and `verdict.md` (one line).
    3. Check `verdict.md` against the last lines of `analysis.md` and `verification.md` yourself: `agree` only when both name the
-      same verdict; otherwise record `DISPUTED`, whatever `verdict.md` says.
+      same verdict; otherwise record `DISPUTED`, whatever `verdict.md` says. Exception: a `verdict.md` that starts with `WAIT CI | released` or
+      `WAIT CI | head moved while judging` has no analyst and verifier files (older ones in the folder do not count): record `WAIT CI`.
    4. `node scripts/github-watch.mjs ledger set <name> --verdict "<the first field of verdict.md>" --seen <the scan row's updatedAt>`; for a pull
       request judged `LAND` or `READY` add `--judged-head <the 40 character head from the line head: of its evidence.md>` (what `merge check` compares).
    5. Say what the item needs from waldo, one need per item (decision 2258): `node scripts/github-watch.mjs ledger needs <name> --kind <kind> --text "<one line, 1 to 200 characters>"`.

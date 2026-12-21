@@ -229,6 +229,21 @@ describe('the GitHub watch skill commands', () => {
     expect(pr).toContain('the item session ends there without a verifier')
   })
 
+  it('a verdict.md of WAIT CI | released or WAIT CI | head moved while judging is recorded as WAIT CI, never DISPUTED (round 3)', () => {
+    const text = skill('SKILL.md')
+    const step = flat(text.slice(text.indexOf('3. Check `verdict.md`'), text.indexOf('4. `node scripts/github-watch.mjs ledger set')))
+    expect(step).toContain('otherwise record `DISPUTED`')
+    const exception = step.slice(step.indexOf('Exception:'))
+    expect(exception).toContain('`WAIT CI | released`')
+    expect(exception).toContain('`WAIT CI | head moved while judging`')
+    expect(exception).toContain('no analyst and verifier files')
+    expect(exception).toContain('older ones in the folder do not count')
+    expect(exception).toContain('record `WAIT CI`')
+    // both paths that write such a verdict.md are named, with the same words
+    expect(flat(text)).toContain('write verdict.md as `WAIT CI | released <run ids>`')
+    expect(flat(skill('pr-flow.md'))).toContain('`WAIT CI | head moved while judging`')
+  })
+
   it('a stub never overwrites or removes a need of another kind: spec only when nothing else, else the kind stays with "stub PR open"; a clear becomes spec while the stub PR is open (round 2)', () => {
     const text = skill('SKILL.md')
     const step4 = flat(text.slice(text.indexOf('4. **Open the stubs**'), text.indexOf('5. **Report.**')))
