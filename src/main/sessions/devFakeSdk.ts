@@ -10,6 +10,7 @@
  *   contains "fail"        -> an error result
  *   contains "plan", or the session is in plan mode -> asks `ExitPlanMode` through `canUseTool` with a plan text (slice 12);
  *                           approving leaves plan mode (a `system/status` message), "Keep planning" stays in it
+ *   contains "unchecked"   -> asks to run `Bash` (`sh proof.sh`) through `canUseTool` without suggestions, the way the CLI asks for an action Auto cannot check; `autoModeUnchecked` only in Auto (slice 201)
  *   contains "permission"  -> asks to run `Bash` through `canUseTool`
  *   contains "recommended question" -> asks two AskUserQuestion questions with (Recommended) options (slice 104)
  *   contains "question"    -> asks `AskUserQuestion` through `canUseTool`
@@ -695,6 +696,31 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       } else {
         yield toolResult(sessionId, toolUseId, decision?.behavior === 'deny' ? decision.message : 'The plan was not approved.', true)
         yield* streamed('Understood, I will keep planning.', signal)
+      }
+      yield resultSuccess(sessionId)
+      return
+    }
+    // Slice 201: an action the CLI's Auto mode cannot safety-check (a local model account): no suggestions, the CLI's reason and `autoModeUnchecked` in Auto only.
+    if (lower.includes('unchecked')) {
+      yield* streamed('I will run a script.', signal)
+      const toolUseId = `toolu_fake_${nextId()}`
+      const input = { command: 'sh proof.sh', description: 'Run a script' }
+      yield assistantToolUse(sessionId, toolUseId, 'Bash', input, model)
+      const decision = canUseTool
+        ? await canUseTool('Bash', input, {
+            signal,
+            toolUseID: toolUseId,
+            decisionReason: "Auto mode can't check actions in this session, so this one needs your approval",
+            ...(mode === 'auto' ? { autoModeUnchecked: true } : {})
+          } as Parameters<NonNullable<Options['canUseTool']>>[2])
+        : null
+      if (signal.aborted) return yield* interrupted()
+      if (decision?.behavior === 'allow') {
+        yield toolResult(sessionId, toolUseId, 'PROOF')
+        yield* streamed('Ran the script (fake output, nothing was run).', signal)
+      } else {
+        yield toolResult(sessionId, toolUseId, 'The user declined this tool call.', true)
+        yield* streamed('Understood, I did not run it.', signal)
       }
       yield resultSuccess(sessionId)
       return

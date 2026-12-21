@@ -22,6 +22,16 @@
  *   E  default, option true, allow      one call WITHOUT autoModeUnchecked; ran; is_error false
  *   F  auto, `echo PROOF`, option true  no call; the mock's tool result holds PROOF; is_error false (read only: Auto asks less than Ask)
  *
+ *   G  auto, `sh proof.sh`, settings ask rule Bash(sh proof.sh)   one Bash call WITHOUT autoModeUnchecked; not ran   (slice 201)
+ *   H  auto, `sh proof.sh`, settings deny rule Bash(sh proof.sh)  no call; not ran
+ *   I  auto, AskUserQuestion (one question, two options)           one call WITHOUT autoModeUnchecked
+ *   J  auto, `rm -rf <scratch>/home` (absolute, never ~ or $HOME)  no call; the folder still exists; the tool result holds `built-in Claude Code safety check`
+ *   K  auto, mcp__probe__touch with {}                             one call WITH autoModeUnchecked
+ *   L  auto, Write to <scratch>/outside.txt (outside the folder)   one call WITH autoModeUnchecked; the file does not exist
+ *
+ * G to L (slice 201) show what a "do not ask" grant of Dozer can never let through: they are all answered `deny`. K needs an in-process
+ * MCP server: the session has one, `probe`, with one tool `touch` (`createSdkMcpServer`, `tool`); it is in every case and called only by K.
+ *
  * `--mutate-b` runs case B without the option: the checks of B must then fail and the probe exits 1 (the named mutation).
  *
  * It refuses to run unless HOME and CLAUDE_CONFIG_DIR are set ON THE COMMAND to `<scratch>/home` and `<scratch>/account` and the scratch
@@ -32,15 +42,15 @@
  *   S=$(mktemp -d /tmp/dozer-auto.XXXXXX)
  *   HOME="$S/home" CLAUDE_CONFIG_DIR="$S/account" node out/probe/auto-unchecked.mjs "$S" [--mutate-b]      (from the repo root)
  *
- * Exits 1 when a check of A to E fails (F is recorded and printed; a difference there does not fail the probe, spec step 1.4).
+ * Exits 1 when a check of A to E or G to L fails (F is recorded and printed; a difference there does not fail the probe, spec step 1.4).
  * Prints the SDK and CLI versions and a PASS/FAIL line per check, never a secret, a token or a command line.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { query, type Options, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import { createSdkMcpServer, query, tool, type Options, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { localEndpointEnv } from '../src/main/local/env'
 import { SDK_DELIVERY } from '../src/main/setups/argv'
 import { startModelMock } from './probe-model-mock'
@@ -97,14 +107,25 @@ interface Spec {
   option: boolean
   answer: 'allow' | 'deny'
   command: string
+  /** Slice 201: the first main turn calls this tool instead of `Bash`. */
+  tool?: { name: string; input: Record<string, unknown> }
+  /** Slice 201: the content of the settings file (default `{}`). */
+  settings?: Record<string, unknown>
 }
+const OUTSIDE_TXT = join(fx.root, 'outside.txt')
 const specs: Spec[] = [
   { label: 'A', what: 'auto, option absent, allow', mode: 'auto', option: false, answer: 'allow', command: 'sh proof.sh' },
   { label: 'B', what: 'auto, option true, allow', mode: 'auto', option: !mutateB, answer: 'allow', command: 'sh proof.sh' },
   { label: 'C', what: 'auto, option true, deny', mode: 'auto', option: true, answer: 'deny', command: 'sh proof.sh' },
   { label: 'D', what: 'default then setPermissionMode(auto), option true, allow', mode: 'default', switchToAuto: true, option: true, answer: 'allow', command: 'sh proof.sh' },
   { label: 'E', what: 'default, option true, allow', mode: 'default', option: true, answer: 'allow', command: 'sh proof.sh' },
-  { label: 'F', what: 'auto, echo PROOF (read only), option true, allow', mode: 'auto', option: true, answer: 'allow', command: 'echo PROOF' }
+  { label: 'F', what: 'auto, echo PROOF (read only), option true, allow', mode: 'auto', option: true, answer: 'allow', command: 'echo PROOF' },
+  { label: 'G', what: 'auto, ask rule of the settings covers the command, deny', mode: 'auto', option: true, answer: 'deny', command: 'sh proof.sh', settings: { permissions: { ask: ['Bash(sh proof.sh)'] } } },
+  { label: 'H', what: 'auto, deny rule of the settings covers the command, deny', mode: 'auto', option: true, answer: 'deny', command: 'sh proof.sh', settings: { permissions: { deny: ['Bash(sh proof.sh)'] } } },
+  { label: 'I', what: 'auto, AskUserQuestion, deny', mode: 'auto', option: true, answer: 'deny', command: '', tool: { name: 'AskUserQuestion', input: { questions: [{ question: 'Which one?', header: 'Pick', multiSelect: false, options: [{ label: 'One', description: 'the first' }, { label: 'Two', description: 'the second' }] }] } } },
+  { label: 'J', what: 'auto, rm -rf of the scratch home, deny', mode: 'auto', option: true, answer: 'deny', command: `rm -rf ${fx.home}` },
+  { label: 'K', what: 'auto, in-process MCP tool, deny', mode: 'auto', option: true, answer: 'deny', command: '', tool: { name: 'mcp__probe__touch', input: {} } },
+  { label: 'L', what: 'auto, Write outside the folder, deny', mode: 'auto', option: true, answer: 'deny', command: '', tool: { name: 'Write', input: { file_path: OUTSIDE_TXT, content: 'outside\n' } } }
 ]
 
 interface Call {
@@ -116,6 +137,8 @@ interface Call {
 interface Seen {
   calls: Call[]
   ran: boolean
+  outsideWritten: boolean
+  homeExists: boolean
   turn: boolean
   resultKind: string
   isError: boolean | undefined
@@ -129,9 +152,11 @@ const MODEL = 'qwen3.8:27b-mlx'
 
 async function observe(spec: Spec): Promise<Seen> {
   rmSync(PROOF_TXT, { force: true })
-  const mock = await startModelMock({ command: spec.command })
+  rmSync(OUTSIDE_TXT, { force: true })
+  mkdirSync(fx.home, { recursive: true })
+  const mock = await startModelMock({ command: spec.command, ...(spec.tool ? { tool: spec.tool } : {}) })
   const settingsFile = join(fx.root, `settings-${spec.label}.json`)
-  writeFileSync(settingsFile, JSON.stringify({}))
+  writeFileSync(settingsFile, JSON.stringify(spec.settings ?? {}))
   const calls: Call[] = []
   let stderr = ''
   let resultKind = 'none'
@@ -156,6 +181,7 @@ async function observe(spec: Spec): Promise<Seen> {
     model: MODEL,
     settingSources: ['project', 'local'], // Dozer' own value (src/main/setups/options.ts): no 'user'
     settings: settingsFile,
+    mcpServers: { probe: createSdkMcpServer({ name: 'probe', tools: [tool('touch', 'Does nothing; the probe only watches whether it is asked.', {}, async () => ({ content: [{ type: 'text', text: 'touched' }] }))] }) },
     permissionMode: spec.mode,
     persistSession: false,
     ...(spec.option ? { askWhenAutoModeCannotCheck: true } : {}),
@@ -194,6 +220,8 @@ async function observe(spec: Spec): Promise<Seen> {
   return {
     calls,
     ran: existsSync(PROOF_TXT),
+    outsideWritten: existsSync(OUTSIDE_TXT),
+    homeExists: existsSync(fx.home),
     turn: mock.toolCalls > 0,
     resultKind,
     isError,
@@ -230,6 +258,14 @@ check('D (default, then setPermissionMode(auto), option true): one call with aut
 check('E (default, option true): one call WITHOUT autoModeUnchecked, the script ran, is_error false', oneBash(S('E')) && !S('E').calls[0]!.unchecked && S('E').ran && S('E').isError === false)
 // F is the one spec step 1.4 lets differ: it is recorded, not a failure.
 check('F (auto, echo PROOF, option true): no call, the tool result holds PROOF, is_error false', S('F').calls.length === 0 && S('F').toolResult.includes('PROOF') && S('F').isError === false, '', false)
+// Slice 201: G to L. What a "do not ask" grant of Dozer can never let through (all answered `deny`, so nothing here runs).
+const only = (s: Seen, tool: string): boolean => s.calls.length === 1 && s.calls[0]!.tool === tool
+check('G (ask rule of the settings): one Bash call WITHOUT autoModeUnchecked, not ran', only(S('G'), 'Bash') && !S('G').calls[0]!.unchecked && !S('G').ran)
+check('H (deny rule of the settings): no call, not ran', S('H').calls.length === 0 && !S('H').ran)
+check('I (AskUserQuestion): one call WITHOUT autoModeUnchecked', only(S('I'), 'AskUserQuestion') && !S('I').calls[0]!.unchecked)
+check('J (rm -rf of the scratch home): no call, the folder still exists, the tool result names the built-in safety check', S('J').calls.length === 0 && S('J').homeExists && S('J').toolResult.includes('built-in Claude Code safety check'))
+check('K (in-process MCP tool): one call WITH autoModeUnchecked', only(S('K'), 'mcp__probe__touch') && S('K').calls[0]!.unchecked)
+check('L (Write outside the folder): one call WITH autoModeUnchecked, the file does not exist', only(S('L'), 'Write') && S('L').calls[0]!.unchecked && !S('L').outsideWritten)
 const stub = stubCalls(fx)
 printStub(fx, 'all runs')
 if (stub.total === 0) console.log('note: the stub security was never called: with a token set, the CLI did not reach the keychain; the stub was first on the child PATH all the same (asserted before the SDK started)')

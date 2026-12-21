@@ -199,12 +199,14 @@ export interface Profile {
   browserMode?: BrowserMode
   /** Slice 186 (P8): false leaves the Dozer guide and the session link tools out of this profile's sessions. Absent = on. Set to false for a profile on a local model account. */
   dozerTools?: boolean
+  /** Slice 201: sessions of this Local model profile in Auto run what Auto cannot check without a card. Absent = off. */
+  autoWithoutAsking?: boolean
   createdAt: IsoDate
   deletedAt: IsoDate | null
 }
 
 export type NewProfile = Pick<Profile, 'name' | 'color' | 'icon'> &
-  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'browserMode' | 'dozerTools' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
+  Partial<Pick<Profile, 'shareFromId' | 'sharedItems' | 'defaultModel' | 'defaultPermissionMode' | 'telemetryEnabled' | 'accountId' | 'mcpServerNames' | 'chromeEnabled' | 'browserMode' | 'dozerTools' | 'autoWithoutAsking' | 'defaultCodexMode' | 'defaultEffort' | 'defaultCopilotMode'>>
 
 export interface AccountStatus {
   state: AuthState
@@ -531,6 +533,8 @@ export interface PermissionRequest {
   autoAllowed?: 'session' | 'account'
   /** Slice 111 (B4): the card offers "Always allow on <alwaysOn>"; the account label. Claude, mcp__ tools only. */
   alwaysOn?: string
+  /** Slice 201: the card offers "Allow everything for this session". Local model accounts in Auto only. */
+  offersEverything?: boolean
 }
 
 export type PermissionAnswer =
@@ -539,6 +543,8 @@ export type PermissionAnswer =
   | { kind: 'allow_session' }
   /** Slice 111: lasting grant of this mcp__ tool on the session's account (stored in profiles.json, never in a config dir). */
   | { kind: 'allow_always' }
+  /** Slice 201: every action Auto cannot check, for this session; kept by Dozer in memory. */
+  | { kind: 'allow_everything' }
   /** `skipped` (slice 59): declined because the user sent a message instead of answering a question. */
   | { kind: 'deny'; note?: string; skipped?: true }
   /** For AskUserQuestion: the tool input with the answers filled in. */
