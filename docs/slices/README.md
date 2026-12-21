@@ -203,6 +203,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [196 Go-public scan](196-go-public-scan.md) | nothing; beside 197 and 198; before go-live (2159); released (decisions 2202-2211) | one part: `scripts/public-check.mjs`, `scripts/lib/publicCheck.{mjs,d.mts}`, `tests/publicCheck{,Cli}.test.ts`, `tests/fakes/fakeGhPublic.mjs` |
 | queued | [197 Public README](197-public-readme.md) | nothing; beside 196 and 198; before go-live; released (decisions 2212-2218) | one part: `README.md`, `docs/DEVELOPMENT.md` (moved log), `docs/images/**`, `scripts/readme-screenshots.mjs`, `tests/readme.test.ts`; edits `scripts/lib/sliceQueue.mjs`, `tests/{sliceQueue,oldName,remoteInlineView}.test.ts`, `.claude/skills/dozer-slice/SKILL.md` |
 | queued | [198 Guide checked against the code](198-guide-checked-against-code.md) | nothing; beside 196 and 197; before go-live; released (decisions 2219-2222) | one part: `docs/user/**`, `CHANGELOG.md`, `tests/guideLinks.test.ts`; edits `tests/{userGuide,helpGuide}.test.ts` |
+| queued | [200 Claude Agent SDK 0.3.353](200-claude-sdk-0353.md) | 184, 186, 188 (done); released (decisions 2227-2234) | 200a edits `scripts/probe-local-compact.ts` and writes SDK-FACTS; then 200b (bump, `tests/argvSecrets.test.ts`, `setups/argv.ts` comment, changelog); see the frontmatter |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 

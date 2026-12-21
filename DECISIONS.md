@@ -2865,3 +2865,18 @@ waldo, 2026-12-17: "When there is an issue or PR - it needs to handle it." Since
 | 2224 | iFacto theme when public (amends 2210) | No OK from iFacto is needed before going public; the theme and its logo stay. | waldo's decision. | waldo, 2026-12-19 |
 | 2225 | A failed pick never passes CI (slice 191, review; amends 2183) | The real job of `CI`, `CI x64` and `CI Windows` always runs after `pick` (`if: ${{ !cancelled() }}`) and fails at once when `needs.pick.result` is not `success`; only an explicit `own` from `pick` sends it to our own runner, any other output goes to the hosted label. | A skipped required check counts as passed: an outage or used-up Linux minutes would let a PR merge untested. | waldo, 2026-12-19 |
 | 2226 | Probe P-1 before landing slice 191 (M1) | The three hosted runs of P-1 run on the branch before landing, while the repo is private; waldo agrees to the billed minutes (at most about $4.32). | Proves CI passes without the Mac Mini before the repo depends on it. | waldo, 2026-12-19 |
+
+## Claude Agent SDK 0.3.353 (slice 200; waldo, 2026-12-21)
+
+Spec `docs/slices/200-claude-sdk-0353.md`. P<n> is decision 2226 + n.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2227 | Number (slice 200, P1) | The SDK 0.3.353 spec is slice 200. 199 belongs to the Windows helper spec (#139, #143); the stub PR #144 is closed when the spec is on main. | The stub took 199 while an open PR already used it. | waldo, 2026-12-21 |
+| 2228 | Target (slice 200, P2) | Exactly 0.3.353. A newer version waits for the next bump. | Its CI run and release notes were already checked. | waldo, 2026-12-21 |
+| 2229 | Compaction formula (slice 200, P3) | When the formula of Local model accounts does not hold on CLI 2.1.353, 200a stops as blocked and waldo decides on the new values. | Nothing changes silently for these accounts. | waldo, 2026-12-21 |
+| 2230 | `x-api-key` (slice 200, P4) | Record what the CLI sends and change nothing. A local server must accept the token in the `Authorization` header. | Ollama does; nobody reported a server that needs the other header. | waldo, 2026-12-21 |
+| 2231 | Parts (slice 200, P5) | 200a reads and probes, 200b bumps and starts by itself once 200a has landed. | As slice 184: a surprise stops before the bump. | waldo, 2026-12-21 |
+| 2232 | Live check (slice 200, P6) | By waldo on a test copy, after landing and before the next release. | The dev loop does not wait, and no user gets an SDK nobody tried. | waldo, 2026-12-21 |
+| 2233 | Auto mode and recursive deletes (slice 200, P7) | Recorded in SDK-FACTS only, no guide line. | It rests on release notes and only touches people with an ask rule for deletes. | waldo, 2026-12-21 |
+| 2234 | Changelog (slice 200, P8) | The version line and two lines "Fixed in Claude Code": resumed sessions losing earlier conversation, and being signed out when a session stopped during a login renewal. | Users notice both fixes. | waldo, 2026-12-21 |
