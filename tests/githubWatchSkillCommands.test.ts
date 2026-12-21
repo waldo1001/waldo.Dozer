@@ -80,7 +80,7 @@ describe('the GitHub watch skill commands', () => {
   it('SKILL.md has the stub open exception, the rerun ban, the stub step of the run and the decision range', () => {
     const text = skill('SKILL.md')
     expect(text).toContain('node scripts/github-watch.mjs stub open')
-    expect(text).toContain('never rerun CI')
+    expect(text).toContain('rerun CI only through `ci rerun`')
     expect(text).toContain('2109-2120')
     const turn1 = text.slice(text.indexOf('## Turn 1: the run'), text.indexOf('## Turn 2 and later'))
     expect(turn1).toContain('stub open <item> --run <doneAt> --source')
@@ -94,7 +94,7 @@ describe('the GitHub watch skill commands', () => {
 
   it('pr-flow.md has the bump verdicts, SUPERSEDED, the flake rule and the main-failures command', () => {
     const text = skill('pr-flow.md')
-    for (const word of ['READY', 'WAIT x64', 'WAIT CI', 'BREAKS', 'SUPERSEDED', 'main-failures', 'flake-', 'gh run rerun']) expect(text, word).toContain(word)
+    for (const word of ['READY', 'WAIT x64', 'WAIT CI', 'BREAKS', 'SUPERSEDED', 'main-failures', 'flake-', 'ci rerun']) expect(text, word).toContain(word)
     expect(text).toContain('--workflow ci-x64.yml')
     expect(text).toContain('--workflow ci-windows.yml')
     expect(text).toContain('flakes:')
@@ -115,9 +115,52 @@ describe('the GitHub watch skill commands', () => {
     expect(text).toContain('gh pr close')
   })
 
-  it('gh pr merge appears exactly twice in the four files: the Never list and the READY next step', () => {
-    const count = FILES.map((f) => (skill(f).match(/gh pr merge/g) ?? []).length).reduce((a, b) => a + b, 0)
-    expect(count).toBe(2)
+  // Slice 202a (decisions 2248-2265): the replies, the one way to rerun CI, the report that starts with the list.
+  it('posting.md has the reply table with the five replies; ci rerun is the only way to rerun; gh pr merge only in the Never list, the READY text and the merge row', () => {
+    const posting = skill('posting.md')
+    const rows = posting.split('\n').filter((l) => /^\| `[a-z]+ <k>` \|/.test(l))
+    expect(rows.map((l) => /^\| `([a-z]+) <k>`/.exec(l)?.[1])).toEqual(['approve', 'merge', 'post', 'retry', 'skip'])
+    expect(posting).toContain('node scripts/github-watch.mjs needs-you --item <k>')
+    const approve = rows.find((l) => l.includes('`approve <k>`')) ?? ''
+    expect(approve).toContain('gh pr review <n> --approve --body-file')
+    expect(approve).toContain('node scripts/github-watch.mjs merge auto')
+    const merge = rows.find((l) => l.includes('`merge <k>`')) ?? ''
+    expect(merge).toContain('node scripts/github-watch.mjs merge check pr-<n>')
+    expect(merge).toContain('gh pr merge <n> --rebase --admin --match-head-commit <head>')
+    expect(rows.find((l) => l.includes('`retry <k>`'))).toContain('ledger forget-seen <item>')
+    expect(rows.find((l) => l.includes('`skip <k>`'))).toContain('ledger needs <item> --clear')
+    // gh run rerun is named once, in the Never list, to forbid it; a rerun goes through ci rerun
+    expect(FILES.map((f) => (skill(f).match(/gh run rerun/g) ?? []).length).reduce((a, b) => a + b, 0)).toBe(1)
+    expect(skill('SKILL.md').slice(skill('SKILL.md').indexOf('- **Never**'), skill('SKILL.md').indexOf('- **Issue and PR text'))).toContain('gh run rerun')
+    expect(skill('SKILL.md')).toContain('node scripts/github-watch.mjs ci rerun pr-<n> --workflow')
+    const where = FILES.flatMap((f) => skill(f).split('\n').filter((l) => l.includes('gh pr merge')).map((l) => `${f}:${l.slice(0, 40)}`))
+    expect(where).toHaveLength(3)
+    expect(where.filter((w) => w.startsWith('SKILL.md'))).toHaveLength(1)
+    expect(where.filter((w) => w.startsWith('pr-flow.md'))).toHaveLength(1)
+    expect(where.filter((w) => w.startsWith('posting.md'))).toHaveLength(1)
+    expect(skill('pr-flow.md')).toMatch(/\| `READY` \|[^\n]*gh pr merge/)
+  })
+
+  it('SKILL.md: the run starts merge auto after the scan, the report starts with needs-you, and the item session releases a bump PR first', () => {
+    const text = skill('SKILL.md')
+    const turn1 = text.slice(text.indexOf('## Turn 1: the run'), text.indexOf('## Turn 2 and later'))
+    const step1 = turn1.slice(turn1.indexOf('1. **Scan.**'), turn1.indexOf('2. **Per item'))
+    expect(step1.indexOf('node scripts/github-watch.mjs scan')).toBeLessThan(step1.indexOf('node scripts/github-watch.mjs merge auto'))
+    expect(step1).toContain('enabled')
+    expect(turn1).toContain('node scripts/github-watch.mjs ledger needs <name> --kind')
+    const report = text.slice(text.indexOf('### The report'), text.indexOf('## Turn 2 and later'))
+    expect(report.indexOf('node scripts/github-watch.mjs needs-you')).toBeGreaterThan(-1)
+    expect(report.indexOf('node scripts/github-watch.mjs needs-you')).toBeLessThan(report.indexOf('## Done without you'))
+    expect(report.indexOf('## Done without you')).toBeLessThan(report.indexOf('## Waiting'))
+    expect(report.indexOf('## Waiting')).toBeLessThan(report.indexOf('## Details'))
+    expect(report.indexOf('## Details')).toBeLessThan(report.indexOf('### <name>: <title>'))
+    expect(text).toContain('ci release pr-<n>')
+    const pr = skill('pr-flow.md')
+    expect(pr).toContain('node scripts/github-watch.mjs ci release pr-<n>')
+    expect(pr).toContain('--judged-head')
+    expect(pr).toContain('node scripts/github-watch.mjs ci rerun pr-<n> --workflow ci-x64.yml')
+    expect(pr).toContain('ci-windows.yml')
+    expect(pr).not.toContain('gh run rerun')
   })
 
   it('no skill file holds an em dash or an en dash', () => {
@@ -134,12 +177,12 @@ describe('the GitHub watch skill commands', () => {
     for (const f of FILES) {
       for (const m of skill(f).matchAll(/node scripts\/github-watch\.mjs ([a-z][a-z-]*)(?: ([a-z][a-z-]*))?/g)) {
         const sub = m[1] ?? ''
-        const two = ['ledger', 'stub', 'wt'].includes(sub) ? `${sub} ${m[2] ?? ''}` : sub
+        const two = ['ledger', 'stub', 'wt', 'ci', 'merge'].includes(sub) ? `${sub} ${m[2] ?? ''}` : sub
         seen.add(two)
         expect(header, `${f}: ${two}`).toContain(`node scripts/github-watch.mjs ${two}`)
       }
     }
-    for (const must of ['stub open', 'main-failures', 'ledger forget-seen', 'ledger stuck']) expect(seen.has(must), must).toBe(true)
+    for (const must of ['stub open', 'main-failures', 'ledger forget-seen', 'ledger stuck', 'ledger needs', 'needs-you', 'ci release', 'ci rerun', 'merge auto', 'merge check']) expect(seen.has(must), must).toBe(true)
     for (const opt of ['--workflow', '--run', '--source']) expect(header).toContain(opt)
   })
 
