@@ -204,6 +204,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [197 Public README](197-public-readme.md) | nothing; beside 196 and 198; before go-live; released (decisions 2212-2218) | one part: `README.md`, `docs/DEVELOPMENT.md` (moved log), `docs/images/**`, `scripts/readme-screenshots.mjs`, `tests/readme.test.ts`; edits `scripts/lib/sliceQueue.mjs`, `tests/{sliceQueue,oldName,remoteInlineView}.test.ts`, `.claude/skills/dozer-slice/SKILL.md` |
 | queued | [198 Guide checked against the code](198-guide-checked-against-code.md) | nothing; beside 196 and 197; before go-live; released (decisions 2219-2222) | one part: `docs/user/**`, `CHANGELOG.md`, `tests/guideLinks.test.ts`; edits `tests/{userGuide,helpGuide}.test.ts` |
 | queued | [200 Claude Agent SDK 0.3.353](200-claude-sdk-0353.md) | 184, 186, 188 (done); released (decisions 2227-2234) | 200a edits `scripts/probe-local-compact.ts` and writes SDK-FACTS; then 200b (bump, `tests/argvSecrets.test.ts`, `setups/argv.ts` comment, changelog); see the frontmatter |
+| queued | [201 Auto on a local model without a card each time](201-auto-local-without-asking.md) | 188 (done); never beside 200; released (decisions 2235-2245) | one part: `sessions/manager.ts`, `sessions/permissions.ts`, the profile store and form, `PermissionCard.tsx`, `scripts/probe-auto-unchecked.ts`; three guide pages; see the frontmatter |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 

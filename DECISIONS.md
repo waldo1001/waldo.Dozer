@@ -2880,3 +2880,21 @@ Spec `docs/slices/200-claude-sdk-0353.md`. P<n> is decision 2226 + n.
 | 2232 | Live check (slice 200, P6) | By waldo on a test copy, after landing and before the next release. | The dev loop does not wait, and no user gets an SDK nobody tried. | waldo, 2026-12-21 |
 | 2233 | Auto mode and recursive deletes (slice 200, P7) | Recorded in SDK-FACTS only, no guide line. | It rests on release notes and only touches people with an ask rule for deletes. | waldo, 2026-12-21 |
 | 2234 | Changelog (slice 200, P8) | The version line and two lines "Fixed in Claude Code": resumed sessions losing earlier conversation, and being signed out when a session stopped during a login renewal. | Users notice both fixes. | waldo, 2026-12-21 |
+
+## Auto on a local model without a card each time (slice 201; waldo, 2026-12-21)
+
+Spec `docs/slices/201-auto-local-without-asking.md`. P<n> is decision 2234 + n.
+
+| # | Decision | Chosen | Why | Date |
+|---|---|---|---|---|
+| 2235 | Two ways out of the cards (slice 201, P1; narrows 2127) | A button on the card for one session and a switch on the profile, off by default. | 12 cards on 20 Bash calls in one turn; the user decides per session or once per profile. | waldo, 2026-12-21 |
+| 2236 | Accounts (slice 201, P2) | Only Local model accounts; a Claude account whose check is unavailable keeps a card per action. | Locally the check never runs; elsewhere a passing outage must not switch the asking off. | waldo, 2026-12-21 |
+| 2237 | Scheduled runs (slice 201, P3; narrows 2128) | They follow the same rule: with the profile switch a run goes on without the user, with the button it is one click per run. | One rule for sessions and runs. | waldo, 2026-12-21 |
+| 2238 | No exceptions (slice 201, P4) | Writes to `.git` or `.claude` and outside the project folder are covered too. The CLI's own block on large deletes and the user's deny and ask rules still hold. | A script can write those files anyway; an exception would bring cards back for harmless compound commands. | waldo, 2026-12-21 |
+| 2239 | When the switch works (slice 201, P5) | At once, both ways, also in running sessions; an open card is still answered by the user. | Turning it off is the emergency brake. | waldo, 2026-12-21 |
+| 2240 | End of the session grant (slice 201, P6; differs from 1165) | Leaving Auto ends it, and back in Auto it asks again; else until Dozer quits. | A way back without an extra button. | waldo, 2026-12-21 |
+| 2241 | Nested sessions (slice 201, P7) | The session grant is not inherited; the profile switch applies. | One click should not cover sessions that did not exist yet. | waldo, 2026-12-21 |
+| 2242 | Waiting cards (slice 201, P8; extends 1262) | The button also allows the session's other waiting cards that Auto could not check; questions and cards of ask rules stay open. | One click for parallel calls. | waldo, 2026-12-21 |
+| 2243 | Visibility (slice 201, P9; as 1264) | An action let through shows only its normal tool line. | A line per action is noise. | waldo, 2026-12-21 |
+| 2244 | Texts and place (slice 201, P10) | Button `Allow everything for this session`; switch `Run without asking in Auto` with its hint, always under Default permission mode of a Local model profile; row `Auto without asking` on the profile screen. | The words say that it covers more than one action, and that the actions really run. | waldo, 2026-12-21 |
+| 2245 | Cut and changelog (slice 201, P11) | One part; one changelog line naming the button and the switch; guide pages Local model accounts, Profiles and Sessions. | Never a button on main that does nothing. | waldo, 2026-12-21 |
