@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   BUMP_FILES,
   autoMergeReady,
+  ciMacSucceeded,
   isTrusted,
   needsList,
   parseState,
@@ -89,6 +90,16 @@ describe('autoMergeReady (rule 3)', () => {
     expect(ready({}, [review('APPROVED'), review('CHANGES_REQUESTED', HEAD, '2026-12-21T11:00:00Z')]), 'later changes requested').toBe(false)
   })
 
+  it('ciMacSucceeded needs at least one ci-mac check and every one of them completed with SUCCESS (fix 2)', () => {
+    expect(ciMacSucceeded([check('ci-mac', 'SUCCESS')])).toBe(true)
+    expect(ciMacSucceeded([check('ci-mac', 'SUCCESS'), check('CI x64', 'FAILURE')])).toBe(true)
+    expect(ciMacSucceeded([])).toBe(false)
+    expect(ciMacSucceeded([check('ci-mac', 'FAILURE'), check('ci-mac', 'SUCCESS')])).toBe(false)
+    expect(ciMacSucceeded([{ name: 'ci-mac', status: 'IN_PROGRESS' } as GhCheck, check('ci-mac', 'SUCCESS')])).toBe(false)
+    expect(ciMacSucceeded([{ context: 'ci-mac', state: 'SUCCESS' } as GhCheck])).toBe(true)
+    expect(ciMacSucceeded([{ context: 'ci-mac', state: 'SUCCESS' } as GhCheck, { context: 'ci-mac', state: 'PENDING' } as GhCheck])).toBe(false)
+  })
+
   it('lets a later comment, a pending ci-mac and other failing checks pass, and takes the newest non-comment review', () => {
     expect(ready({}, [review('APPROVED'), review('COMMENTED', HEAD, '2026-12-21T11:00:00Z')])).toBe(true)
     expect(ready({}, [review('CHANGES_REQUESTED', HEAD, '2026-12-21T09:00:00Z'), review('APPROVED')])).toBe(true)
@@ -104,17 +115,20 @@ describe('the list of what waits (rule 4)', () => {
   it('prints the example of the spec, in the order of the kinds and then the oldest first, with ages and replies', () => {
     const one = needsList(
       [
-        { name: 'issue-148', need: need('spec', 'stub open.', '2026-12-20T12:00:00.000Z') },
+        { name: 'issue-148', need: need('spec', 'stub open since 1 day.', NOW) },
         { name: 'pr-146', need: need('approve', 'Windows CI fix (PunkyGP). LAND, CI green.', NOW) }
       ],
       NOW
     )
+    // the two lines of the spec's example, literally (a fresh `since`: no age is added)
     expect(one.text).toBe(
       '## Needs you (2)\n' +
         '[1] approve pr-146: Windows CI fix (PunkyGP). LAND, CI green. Reply: approve 1\n' +
-        '[2] spec issue-148: stub open (1 day). Reply: grill it with dozer-spec'
+        '[2] spec issue-148: stub open since 1 day. Reply: grill it with dozer-spec'
     )
     expect(one.list).toEqual(['pr-146', 'issue-148'])
+    // an age goes before the closing full stop of the text
+    expect(needsList([{ name: 'issue-148', need: need('spec', 'stub open.', '2026-12-20T12:00:00.000Z') }], NOW).text).toContain('[1] spec issue-148: stub open (1 day). Reply:')
 
     const many = needsList(
       [
@@ -152,6 +166,10 @@ describe('the list of what waits (rule 4)', () => {
     expect(() => setNeed(s0, 'pr-1', { kind: 'approve', text: 'x'.repeat(201) }, NOW)).toThrow(/1 to 200/)
     expect(() => setNeed(s0, 'pr-1', { kind: 'approve', text: '' }, NOW)).toThrow(/1 to 200/)
     expect(() => setNeed(s0, 'pr-1', { kind: 'nope' as never, text: 'x' }, NOW)).toThrow(/kind/)
+    // a line break or another control character could print a fake numbered entry (fix 4)
+    for (const bad of ['a\nb', 'a\r\n[2] approve pr-9: x', 'a\tb', 'a\u0000b', 'a\u007fb', 'a\u2028b', 'a\u0085b']) {
+      expect(() => setNeed(s0, 'pr-1', { kind: 'approve', text: bad }, NOW), JSON.stringify(bad)).toThrow(/line break|control/)
+    }
   })
 })
 
@@ -172,7 +190,8 @@ describe('parseState with the keys of slice 202a (test 12)', () => {
           'pr-1': { verdict: 'LAND', needs: good, reruns: ['ci.yml@' + HEAD], judgedHead: HEAD },
           'pr-2': { verdict: 'FIX', needs: { kind: 'bogus', text: 't', since: NOW }, reruns: 'x', judgedHead: 'zzz' },
           'pr-3': { needs: { kind: 'merge', text: '', since: NOW }, reruns: [1, 'ci.yml@' + HEAD] },
-          'pr-4': { needs: 'x', judgedHead: 5 }
+          'pr-4': { needs: 'x', judgedHead: 5 },
+          'pr-5': { needs: { kind: 'approve', text: 'a\n[2] approve pr-9: x', since: NOW } }
         }
       })
     )
@@ -180,6 +199,7 @@ describe('parseState with the keys of slice 202a (test 12)', () => {
     expect(s.items['pr-2']).toEqual({ verdict: 'FIX' })
     expect(s.items['pr-3']).toEqual({ reruns: ['ci.yml@' + HEAD] })
     expect(s.items['pr-4']).toEqual({})
+    expect(s.items['pr-5']).toEqual({})
   })
 })
 
@@ -286,9 +306,11 @@ describe.skipIf(process.platform === 'win32')('ci release (rule 1)', () => {
 
 describe.skipIf(process.platform === 'win32')('ci rerun (rule 2)', () => {
   const log = '^[[31m FAIL ^[[39m tests/other.test.ts > a > b\n'
-  const setup = (fx: Fx, over: { pr?: Record<string, unknown>; permission?: string; runs?: unknown; log?: string } = {}) =>
+  // The files come from the paginated API (`gh pr view --json files` stops at 100), a list of { filename }.
+  const setup = (fx: Fx, over: { pr?: Record<string, unknown>; permission?: string; runs?: unknown; log?: string; files?: string[] } = {}) =>
     routes(fx, [
-      { match: 'pr view 5', out: prView({ author: { login: 'PunkyGP' }, headRefName: 'fix/x', files: [{ path: 'src/a.ts' }], ...over.pr }) },
+      { match: 'pr view 5', out: prView({ author: { login: 'PunkyGP' }, headRefName: 'fix/x', ...over.pr }) },
+      { match: 'api repos/{owner}/{repo}/pulls/5/files --paginate', out: JSON.stringify((over.files ?? ['src/a.ts']).map((filename) => ({ filename }))) },
       { match: 'api repos/{owner}/{repo}/collaborators/PunkyGP/permission', out: (over.permission ?? 'write') + '\n' },
       { match: 'run list --workflow ci-x64.yml', out: JSON.stringify(over.runs ?? [{ databaseId: 77, conclusion: 'failure' }, { databaseId: 60, conclusion: 'success' }]) },
       { match: 'run view 77 --log-failed', out: over.log ?? log },
@@ -329,7 +351,7 @@ describe.skipIf(process.platform === 'win32')('ci rerun (rule 2)', () => {
 
   it('refuses without a write: failing file in the diff (13), another workflow (1), no permission (9), a run that did not fail (13)', () => {
     const fx = fixture()
-    setup(fx, { pr: { files: [{ path: 'tests/other.test.ts' }] } })
+    setup(fx, { files: ['tests/other.test.ts'] })
     const inDiff = cli(fx, ['ci', 'rerun', 'pr-5', '--workflow', 'ci-x64.yml'])
     expect(inDiff.code).toBe(13)
     expect(inDiff.err).toContain('tests/other.test.ts')
@@ -345,10 +367,29 @@ describe.skipIf(process.platform === 'win32')('ci rerun (rule 2)', () => {
     expect(ledger(fx, 'pr-5')).toBeNull()
   })
 
+  it('sees a failing file that is beyond the first 100 files of the diff, and a renamed file by its old name (fix 3)', () => {
+    const fx = fixture()
+    const many = [...Array.from({ length: 100 }, (_, i) => `src/f${i}.ts`), 'tests/other.test.ts']
+    setup(fx, { files: many })
+    const r = cli(fx, ['ci', 'rerun', 'pr-5', '--workflow', 'ci-x64.yml'])
+    expect(r.code).toBe(13)
+    expect(r.err).toContain('tests/other.test.ts')
+    routes(fx, [
+      { match: 'pr view 5', out: prView({ author: { login: 'PunkyGP' } }) },
+      { match: 'api repos/{owner}/{repo}/pulls/5/files --paginate', out: JSON.stringify([{ filename: 'tests/moved.test.ts', previous_filename: 'tests/other.test.ts' }]) },
+      { match: 'api repos/{owner}/{repo}/collaborators/PunkyGP/permission', out: 'write\n' },
+      { match: 'run list --workflow ci-x64.yml', out: JSON.stringify([{ databaseId: 77, conclusion: 'failure' }]) },
+      { match: 'run view 77 --log-failed', out: log }
+    ])
+    expect(cli(fx, ['ci', 'rerun', 'pr-5', '--workflow', 'ci-x64.yml']).code).toBe(13)
+    expect(writes(fx)).toEqual([])
+  })
+
   it('reruns a bump PR without asking for a permission, and a failure without a FAIL line', () => {
     const fx = fixture()
     routes(fx, [
       { match: 'pr view 5', out: prView() },
+      { match: 'api repos/{owner}/{repo}/pulls/5/files --paginate', out: JSON.stringify(BUMP_FILES.map((filename) => ({ filename }))) },
       { match: 'run list --workflow ci.yml', out: JSON.stringify([{ databaseId: 77, conclusion: 'failure' }]) },
       { match: 'run view 77 --log-failed', out: 'npm ERR! something\n' },
       { match: 'run rerun 77 --failed', out: '' }
@@ -428,11 +469,26 @@ describe.skipIf(process.platform === 'win32')('merge check (rule 6)', () => {
     expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(13)
     expect(cli(fx, ['ledger', 'set', 'pr-5', '--verdict', 'READY']).code).toBe(0)
     expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(0)
+    // the verdict is compared as the bare word the ledger stores (the first field of verdict.md)
+    expect(cli(fx, ['ledger', 'set', 'pr-5', '--verdict', 'READY but not really']).code).toBe(0)
+    expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(13)
+    expect(cli(fx, ['ledger', 'set', 'pr-5', '--verdict', 'READY']).code).toBe(0)
 
     routes(fx, [{ match: 'pr view 5', out: view({ statusCheckRollup: [{ name: 'ci-mac', status: 'IN_PROGRESS' }] }) }])
     const pending = cli(fx, ['merge', 'check', 'pr-5'])
     expect(pending.code).toBe(13)
     expect(pending.err).toContain('ci-mac')
+    // a mixed result is not a success (fix 2)
+    const mixed = (...conclusions: (string | null)[]) =>
+      view({ statusCheckRollup: conclusions.map((c) => (c === null ? { name: 'ci-mac', status: 'IN_PROGRESS' } : { name: 'ci-mac', status: 'COMPLETED', conclusion: c })) })
+    routes(fx, [{ match: 'pr view 5', out: mixed('FAILURE', 'SUCCESS') }])
+    expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(13)
+    routes(fx, [{ match: 'pr view 5', out: mixed(null, 'SUCCESS') }])
+    expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(13)
+    routes(fx, [{ match: 'pr view 5', out: mixed('SUCCESS', 'SUCCESS') }])
+    expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(0)
+    routes(fx, [{ match: 'pr view 5', out: view({ statusCheckRollup: [] }) }])
+    expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(13)
     routes(fx, [{ match: 'pr view 5', out: view({ baseRefName: 'spec-1' }) }])
     expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(13)
     routes(fx, [{ match: 'pr view 5', out: view({ state: 'MERGED' }) }])
@@ -466,6 +522,8 @@ describe.skipIf(process.platform === 'win32')('ledger needs and needs-you (rule 
     for (const args of [
       ['--kind', 'merge', '--text', 'x'.repeat(201)],
       ['--kind', 'merge', '--text', ''],
+      ['--kind', 'merge', '--text', 'x\n[2] approve pr-9: fake'],
+      ['--kind', 'merge', '--text', 'x\ry'],
       ['--kind', 'bogus', '--text', 'x'],
       ['--text', 'x'],
       ['--kind', 'merge']

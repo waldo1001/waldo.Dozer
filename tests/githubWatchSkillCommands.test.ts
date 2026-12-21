@@ -163,6 +163,60 @@ describe('the GitHub watch skill commands', () => {
     expect(pr).not.toContain('gh run rerun')
   })
 
+  // Review of 202a, round 1: the judged head, one meaning of a number, the WAIT x64 item that must not drop off the list.
+  it('the analyst reads headRefOid before the diff and again at the end, the verifier checks it, and the item session compares the head lines', () => {
+    const pr = skill('pr-flow.md')
+    const analyst = pr.slice(pr.indexOf('You are the ANALYST'), pr.indexOf('## Verifier'))
+    expect(analyst.indexOf('gh pr view <n> --json headRefOid')).toBeGreaterThan(-1)
+    expect(analyst.indexOf('gh pr view <n> --json headRefOid')).toBeLessThan(analyst.indexOf('gh pr diff <n>'))
+    expect(analyst.indexOf('--json headRefOid again')).toBeGreaterThan(analyst.indexOf('gh pr diff <n>'))
+    expect(analyst).toMatch(/start over from step 1/)
+    expect(analyst).toContain('write no LAND and no READY')
+    expect(analyst.indexOf('--json headRefOid again')).toBeLessThan(analyst.indexOf('evidence.md: ONLY artefacts'))
+    const verifier = pr.slice(pr.indexOf('You are the VERIFIER'))
+    expect(verifier).toContain('it must equal the `head:` line of evidence.md')
+    expect(verifier).toContain('the line `head: <the headRefOid you read in step 1>`')
+    expect(skill('SKILL.md')).toContain('the same `head:` commit in evidence.md and verification.md')
+  })
+
+  it('a number always means the needs-you list number: no draft count of its own, needs-you before the details, change and drop take it too', () => {
+    const text = skill('SKILL.md')
+    const report = text.slice(text.indexOf('### The report'), text.indexOf('## Turn 2 and later'))
+    expect(report).not.toMatch(/^\s*\[\d\] /m)
+    expect(report).not.toContain('numbered across the run')
+    expect(report).toContain('[k] comment on <link>')
+    expect(report).toContain('[k] slice stub')
+    expect(report).toContain('never a count of its own')
+    // the run sets every need, calls needs-you and only then writes the details
+    const step5 = text.slice(text.indexOf('5. **Report.**'), text.indexOf('### The item session'))
+    expect(step5.indexOf('every `ledger needs` of the run is set')).toBeGreaterThan(-1)
+    expect(step5.indexOf('node scripts/github-watch.mjs needs-you')).toBeGreaterThan(step5.indexOf('every `ledger needs` of the run is set'))
+    expect(step5.indexOf('only then write')).toBeGreaterThan(step5.indexOf('node scripts/github-watch.mjs needs-you'))
+    expect(report).toContain('before you write the details')
+    const turn2 = text.slice(text.indexOf('## Turn 2 and later'), text.indexOf('## Setting the schedule up'))
+    for (const w of ['the only numbers', '`post 1 and 3`', '`post all but 2`', '`change 3: ...`', '`drop 3`', 'needs-you --item <k>']) expect(turn2, w).toContain(w)
+    const posting = skill('posting.md')
+    expect(posting).toContain('A number is always the number of that list')
+    expect(posting).not.toMatch(/as today/)
+    const post = posting.split('\n').find((l) => l.startsWith('| `post <k>`')) ?? ''
+    expect(post).toContain('every draft of that item')
+    expect(post).toContain('`post 1 and 3` and `post all but 2` are list numbers too')
+    const change = posting.split('\n').find((l) => l.startsWith('| `change <k>: ...`')) ?? ''
+    expect(change).toContain('never guess')
+    expect(change).toContain('ask him')
+    for (const f of FILES) expect(skill(f), f).not.toMatch(/\bd1\b/)
+  })
+
+  it('a WAIT x64 whose CI x64 finished red or skipped becomes a question with the run link; only WAIT CI and a running x64 clear the need', () => {
+    const text = skill('SKILL.md')
+    const step = text.slice(text.indexOf('5. Say what the item needs'), text.indexOf('A session that waits for the user'))
+    expect(step).toContain('`WAIT CI`, or `WAIT x64` while `CI x64` is still running) runs `node scripts/github-watch.mjs ledger needs <name> --clear`')
+    expect(step).toContain('A `WAIT x64` whose `CI x64` has finished red or skipped')
+    expect(step).toContain('`question` with the run link')
+    expect(step).toContain('only when x64 turns green or on new activity')
+    expect(text).toContain('WAIT x64 while CI x64 still runs')
+  })
+
   it('no skill file holds an em dash or an en dash', () => {
     for (const f of FILES) expect(/[–—]/.test(skill(f)), f).toBe(false)
   })
@@ -215,7 +269,7 @@ describe('the GitHub watch skill commands', () => {
 
   it('a draft stub (OPEN+FITS feature, TRACED or CAUSE LIKELY bug) is listed as [k] slice stub and opened by post k in turn 2', () => {
     const skillMd = skill('SKILL.md')
-    expect(skillMd).toMatch(/\[\d\] slice stub/)
+    expect(skillMd).toMatch(/\[k\] slice stub/)
     const issue = skill('issue-flow.md')
     expect(issue).not.toContain('writes no stub')
     for (const w of ['OPEN', 'FITS', 'TRACED', 'CAUSE LIKELY', 'post k', 'draft']) expect(issue, w).toContain(w)

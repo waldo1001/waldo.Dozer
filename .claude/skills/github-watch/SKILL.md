@@ -62,7 +62,9 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    5. Say what the item needs from waldo, one need per item (decision 2258): `node scripts/github-watch.mjs ledger needs <name> --kind <kind> --text "<one line, 1 to 200 characters>"`.
       `LAND` of a collaborator PR is `approve`; `READY` is `merge`, the text naming the live probes of the PR body; `DISPUTED`, `STUCK` and
       `NEEDS DECISION` are `question`; a draft to post is `post`. When several fit, the first of `approve`, `merge`, `question`, `post` wins.
-      A verdict that needs nothing from waldo (for example `WAIT CI` or `WAIT x64`) runs `node scripts/github-watch.mjs ledger needs <name> --clear`.
+      A verdict that needs nothing from waldo (`WAIT CI`, or `WAIT x64` while `CI x64` is still running) runs `node scripts/github-watch.mjs ledger needs <name> --clear`.
+      A `WAIT x64` whose `CI x64` has finished red or skipped (its one rerun is used or was refused) does not leave the list: it is a `question` with the run link,
+      for example `CI x64 is red on pr-<n>: <run link>. Look at it, or rerun it on GitHub.`, because the scan brings the item back only when x64 turns green or on new activity.
       The text is a plain sentence ending in a full stop, for example `Windows CI fix (PunkyGP). LAND, CI green.` An opened stub is a `spec` need (step 4).
    A session that waits for the user (a card), is still busy after the 6 waits, or ended without a `verdict.md`: the item's
    verdict is `STUCK`, with what happened. Run `node scripts/github-watch.mjs ledger stuck <name> --seen <the scan row's updatedAt>` instead
@@ -96,7 +98,8 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    After each stub that opened, `node scripts/github-watch.mjs ledger needs <item> --kind spec --text "<title of the stub>, stub PR open."`: the
    `needs-you` list reads the stub's PR from the ledger `note` and drops the need when that PR is closed or merged.
    The watch never numbers or approves a spec itself beyond this: waldo grills every stub with `dozer-spec` (decision 119).
-5. **Report.** Write `.dozer-watch/report.md` (the list of what waits for waldo first, then the numbered drafts, see below), then
+5. **Report.** First every `ledger needs` of the run is set (step 2.5 and step 4), then run `node scripts/github-watch.mjs needs-you`, and only then write
+   `.dozer-watch/report.md` (the list of what waits for waldo first, then the details, whose drafts carry the numbers of that list, see below), then
    `node scripts/github-watch.mjs done --at <doneAt>`, then `report_run(news=true, "<one line: counts and the most important item>")`.
    A run that broke off before step 5 does not move the watermark: the next run picks the same items up again, and the ledger's
    `seenUpdatedAt` keeps finished ones from being done twice.
@@ -119,7 +122,7 @@ First, for a bump PR (bump: true): `node scripts/github-watch.mjs ci release pr-
    Verifier block of <flow>, filled in. Do not put your verdicts, analysis.md or the drafts into that prompt: it reads the item and
    evidence.md itself and writes verification.md. Wait for it.
 3. Compare analysis.md with verification.md. The verdict is V1 for an issue (CONFIRMED, TRACED, ...) and, for a pull request, LAND,
-   FIX, BLOCK or SUPERSEDED (a collaborator PR) or READY, WAIT x64, WAIT CI or BREAKS <fact or error> (a bump PR). Same V1 and V2 (and, for a PR, the same verdict) gives the final verdict; any difference is DISPUTED.
+   FIX, BLOCK or SUPERSEDED (a collaborator PR) or READY, WAIT x64, WAIT CI or BREAKS <fact or error> (a bump PR). Same V1 and V2 (and, for a PR, the same verdict and the same `head:` commit in evidence.md and verification.md) gives the final verdict; any difference is DISPUTED.
 4. Write .dozer-watch/items/<name>/verdict.md, one line: `<final verdict or DISPUTED> | analyst: <V1, V2[, verdict]> | verifier: <V1, V2[, verdict]>`.
    For an issue the first field is exactly the V1 word (for example CONFIRMED): a later PR review reads it from the ledger.
    A stub is yours to write (a stub.md in the item folder, per the flow) and never to open: the run's own session opens it.
@@ -132,19 +135,21 @@ stays independent without a second session in the sidebar. A `DISPUTED` item's d
 
 ### The report (last message of turn 1)
 
-It starts with everything that waits for waldo, old items too (decision 2258). Run `node scripts/github-watch.mjs needs-you` last, after every
-`ledger needs` of the run, and paste its output as the first section, unchanged: its numbers are the ones waldo answers with (`approve 1`,
-`merge 2`, posting.md). Then:
+It starts with everything that waits for waldo, old items too (decision 2258). Run `node scripts/github-watch.mjs needs-you` after every
+`ledger needs` of the run and before you write the details, and paste its output as the first section, unchanged: its numbers are the only numbers
+there are (`approve 1`, `merge 2`, `post 3`, `change 3: ...`, `drop 3`, posting.md). Then:
 
 ```
 ## Done without you
 - <one line per action of this run, with its link>: CI released (pr-<n>: run ids), CI rerun (pr-<n>: <workflow>), auto-merge on (<pr url>), stub opened (<pr url>); `failed` of `merge auto` too
 ## Waiting
-- <one line per item whose verdict is WAIT CI or WAIT x64: <name> <link>, what it waits for>
+- <one line per item whose verdict is WAIT CI, or WAIT x64 while CI x64 still runs: <name> <link>, what it waits for>
 ## Details
 ```
 
-A run that did nothing in a section leaves it out. Under `## Details` come the sections per item, in this shape, numbered across the run so waldo can say "post 1, 3":
+A run that did nothing in a section leaves it out. Under `## Details` come the sections per item, in this shape. A number in them is always the list number of the
+item (`[k]` below, filled in from the output of `needs-you`), never a count of its own: every item with a draft has a need, so it has a list number.
+Several drafts of one item carry the same `[k]`:
 
 ```
 ### <name>: <title>  (<link>)
@@ -153,11 +158,11 @@ V1 real problem: <verdict>  evidence: <one line>
 V2 right solution: <verdict>  evidence: <one line>
 Analyst vs verifier: agree | DISPUTED (<what differs>, from verdict.md)
 Drafts:
-  [1] comment on <link>          -> .dozer-watch/items/<name>/draft-1.md
-  [2] labels: bug                -> gh issue edit <n> --add-label bug
-  [3] review: approve | request changes -> draft-3.md
-  [4] comment, then close (SUPERSEDED)  -> draft-4.md, then gh pr close <n>
-  [5] slice stub "<title>"       -> .dozer-watch/items/<name>/stub.md (a draft stub, see issue-flow.md; opened by "post 5" in turn 2)
+  [k] comment on <link>          -> .dozer-watch/items/<name>/draft-1.md
+  [k] labels: bug                -> gh issue edit <n> --add-label bug
+  [k] review: approve | request changes -> draft-3.md
+  [k] comment, then close (SUPERSEDED)  -> draft-4.md, then gh pr close <n>
+  [k] slice stub "<title>"       -> .dozer-watch/items/<name>/stub.md (a draft stub, see issue-flow.md; opened by "post k" in turn 2)
 ```
 
 A stub opened in turn 1 (step 4) is not a numbered draft: it is already open by the time the report is written. A draft stub is, as `[k] slice stub`.
@@ -177,8 +182,8 @@ End with the totals and, for every `DISPUTED`, `STUCK` or `NEEDS DECISION` item,
 
 ## Turn 2 and later: waldo answers
 
-waldo replies in the run (`approve 1`, `merge 2`, `post 3`, `retry 4`, `skip 5`: the numbers of the `needs-you` list; or `post 1 and 3`, `post all but 2`, `change 1: ...`, `drop 4`
-for the drafts). Then follow [posting.md](posting.md): each
+waldo replies in the run with the numbers of the `needs-you` list, the only numbers there are (`approve 1`, `merge 2`, `post 3`, `post 1 and 3`, `post all but 2`,
+`retry 4`, `skip 5`, `change 3: ...`, `drop 3`). Resolve a number with `node scripts/github-watch.mjs needs-you --item <k>`. Then follow [posting.md](posting.md): each
 write raises a card, which is the gate. After posting, the ledger step of posting.md is not optional: it is what keeps our own
 comment from bringing the item back in the next run (decision 2019).
 
