@@ -746,13 +746,19 @@ function ciRelease(args) {
   process.stdout.write(JSON.stringify({ released }) + '\n')
 }
 
+/** Every file of the PR's diff, also past the first 100 (`gh pr view --json files` stops there), and the old name of a renamed one. */
+function changedFiles(number) {
+  const rows = parseJsonArrays(gh(['api', `repos/{owner}/{repo}/pulls/${number}/files`, '--paginate'], { maxBuffer: 64 * 1024 * 1024 }))
+  return [...new Set(rows.flatMap((r) => [r.filename, r.previous_filename]).filter((f) => typeof f === 'string'))]
+}
+
 /** Rule 2: rerun the failed jobs of the newest run of one workflow on the head, once per workflow and head, never when a failing test file is in the diff. */
 function ciRerun(args) {
   const number = prNumber(args[0], 'ci rerun')
   const workflow = option(args, '--workflow') ?? fail('ci rerun needs --workflow <ci.yml|ci-x64.yml>')
   if (!RERUN_WORKFLOWS.includes(workflow)) fail(`--workflow is one of ${RERUN_WORKFLOWS.join(', ')}: ${workflow}`)
   const name = `pr-${number}`
-  const pr = JSON.parse(gh(['pr', 'view', String(number), '--json', 'state,author,headRefOid,files']))
+  const pr = JSON.parse(gh(['pr', 'view', String(number), '--json', 'state,author,headRefOid']))
   const author = authorLogin(pr.author)
   if (author !== BUMP_BOT && !trustedAuthor(author)) fail(`${author || 'the author'} is not trusted (no write access)`, 9)
   if (pr.state !== 'OPEN') fail(`the PR is not open (${pr.state})`, 13)
@@ -764,7 +770,7 @@ function ciRerun(args) {
   if (!newest) fail(`no run of ${workflow} on ${head}`, 13)
   // A failed log can be large: lift the default buffer. Only a failed run that was not rerun yet needs it.
   const failed = newest.conclusion === 'failure' && !reruns.includes(key) ? parseFailedTests(gh(['run', 'view', String(newest.databaseId), '--log-failed'], { maxBuffer: 512 * 1024 * 1024 })) : []
-  const refusal = rerunRefusal({ conclusion: newest.conclusion, failed, files: (pr.files ?? []).map((f) => f.path), reruns, key })
+  const refusal = rerunRefusal({ conclusion: newest.conclusion, failed, files: changedFiles(number), reruns, key })
   if (refusal) fail(refusal, 13)
   // Written before the rerun: a second call never reruns the same head twice.
   updateState((s) => applyLedger(s, name, { reruns: [...(s.items[name]?.reruns ?? []), key].slice(-RERUNS_KEPT) }))
@@ -812,7 +818,8 @@ function mergeCheck(args) {
   const head = checkedHead(pr.headRefOid)
   if (!ciMacSucceeded(pr.statusCheckRollup ?? [])) fail(`ci-mac has not succeeded on ${head}`, 13)
   const entry = readState().items[`pr-${number}`] ?? {}
-  const verdict = String(entry.verdict ?? '').split(' ')[0]
+  // The ledger holds the bare word (the first field of verdict.md): anything longer is not a verdict this command trusts.
+  const verdict = entry.verdict
   if (verdict !== 'LAND' && verdict !== 'READY') fail(`the verdict is ${entry.verdict ?? 'none'}, not LAND or READY`, 13)
   if (entry.judgedHead !== head) fail(`the verdict was judged on ${entry.judgedHead ?? 'no commit'}, the head is ${head}`, 13)
   process.stdout.write(JSON.stringify({ head }) + '\n')

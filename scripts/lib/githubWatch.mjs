@@ -556,9 +556,10 @@ export function ciMacFailed(rollup) {
   return rollup.some((c) => isCheckNamed(c, 'ci-mac') && !isPending(c) && c.conclusion !== 'SUCCESS' && c.state !== 'SUCCESS')
 }
 
-/** Did `ci-mac` finish with SUCCESS? */
+/** Did `ci-mac` finish with SUCCESS? At least one such check, and every one of them (a rerun leaves the older result in the rollup too). */
 export function ciMacSucceeded(rollup) {
-  return rollup.some((c) => isCheckNamed(c, 'ci-mac') && ((c.status === 'COMPLETED' && c.conclusion === 'SUCCESS') || c.state === 'SUCCESS'))
+  const macs = rollup.filter((c) => isCheckNamed(c, 'ci-mac'))
+  return macs.length > 0 && macs.every((c) => (c.status === 'COMPLETED' && c.conclusion === 'SUCCESS') || c.state === 'SUCCESS')
 }
 
 /**
@@ -577,6 +578,9 @@ export function autoMergeReady(pr, reviews, self, trusted) {
 const NEED_KINDS = ['approve', 'merge', 'question', 'post', 'spec']
 const NEED_TEXT_MAX = 200
 
+// A line break or another control character in a text could print a fake numbered entry in the list (text of a PR or an issue reaches it).
+const NEED_TEXT_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
+
 function isNeed(v) {
   return (
     !!v &&
@@ -585,6 +589,7 @@ function isNeed(v) {
     typeof v.text === 'string' &&
     v.text.length >= 1 &&
     v.text.length <= NEED_TEXT_MAX &&
+    !NEED_TEXT_BAD.test(v.text) &&
     typeof v.since === 'string' &&
     !Number.isNaN(Date.parse(v.since))
   )
@@ -604,6 +609,7 @@ export function setNeed(state, name, need, now) {
   }
   if (!NEED_KINDS.includes(need.kind)) throw new Error(`kind is one of ${NEED_KINDS.join(', ')}: ${need.kind}`)
   if (typeof need.text !== 'string' || need.text.length < 1 || need.text.length > NEED_TEXT_MAX) throw new Error(`text is 1 to ${NEED_TEXT_MAX} characters`)
+  if (NEED_TEXT_BAD.test(need.text)) throw new Error('text holds a line break or another control character')
   const since = before.needs?.kind === need.kind ? before.needs.since : now
   return { ...state, items: { ...state.items, [name]: { ...before, needs: { kind: need.kind, text: need.text, since } } } }
 }
