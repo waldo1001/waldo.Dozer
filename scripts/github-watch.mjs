@@ -15,6 +15,12 @@
 //   node scripts/github-watch.mjs ledger stuck <pr-<n>|issue-<n>> --seen <iso>   verdict STUCK: the next scan returns the item once; stuck again, it waits for GitHub activity or forget-seen
 //   node scripts/github-watch.mjs main-failures --workflow <file.yml> [--limit <n>]   the failing tests of main's last finished push runs (default 20, max 50), as JSON; read-only
 //   node scripts/github-watch.mjs stub open <issue-<n>|pr-<n>|flake-<key>> --run <doneAt> --source <https://github.com/...>   opens the item's stub.md as a slice stub PR
+//   node scripts/github-watch.mjs ledger needs <name> --kind <approve|merge|question|post|spec> --text <1 to 200 characters> | --clear   what the item needs from waldo (slice 202a)
+//   node scripts/github-watch.mjs needs-you [--item <k>]   the markdown list of everything that waits for waldo; --item prints the item name of a number of the last list
+//   node scripts/github-watch.mjs ci release pr-<n>   the bump bot's PR (agents/*, only the four pin files): approve its CI runs that wait (`action_required`), as JSON
+//   node scripts/github-watch.mjs ci rerun pr-<n> --workflow <ci.yml|ci-x64.yml>   rerun the failed jobs of a failed run once per workflow and head, when no failing test file is in the diff
+//   node scripts/github-watch.mjs merge auto   turn on auto-merge (rebase, bound to the head) of every open PR of a trusted author that waldo approved on its head
+//   node scripts/github-watch.mjs merge check pr-<n>   prints the head when the PR was judged LAND or READY on it and ci-mac succeeded; else exit 13
 //   node scripts/github-watch.mjs wt add <name> [--no-install]   issue-<n> (main, to reproduce an issue), stub-<n> (a worktree for a spec file)
 //   node scripts/github-watch.mjs wt test <name> [-- <vitest args>]   contained, 127.0.0.1 only
 //   node scripts/github-watch.mjs wt typecheck <name>                 contained
@@ -23,7 +29,7 @@
 //   node scripts/github-watch.mjs wt list
 // Exit codes: 2 wrong place to run from, 3 a pull request (its code never runs here), 4 no sandbox on this platform,
 // 5 a folder of the watch is not what the helper made (a link, moved, or still being written), 6 the stub cap of the run is
-// reached, 7 the stub branch exists on origin. 8 a folder .claunes-watch (the name before the rename to Dozer) still holds checkouts
+// reached, 7 the stub branch exists on origin, 9 the author is not trusted (no write access), 13 a condition of the command does not hold (the message says which). 8 a folder .claunes-watch (the name before the rename to Dozer) still holds checkouts
 // under wt/, so it is not renamed to .dozer-watch; `wt list` and `wt rm` still work on it (slice 190e, rule 8, decision 2199).
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -34,8 +40,12 @@ import {
   FOLLOW_UP_END,
   HELPER_PATH,
   HELPER_STUB,
+  BUMP_BOT,
+  RERUNS_KEPT,
   SCAN_LIMIT,
   applyLedger,
+  autoMergeReady,
+  ciMacSucceeded,
   containedEnv,
   countStub,
   doneAtAllowed,
@@ -45,18 +55,24 @@ import {
   followUps,
   forgetSeen,
   isFolderTrusted,
+  isTrusted,
   isWorktreeCopy,
   markStuck,
+  needsList,
   parseFailedTests,
+  parseJsonArrays,
   parseItemName,
   parseState,
   parseStub,
   recheckNames,
+  releaseRefusal,
+  rerunRefusal,
   sandboxProfile,
   scanDoneAt,
   scanSince,
   selectItems,
   selectRechecks,
+  setNeed,
   stubSlug,
   stubsLeft
 } from './lib/githubWatch.mjs'
@@ -665,6 +681,179 @@ function stubOpen(args) {
   process.stdout.write(JSON.stringify({ slice: number, pr: url }) + '\n')
 }
 
+// --- Slice 202a: CI release and rerun, auto-merge, the list of what waits for waldo (decisions 2248-2265) ---
+
+const SHA_RE = /^[0-9a-f]{40}$/
+const LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/
+const NEED_KINDS = ['approve', 'merge', 'question', 'post', 'spec']
+const RERUN_WORKFLOWS = ['ci.yml', 'ci-x64.yml']
+
+function authorLogin(author) {
+  return author && typeof author.login === 'string' ? author.login : ''
+}
+
+/** The PR number of a `pr-<n>` argument; anything else (an issue, a stub, a bad name) is exit 1. */
+function prNumber(name, command) {
+  const parsed = itemArg(name ?? fail(`${command} needs a pr-<n> name`))
+  if (parsed.kind !== 'pr') fail(`${name}: ${command} takes a pr-<n> name`)
+  return parsed.number
+}
+
+function checkedHead(head) {
+  if (!SHA_RE.test(String(head))) fail(`the head of the PR is not a commit id: ${JSON.stringify(head)}`)
+  return head
+}
+
+/** Rule 5: the author's permission on this repo from GitHub (`admin`, `maintain`, `write` are trusted). A failed call, or a login that is no login, is not trusted. */
+function trustedAuthor(login, cache = new Map()) {
+  if (cache.has(login)) return cache.get(login)
+  let trusted = false
+  if (LOGIN_RE.test(login)) {
+    try {
+      trusted = isTrusted(ghOrThrow(['api', `repos/{owner}/{repo}/collaborators/${login}/permission`, '--jq', '.permission']).trim())
+    } catch {
+      trusted = false
+    }
+  }
+  cache.set(login, trusted)
+  return trusted
+}
+
+/** Rule 1: the bump bot's PR, approve the CI runs of its head that wait for approval (`action_required`). */
+function ciRelease(args) {
+  const number = prNumber(args[0], 'ci release')
+  const pr = JSON.parse(gh(['pr', 'view', String(number), '--json', 'state,author,isCrossRepository,headRefName,headRefOid,files']))
+  const refusal = releaseRefusal({
+    state: pr.state,
+    author: authorLogin(pr.author),
+    isCrossRepository: pr.isCrossRepository === true,
+    headRefName: pr.headRefName,
+    files: (pr.files ?? []).map((f) => f.path)
+  })
+  if (refusal) fail(refusal, 13)
+  const head = checkedHead(pr.headRefOid)
+  const listed = JSON.parse(gh(['api', `repos/{owner}/{repo}/actions/runs?head_sha=${head}&per_page=100`]))
+  const ids = (listed.workflow_runs ?? []).filter((r) => r.conclusion === 'action_required' && Number.isInteger(r.id)).map((r) => r.id)
+  const released = []
+  for (const id of ids) {
+    try {
+      ghOrThrow(['api', '-X', 'POST', `repos/{owner}/{repo}/actions/runs/${id}/approve`])
+    } catch (e) {
+      fail(`${e.message} (released so far: ${JSON.stringify(released)})`)
+    }
+    released.push(id)
+  }
+  process.stdout.write(JSON.stringify({ released }) + '\n')
+}
+
+/** Rule 2: rerun the failed jobs of the newest run of one workflow on the head, once per workflow and head, never when a failing test file is in the diff. */
+function ciRerun(args) {
+  const number = prNumber(args[0], 'ci rerun')
+  const workflow = option(args, '--workflow') ?? fail('ci rerun needs --workflow <ci.yml|ci-x64.yml>')
+  if (!RERUN_WORKFLOWS.includes(workflow)) fail(`--workflow is one of ${RERUN_WORKFLOWS.join(', ')}: ${workflow}`)
+  const name = `pr-${number}`
+  const pr = JSON.parse(gh(['pr', 'view', String(number), '--json', 'state,author,headRefOid,files']))
+  const author = authorLogin(pr.author)
+  if (author !== BUMP_BOT && !trustedAuthor(author)) fail(`${author || 'the author'} is not trusted (no write access)`, 9)
+  if (pr.state !== 'OPEN') fail(`the PR is not open (${pr.state})`, 13)
+  const head = checkedHead(pr.headRefOid)
+  const key = `${workflow}@${head}`
+  const reruns = readState().items[name]?.reruns ?? []
+  const runs = JSON.parse(gh(['run', 'list', '--workflow', workflow, '--commit', head, '--limit', '20', '--json', 'databaseId,conclusion']))
+  const newest = [...runs].filter((r) => Number.isInteger(r.databaseId)).sort((a, b) => b.databaseId - a.databaseId)[0]
+  if (!newest) fail(`no run of ${workflow} on ${head}`, 13)
+  // A failed log can be large: lift the default buffer. Only a failed run that was not rerun yet needs it.
+  const failed = newest.conclusion === 'failure' && !reruns.includes(key) ? parseFailedTests(gh(['run', 'view', String(newest.databaseId), '--log-failed'], { maxBuffer: 512 * 1024 * 1024 })) : []
+  const refusal = rerunRefusal({ conclusion: newest.conclusion, failed, files: (pr.files ?? []).map((f) => f.path), reruns, key })
+  if (refusal) fail(refusal, 13)
+  // Written before the rerun: a second call never reruns the same head twice.
+  updateState((s) => applyLedger(s, name, { reruns: [...(s.items[name]?.reruns ?? []), key].slice(-RERUNS_KEPT) }))
+  gh(['run', 'rerun', String(newest.databaseId), '--failed'])
+  process.stdout.write(JSON.stringify({ rerun: newest.databaseId }) + '\n')
+}
+
+/** Rule 3: auto-merge on, bound to the head, for every PR waldo approved on that head. */
+function mergeAuto() {
+  const self = gh(['api', 'user', '--jq', '.login']).trim()
+  const prs = JSON.parse(
+    gh(['pr', 'list', '--state', 'open', '--limit', '200', '--json', 'number,author,baseRefName,isDraft,isCrossRepository,reviewDecision,autoMergeRequest,headRefOid,statusCheckRollup'])
+  )
+  const enabled = []
+  const failed = []
+  const trust = new Map()
+  for (const row of prs) {
+    const author = authorLogin(row.author)
+    // The cheap checks first: no permission or review call for a PR that cannot be ready anyway.
+    if (author === self || row.isDraft || row.reviewDecision !== 'APPROVED' || row.autoMergeRequest) continue
+    try {
+      const reviews = parseJsonArrays(ghOrThrow(['api', `repos/{owner}/{repo}/pulls/${row.number}/reviews`, '--paginate'])).map((r) => ({
+        login: r.user?.login ?? '',
+        state: r.state,
+        commit_id: r.commit_id,
+        submitted_at: r.submitted_at
+      }))
+      const pr = { author, baseRefName: row.baseRefName, isDraft: row.isDraft, isCrossRepository: row.isCrossRepository, reviewDecision: row.reviewDecision, autoMergeRequest: row.autoMergeRequest, headRefOid: checkedHead(row.headRefOid), statusCheckRollup: row.statusCheckRollup ?? [] }
+      if (!autoMergeReady(pr, reviews, self, trustedAuthor(author, trust))) continue
+      ghOrThrow(['pr', 'merge', String(row.number), '--auto', '--rebase', '--match-head-commit', pr.headRefOid])
+      enabled.push(row.number)
+    } catch (e) {
+      failed.push({ pr: row.number, why: String(e.message).slice(0, 300) })
+    }
+  }
+  process.stdout.write(JSON.stringify({ enabled, failed }) + '\n')
+}
+
+/** Rule 6: the commit a "merge k" may land: judged LAND or READY on exactly this head, with ci-mac green on it. */
+function mergeCheck(args) {
+  const number = prNumber(args[0], 'merge check')
+  const pr = JSON.parse(gh(['pr', 'view', String(number), '--json', 'state,baseRefName,headRefOid,statusCheckRollup']))
+  if (pr.state !== 'OPEN') fail(`the PR is not open (${pr.state})`, 13)
+  if (pr.baseRefName !== 'main') fail(`the base is ${pr.baseRefName}, not main`, 13)
+  const head = checkedHead(pr.headRefOid)
+  if (!ciMacSucceeded(pr.statusCheckRollup ?? [])) fail(`ci-mac has not succeeded on ${head}`, 13)
+  const entry = readState().items[`pr-${number}`] ?? {}
+  const verdict = String(entry.verdict ?? '').split(' ')[0]
+  if (verdict !== 'LAND' && verdict !== 'READY') fail(`the verdict is ${entry.verdict ?? 'none'}, not LAND or READY`, 13)
+  if (entry.judgedHead !== head) fail(`the verdict was judged on ${entry.judgedHead ?? 'no commit'}, the head is ${head}`, 13)
+  process.stdout.write(JSON.stringify({ head }) + '\n')
+}
+
+/** Rule 4: every item with `needs`, read from GitHub: an item that is no longer open drops out (and its need is cleared); one that cannot be read stays. */
+function needsYou(args) {
+  const item = option(args, '--item')
+  if (item !== undefined) {
+    const name = /^[1-9][0-9]{0,3}$/.test(item) ? readState().list[Number(item) - 1] : undefined
+    if (!name) fail(`no item ${item} in the last list`, 13)
+    process.stdout.write(`${name}\n`)
+    return
+  }
+  const now = new Date().toISOString()
+  const rows = []
+  const dropped = []
+  for (const [name, entry] of Object.entries(readState().items)) {
+    if (!entry.needs) continue
+    // A spec item waits for its stub's PR, not for the issue itself.
+    const stub = entry.needs.kind === 'spec' ? /\/pull\/([1-9][0-9]{0,6})$/.exec(String(entry.note ?? '')) : null
+    const target = entry.needs.kind === 'spec' ? (stub ? { kind: 'pr', number: Number(stub[1]) } : null) : ['pr', 'issue'].includes(parseItemName(name).kind) ? parseItemName(name) : undefined
+    let unread = false
+    if (target === null) unread = true
+    else if (target !== undefined) {
+      try {
+        if (ghOrThrow([target.kind, 'view', String(target.number), '--json', 'state', '--jq', '.state']).trim() !== 'OPEN') {
+          dropped.push(name)
+          continue
+        }
+      } catch {
+        unread = true
+      }
+    }
+    rows.push({ name, need: entry.needs, unread })
+  }
+  const { text, list } = needsList(rows, now)
+  updateState((s) => ({ ...dropped.reduce((acc, n) => setNeed(acc, n, null, now), s), list }))
+  process.stdout.write(text + '\n')
+}
+
 const [command, sub, ...rest] = process.argv.slice(2)
 const all = process.argv.slice(3)
 
@@ -677,6 +866,19 @@ switch (command) {
     break
   case 'main-failures':
     mainFailures(process.argv.slice(3))
+    break
+  case 'ci':
+    if (sub === 'release') ciRelease(rest)
+    else if (sub === 'rerun') ciRerun(rest)
+    else fail('ci release pr-<n> | ci rerun pr-<n> --workflow <ci.yml|ci-x64.yml>')
+    break
+  case 'merge':
+    if (sub === 'auto') mergeAuto()
+    else if (sub === 'check') mergeCheck(rest)
+    else fail('merge auto | merge check pr-<n>')
+    break
+  case 'needs-you':
+    needsYou(process.argv.slice(3))
     break
   case 'stub':
     if (sub !== 'open') fail('stub open <item> --run <doneAt> --source <url>')
@@ -702,6 +904,9 @@ switch (command) {
       const note = option(rest, '--note')
       const slice = option(rest, '--slice')
       const loop = option(rest, '--loop')
+      const judgedHead = option(rest, '--judged-head')
+      if (judgedHead !== undefined && !SHA_RE.test(judgedHead)) fail(`--judged-head is not a 40 character commit id: ${judgedHead}`)
+      if (judgedHead !== undefined) patch.judgedHead = judgedHead
       if (slice !== undefined && !/^[1-9][0-9]{0,3}[a-z]?$/.test(slice)) fail(`--slice is not a slice number: ${slice}`)
       if (loop !== undefined && !FOLLOW_UP_END.includes(loop)) fail(`--loop is one of ${FOLLOW_UP_END.join(', ')}`)
       if (slice !== undefined) patch.slice = slice
@@ -720,7 +925,20 @@ switch (command) {
       const seen = isoArg(option(rest, '--seen'), '--seen') ?? fail('ledger stuck needs --seen <iso>')
       const next = updateState((st) => markStuck(st, name, seen))
       process.stdout.write(JSON.stringify(next.items[name]) + '\n')
-    } else fail('ledger get|set|forget-seen|stuck')
+    } else if (sub === 'needs') {
+      const now = new Date().toISOString()
+      if (rest.includes('--clear')) updateState((st) => setNeed(st, name, null, now))
+      else {
+        const kind = option(rest, '--kind') ?? fail(`ledger needs <name> needs --kind <${NEED_KINDS.join('|')}> and --text <text>, or --clear`)
+        const text = option(rest, '--text') ?? fail('ledger needs <name> needs --text <1 to 200 characters>')
+        try {
+          updateState((st) => setNeed(st, name, { kind, text }, now))
+        } catch (e) {
+          fail(e.message)
+        }
+      }
+      process.stdout.write(JSON.stringify(readState().items[name] ?? null) + '\n')
+    } else fail('ledger get|set|forget-seen|stuck|needs')
     break
   }
   case 'wt': {
@@ -747,6 +965,6 @@ switch (command) {
   }
   default:
     fail(
-      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen|stuck <name> | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
+      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen|stuck|needs <name> | needs-you [--item <k>] | ci release|rerun pr-<n> | merge auto|check | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
     )
 }

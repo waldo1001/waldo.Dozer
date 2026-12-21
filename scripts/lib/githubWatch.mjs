@@ -49,6 +49,8 @@ export function isFolderTrusted(claudeJsonText, paths) {
 }
 
 const NAME_RE = /^(pr|issue|stub)-([1-9][0-9]{0,6})$/
+const ITEM_NAME_RE = /^((pr|issue|stub)-[1-9][0-9]{0,6}|flake-[0-9a-f]{12})$/
+const SHA_RE = /^[0-9a-f]{40}$/
 const FLAKE_RE = /^flake-[0-9a-f]{12}$/
 
 /** `pr-12` (a ledger name only: PR code is never checked out), `issue-20`, `stub-20`. Throws on anything else. */
@@ -76,7 +78,7 @@ export function isWorktreeCopy(root) {
 }
 
 export function emptyState() {
-  return { version: 1, watermark: null, items: {}, stubRuns: {} }
+  return { version: 1, watermark: null, items: {}, stubRuns: {}, list: [] }
 }
 
 /** `stubRuns` is an object of run time (the scan's doneAt) to a count; anything else, and any entry that is not a count, is dropped. */
@@ -85,12 +87,34 @@ function parseStubRuns(value) {
   return Object.fromEntries(Object.entries(value).filter(([, n]) => Number.isInteger(n) && n > 0))
 }
 
+/** `list` (slice 202a) is the item names of the last `needs-you`, in the order of its numbers; anything that is not an array of item names is dropped. */
+function parseList(value) {
+  if (!Array.isArray(value)) return []
+  return value.filter((n) => typeof n === 'string' && ITEM_NAME_RE.test(n))
+}
+
+/** The keys of a ledger entry that came with slice 202a; a malformed value is dropped, the other keys stay as they are. */
+function parseEntry(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry
+  const { needs, reruns, judgedHead, ...rest } = entry
+  const out = { ...rest }
+  if (isNeed(needs)) out.needs = { kind: needs.kind, text: needs.text, since: needs.since }
+  const keptReruns = Array.isArray(reruns) ? reruns.filter((r) => typeof r === 'string') : []
+  if (keptReruns.length > 0) out.reruns = keptReruns
+  if (typeof judgedHead === 'string' && SHA_RE.test(judgedHead)) out.judgedHead = judgedHead
+  return out
+}
+
+function parseItems(items) {
+  return Object.fromEntries(Object.entries(items).map(([name, entry]) => [name, parseEntry(entry)]))
+}
+
 /** Parses the state file text; unreadable or foreign content gives an empty state rather than a crash. */
 export function parseState(text) {
   try {
     const s = JSON.parse(text)
     if (!s || typeof s !== 'object' || s.version !== 1 || typeof s.items !== 'object' || s.items === null) return emptyState()
-    return { version: 1, watermark: typeof s.watermark === 'string' ? s.watermark : null, items: s.items, stubRuns: parseStubRuns(s.stubRuns) }
+    return { version: 1, watermark: typeof s.watermark === 'string' ? s.watermark : null, items: parseItems(s.items), stubRuns: parseStubRuns(s.stubRuns), list: parseList(s.list) }
   } catch {
     return emptyState()
   }
@@ -125,7 +149,7 @@ export function doneAtAllowed(at, now) {
   return !Number.isNaN(t) && t <= now.getTime() + DONE_FUTURE_SLACK_MS
 }
 
-const LEDGER_KEYS = ['verdict', 'seenUpdatedAt', 'fixPr', 'slice', 'loop', 'note']
+const LEDGER_KEYS = ['verdict', 'seenUpdatedAt', 'fixPr', 'slice', 'loop', 'note', 'needs', 'reruns', 'judgedHead']
 
 /** Returns a new state with the patch merged into one item's ledger entry. Unknown keys are refused. */
 export function applyLedger(state, name, patch) {
@@ -487,4 +511,130 @@ export function markStuck(state, name, seen) {
   const { seenUpdatedAt: _gone, ...rest } = before
   const entry = before.verdict === 'STUCK' ? { ...rest, verdict: 'STUCK', seenUpdatedAt: seen } : { ...rest, verdict: 'STUCK' }
   return { ...state, items: { ...state.items, [name]: entry } }
+}
+
+// --- Slice 202a: CI release and rerun, auto-merge, the list of what waits for waldo (decisions 2248-2265) ---
+
+/** The files a bump of the agents touches (`scripts/bump-agents.mjs` PIN_FILES): `ci release` takes a PR with no other file. */
+export const BUMP_FILES = ['package.json', 'package-lock.json', 'src/main/codex/binary.ts', 'src/main/copilot/runtime.ts']
+
+/** Rule 5: a collaborator who may write. `read`, `triage` and every stranger are not trusted. */
+export function isTrusted(permission) {
+  return ['admin', 'maintain', 'write'].includes(permission)
+}
+
+/** Rule 1: why `ci release` may not release the runs of this PR, or null. `pr` is `gh pr view --json state,author,...` with the author's login and the file paths. */
+export function releaseRefusal(pr) {
+  if (pr.state !== 'OPEN') return `the PR is not open (${pr.state})`
+  if (pr.author !== BUMP_BOT) return `the author is ${pr.author}, not ${BUMP_BOT}`
+  if (pr.isCrossRepository) return 'the PR is cross-repository'
+  if (!String(pr.headRefName).startsWith('agents/')) return `the branch ${pr.headRefName} does not start with agents/`
+  if (pr.files.length === 0) return 'the PR changes no file'
+  const other = pr.files.filter((f) => !BUMP_FILES.includes(f))
+  if (other.length > 0) return `the PR changes ${other.join(', ')}, which a bump does not`
+  return null
+}
+
+/** Rule 2: why `ci rerun` may not rerun this run, or null. `key` is `<workflow>@<head>`; `failed` is `parseFailedTests` of the run's failed log. */
+export function rerunRefusal({ conclusion, failed, files, reruns, key }) {
+  if (reruns.includes(key)) return 'already rerun'
+  if (conclusion !== 'failure') return `the newest run did not fail (${conclusion || 'not finished'})`
+  const inDiff = failed.filter((f) => files.includes(f.file))
+  if (inDiff.length > 0) return `the failing test file ${[...new Set(inDiff.map((f) => f.file))].join(', ')} is in the PR's diff`
+  return null
+}
+
+/** The reruns of a ledger entry are kept to the 10 newest. */
+export const RERUNS_KEPT = 10
+
+function isCheckNamed(check, name) {
+  return check.name === name || check.context === name
+}
+
+/** Did a check named `ci-mac` finish with anything but SUCCESS? (A check still running or not there does not count: auto-merge waits for it.) */
+export function ciMacFailed(rollup) {
+  return rollup.some((c) => isCheckNamed(c, 'ci-mac') && !isPending(c) && c.conclusion !== 'SUCCESS' && c.state !== 'SUCCESS')
+}
+
+/** Did `ci-mac` finish with SUCCESS? */
+export function ciMacSucceeded(rollup) {
+  return rollup.some((c) => isCheckNamed(c, 'ci-mac') && ((c.status === 'COMPLETED' && c.conclusion === 'SUCCESS') || c.state === 'SUCCESS'))
+}
+
+/**
+ * Rule 3: may `merge auto` turn auto-merge on? `reviews` are `{ login, state, commit_id, submitted_at }`; `self` is the login the watch writes as; `trusted` is
+ * `isTrusted` of the author's permission. waldo's own newest review that is not a comment must be an approval of exactly `headRefOid`.
+ */
+export function autoMergeReady(pr, reviews, self, trusted) {
+  if (pr.author === self || !trusted || pr.isDraft || pr.isCrossRepository || pr.baseRefName !== 'main') return false
+  if (pr.reviewDecision !== 'APPROVED' || pr.autoMergeRequest) return false
+  if (ciMacFailed(pr.statusCheckRollup ?? [])) return false
+  const own = reviews.filter((r) => r.login === self && r.state !== 'COMMENTED' && r.state !== 'PENDING').sort((a, b) => Date.parse(a.submitted_at) - Date.parse(b.submitted_at))
+  const newest = own[own.length - 1]
+  return newest !== undefined && newest.state === 'APPROVED' && newest.commit_id === pr.headRefOid
+}
+
+const NEED_KINDS = ['approve', 'merge', 'question', 'post', 'spec']
+const NEED_TEXT_MAX = 200
+
+function isNeed(v) {
+  return (
+    !!v &&
+    typeof v === 'object' &&
+    NEED_KINDS.includes(v.kind) &&
+    typeof v.text === 'string' &&
+    v.text.length >= 1 &&
+    v.text.length <= NEED_TEXT_MAX &&
+    typeof v.since === 'string' &&
+    !Number.isNaN(Date.parse(v.since))
+  )
+}
+
+/**
+ * Rule 4: sets or (with `null`) clears what an item needs from waldo. `since` stays while the kind is the same, otherwise it is `now`.
+ * Throws on a kind that is not one of NEED_KINDS or a text that is not 1 to 200 characters.
+ */
+export function setNeed(state, name, need, now) {
+  parseItemName(name)
+  const before = state.items[name] ?? {}
+  if (need === null) {
+    if (!state.items[name]) return state
+    const { needs: _gone, ...rest } = before
+    return { ...state, items: { ...state.items, [name]: rest } }
+  }
+  if (!NEED_KINDS.includes(need.kind)) throw new Error(`kind is one of ${NEED_KINDS.join(', ')}: ${need.kind}`)
+  if (typeof need.text !== 'string' || need.text.length < 1 || need.text.length > NEED_TEXT_MAX) throw new Error(`text is 1 to ${NEED_TEXT_MAX} characters`)
+  const since = before.needs?.kind === need.kind ? before.needs.since : now
+  return { ...state, items: { ...state.items, [name]: { ...before, needs: { kind: need.kind, text: need.text, since } } } }
+}
+
+const REPLY = { approve: (k) => `approve ${k}`, merge: (k) => `merge ${k}`, post: (k) => `post ${k}`, spec: () => 'grill it with dozer-spec' }
+
+function ageText(since, now) {
+  const days = Math.floor((Date.parse(now) - Date.parse(since)) / 86_400_000)
+  return days >= 1 ? `${days} day${days === 1 ? '' : 's'}` : ''
+}
+
+/**
+ * Rule 4: the markdown of `needs-you` and the item name of each number. Sorted by kind (approve, merge, question, post, spec), then the oldest `since`.
+ * A line is `[k] <kind> <name>: <text>`, ` (<n> days)` from one day on (before a closing full stop of the text), ` (could not be read)` for an `unread` item,
+ * and ` Reply: <reply>` for the kinds that have one.
+ */
+export function needsList(rows, now) {
+  const sorted = [...rows].sort((a, b) => NEED_KINDS.indexOf(a.need.kind) - NEED_KINDS.indexOf(b.need.kind) || Date.parse(a.need.since) - Date.parse(b.need.since))
+  const lines = sorted.map((row, i) => {
+    const k = i + 1
+    const age = ageText(row.need.since, now)
+    const stop = row.need.text.endsWith('.')
+    const body = stop ? row.need.text.slice(0, -1) : row.need.text
+    const text = `${body}${age ? ` (${age})` : ''}${stop ? '.' : ''}${row.unread ? ' (could not be read)' : ''}`
+    const reply = REPLY[row.need.kind]
+    return `[${k}] ${row.need.kind} ${row.name}: ${text}${reply ? ` Reply: ${reply(k)}` : ''}`
+  })
+  return { text: [`## Needs you (${sorted.length})`, ...lines].join('\n'), list: sorted.map((r) => r.name) }
+}
+
+/** `[...][...]` (a paged `gh api --paginate` that did not merge its pages) read as one array. */
+export function parseJsonArrays(text) {
+  return JSON.parse(String(text).trim().replace(/\]\s*\[/g, ','))
 }
