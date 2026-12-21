@@ -2865,6 +2865,7 @@ waldo, 2026-12-17: "When there is an issue or PR - it needs to handle it." Since
 | 2224 | iFacto theme when public (amends 2210) | No OK from iFacto is needed before going public; the theme and its logo stay. | waldo's decision. | waldo, 2026-12-19 |
 | 2225 | A failed pick never passes CI (slice 191, review; amends 2183) | The real job of `CI`, `CI x64` and `CI Windows` always runs after `pick` (`if: ${{ !cancelled() }}`) and fails at once when `needs.pick.result` is not `success`; only an explicit `own` from `pick` sends it to our own runner, any other output goes to the hosted label. | A skipped required check counts as passed: an outage or used-up Linux minutes would let a PR merge untested. | waldo, 2026-12-19 |
 | 2226 | Probe P-1 before landing slice 191 (M1) | The three hosted runs of P-1 run on the branch before landing, while the repo is private; waldo agrees to the billed minutes (at most about $4.32). | Proves CI passes without the Mac Mini before the repo depends on it. | waldo, 2026-12-19 |
+| 2246 | The repo is public (supersedes 4) | waldo made the repo public on 2026-12-21, after the scan of slice 196 and with the approval rule for pull requests from forks on all outside contributors (slice 191, M3). | The go-live steps of slices 191 and 196. | waldo, 2026-12-21 |
 
 ## Claude Agent SDK 0.3.353 (slice 200; waldo, 2026-12-21)
 

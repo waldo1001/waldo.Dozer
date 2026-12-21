@@ -7,8 +7,8 @@ description: Ship a new waldo.Dozer version end to end - bump VERSION, push, wai
 
 GitHub builds every release (`.github/workflows/release.yml`): typecheck, tests, Developer ID signing, notarization, stapling,
 GitHub Release with zip + .sha256 (decision 81). Nothing is signed locally for a release. Invoking this skill is the user's
-go-ahead to push the version tag; if no version was named, confirm the version before tagging. The repo is private (decision 4):
-use `gh`, never anonymous `curl`.
+go-ahead to push the version tag; if no version was named, confirm the version before tagging. The repo is public (decision 2246);
+still use `gh`, never anonymous `curl`.
 
 **Hard rule: inside a Dozer session (`DOZER_SESSION=1`, until M5 also `CLAUNES_AGENTS_SESSION=1`) the release is cut and verified, and the deploy ends with the
 quit-and-open instruction. This skill never quits, restarts or kills the app.**

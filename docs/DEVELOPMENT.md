@@ -597,7 +597,7 @@ uncommitted changes to them and prints the commit (`Release X.Y.Z`) and tag (`vX
 three differ.
 
 **Deploy (slice 18b, decisions 81, 82).** `scripts/deploy.sh` installs the signed release into `/Applications/Dozer.app`
-(latest, `--version X.Y.Z`, a local `--zip`, or `--local`). It downloads with `gh` (the repo is private), checks the SHA-256, the
+(latest, `--version X.Y.Z`, a local `--zip`, or `--local`). It downloads with `gh`, checks the SHA-256, the
 Developer ID team (`92A2K3Q7NH`), `codesign` and Gatekeeper, stages the verified bundle under `builds/release-<version>/` and only
 then installs; the previous install goes to the Trash through Finder, and older `release-*` stages are pruned. It never kills a
 process and never overwrites a running bundle: when a copy runs from the target it exits 3 and tells you to quit (Cmd+Q) and rerun.
