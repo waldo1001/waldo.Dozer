@@ -78,16 +78,17 @@ who can act on a review. It gets one of these verdicts instead of LAND, FIX or B
 | Verdict | When | Report line "Your next step" |
 |---|---|---|
 | `READY` | V1 notes read, `CI` passes, the x64 rule below holds, no recorded fact is broken | `run the live probes <the PR body's list> on a test copy, then reply merge <k>: node scripts/github-watch.mjs merge check pr-<n> and the card gh pr merge <n> --rebase --admin --match-head-commit <head>` |
-| `WAIT x64` | a Codex bump whose `CI x64` check did not pass on the last commit (the bundle check was skipped or failed) | `look at the x64 run <link>: the watch already reran it once (ci rerun) or it was skipped; rerun it on GitHub if you think it is a flake` |
-| `WAIT CI` | a check is still `pending` | `nothing: the next run looks again` |
+| `WAIT x64` | a Codex bump whose `CI x64` check finished without passing on the last commit (the bundle check was skipped, or failed after the one rerun) | `look at the x64 run <link>: the watch already reran it once (ci rerun) or it was skipped; rerun it on GitHub if you think it is a flake` |
+| `WAIT CI` | a check is still `pending` or running (`CI x64` included), or `ci release` or `ci rerun` just started its runs | `nothing: the next run looks again` |
 | `BREAKS <fact>` | a recorded fact or decision is broken (as #73 and #74 were) | `grill the stub PR <url> with dozer-spec` |
 | `BREAKS <the failing test or error>` | the bump's own `CI` is red (typecheck, a test, the bundle check), or a non-Codex bump whose `CI x64` failure is not main's (decision 2122) | `grill the stub PR <url> with dozer-spec` |
 
 - **Codex bump x64 rule** (decision 2110): `CI x64` must be `pass` on the last commit (`gh pr checks <n> --json workflow,bucket`). The shared
   composite runs `Bundle check` only after `test` passes, so a red or skipped x64 means the Codex binary was never checked; the flake rule
-  of point 1 does not excuse it here. It is `WAIT x64` once `ci rerun` had its one try (below) or when the run was skipped; the link of the run for the
+  of point 1 does not excuse it here. It is `WAIT x64` once `ci rerun` had its one try (below) or when the run was skipped, and always only for a run that finished: a `CI x64` that is still running or pending is `WAIT CI`
+  (the scan brings a `WAIT x64` back only when x64 turns green, so a running one must not be taken for it). The link of the run for the
   report comes from `gh pr checks <n> --json workflow,link`. The watch itself never reruns more than that one time.
-- A red `CI` of a bump is never `WAIT CI` and never `READY`: it is `BREAKS` with the failing test or error as the reason (decision 2122), and
+- A red `CI` of a bump (one that `ci rerun` did not take, or after its one rerun) is never `WAIT CI` and never `READY`: it is `BREAKS` with the failing test or error as the reason (decision 2122), and
   it gets a turn-1 stub like any `BREAKS`. A failing `CI x64` of a Claude bump follows the flake rule of V2 point 1: main's failure does not
   change the verdict, any other is `BREAKS`. For a Codex bump a red or skipped `CI x64` is `WAIT x64` (decision 2110), never `BREAKS`.
 - `READY` with fact follow-ups (a line of `docs/SDK-FACTS.md` or `docs/CODEX-FACTS.md` that is now stale) and `BREAKS` both write
@@ -113,8 +114,8 @@ First, for a bump PR (bump: true): node scripts/github-watch.mjs ci release pr-<
    (docs/slices), or the description. Read the DECISIONS that apply and main's version of the files it changes.
 3. V1 and V2 per pr-flow.md.
 4. Read gh pr view <n> --json headRefOid again. It differs from the one of step 1 (a push came while you read): start over from step 1, once;
-   when it moved a second time write no LAND and no READY, only the verdict WAIT CI with the line `head moved while judging`: the push is new
-   activity, so the next scan brings the PR back. Otherwise write .dozer-watch/items/pr-<n>/evidence.md: ONLY artefacts (files and lines read, decisions,
+   when it moved a second time write no LAND and no READY: write verdict.md as `WAIT CI | head moved while judging` and the item session ends there without a
+   verifier, as the `ci release` path does. The push is new activity, so the next scan brings the PR back. Otherwise write .dozer-watch/items/pr-<n>/evidence.md: ONLY artefacts (files and lines read, decisions,
    CI state with run links, the diff hunks that matter, every command with its exit code) and the line `head: <40 hex characters>`, the commit of
    step 1 that you judged (the run passes it as --judged-head). No verdicts.
 5. Write .dozer-watch/items/pr-<n>/analysis.md: V1 and V2 verdicts with reasons and the verdict (LAND, FIX, BLOCK or SUPERSEDED;

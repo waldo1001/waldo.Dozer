@@ -62,10 +62,12 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    5. Say what the item needs from waldo, one need per item (decision 2258): `node scripts/github-watch.mjs ledger needs <name> --kind <kind> --text "<one line, 1 to 200 characters>"`.
       `LAND` of a collaborator PR is `approve`; `READY` is `merge`, the text naming the live probes of the PR body; `DISPUTED`, `STUCK` and
       `NEEDS DECISION` are `question`; a draft to post is `post`. When several fit, the first of `approve`, `merge`, `question`, `post` wins.
-      A verdict that needs nothing from waldo (`WAIT CI`, or `WAIT x64` while `CI x64` is still running) runs `node scripts/github-watch.mjs ledger needs <name> --clear`.
-      A `WAIT x64` whose `CI x64` has finished red or skipped (its one rerun is used or was refused) does not leave the list: it is a `question` with the run link,
+      A verdict that needs nothing from waldo, `WAIT CI` (a check of `CI` or `CI x64` is still pending or running), clears the need: `node scripts/github-watch.mjs ledger needs <name> --clear`.
+      But a clear is a `spec` need instead when the item's ledger entry (`node scripts/github-watch.mjs ledger get <name>`) has a `slice` and a `note` (its stub PR): one open stub
+      must not make the item vanish from the list, and `needs-you` drops that need by itself once the stub PR is closed.
+      A `WAIT x64` means `CI x64` finished red or skipped (its one rerun is used or was refused) and is always a `question` with the run link,
       for example `CI x64 is red on pr-<n>: <run link>. Look at it, or rerun it on GitHub.`, because the scan brings the item back only when x64 turns green or on new activity.
-      The text is a plain sentence ending in a full stop, for example `Windows CI fix (PunkyGP). LAND, CI green.` An opened stub is a `spec` need (step 4).
+      The text is a plain sentence ending in a full stop, for example `Windows CI fix (PunkyGP). LAND, CI green.` A stub is a `spec` need only when nothing else is needed (step 4).
    A session that waits for the user (a card), is still busy after the 6 waits, or ended without a `verdict.md`: the item's
    verdict is `STUCK`, with what happened. Run `node scripts/github-watch.mjs ledger stuck <name> --seen <the scan row's updatedAt>` instead
    of `ledger set`, leave its session open for waldo, and go on. The next run retries the item once (reason `retry`); a second `STUCK` waits
@@ -95,8 +97,10 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    - Exit 7 (the branch `docs/slice-stub-<item>` is already on origin): the item is `STUCK` with the message; go on with the next.
    - Exit 1 (for example `stub has frontmatter; the spec session adds it`, or a first line that is not `# Slice NN: <title>`) or
      exit 5: the item is `STUCK` with the message, in the report; the stub is not retried in this run.
-   After each stub that opened, `node scripts/github-watch.mjs ledger needs <item> --kind spec --text "<title of the stub>, stub PR open."`: the
-   `needs-you` list reads the stub's PR from the ledger `note` and drops the need when that PR is closed or merged.
+   After each stub that opened or is already open (`already: true`, or an older open stub PR of an item that is judged again), set the need by what the item has already,
+   because an item holds one need: `node scripts/github-watch.mjs ledger needs <item> --kind spec --text "<title of the stub>, stub PR open."` only when the item has no `approve`,
+   `merge`, `question` or `post` need. Otherwise keep that kind and add `Stub PR open.` to its text (read it with `ledger get <item>`; the same kind keeps its `since`; the text stays one line
+   of at most 200 characters, shorten the old part). The `needs-you` list reads the stub's PR from the ledger `note` for a `spec` need and drops it when that PR is closed or merged.
    The watch never numbers or approves a spec itself beyond this: waldo grills every stub with `dozer-spec` (decision 119).
 5. **Report.** First every `ledger needs` of the run is set (step 2.5 and step 4), then run `node scripts/github-watch.mjs needs-you`, and only then write
    `.dozer-watch/report.md` (the list of what waits for waldo first, then the details, whose drafts carry the numbers of that list, see below), then
@@ -143,7 +147,7 @@ there are (`approve 1`, `merge 2`, `post 3`, `change 3: ...`, `drop 3`, posting.
 ## Done without you
 - <one line per action of this run, with its link>: CI released (pr-<n>: run ids), CI rerun (pr-<n>: <workflow>), auto-merge on (<pr url>), stub opened (<pr url>); `failed` of `merge auto` too
 ## Waiting
-- <one line per item whose verdict is WAIT CI, or WAIT x64 while CI x64 still runs: <name> <link>, what it waits for>
+- <one line per item whose verdict is WAIT CI: <name> <link>, what it waits for>
 ## Details
 ```
 

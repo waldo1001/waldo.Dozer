@@ -10,6 +10,9 @@ const FILES = ['SKILL.md', 'issue-flow.md', 'pr-flow.md', 'posting.md']
 const skill = (name: string): string => readFileSync(resolve(ROOT, '.claude/skills/github-watch', name), 'utf8')
 const allow: string[] = JSON.parse(readFileSync(resolve(ROOT, '.claude/settings.json'), 'utf8')).permissions.allow
 
+/** A text on one line, so a phrase that the file wraps still matches. */
+const flat = (text: string): string => text.replace(/\s+/g, ' ')
+
 /** The inline code spans of a markdown text (one line each). */
 function spans(text: string): string[] {
   return [...text.matchAll(/`([^`\n]+)`/g)].map((m) => m[1] ?? '')
@@ -207,14 +210,45 @@ describe('the GitHub watch skill commands', () => {
     for (const f of FILES) expect(skill(f), f).not.toMatch(/\bd1\b/)
   })
 
-  it('a WAIT x64 whose CI x64 finished red or skipped becomes a question with the run link; only WAIT CI and a running x64 clear the need', () => {
+  it('a running CI x64 is WAIT CI and clears; WAIT x64 means finished red or skipped and always sets a question with the run link (round 2)', () => {
     const text = skill('SKILL.md')
-    const step = text.slice(text.indexOf('5. Say what the item needs'), text.indexOf('A session that waits for the user'))
-    expect(step).toContain('`WAIT CI`, or `WAIT x64` while `CI x64` is still running) runs `node scripts/github-watch.mjs ledger needs <name> --clear`')
-    expect(step).toContain('A `WAIT x64` whose `CI x64` has finished red or skipped')
-    expect(step).toContain('`question` with the run link')
+    const step = flat(text.slice(text.indexOf('5. Say what the item needs'), text.indexOf('A session that waits for the user')))
+    expect(step).toContain('`WAIT CI` (a check of `CI` or `CI x64` is still pending or running)')
+    expect(step).toContain('A `WAIT x64` means `CI x64` finished red or skipped')
+    expect(step).toContain('always a `question` with the run link')
     expect(step).toContain('only when x64 turns green or on new activity')
-    expect(text).toContain('WAIT x64 while CI x64 still runs')
+    expect(step).not.toMatch(/still running\)? runs/)
+    expect(text).not.toMatch(/WAIT x64 while/)
+    expect(text).toContain('- <one line per item whose verdict is WAIT CI: <name> <link>, what it waits for>')
+    const pr = flat(skill('pr-flow.md'))
+    const table = skill('pr-flow.md').split('\n').filter((l) => l.startsWith('| `WAIT'))
+    expect(table.find((l) => l.startsWith('| `WAIT x64`'))).toContain('finished without passing')
+    expect(table.find((l) => l.startsWith('| `WAIT CI`'))).toContain('`CI x64` included')
+    expect(pr).toContain('a `CI x64` that is still running or pending is `WAIT CI`')
+    expect(pr).toContain('`WAIT CI | head moved while judging`')
+    expect(pr).toContain('the item session ends there without a verifier')
+  })
+
+  it('a stub never overwrites or removes a need of another kind: spec only when nothing else, else the kind stays with "stub PR open"; a clear becomes spec while the stub PR is open (round 2)', () => {
+    const text = skill('SKILL.md')
+    const step4 = flat(text.slice(text.indexOf('4. **Open the stubs**'), text.indexOf('5. **Report.**')))
+    expect(step4).toContain('After each stub that opened or is already open')
+    expect(step4).toContain('only when the item has no `approve`, `merge`, `question` or `post` need')
+    expect(step4).toContain('keep that kind and add `Stub PR open.` to its text')
+    expect(step4).toContain('`ledger get <item>`')
+    const step = flat(text.slice(text.indexOf('5. Say what the item needs'), text.indexOf('A session that waits for the user')))
+    expect(step).toContain('a clear is a `spec` need instead')
+    expect(step).toContain('a `slice` and a `note` (its stub PR)')
+    const posting = skill('posting.md')
+    const after = flat(posting.slice(posting.indexOf('After `approve`, `merge` and `post`'), posting.indexOf('## Text format')))
+    expect(after).toContain('stub PR is still open')
+    expect(after).toContain('including one that `post <k>` just opened')
+    expect(after).toContain('--kind spec')
+    expect(after).toContain('otherwise `node scripts/github-watch.mjs ledger needs <item> --clear`')
+    const rows = posting.split('\n')
+    expect(rows.find((l) => l.startsWith('| `skip <k>`'))).toContain('ledger needs <item> --clear')
+    // retry keeps the need: the next run judges the item again and sets it anew
+    expect(rows.find((l) => l.startsWith('| `retry <k>`'))).not.toContain('--clear')
   })
 
   it('no skill file holds an em dash or an en dash', () => {
