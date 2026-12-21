@@ -51,6 +51,12 @@ describe('nextAttempt (test 13)', () => {
     // `fix reset` sets attempts to 0: the next one is 1 again
     expect(nextAttempt({ attempts: 0, startHead: HEAD }, HEAD)).toEqual({ attempts: 1, startHead: HEAD })
   })
+
+  it('refuses another attempt on the head the reviewer blocked; a new head from the author clears it (rule 5.5)', () => {
+    expect(nextAttempt({ attempts: 1, startHead: HEAD, blockedHead: HEAD }, HEAD)).toBeNull()
+    expect(nextAttempt({ attempts: 1, startHead: HEAD, pushedHead: OTHER, blockedHead: OTHER }, OTHER)).toBeNull()
+    expect(nextAttempt({ attempts: 2, startHead: HEAD, blockedHead: HEAD }, OTHER)).toEqual({ attempts: 1, startHead: OTHER })
+  })
 })
 
 describe('patchRefusal (test 14)', () => {
@@ -64,9 +70,15 @@ describe('patchRefusal (test 14)', () => {
     expect(patchRefusal([e('src/new.ts', 3, 0, '000000', '100644'), e('src/old.ts', 0, 3, '100644', '000000'), e('tests/a.test.ts')])).toBeNull()
   })
 
+  it('counts only the files under src/ against the limit of 5 (tests, guide and changelog do not count; P6, decision 2253)', () => {
+    expect(patchRefusal([e('src/a.ts'), e('src/b.ts'), e('src/c.ts'), e('tests/a.test.ts'), e('docs/user/x.md'), e('CHANGELOG.md')])).toBeNull()
+    expect(patchRefusal([...Array.from({ length: 5 }, (_, i) => e(`src/f${i}.ts`)), e('tests/a.test.ts'), e('tests/b.test.ts'), e('docs/user/x.md'), e('CHANGELOG.md')])).toBeNull()
+    expect(patchRefusal([...Array.from({ length: 6 }, (_, i) => e(`src/f${i}.ts`)), e('tests/a.test.ts')])).toMatch(/more than 5 files under src/)
+  })
+
   it('gives a reason for each way a patch is not allowed', () => {
     expect(patchRefusal([]), 'empty').toMatch(/empty/)
-    expect(patchRefusal(Array.from({ length: 6 }, (_, i) => e(`src/f${i}.ts`)).concat(e('tests/a.test.ts'))), '6 src files').toMatch(/more than 5 files/)
+    expect(patchRefusal(Array.from({ length: 6 }, (_, i) => e(`src/f${i}.ts`)).concat(e('tests/a.test.ts'))), '6 src files').toMatch(/more than 5 files under src/)
     expect(patchRefusal([e('src/a.ts', 100, 51), e('tests/a.test.ts')]), '151 src lines').toMatch(/more than 150 lines/)
     for (const path of ['.github/x.yml', 'scripts/x.mjs', 'package.json', 'docs/slices/1.md', 'DECISIONS.md', 'tests/argvSecrets.test.ts', 'tests/watch-a.test.ts', 'docs/x.md', 'srcx/a.ts', 'src/../.github/x.yml']) {
       expect(patchRefusal([...ok, e(path)]), path).toMatch(/not allowed/)
@@ -252,6 +264,8 @@ function fixture(): Fx {
   writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'fx', version: '1.0.0', scripts: { test: 'node -e 0', typecheck: 'node -e 0' } }))
   writeFileSync(join(root, 'package-lock.json'), LOCK)
   writeFileSync(join(root, 'scripts/github-watch.mjs'), "process.stdout.write('the checkout copy ran\\n')\n")
+  // The watch folder holds checkouts: a later `git add -A` in the fixture must never commit a repository.
+  writeFileSync(join(root, '.gitignore'), '.dozer-watch/\n')
   g(root, 'add', '.')
   g(root, 'commit', '--quiet', '-m', 'base')
   g(root, 'remote', 'add', 'origin', origin)
@@ -394,6 +408,27 @@ describe.skipIf(process.platform === 'win32')('fix start (test 16)', () => {
     expect(cli(fx, ['fix', 'start', 'pr-5', '--run', '2026-12-21T12:00:00.000Z']).code).toBe(0)
     expect(state(fx).items['pr-5'].fix.attempts).toBe(1)
     expect(cli(fx, ['wt', 'rm', 'pr-5']).code).toBe(0)
+  })
+
+  it('fix block records the head the reviewer blocked: fix start refuses it with 11, no checkout; fix reset clears it (rule 5.5)', () => {
+    const fx = fixture()
+    seed(fx, { 'pr-5': { verdict: 'FIX', fix: { attempts: 1, startHead: fx.pr } } })
+    routes(fx, prRoutes(fx))
+    const blocked = cli(fx, ['fix', 'block', 'pr-5'])
+    expect(blocked.code, blocked.err).toBe(0)
+    expect(JSON.parse(blocked.out)).toEqual({ attempts: 1, startHead: fx.pr, blockedHead: fx.pr })
+    const r = cli(fx, ['fix', 'start', 'pr-5', '--run', RUN])
+    expect(r.code, r.err).toBe(11)
+    expect(r.err).toMatch(/blocked/)
+    expect(checkouts(fx)).toEqual([])
+    expect(state(fx).items['pr-5'].fix.attempts).toBe(1)
+    expect(state(fx).fixRuns ?? {}).toEqual({})
+    expect(cli(fx, ['fix', 'reset', 'pr-5']).code).toBe(0)
+    expect(state(fx).items['pr-5'].fix).toEqual({ attempts: 0, startHead: fx.pr })
+    // nothing to block before a fix started, and no stub or flake name
+    seed(fx, { 'pr-5': { verdict: 'FIX' } })
+    expect(cli(fx, ['fix', 'block', 'pr-5']).code).toBe(13)
+    expect(cli(fx, ['fix', 'block', 'stub-5']).code).toBe(1)
   })
 
   it('fix start needs --run, a pr or issue name, and refuses a stub or a flake name', () => {

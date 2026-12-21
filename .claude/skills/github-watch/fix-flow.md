@@ -19,7 +19,9 @@ A fix PR of the watch itself (the ledger key `fixFor`) is fixed the same way whe
 
 ## The attempt, in this order
 
-1. **Start.** The helper reads the verdict from the ledger, and the run records it only after the session: so first record what the analyst and the verifier agreed on, without `--seen`:
+1. **Start.** A fix needs an agreed verdict (rule 1). First the check of the run's step 2.3 (SKILL.md), made by you now: the last lines of `analysis.md` and `verification.md` name the same verdict
+   (for an issue the same V1 and V2); otherwise no fix: verdict.md is `DISPUTED | <what differs>`, and the item session ends there. The helper reads the verdict from the ledger and the run records it only after the session,
+   so when they agree, record it, without `--seen`:
    `node scripts/github-watch.mjs ledger set <item> --verdict "<FIX, or BREAKS <fact or error>, or CONFIRMED>"`. Then
    `node scripts/github-watch.mjs fix start <item> --run <doneAt>` (`<doneAt>` is the scan's; Bash timeout 600000, it installs in the sandbox). It counts the attempt, makes
    the checkout `.dozer-watch/wt/<item>` and prints `{"attempt":<1..3>,"of":3,"dir":"<checkout>"}`.
@@ -45,7 +47,9 @@ A fix PR of the watch itself (the ledger key `fixFor`) is fixed the same way whe
      and for a PR posts the short automatic comment. Exit 13 (the author pushed meanwhile) or 12 (the patch changed): no push; verdict.md is `FIXING | the head moved or the patch changed`, the next run goes on.
      Printed `{"pushed":...}`: verdict.md is `WAIT CI | fixed <sha>`. A `"comment":"failed"` in the output goes in the report; the push stands.
    - `FIX`: verdict.md is `FIXING | <the findings in one line>` (the ledger records `FIXING`); the findings go in `.dozer-watch/items/<item>/fix-findings.md` for the next attempt, in the next run (the scan returns the item with the reason `fix again`).
-   - `BLOCK`: no further attempt. verdict.md keeps the verdict of the analysis; `ledger needs <item> --kind question --text "<why the reviewer blocked it, one line>"`.
+   - `BLOCK`: no further attempt. Run `node scripts/github-watch.mjs fix block <item>`: it records the head the attempt started from, and `fix start` then refuses that head with exit 11, however often the item is judged again;
+     a new head from the author clears it (the count starts again, as after any push of the author), and so does waldo's `retry <k>` (`fix reset`). verdict.md keeps the verdict of the analysis;
+     `ledger needs <item> --kind question --text "<why the reviewer blocked it, one line>"`.
 6. **Clean up.** `node scripts/github-watch.mjs wt rm <item>`, also after a refusal or a failure.
 
 ## After a push

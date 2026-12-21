@@ -285,7 +285,7 @@ describe('the GitHub watch skill commands', () => {
         expect(header, `${f}: ${two}`).toContain(`node scripts/github-watch.mjs ${two}`)
       }
     }
-    for (const must of ['stub open', 'main-failures', 'ledger forget-seen', 'ledger stuck', 'ledger needs', 'needs-you', 'ci release', 'ci rerun', 'merge auto', 'merge check', 'fix start', 'fix diff', 'fix push', 'fix reset', 'approve check', 'item archive-verdict']) expect(seen.has(must), must).toBe(true)
+    for (const must of ['stub open', 'main-failures', 'ledger forget-seen', 'ledger stuck', 'ledger needs', 'needs-you', 'ci release', 'ci rerun', 'merge auto', 'merge check', 'fix start', 'fix diff', 'fix push', 'fix reset', 'fix block', 'approve check', 'item archive-verdict']) expect(seen.has(must), must).toBe(true)
     for (const opt of ['--workflow', '--run', '--source']) expect(header).toContain(opt)
   })
 
@@ -517,5 +517,30 @@ describe('the GitHub watch skill commands', () => {
     for (const w of ['fix start', 'FIXING', 'fix again', 'fix-flow.md', 'agents/claude-', 'small fix: yes', 'approve check']) expect(text + flat(skill('pr-flow.md')) + flat(skill('issue-flow.md')), w).toContain(w)
     expect(flat(skill('issue-flow.md'))).toContain('small fix: yes|no')
     expect(flat(skill('pr-flow.md'))).toContain('A red check that the fix caused is `FIX`')
+  })
+
+  // Review of 202b, round 1: a fix needs an agreed verdict, and a block stays recorded.
+  it('a fix starts only after the analyst and the verifier agreed, and the run checks that again for the two fix forms of verdict.md (rule 1)', () => {
+    const fix = flat(skill('fix-flow.md'))
+    const start = fix.slice(fix.indexOf('1. **Start.**'), fix.indexOf('2. **The coder.**'))
+    expect(start).toContain('the last lines of `analysis.md` and `verification.md` name the same verdict')
+    expect(start).toContain('otherwise no fix: verdict.md is `DISPUTED |')
+    // the check comes before the ledger set that the helper reads
+    expect(start.indexOf('name the same verdict')).toBeLessThan(start.indexOf('ledger set <item> --verdict'))
+    expect(start.indexOf('ledger set <item> --verdict')).toBeLessThan(start.indexOf('fix start <item>'))
+    const text = skill('SKILL.md')
+    const step = flat(text.slice(text.indexOf('3. Check `verdict.md`'), text.indexOf('4. `node scripts/github-watch.mjs ledger set')))
+    const forms = step.slice(step.indexOf('`FIXING |`'))
+    expect(forms).toContain('still gets the agreement check against `analysis.md` and `verification.md` of this run')
+    expect(forms).toContain('disagreement is `DISPUTED`, with a `question` need')
+  })
+
+  it('a BLOCK of the fix reviewer runs fix block, so no attempt follows on that head (rule 5.5)', () => {
+    const fix = flat(skill('fix-flow.md'))
+    const block = fix.slice(fix.indexOf('- `BLOCK`'))
+    expect(block).toContain('node scripts/github-watch.mjs fix block <item>')
+    expect(block).toContain('`fix start` then refuses that head with exit 11')
+    expect(fix).toContain('a new head from the author clears it')
+    expect(skill('posting.md').split('\n').find((l) => l.startsWith('| `retry <k>`')) ?? '').toContain('clears a block')
   })
 })

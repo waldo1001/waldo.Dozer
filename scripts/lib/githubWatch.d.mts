@@ -128,7 +128,7 @@ export function parseJsonArrays(text: string): unknown[]
 // Slice 202b
 export const FIX_ATTEMPTS: 3
 export const FIX_RUN_CAP: 2
-export interface FixState { attempts: number; startHead: string; pushedHead?: string }
+export interface FixState { attempts: number; startHead: string; pushedHead?: string; blockedHead?: string }
 export interface DiffEntry { path: string; oldMode: string; newMode: string; added: number | null; deleted: number | null }
 export function nextAttempt(fix: FixState | undefined, head: string): FixState | null
 export function countFixRun(state: WatchState, doneAt: string): WatchState

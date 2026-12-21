@@ -16,7 +16,7 @@ ask waldo again). Every write that is not a command of the helper still raises i
 | `merge <k>` | `node scripts/github-watch.mjs merge check pr-<n>` (exit 13: tell waldo the reason and stop), then the card `gh pr merge <n> --rebase --admin --match-head-commit <head>` with the `head` it printed (decision 2254), then "After posting". |
 | `post <k>` | every draft of that item, one write per card, a draft stub opened by its row below. `post 1 and 3` and `post all but 2` are list numbers too. An approval draft goes through `approve check` and its card like `approve <k>`; when the check says the head moved, nothing of that item is posted. |
 | `change <k>: ...`, `drop <k>` | the draft of that item that waldo means. An item with more than one draft and no word of waldo which one: ask him, never guess. |
-| `retry <k>` | first `node scripts/github-watch.mjs fix reset <item>` (the attempts of a fix start again at 0), then `node scripts/github-watch.mjs ledger forget-seen <item>`: the next run judges the item again and sets its need anew (the old one stays listed until then). |
+| `retry <k>` | first `node scripts/github-watch.mjs fix reset <item>` (the attempts of a fix start again at 0, and a block of the fix reviewer is cleared: it clears a block), then `node scripts/github-watch.mjs ledger forget-seen <item>`: the next run judges the item again and sets its need anew (the old one stays listed until then). |
 | `skip <k>` | `node scripts/github-watch.mjs ledger needs <item> --clear`: the item comes back only on new activity on GitHub. |
 
 ## The approval card (decisions 2266 to 2271)
