@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // GitHub watch CLI (tools/github-watch; skill .claude/skills/github-watch). The one command the watch's sessions run
-// without a card for state and checkouts. Its only GitHub write is `stub open`: one branch `docs/slice-stub-<item>` and
-// one PR, at most 3 per run (decisions of slice 187). It never fetches or runs the code of a pull request
-// (decision 2023): a PR is verified from CI and by reading.
-// An issue checkout is a clone of its own with one commit of main, its git folder kept outside the checkout. Its code
-// (main, plus the test and the throwaway patch a session wrote) runs only inside a macOS sandbox, and so does every
+// without a card for state, checkouts and the few writes it may make itself (decisions 2248-2271, slice 202): `stub open`, `ci release`,
+// `ci rerun`, `merge auto`, and `fix push` (one commit on the PR's own branch, or a branch and a PR for a proven bug).
+// The code of a pull request is fetched and run only of a trusted author's PR in this repo, only in the sandbox, only through `wt` and `fix`. A fork's code is never fetched or run.
+// A checkout is a clone of its own with one commit (main for an issue, the PR's head for a PR), its git folder kept outside the checkout. Its code
+// (main or the PR, plus the test and the throwaway patch a session wrote) runs only inside a macOS sandbox, and so does every
 // step of the helper that changes or removes files there afterwards.
 //   node scripts/github-watch.mjs scan                 open issues and PRs updated since the watermark, plus the ones to look at again (reset, STUCK, waiting for checks), as JSON
 //   node scripts/github-watch.mjs trust-check         diagnosis (decision 2084, not a step of a run): is this folder trusted by the account ($CLAUDE_CONFIG_DIR)? exit 0 `trusted`, else exit 1
@@ -21,17 +21,25 @@
 //   node scripts/github-watch.mjs ci rerun pr-<n> --workflow <ci.yml|ci-x64.yml>   rerun the failed jobs of a failed run once per workflow and head, when no failing test file is in the diff
 //   node scripts/github-watch.mjs merge auto   turn on auto-merge (rebase, bound to the head) of every open PR of a trusted author that waldo approved on its head
 //   node scripts/github-watch.mjs merge check pr-<n>   prints the head when the PR was judged LAND or READY on it and ci-mac succeeded; else exit 13
-//   node scripts/github-watch.mjs wt add <name> [--no-install]   issue-<n> (main, to reproduce an issue), stub-<n> (a worktree for a spec file)
+//   node scripts/github-watch.mjs approve check pr-<n>   prints the head when the PR was judged LAND on it (the commit an approval card is bound to); else exit 13 (slice 202b)
+//   node scripts/github-watch.mjs item archive-verdict <name> --run <doneAt>   renames an old items/<name>/verdict.md to verdict-<doneAt>.md (never overwrites, deletes nothing); prints the new name or none
+//   node scripts/github-watch.mjs fix start <pr-<n>|issue-<n>> --run <doneAt>   counts an attempt (at most 3 per item, 2 starts per run), makes the checkout, prints {"attempt","of","dir"}
+//   node scripts/github-watch.mjs fix diff <pr-<n>|issue-<n>>   the patch of the checkout on stdout and its sha256 on stderr; exit 12 when it is not allowed
+//   node scripts/github-watch.mjs fix push <pr-<n>|issue-<n>> --sha256 <hex>   one commit from items/<name>/fix.md and that patch: onto the PR's branch, or a branch fix/watch-issue-<n> and a PR
+//   node scripts/github-watch.mjs fix reset <pr-<n>|issue-<n>>   attempts back to 0
+//   node scripts/github-watch.mjs wt add <name> [--no-install]   issue-<n> (main, to reproduce an issue), pr-<n> (the head of a trusted author's PR that may be fixed), stub-<n> (a worktree for a spec file)
 //   node scripts/github-watch.mjs wt test <name> [-- <vitest args>]   contained, 127.0.0.1 only
 //   node scripts/github-watch.mjs wt typecheck <name>                 contained
 //   node scripts/github-watch.mjs wt reset <name>      tracked files back to the commit as fetched; new files stay
 //   node scripts/github-watch.mjs wt rm <name>
 //   node scripts/github-watch.mjs wt list
-// Exit codes: 2 wrong place to run from, 3 a pull request (its code never runs here), 4 no sandbox on this platform,
+// Exit codes: 2 wrong place to run from, 4 no sandbox on this platform,
 // 5 a folder of the watch is not what the helper made (a link, moved, or still being written), 6 the stub cap of the run is
-// reached, 7 the stub branch exists on origin, 9 the author is not trusted (no write access), 13 a condition of the command does not hold (the message says which). 8 a folder .claunes-watch (the name before the rename to Dozer) still holds checkouts
+// reached, 7 the stub branch (or fix/watch-issue-<n>) exists on origin, 9 the author is not trusted (no write access), 10 the fix cap of the run (2), 11 the attempts of the item are used (3),
+// 12 the patch or the tree is not allowed, 13 a condition of the command does not hold (the message says which). 8 a folder .claunes-watch (the name before the rename to Dozer) still holds checkouts
 // under wt/, so it is not renamed to .dozer-watch; `wt list` and `wt rm` still work on it (slice 190e, rule 8, decision 2199).
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
@@ -40,17 +48,26 @@ import {
   FOLLOW_UP_END,
   HELPER_PATH,
   HELPER_STUB,
+  MARKER,
   BUMP_BOT,
+  FIX_ATTEMPTS,
+  FIX_RUN_CAP,
   RERUNS_KEPT,
   SCAN_LIMIT,
   applyLedger,
+  approveRefusal,
+  approvedOnHead,
   autoMergeReady,
   ciMacSucceeded,
   containedEnv,
+  countFixRun,
   countStub,
   doneAtAllowed,
   emptyState,
   finishedRuns,
+  fixIssueRefusal,
+  fixPrRefusal,
+  fixRunsLeft,
   flakeKey,
   followUps,
   forgetSeen,
@@ -59,11 +76,16 @@ import {
   isWorktreeCopy,
   markStuck,
   needsList,
+  nextAttempt,
+  orderItems,
+  parseDiffEntries,
   parseFailedTests,
+  parseFixNote,
   parseJsonArrays,
   parseItemName,
   parseState,
   parseStub,
+  patchRefusal,
   recheckNames,
   releaseRefusal,
   rerunRefusal,
@@ -255,7 +277,7 @@ function withRechecks({ items, skipped }, state, self) {
   const back = new Set(rechecked.items.map((i) => i.name))
   const known = new Set([...rechecked.skipped, ...lost].map((s) => s.name))
   return {
-    items: [...items, ...rechecked.items].sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt)),
+    items: orderItems([...items, ...rechecked.items]),
     skipped: [...skipped.filter((s) => !known.has(s.name) && !back.has(s.name)), ...rechecked.skipped, ...lost]
   }
 }
@@ -313,18 +335,17 @@ function itemArg(name) {
   }
 }
 
-/** The checked folders of an existing issue checkout: the checkout and its git folder. */
+/** The checked folders of an existing issue or PR checkout (one `wt add` made): the checkout and its git folder. */
 function checkout(name) {
   const { kind } = itemArg(name)
-  if (kind === 'pr') fail(`${name}: the code of a pull request is never fetched or run here (decision 2023); verify it from CI and by reading`, 3)
   if (kind === 'stub') fail(`${name} is a stub worktree for a spec file; no code runs there`)
   if (!lstatOrNull(join(WT_DIR, name))) fail(`no checkout ${name}; run: wt add ${name}`)
   return { dir: checkedDir(watchDir('wt'), name), gitDir: checkedDir(watchDir('git'), name) }
 }
 
 /** Git on a checkout that no code has run in yet: the git folder is named here, never taken from the checkout's `.git`. */
-function gitW(co, args) {
-  return run('git', [...SAFE_GIT, `--git-dir=${co.gitDir}`, `--work-tree=${co.dir}`, ...args], { cwd: co.dir, env: { ...process.env, ...OWN_CONFIG_ONLY } })
+function gitW(co, args, opts = {}) {
+  return run('git', [...SAFE_GIT, `--git-dir=${co.gitDir}`, `--work-tree=${co.dir}`, ...args], { cwd: co.dir, env: { ...process.env, ...OWN_CONFIG_ONLY }, ...opts })
 }
 
 /** Puts the stub at the helper's own path in a checkout. Code of the checkout can neither write that file nor move its folder. */
@@ -384,11 +405,12 @@ function sweep(folders) {
  * Everything that changes or removes files of a checkout after its code ran goes through here too: a process that got
  * away could swap a folder for a link while we work, and inside the sandbox such a lost race cannot land outside.
  */
-function contained(co, name, cmd, args, { network = false, gitWrite = false, cwd = co.dir, quiet = false, extraEnv = {} } = {}) {
+function contained(co, name, cmd, args, { network = false, gitWrite = false, cwd = co.dir, quiet = false, toStderr = false, extraEnv = {} } = {}) {
   if (process.platform !== 'darwin') fail('checkout code runs only on macOS (sandbox-exec); nothing was run', 4)
   const scratch = ownDir(scratchBase(), name, 0o700)
   for (const d of ['home', 't', 'dozer', 'gh', 'npm-logs']) ownDir(scratch, d, 0o700)
-  const cache = watchDir('cache')
+  // A PR's install gets a cache of its own: its code could plant something there that main's checkout would then use (slice 202b).
+  const cache = watchDir(name.startsWith('pr-') ? 'cache-pr' : 'cache')
   for (const d of ['npm', 'gyp', 'electron']) ownDir(cache, d)
   const gitconfig = join(scratch, 'home', '.gitconfig')
   const gst = lstatOrNull(gitconfig)
@@ -416,7 +438,8 @@ function contained(co, name, cmd, args, { network = false, gitWrite = false, cwd
   // perl makes the command the leader of a process group of its own, so the group can be ended when it returns.
   const r = spawnSync('/usr/bin/sandbox-exec', ['-p', profile, '/usr/bin/perl', '-e', 'setpgrp(0, 0); exec { $ARGV[0] } @ARGV or exit 127', cmd, ...args], {
     cwd,
-    stdio: quiet ? ['ignore', 'ignore', 'pipe'] : ['ignore', 'inherit', 'inherit'],
+    // `toStderr`: a command whose caller reads the helper's stdout as JSON (fix start) gets the install's output on stderr.
+    stdio: quiet ? ['ignore', 'ignore', 'pipe'] : toStderr ? ['ignore', 2, 2] : ['ignore', 'inherit', 'inherit'],
     env: { ...env, ...extraEnv }
   })
   if (r.error) fail(`sandbox-exec failed to start: ${r.error.message}`)
@@ -445,38 +468,71 @@ function restore(co, name) {
   if (status !== 0) fail(`could not put ${name} back to its commit (git exit ${status}); wt rm ${name} and add it again`)
 }
 
-function wtAdd(name, args) {
+/**
+ * Makes the checkout of `name`: a clone of its own with one commit, its git folder outside the checkout. `issue-<n>`: `sha` (or origin/main). `pr-<n>`: the fetched head of
+ * the PR, which must be `head` (13), and a tree with a link or a submodule is refused before any checkout (12). Returns the checkout and the commit; the install is `{ install }`.
+ */
+function makeCheckout(name, { install = true, head, sha: wanted, toStderr = false } = {}) {
   const { kind, number } = itemArg(name)
-  if (kind === 'pr') fail(`${name}: the code of a pull request is never fetched or run here (decision 2023); verify it from CI and by reading`, 3)
   const wtRoot = watchDir('wt')
   const dir = join(wtRoot, name)
-  git(['fetch', '--quiet', 'origin', 'main'])
+  const gitRoot = watchDir('git')
+  const gitDir = join(gitRoot, name)
+  if (lstatOrNull(dir) || lstatOrNull(gitDir)) fail(`checkout ${name} exists; wt rm ${name} first`)
+  const headRef = `refs/dozer-watch/${name}-head`
+  const dropRef = () => spawnSync('git', ['update-ref', '-d', headRef], { cwd: ROOT })
+  let sha
+  if (kind === 'pr') {
+    git(['fetch', '--quiet', 'origin', `+refs/pull/${number}/head:${headRef}`])
+    sha = git(['rev-parse', headRef]).trim()
+    if (sha !== head) {
+      dropRef()
+      fail(`the head of ${name} is ${sha} after the fetch, not ${head}: it moved while the watch read it`, 13)
+    }
+    const tree = run('git', ['ls-tree', '-r', headRef], { maxBuffer: 256 * 1024 * 1024 })
+    const bad = /^(120000|160000) [a-z]+ [0-9a-f]+\t(.*)$/m.exec(tree)
+    if (bad) {
+      dropRef()
+      fail(`${name} holds a symlink or a submodule (${bad[2]}): no checkout`, 12)
+    }
+  } else {
+    git(['update-ref', headRef, wanted ?? 'origin/main'])
+    sha = git(['rev-parse', headRef]).trim()
+  }
+  // A clone of its own with one commit: the checkout's code never sees the repo's git folder.
+  const source = pathToFileURL(realpathSync(git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim())).href
+  run('git', ['init', '--quiet', `--separate-git-dir=${gitDir}`, dir])
+  const co = { dir: checkedDir(wtRoot, name), gitDir: checkedDir(gitRoot, name) }
+  gitW(co, ['fetch', '--quiet', '--depth', '1', source, `+${headRef}:refs/watch/head`])
+  gitW(co, ['checkout', '--quiet', '--detach', 'refs/watch/head'])
+  dropRef()
+  stubHelper(co)
+  if (!install) return { co, dir, sha, status: 0 }
+  const ci = contained(co, name, 'npm', ['ci', '--no-audit', '--no-fund'], { network: true, toStderr })
+  if (ci !== 0) return { co, dir, sha, status: ci }
+  // Electron fetches its binary on first use; do it now, while the network is open, so the tests can run without it.
+  if (existsSync(join(dir, 'node_modules/electron/install.js'))) return { co, dir, sha, status: contained(co, name, 'node', ['node_modules/electron/install.js'], { network: true, toStderr }) }
+  return { co, dir, sha, status: 0 }
+}
+
+function wtAdd(name, args) {
+  const { kind, number } = itemArg(name)
   if (kind === 'stub') {
+    const wtRoot = watchDir('wt')
+    const dir = join(wtRoot, name)
+    git(['fetch', '--quiet', 'origin', 'main'])
     git(['worktree', 'prune'])
     if (lstatOrNull(dir)) fail(`worktree ${name} exists; wt rm ${name} first`)
     git(['worktree', 'add', '--quiet', '-B', `docs/slice-stub-issue-${number}`, dir, 'origin/main'])
     process.stdout.write(`${dir}\n`)
     return
   }
-  const gitRoot = watchDir('git')
-  const gitDir = join(gitRoot, name)
-  if (lstatOrNull(dir) || lstatOrNull(gitDir)) fail(`checkout ${name} exists; wt rm ${name} first`)
-  // A clone of its own with one commit of main: the checkout's code never sees the repo's git folder.
-  const headRef = `refs/dozer-watch/${name}-head`
-  git(['update-ref', headRef, 'origin/main'])
-  const source = pathToFileURL(realpathSync(git(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim())).href
-  run('git', ['init', '--quiet', `--separate-git-dir=${gitDir}`, dir])
-  const co = { dir: checkedDir(wtRoot, name), gitDir: checkedDir(gitRoot, name) }
-  gitW(co, ['fetch', '--quiet', '--depth', '1', source, `+${headRef}:refs/watch/head`])
-  gitW(co, ['checkout', '--quiet', '--detach', 'refs/watch/head'])
-  spawnSync('git', ['update-ref', '-d', headRef], { cwd: ROOT })
-  stubHelper(co)
-  process.stdout.write(`${dir}\n`)
-  if (args.includes('--no-install')) return
-  const ci = contained(co, name, 'npm', ['ci', '--no-audit', '--no-fund'], { network: true })
-  if (ci !== 0) process.exit(ci)
-  // Electron fetches its binary on first use; do it now, while the network is open, so the tests can run without it.
-  if (existsSync(join(dir, 'node_modules/electron/install.js'))) process.exit(contained(co, name, 'node', ['node_modules/electron/install.js'], { network: true }))
+  let head
+  if (kind === 'pr') head = fixablePr(number).head // rule 2: only a PR that rule 1 allows
+  else git(['fetch', '--quiet', 'origin', 'main'])
+  const made = makeCheckout(name, { install: !args.includes('--no-install'), head })
+  process.stdout.write(`${made.dir}\n`)
+  if (made.status !== 0) process.exit(made.status)
 }
 
 /** Removes a plain file or an empty folder by its exact, expected path; never follows a link. */
@@ -507,13 +563,16 @@ function clearReadOnly(path) {
   if (st.isDirectory()) for (const entry of readdirSync(path)) clearReadOnly(join(path, entry))
 }
 
-function wtRm(name) {
+function wtRm(name, { quiet = false } = {}) {
   const { kind } = itemArg(name)
   const dir = join(WT_DIR, name)
+  const say = (text) => {
+    if (!quiet) process.stdout.write(text)
+  }
   if (kind === 'stub') {
     if (lstatOrNull(dir)) git(['worktree', 'remove', '--force', dir])
     git(['worktree', 'prune'])
-    process.stdout.write(`removed ${name}\n`)
+    say(`removed ${name}\n`)
     return
   }
   const gitDir = join(GIT_DIRS, name)
@@ -546,7 +605,7 @@ function wtRm(name) {
   const gitSt = lstatOrNull(gitDir)
   if (gitSt?.isSymbolicLink()) unlinkSync(gitDir)
   else if (gitSt) rmTree(gitDir)
-  process.stdout.write(`removed ${name}\n`)
+  say(`removed ${name}\n`)
 }
 
 const WORKFLOW_RE = /^[a-z0-9-]+\.yml$/
@@ -861,6 +920,340 @@ function needsYou(args) {
   process.stdout.write(text + '\n')
 }
 
+// --- Slice 202b: fixing by itself (decisions 2248-2271) ---
+
+const PR_FIELDS = 'state,author,isCrossRepository,headRefName,baseRefName,headRefOid,url,updatedAt'
+// A branch name goes into a refspec: plain characters only, no leading dash or dot.
+const BRANCH_RE = /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$/
+
+/** Refusal that an `updateState` change throws: the lock is released, then the command exits with its code. */
+class Refusal extends Error {
+  constructor(message, code) {
+    super(message)
+    this.code = code
+  }
+}
+
+function waldoLogin() {
+  return gh(['api', 'user', '--jq', '.login']).trim()
+}
+
+/** Did waldo (the login the watch writes as) approve exactly this head? A review list that cannot be read counts as approved: the safe answer is not to fix. */
+function approvedByWaldo(number, head) {
+  try {
+    const reviews = parseJsonArrays(ghOrThrow(['api', `repos/{owner}/{repo}/pulls/${number}/reviews`, '--paginate'], { maxBuffer: 64 * 1024 * 1024 })).map((r) => ({
+      login: r.user?.login ?? '',
+      state: r.state,
+      commit_id: r.commit_id,
+      submitted_at: r.submitted_at
+    }))
+    return approvedOnHead(reviews, waldoLogin(), head)
+  } catch {
+    return true
+  }
+}
+
+/** Rule 1 for a PR: its row (with `head`) when the watch may fix it and check it out; else exit 9 (trust) or 13. */
+function fixablePr(number) {
+  const pr = JSON.parse(gh(['pr', 'view', String(number), '--json', PR_FIELDS]))
+  const author = authorLogin(pr.author)
+  const head = checkedHead(pr.headRefOid)
+  const trusted = author === BUMP_BOT || trustedAuthor(author)
+  const approved = pr.state === 'OPEN' ? approvedByWaldo(number, head) : false
+  const refusal = fixPrRefusal({ state: pr.state, author, isCrossRepository: pr.isCrossRepository === true, headRefName: pr.headRefName, baseRefName: pr.baseRefName }, readState().items[`pr-${number}`] ?? {}, { trusted, approved })
+  if (refusal) fail(refusal.reason, refusal.code)
+  if (!BRANCH_RE.test(String(pr.headRefName))) fail(`the branch name ${JSON.stringify(pr.headRefName)} is not one the watch pushes to`, 13)
+  return { ...pr, author, head }
+}
+
+/** Rule 1 for an issue: its row when the watch may fix it. */
+function fixableIssue(number) {
+  const issue = JSON.parse(gh(['issue', 'view', String(number), '--json', 'state,author,url']))
+  const author = authorLogin(issue.author)
+  const refusal = fixIssueRefusal({ state: issue.state, author }, readState().items[`issue-${number}`] ?? {}, trustedAuthor(author))
+  if (refusal) fail(refusal.reason, refusal.code)
+  return { ...issue, author }
+}
+
+function fixItem(name, command) {
+  const parsed = itemArg(name ?? fail(`${command} needs a pr-<n> or issue-<n> name`))
+  if (parsed.kind !== 'pr' && parsed.kind !== 'issue') fail(`${name}: ${command} takes a pr-<n> or issue-<n> name`)
+  return parsed
+}
+
+/** The ledger name that holds the attempts of an item: a fix PR counts on its issue (rule 3). */
+function counterName(name) {
+  return readState().items[name]?.fixFor ?? name
+}
+
+/** Rule 3. */
+function fixStart(args) {
+  const name = args[0]
+  const { kind, number } = fixItem(name, 'fix start')
+  const doneAt = isoArg(option(args, '--run') ?? fail('fix start needs --run <doneAt>'), '--run')
+  const counter = counterName(name)
+  let head
+  let mainSha
+  if (kind === 'pr') head = fixablePr(number).head
+  else {
+    fixableIssue(number)
+    git(['fetch', '--quiet', 'origin', 'main'])
+    mainSha = git(['rev-parse', 'origin/main']).trim()
+  }
+  let attempt
+  try {
+    updateState((s) => {
+      if (fixRunsLeft(s, doneAt) === 0) throw new Refusal(`the cap of ${FIX_RUN_CAP} fixes for this run is reached`, 10)
+      const before = s.items[counter]?.fix
+      // An issue has no head of its own: its count goes on over all runs, whatever main did meanwhile.
+      const next = nextAttempt(before, head ?? before?.startHead ?? mainSha)
+      if (!next) throw new Refusal(`${counter}: the ${FIX_ATTEMPTS} attempts are used`, 11)
+      attempt = head === undefined ? { ...next, startHead: mainSha } : next
+      return applyLedger(countFixRun(s, doneAt), counter, { fix: attempt })
+    })
+  } catch (e) {
+    if (e instanceof Refusal) fail(e.message, e.code)
+    throw e
+  }
+  // The attempt is counted: whatever fails from here on has used it.
+  if (lstatOrNull(join(WT_DIR, name)) || lstatOrNull(join(GIT_DIRS, name))) wtRm(name, { quiet: true })
+  const made = makeCheckout(name, { head, sha: mainSha, toStderr: true })
+  if (made.status !== 0) process.exit(made.status)
+  process.stdout.write(JSON.stringify({ attempt: attempt.attempts, of: FIX_ATTEMPTS, dir: made.dir }) + '\n')
+}
+
+/** Rule 4: stages the checkout (inside the sandbox) and returns the patch against the commit as fetched; exit 12 when it is not allowed. */
+function buildPatch(name) {
+  const co = checkout(name)
+  stubHelper(co)
+  const status = contained(co, name, 'git', [...SAFE_GIT, `--git-dir=${co.gitDir}`, `--work-tree=${co.dir}`, 'add', '-A', '--', '.', `:(exclude)${HELPER_PATH}`], {
+    gitWrite: true,
+    quiet: true,
+    extraEnv: OWN_CONFIG_ONLY
+  })
+  if (status !== 0) fail(`could not stage ${name} (git exit ${status})`)
+  const big = { maxBuffer: 256 * 1024 * 1024 }
+  const diff = (...flags) => gitW(co, ['diff', '--cached', ...flags, '--no-renames', 'refs/watch/head'], big)
+  const refusal = patchRefusal(parseDiffEntries(diff('--raw', '-z'), diff('--numstat', '-z')))
+  if (refusal) fail(`the patch of ${name} is not allowed: ${refusal}`, 12)
+  const patch = diff('--binary', '--no-ext-diff', '--no-textconv')
+  return { patch, hash: createHash('sha256').update(patch).digest('hex') }
+}
+
+function fixDiff(args) {
+  const name = args[0]
+  fixItem(name, 'fix diff')
+  const { patch, hash } = buildPatch(name)
+  process.stdout.write(patch)
+  process.stderr.write(`sha256 ${hash}\n`)
+}
+
+/** The text of `.dozer-watch/items/<item>/<file>`; refuses a link, and a folder that is not the helper's (exit 5). */
+function readItemFile(item, file) {
+  const itemsDir = join(WATCH_DIR, 'items')
+  if (!lstatOrNull(join(itemsDir, item))) fail(`.dozer-watch/items/${item}/${file} is missing`)
+  const dir = checkedDir(checkedDir(WATCH_DIR, 'items'), item)
+  const path = join(dir, file)
+  const st = lstatOrNull(path)
+  if (!st) fail(`.dozer-watch/items/${item}/${file} is missing`)
+  if (!st.isFile() || st.isSymbolicLink()) fail(`${path} is not a plain file; refusing to read it`, 5)
+  return readFileSync(path, 'utf8')
+}
+
+const FIX_COMMENT = (commitUrl, note) =>
+  [
+    '**Dozer triage** (automatic, not yet reviewed by waldo)',
+    '',
+    `I pushed a fix to this branch: ${commitUrl}`,
+    '',
+    `- Problem: ${note.problem}`,
+    `- Change: ${note.change}`,
+    `- Test: ${note.test}`,
+    '',
+    'Pull before you continue. If you disagree, revert the commit or say so here; I will not push it again.',
+    '',
+    MARKER,
+    ''
+  ].join('\n')
+
+const FIX_PR_BODY = (number, note) =>
+  [
+    `Fixes #${number}`,
+    '',
+    `- Problem: ${note.problem}`,
+    `- Change: ${note.change}`,
+    `- Test: ${note.test}`,
+    '',
+    'Opened by the GitHub watch, reviewed by an independent Opus agent; waldo decides.',
+    '',
+    '🤖 Generated with [Claude Code](https://claude.com/claude-code)',
+    ''
+  ].join('\n')
+
+const FIX_COMMIT_MESSAGE = (note) =>
+  `${note.title}\n\nProblem: ${note.problem}\nChange: ${note.change}\nTest: ${note.test}\n\nFix from the GitHub watch.\n\nCo-Authored-By: Claude <noreply@anthropic.com>\n`
+
+/** Rules 6 to 8. Every refusal happens before the first write. */
+function fixPush(args) {
+  const name = args[0]
+  const { kind, number } = fixItem(name, 'fix push')
+  const wanted = option(args, '--sha256') ?? fail('fix push needs --sha256 <hex>')
+  if (!/^[0-9a-f]{64}$/.test(wanted)) fail(`--sha256 is not a sha256 hash: ${wanted}`)
+  const counter = counterName(name)
+  const fix = readState().items[counter]?.fix
+  if (!fix) fail(`no fix was started for ${name}: run fix start first`, 13)
+  const { patch, hash } = buildPatch(name)
+  if (hash !== wanted) fail(`the patch of ${name} is not the one that was reviewed (sha256 ${hash}, not ${wanted})`, 12)
+  let note
+  try {
+    note = parseFixNote(readItemFile(name, 'fix.md'))
+  } catch (e) {
+    return fail(e.message)
+  }
+  let pr
+  let branch
+  if (kind === 'pr') {
+    pr = fixablePr(number)
+    if (pr.head !== fix.startHead) fail(`the author pushed meanwhile: the head of ${name} is ${pr.head}, the fix was made on ${fix.startHead}`, 13)
+    branch = pr.headRefName
+  } else {
+    fixableIssue(number)
+    branch = `fix/watch-issue-${number}`
+    if (git(['ls-remote', '--heads', 'origin', branch]).trim() !== '') fail(`branch ${branch} exists on origin`, 7)
+  }
+  // The commit is made in a detached worktree of the commit the fix was made on; no code runs there.
+  const base = fix.startHead
+  const fetched = `refs/dozer-watch/push-${name}`
+  if (kind === 'pr') {
+    git(['fetch', '--quiet', 'origin', `+refs/pull/${number}/head:${fetched}`])
+    const got = git(['rev-parse', fetched]).trim()
+    spawnSync('git', ['update-ref', '-d', fetched], { cwd: ROOT })
+    if (got !== base) fail(`the head of ${name} moved while the watch read it (${got}, not ${base})`, 13)
+  } else if (spawnSync('git', ['cat-file', '-e', `${base}^{commit}`], { cwd: ROOT }).status !== 0) fail(`the commit ${base} of ${name} is not in this repository any more`, 13)
+  const wtRoot = watchDir('wt')
+  const dir = join(wtRoot, `push-${name}`)
+  git(['worktree', 'prune'])
+  if (lstatOrNull(dir)) git(['worktree', 'remove', '--force', dir])
+  const scratch = mkdtempSync(join(tmpdir(), 'dozer-fixpush-'))
+  let sha
+  try {
+    runOrThrow('git', [...SAFE_GIT, 'worktree', 'add', '--detach', '--quiet', dir, base])
+    const wt = checkedDir(wtRoot, `push-${name}`)
+    writeFileSync(join(scratch, 'fix.patch'), patch)
+    writeFileSync(join(scratch, 'message.txt'), FIX_COMMIT_MESSAGE(note))
+    gitIn(wt, ['apply', '--index', '--binary', join(scratch, 'fix.patch')])
+    gitIn(wt, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '-F', join(scratch, 'message.txt')])
+    sha = gitIn(wt, ['rev-parse', 'HEAD']).trim()
+    gitIn(wt, ['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`])
+  } catch (e) {
+    cleanupPush(dir, scratch)
+    return fail(e.message)
+  }
+  cleanupPush(dir, scratch)
+  const pushed = { ...fix, pushedHead: sha }
+  if (kind === 'pr') {
+    const repoUrl = String(pr.url).replace(/\/pull\/[0-9]+$/, '')
+    const body = join(mkdtempSync(join(tmpdir(), 'dozer-fixcomment-')), 'comment.md')
+    writeFileSync(body, FIX_COMMENT(`${repoUrl}/commit/${sha}`, note))
+    let commentFailed = false
+    try {
+      ghOrThrow(['pr', 'comment', String(number), '--body-file', body])
+    } catch {
+      commentFailed = true
+    }
+    rmSync(dirname(body), { recursive: true, force: true })
+    const seen = readUpdatedAt('pr', number)
+    updateState((s) => applyLedger(applyLedger(s, counter, { fix: pushed }), name, { verdict: 'WAIT CI', ...(seen ? { seenUpdatedAt: seen } : {}) }))
+    process.stdout.write(JSON.stringify({ pushed: sha, pr: pr.url, ...(commentFailed ? { comment: 'failed' } : {}) }) + '\n')
+    return
+  }
+  // An issue: a PR to main (rule 8).
+  const bodyDir = mkdtempSync(join(tmpdir(), 'dozer-fixpr-'))
+  let url
+  try {
+    writeFileSync(join(bodyDir, 'body.md'), FIX_PR_BODY(number, note))
+    const printed = ghOrThrow(['pr', 'create', '--base', 'main', '--head', branch, '--title', note.title, '--body-file', join(bodyDir, 'body.md')])
+    url = printed.trim().split('\n').filter(Boolean).pop() ?? ''
+  } catch (e) {
+    rmSync(bodyDir, { recursive: true, force: true })
+    return fail(`the branch ${branch} is pushed but the PR was not opened: ${e.message}`)
+  }
+  rmSync(bodyDir, { recursive: true, force: true })
+  const m = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/([1-9][0-9]{0,6})$/.exec(url)
+  if (!m) fail(`gh pr create printed no PR url: ${JSON.stringify(url)} (the branch ${branch} is pushed)`)
+  const prNumber = Number(m[1])
+  const seen = readUpdatedAt('pr', prNumber)
+  updateState((s) => applyLedger(applyLedger(s, name, { fixPr: prNumber, fix: pushed }), `pr-${prNumber}`, { fixFor: name, verdict: 'WAIT CI', ...(seen ? { seenUpdatedAt: seen } : {}) }))
+  process.stdout.write(JSON.stringify({ pushed: sha, pr: url }) + '\n')
+}
+
+/** The push worktree and the scratch folder of a fix push go, also after a failure. Neither ever held code that ran. */
+function cleanupPush(dir, scratch) {
+  try {
+    if (lstatOrNull(dir)) runOrThrow('git', ['worktree', 'remove', '--force', dir])
+    runOrThrow('git', ['worktree', 'prune'])
+  } catch {
+    // best effort: the next fix push prunes and removes it again
+  }
+  rmSync(scratch, { recursive: true, force: true })
+}
+
+function readUpdatedAt(kind, number) {
+  try {
+    const text = ghOrThrow([kind, 'view', String(number), '--json', 'updatedAt', '--jq', '.updatedAt']).trim()
+    return Number.isNaN(Date.parse(text)) ? undefined : new Date(text).toISOString()
+  } catch {
+    return undefined
+  }
+}
+
+function fixReset(args) {
+  const name = args[0]
+  fixItem(name, 'fix reset')
+  const counter = counterName(name)
+  const next = updateState((s) => {
+    const fix = s.items[counter]?.fix
+    return fix ? applyLedger(s, counter, { fix: { ...fix, attempts: 0 } }) : s
+  })
+  process.stdout.write(JSON.stringify(next.items[counter]?.fix ?? null) + '\n')
+}
+
+/** Rule 13: the commit an approval card may be bound to. Writes nothing. */
+function approveCheck(args) {
+  const number = prNumber(args[0], 'approve check')
+  const pr = JSON.parse(gh(['pr', 'view', String(number), '--json', 'state,baseRefName,isCrossRepository,headRefOid']))
+  const refusal = approveRefusal(pr, readState().items[`pr-${number}`] ?? {})
+  if (refusal) fail(refusal, 13)
+  process.stdout.write(JSON.stringify({ head: checkedHead(pr.headRefOid) }) + '\n')
+}
+
+/** Rule 15b: an old `verdict.md` of an earlier run is renamed to `verdict-<doneAt>.md` (`:` as `-`; `-2`, `-3` when taken) before an item session starts. Nothing is deleted. */
+function archiveVerdict(args) {
+  const name = args[0] ?? fail('item archive-verdict needs an item name')
+  itemArg(name)
+  const doneAt = isoArg(option(args, '--run') ?? fail('item archive-verdict needs --run <doneAt>'), '--run')
+  if (!lstatOrNull(join(WATCH_DIR, 'items', name))) {
+    process.stdout.write('none\n')
+    return
+  }
+  const dir = checkedDir(checkedDir(WATCH_DIR, 'items'), name)
+  const file = join(dir, 'verdict.md')
+  const st = lstatOrNull(file)
+  if (!st) {
+    process.stdout.write('none\n')
+    return
+  }
+  if (!st.isFile() || st.isSymbolicLink()) fail(`${file} is not a plain file; refusing to move it`, 5)
+  const base = `verdict-${doneAt.replace(/:/g, '-')}`
+  let target = `${base}.md`
+  for (let n = 2; lstatOrNull(join(dir, target)); n++) {
+    if (n > 99) fail(`too many archived verdicts for ${doneAt} in ${dir}`)
+    target = `${base}-${n}.md`
+  }
+  renameSync(file, join(dir, target))
+  process.stdout.write(`${target}\n`)
+}
+
 const [command, sub, ...rest] = process.argv.slice(2)
 const all = process.argv.slice(3)
 
@@ -886,6 +1279,21 @@ switch (command) {
     break
   case 'needs-you':
     needsYou(process.argv.slice(3))
+    break
+  case 'approve':
+    if (sub === 'check') approveCheck(rest)
+    else fail('approve check pr-<n>')
+    break
+  case 'item':
+    if (sub === 'archive-verdict') archiveVerdict(rest)
+    else fail('item archive-verdict <name> --run <doneAt>')
+    break
+  case 'fix':
+    if (sub === 'start') fixStart(rest)
+    else if (sub === 'diff') fixDiff(rest)
+    else if (sub === 'push') fixPush(rest)
+    else if (sub === 'reset') fixReset(rest)
+    else fail('fix start <item> --run <doneAt> | fix diff <item> | fix push <item> --sha256 <hex> | fix reset <item>')
     break
   case 'stub':
     if (sub !== 'open') fail('stub open <item> --run <doneAt> --source <url>')
@@ -972,6 +1380,6 @@ switch (command) {
   }
   default:
     fail(
-      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen|stuck|needs <name> | needs-you [--item <k>] | ci release|rerun pr-<n> | merge auto|check | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
+      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen|stuck|needs <name> | needs-you [--item <k>] | ci release|rerun pr-<n> | merge auto|check | approve check pr-<n> | item archive-verdict <name> --run <doneAt> | fix start|diff|push|reset <item> | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
     )
 }

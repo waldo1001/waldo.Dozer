@@ -24,7 +24,17 @@
       "Edit(/.dozer-watch/report.md)",
       "Edit(/.dozer-watch/wt/issue-*/src/**/*.ts)",
       "Edit(/.dozer-watch/wt/issue-*/src/**/*.tsx)",
-      "Edit(/.dozer-watch/wt/issue-*/tests/watch-*.test.ts)"
+      "Edit(/.dozer-watch/wt/issue-*/tests/watch-*.test.ts)",
+      "Edit(/.dozer-watch/wt/pr-*/src/**/*.ts)",
+      "Edit(/.dozer-watch/wt/pr-*/src/**/*.tsx)",
+      "Edit(/.dozer-watch/wt/pr-*/src/**/*.css)",
+      "Edit(/.dozer-watch/wt/issue-*/src/**/*.css)",
+      "Edit(/.dozer-watch/wt/pr-*/tests/**/*.ts)",
+      "Edit(/.dozer-watch/wt/issue-*/tests/**/*.ts)",
+      "Edit(/.dozer-watch/wt/pr-*/docs/user/*.md)",
+      "Edit(/.dozer-watch/wt/issue-*/docs/user/*.md)",
+      "Edit(/.dozer-watch/wt/pr-*/CHANGELOG.md)",
+      "Edit(/.dozer-watch/wt/issue-*/CHANGELOG.md)"
     ]
   }
 }

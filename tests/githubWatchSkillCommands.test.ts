@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 // 2083): one gh command per Bash call, nothing in front of it, no backslash escape, and every read command matches an allow rule of the
 // repo's .claude/settings.json.
 const ROOT = resolve(__dirname, '..')
-const FILES = ['SKILL.md', 'issue-flow.md', 'pr-flow.md', 'posting.md']
+const FILES = ['SKILL.md', 'issue-flow.md', 'pr-flow.md', 'posting.md', 'fix-flow.md']
 const skill = (name: string): string => readFileSync(resolve(ROOT, '.claude/skills/github-watch', name), 'utf8')
 const allow: string[] = JSON.parse(readFileSync(resolve(ROOT, '.claude/settings.json'), 'utf8')).permissions.allow
 
@@ -125,7 +125,7 @@ describe('the GitHub watch skill commands', () => {
     expect(rows.map((l) => /^\| `([a-z]+) <k>`/.exec(l)?.[1])).toEqual(['approve', 'merge', 'post', 'retry', 'skip'])
     expect(posting).toContain('node scripts/github-watch.mjs needs-you --item <k>')
     const approve = rows.find((l) => l.includes('`approve <k>`')) ?? ''
-    expect(approve).toContain('gh pr review <n> --approve --body-file')
+    expect(approve).toContain('approve check pr-<n>')
     expect(approve).toContain('node scripts/github-watch.mjs merge auto')
     const merge = rows.find((l) => l.includes('`merge <k>`')) ?? ''
     expect(merge).toContain('node scripts/github-watch.mjs merge check pr-<n>')
@@ -213,7 +213,7 @@ describe('the GitHub watch skill commands', () => {
   it('a running CI x64 is WAIT CI and clears; WAIT x64 means finished red or skipped and always sets a question with the run link (round 2)', () => {
     const text = skill('SKILL.md')
     const step = flat(text.slice(text.indexOf('5. Say what the item needs'), text.indexOf('A session that waits for the user')))
-    expect(step).toContain('`WAIT CI` (a check of `CI` or `CI x64` is still pending or running)')
+    expect(step).toContain('`WAIT CI` (a check of `CI` or `CI x64` is still pending or running, or `ci release` just started its runs, or the head moved while judging)')
     expect(step).toContain('A `WAIT x64` means `CI x64` finished red or skipped')
     expect(step).toContain('always a `question` with the run link')
     expect(step).toContain('only when x64 turns green or on new activity')
@@ -280,12 +280,12 @@ describe('the GitHub watch skill commands', () => {
     for (const f of FILES) {
       for (const m of skill(f).matchAll(/node scripts\/github-watch\.mjs ([a-z][a-z-]*)(?: ([a-z][a-z-]*))?/g)) {
         const sub = m[1] ?? ''
-        const two = ['ledger', 'stub', 'wt', 'ci', 'merge'].includes(sub) ? `${sub} ${m[2] ?? ''}` : sub
+        const two = ['ledger', 'stub', 'wt', 'ci', 'merge', 'fix', 'approve', 'item'].includes(sub) ? `${sub} ${m[2] ?? ''}` : sub
         seen.add(two)
         expect(header, `${f}: ${two}`).toContain(`node scripts/github-watch.mjs ${two}`)
       }
     }
-    for (const must of ['stub open', 'main-failures', 'ledger forget-seen', 'ledger stuck', 'ledger needs', 'needs-you', 'ci release', 'ci rerun', 'merge auto', 'merge check']) expect(seen.has(must), must).toBe(true)
+    for (const must of ['stub open', 'main-failures', 'ledger forget-seen', 'ledger stuck', 'ledger needs', 'needs-you', 'ci release', 'ci rerun', 'merge auto', 'merge check', 'fix start', 'fix diff', 'fix push', 'fix reset', 'approve check', 'item archive-verdict']) expect(seen.has(must), must).toBe(true)
     for (const opt of ['--workflow', '--run', '--source']) expect(header).toContain(opt)
   })
 
@@ -378,5 +378,144 @@ describe('the GitHub watch skill commands', () => {
     const step4 = text.slice(text.indexOf('4. **Open the stubs**'), text.indexOf('5. **Report.**'))
     expect(step4).not.toContain('<ci-x64.yml or ci-windows.yml')
     expect(step4).toContain('--workflow ci-x64.yml')
+  })
+
+  // Slice 202b (decisions 2248-2271).
+  it('fix-flow.md names fix start, fix diff, fix push and wt rm in that order, the coder on sonnet, the reviewer on opus and the rule for outsiders\' comments (test 23)', () => {
+    expect(FILES).toContain('fix-flow.md')
+    const text = skill('fix-flow.md')
+    const at = (c: string) => text.indexOf(`node scripts/github-watch.mjs ${c}`)
+    for (const c of ['fix start', 'fix diff', 'fix push', 'wt rm']) expect(at(c), c).toBeGreaterThan(-1)
+    expect(at('fix start')).toBeLessThan(at('fix diff'))
+    expect(at('fix diff')).toBeLessThan(at('fix push'))
+    expect(at('fix push')).toBeLessThan(text.lastIndexOf('node scripts/github-watch.mjs wt rm'))
+    expect(flat(text)).toMatch(/subagent_type "general-purpose", model "sonnet"/)
+    expect(flat(text)).toMatch(/subagent_type "general-purpose", model "opus"/)
+    expect(text.indexOf('model "sonnet"')).toBeLessThan(text.indexOf('model "opus"'))
+    expect(flat(text)).toContain("comments of anyone else are left out of the coder's prompt and named in the report")
+    expect(text).toContain('exit 10')
+    expect(text).toContain('exit 11')
+    expect(text).toContain('`FIXING`')
+    expect(text).toContain('fix-findings.md')
+    expect(text).toContain('patch.md')
+    // the three files that name the flow link it
+    expect(skill('SKILL.md')).toContain('fix-flow.md')
+    expect(skill('pr-flow.md')).toContain('fix-flow.md')
+    expect(skill('issue-flow.md')).toContain('fix-flow.md')
+  })
+
+  it('.claude/settings.json has exactly the new Edit rules of 202b and no new Bash rule (test 23)', () => {
+    const edits = allow.filter((r) => r.startsWith('Edit('))
+    expect(edits).toEqual([
+      'Edit(/.dozer-watch/items/*/*.md)',
+      'Edit(/.dozer-watch/items/*/*.ts)',
+      'Edit(/.dozer-watch/report.md)',
+      'Edit(/.dozer-watch/wt/issue-*/src/**/*.ts)',
+      'Edit(/.dozer-watch/wt/issue-*/src/**/*.tsx)',
+      'Edit(/.dozer-watch/wt/issue-*/tests/watch-*.test.ts)',
+      'Edit(/.dozer-watch/wt/pr-*/src/**/*.ts)',
+      'Edit(/.dozer-watch/wt/pr-*/src/**/*.tsx)',
+      'Edit(/.dozer-watch/wt/pr-*/src/**/*.css)',
+      'Edit(/.dozer-watch/wt/issue-*/src/**/*.css)',
+      'Edit(/.dozer-watch/wt/pr-*/tests/**/*.ts)',
+      'Edit(/.dozer-watch/wt/issue-*/tests/**/*.ts)',
+      'Edit(/.dozer-watch/wt/pr-*/docs/user/*.md)',
+      'Edit(/.dozer-watch/wt/issue-*/docs/user/*.md)',
+      'Edit(/.dozer-watch/wt/pr-*/CHANGELOG.md)',
+      'Edit(/.dozer-watch/wt/issue-*/CHANGELOG.md)'
+    ])
+    expect(allow.filter((r) => !r.startsWith('Edit('))).toEqual([
+      'Bash(node scripts/github-watch.mjs *)',
+      'Bash(gh issue view *)',
+      'Bash(gh issue list)',
+      'Bash(gh issue list *)',
+      'Bash(gh pr view *)',
+      'Bash(gh pr list)',
+      'Bash(gh pr list *)',
+      'Bash(gh pr diff *)',
+      'Bash(gh pr checks *)',
+      'Bash(gh run view *)',
+      'Bash(gh run list)',
+      'Bash(gh run list *)',
+      'Bash(gh release list)',
+      'Bash(gh release list *)',
+      'Bash(gh release view *)',
+      'Bash(gh label list)',
+      'Bash(gh label list *)',
+      'Bash(gh search *)'
+    ])
+  })
+
+  it('rule 12: the texts say a PR is fetched and run only for a trusted author in this repo, in the sandbox, through wt and fix; a fork never', () => {
+    const sentence = "only of a trusted author's PR in this repo, only in the sandbox, only through `wt` and `fix`. A fork's code is never fetched or run."
+    for (const f of ['SKILL.md', 'pr-flow.md']) {
+      expect(flat(skill(f)), f).toContain(sentence)
+      expect(skill(f), f).not.toContain('is never fetched or run** (decision 2023)')
+      expect(skill(f), f).not.toContain('The helper refuses `wt ... pr-<n>` (exit 3)')
+    }
+    expect(flat(readFileSync(resolve(ROOT, 'CLAUDE.md'), 'utf8'))).toContain(sentence)
+    expect(flat(readFileSync(resolve(ROOT, 'CLAUDE.md'), 'utf8'))).not.toContain('The watch never fetches or runs the code of a pull request')
+    const header = readFileSync(resolve(ROOT, 'scripts/github-watch.mjs'), 'utf8').split('\n').filter((l) => l.startsWith('//')).join(' ').replace(/\s+/g, ' ').replace(/\/\/ /g, '')
+    expect(header).toContain(sentence)
+    expect(header).not.toContain('It never fetches or runs the code of a pull request')
+  })
+
+  it('posting.md: no gh pr review --approve; approve <k>, the LAND row and post <k> run approve check before the card with -f commit_id=<head>; the need text of a pushed head is literal (test 26)', () => {
+    const text = skill('posting.md')
+    for (const f of FILES) expect(skill(f), f).not.toMatch(/gh pr review[^\n]*--approve/)
+    const card = 'gh api repos/{owner}/{repo}/pulls/<n>/reviews -X POST -f event=APPROVE -f commit_id=<head> -F body=@.dozer-watch/items/pr-<n>/draft-<j>.md'
+    const rows = text.split('\n')
+    const approve = rows.find((l) => l.startsWith('| `approve <k>`')) ?? ''
+    const land = rows.find((l) => l.startsWith('| PR approve (LAND)')) ?? ''
+    const post = rows.find((l) => l.startsWith('| `post <k>`')) ?? ''
+    for (const [name, row] of [['approve <k>', approve], ['PR approve (LAND)', land]] as const) {
+      expect(row, name).toContain('node scripts/github-watch.mjs approve check pr-<n>')
+      expect(row, name).toContain(card)
+      expect(row.indexOf('approve check'), name).toBeLessThan(row.indexOf('-f commit_id=<head>'))
+    }
+    expect(approve.indexOf('-f commit_id=<head>')).toBeLessThan(approve.indexOf('node scripts/github-watch.mjs merge auto'))
+    expect(post).toContain('approve check')
+    expect(post).toMatch(/approval/)
+    expect(flat(text)).toContain(
+      'Pushed after the verdict (judged <first 7 characters of judgedHead>, head now <first 7 characters of head>). Nothing approved; the next run judges it again.'
+    )
+    expect(text).toContain('ledger needs pr-<n> --kind question --text')
+    expect(flat(text)).toContain('post nothing of that item, no draft at all')
+    expect(flat(text)).toContain('the next scan judges the new head')
+    // any other exit 13: tell waldo the reason, leave the need as it is
+    expect(flat(text)).toContain('leave the need as it is')
+    // retry: fix reset first, then forget-seen
+    const retry = rows.find((l) => l.startsWith('| `retry <k>`')) ?? ''
+    expect(retry.indexOf('fix reset <item>')).toBeGreaterThan(-1)
+    expect(retry.indexOf('fix reset <item>')).toBeLessThan(retry.indexOf('ledger forget-seen <item>'))
+  })
+
+  it('SKILL.md: the WAIT CI bracket, the rename of an old verdict.md before start_session, no flakes of an old run for a released or head-moved WAIT CI (test 27)', () => {
+    const text = skill('SKILL.md')
+    const bracket = '(a check of `CI` or `CI x64` is still pending or running, or `ci release` just started its runs, or the head moved while judging)'
+    expect(flat(text)).toContain(`\`WAIT CI\` ${bracket}`)
+    const turn1 = text.slice(text.indexOf('## Turn 1: the run'), text.indexOf('## Turn 2 and later'))
+    const step2 = turn1.slice(turn1.indexOf('2. **Per item'), turn1.indexOf('3. **Follow-ups**'))
+    const item1 = flat(step2.slice(step2.indexOf('1. '), step2.indexOf('2. `wait_for_session`')))
+    expect(item1).toContain('verdict-<doneAt>.md')
+    expect(item1).toContain('node scripts/github-watch.mjs item archive-verdict <name> --run <doneAt>')
+    expect(item1.indexOf('verdict-<doneAt>.md')).toBeLessThan(item1.indexOf('`start_session`'))
+    expect(item1.indexOf('archive-verdict')).toBeLessThan(item1.indexOf('`start_session`'))
+    expect(item1).not.toMatch(/\brm\b/)
+    expect(item1).toContain('Nothing is deleted')
+    expect(item1).toMatch(/never overwritten/)
+    expect(item1).toContain('-2')
+    expect(flat(text)).toContain('A session that ends without a new `verdict.md` is then `STUCK`, never an old verdict')
+    const step4 = flat(turn1.slice(turn1.indexOf('4. **Open the stubs**'), turn1.indexOf('5. **Report.**')))
+    expect(step4).toContain('`WAIT CI | released`')
+    expect(step4).toContain('`WAIT CI | head moved while judging`')
+    expect(step4).toContain('the `flakes:` lines in its folder are from an earlier run and are not counted')
+  })
+
+  it('SKILL.md and pr-flow.md send a FIX or a BREAKS to fix-flow.md and set the needs of a fix: FIXING, a push, a question after exit 11 (rule 5 and 10)', () => {
+    const text = flat(skill('SKILL.md'))
+    for (const w of ['fix start', 'FIXING', 'fix again', 'fix-flow.md', 'agents/claude-', 'small fix: yes', 'approve check']) expect(text + flat(skill('pr-flow.md')) + flat(skill('issue-flow.md')), w).toContain(w)
+    expect(flat(skill('issue-flow.md'))).toContain('small fix: yes|no')
+    expect(flat(skill('pr-flow.md'))).toContain('A red check that the fix caused is `FIX`')
   })
 })
