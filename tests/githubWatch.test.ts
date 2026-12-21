@@ -433,7 +433,7 @@ describe('github-watch CLI', () => {
     expect(add.code, add.err).toBe(0)
     const wt = join(fx.root, '.dozer-watch/wt/issue-7')
     expect(readFileSync(join(wt, 'src/a.ts'), 'utf8')).toBe('main\n')
-    expect(readFileSync(join(wt, '.git'), 'utf8')).toContain(join(fx.root, '.dozer-watch/git/issue-7'))
+    expect(readFileSync(join(wt, '.git'), 'utf8')).toContain(join(fx.root, '.dozer-watch/git/issue-7').replaceAll('\\', '/')) // git writes the path with forward slashes, also on Windows
     expect(existsSync(join(fx.root, '.git/worktrees'))).toBe(false)
     expect(g(fx.root, 'for-each-ref', 'refs/dozer-watch/')).toBe('')
     expect(cli(fx, ['wt', 'list']).out).toBe('issue-7\n')
