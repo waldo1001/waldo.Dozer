@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Claude sessions run on Agent SDK 0.3.353 (bundled Claude Code 2.1.353).
+- Fixed in Claude Code: a resumed session could lose its earlier conversation.
+- Fixed in Claude Code: you could be signed out when a session stopped while your login was being renewed.
 - The guide was checked against the app and corrected where it was wrong.
 
 ## 1.0.2 (2026-12-19)
