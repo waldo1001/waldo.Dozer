@@ -9,4 +9,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 154c | blocked (Gunter's, on Windows: he unblocks and claims it from his PC (spec routing note)) |
 | 158b | blocked (Mac half waits for probe M1 (waldo, Mac); Windows half landed in #121 (decision 2179)) |
 | 200b | in progress (since 2026-12-21, waldo@waldos-Mac-3, branch feat/loop-200b) |
-| 202a | in progress (since 2026-12-21, waldo@waldos-Mac-3, branch feat/loop-202a) |
+| 202a | blocked (third FIX: SKILL.md step 2.3 records DISPUTED instead of WAIT CI after ci release, so a released bump PR is never rechecked; one sentence plus a test pin; waldo decides: fix and land, or land and fix in 202b) |
