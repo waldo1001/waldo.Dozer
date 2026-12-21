@@ -16,10 +16,11 @@ ask waldo again). Every write that is not a command of the helper still raises i
 | `merge <k>` | `node scripts/github-watch.mjs merge check pr-<n>` (exit 13: tell waldo the reason and stop), then the card `gh pr merge <n> --rebase --admin --match-head-commit <head>` with the `head` it printed (decision 2254), then "After posting". |
 | `post <k>` | every draft of that item, one write per card, a draft stub opened by its row below. `post 1 and 3` and `post all but 2` are list numbers too. |
 | `change <k>: ...`, `drop <k>` | the draft of that item that waldo means. An item with more than one draft and no word of waldo which one: ask him, never guess. |
-| `retry <k>` | `node scripts/github-watch.mjs ledger forget-seen <item>`, then `node scripts/github-watch.mjs ledger needs <item> --clear`: the next run judges the item again. (After slice 202b: `fix reset <item>` first.) |
+| `retry <k>` | `node scripts/github-watch.mjs ledger forget-seen <item>`: the next run judges the item again and sets its need anew (the old one stays listed until then). (After slice 202b: `fix reset <item>` first.) |
 | `skip <k>` | `node scripts/github-watch.mjs ledger needs <item> --clear`: the item comes back only on new activity on GitHub. |
 
-After `approve`, `merge` and `post` clear the need too: `node scripts/github-watch.mjs ledger needs <item> --clear`.
+After `approve`, `merge` and `post` the need is done, but an item holds one need, so look first: when the item's stub PR is still open (its ledger entry has a `slice` and a `note`, including one that `post <k>` just opened),
+set `node scripts/github-watch.mjs ledger needs <item> --kind spec --text "<title of the stub>, stub PR open."` instead; otherwise `node scripts/github-watch.mjs ledger needs <item> --clear`.
 
 ## Text format
 
