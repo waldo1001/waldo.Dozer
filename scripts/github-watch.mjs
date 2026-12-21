@@ -26,7 +26,7 @@
 // reached, 7 the stub branch exists on origin. 8 a folder .claunes-watch (the name before the rename to Dozer) still holds checkouts
 // under wt/, so it is not renamed to .dozer-watch; `wt list` and `wt rm` still work on it (slice 190e, rule 8, decision 2199).
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -471,6 +471,26 @@ function removeExact(path) {
   else unlinkSync(path)
 }
 
+/**
+ * Removes a folder tree, also one that holds a git repository. Git marks its objects and packs read-only, which Windows refuses to unlink
+ * (EPERM, so `wt rm` exited 1 there): on win32 the read-only bit is cleared first. Elsewhere the plain `rmSync` runs alone. A link is never followed.
+ */
+function rmTree(path) {
+  if (process.platform === 'win32') clearReadOnly(path)
+  rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+}
+
+function clearReadOnly(path) {
+  const st = lstatOrNull(path)
+  if (!st || st.isSymbolicLink()) return
+  try {
+    chmodSync(path, 0o666)
+  } catch {
+    // best effort: rmSync reports what is left
+  }
+  if (st.isDirectory()) for (const entry of readdirSync(path)) clearReadOnly(join(path, entry))
+}
+
 function wtRm(name) {
   const { kind } = itemArg(name)
   const dir = join(WT_DIR, name)
@@ -495,21 +515,21 @@ function wtRm(name) {
     } catch (e) {
       fail(`could not remove ${dir} (${e.code}): something is still writing there; look at it by hand`, 5)
     }
-  } else if (st) rmSync(dir, { recursive: true, force: true }) // no code ever ran in it: there is no sandbox on this platform
+  } else if (st) rmTree(dir) // no code ever ran in it: there is no sandbox on this platform
   const scratchSt = lstatOrNull(scratch)
   if (scratchSt?.isSymbolicLink()) unlinkSync(scratch)
   else if (scratchSt) {
     try {
       rmdirSync(scratch)
     } catch {
-      if (process.platform !== 'darwin') rmSync(scratch, { recursive: true, force: true })
+      if (process.platform !== 'darwin') rmTree(scratch)
       else fail(`could not remove ${scratch}: something is still writing there; look at it by hand`, 5)
     }
   }
   // The git folder was never writable for the checkout's code.
   const gitSt = lstatOrNull(gitDir)
   if (gitSt?.isSymbolicLink()) unlinkSync(gitDir)
-  else if (gitSt) rmSync(gitDir, { recursive: true, force: true })
+  else if (gitSt) rmTree(gitDir)
   process.stdout.write(`removed ${name}\n`)
 }
 
