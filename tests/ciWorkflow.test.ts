@@ -46,9 +46,9 @@ const PICK_RUN = [
   'echo "runner: $r"',
 ].join('\n')
 const WORKFLOWS = [
-  { file: 'ci.yml', text: ciYml, label: 'claunes', job: 'ci-mac', runsOn: RUNS_ON.ci, group: GROUP.ci, own: '["self-hosted","claunes"]', hosted: 'macos-26' },
-  { file: 'ci-x64.yml', text: ciX64Yml, label: 'claunes-x64', job: 'build', runsOn: RUNS_ON.x64, group: GROUP.x64, own: '["self-hosted","claunes-x64"]', hosted: 'macos-26-intel' },
-  { file: 'ci-windows.yml', text: winYml, label: 'Windows', job: 'windows', runsOn: RUNS_ON.windows, group: GROUP.windows, own: '["self-hosted","Windows","X64"]', hosted: 'windows-2025' },
+  { file: 'ci.yml', text: ciYml, label: 'claunes', job: 'ci-mac', runsOn: RUNS_ON.ci, group: GROUP.ci, own: '["self-hosted","claunes"]', hosted: 'macos-26', byDefault: 'auto' },
+  { file: 'ci-x64.yml', text: ciX64Yml, label: 'claunes-x64', job: 'build', runsOn: RUNS_ON.x64, group: GROUP.x64, own: '["self-hosted","claunes-x64"]', hosted: 'macos-26-intel', byDefault: 'hosted' },
+  { file: 'ci-windows.yml', text: winYml, label: 'Windows', job: 'windows', runsOn: RUNS_ON.windows, group: GROUP.windows, own: '["self-hosted","Windows","X64"]', hosted: 'windows-2025', byDefault: 'hosted' },
 ]
 /** The text of one job of a workflow file: from its key to the next job key (or the end). */
 const jobText = (text: string, name: string): string => {
@@ -107,8 +107,10 @@ describe('ci.yml', () => {
     expect(ciX64Yml).not.toContain('gunter-intel-claunes')
   })
 
-  it('keeps the release and the agent bump on our own runners: no hosted image, no runner input (slice 191, decision 2183)', () => {
-    for (const text of [release, bump]) expect(code(text)).not.toMatch(/macos-\d|windows-20\d\d|ubuntu-latest|inputs\.runner/)
+  it('keeps the agent bump and every release job that signs or publishes on the Mac Mini; only intel and windows run hosted (decisions 2183, 2247)', () => {
+    expect(code(bump)).not.toMatch(/macos-\d|windows-20\d\d|ubuntu-latest|inputs\.runner/)
+    const runsOn = [...code(release).matchAll(/^    runs-on: (.*)$/gm)].map((m) => m[1])
+    expect(runsOn).toEqual(['[self-hosted, claunes]', 'macos-26-intel', '[self-hosted, claunes]', 'windows-2025'])
   })
 
   it('runs the bundled Codex on a fresh CODEX_HOME, here, in ci-x64 and in the release script (slice 65, decision 1404)', () => {
@@ -202,9 +204,11 @@ describe('which runner a CI workflow uses (slice 191, decision 2183)', () => {
     expect(pickRun(text)).toBe(PICK_RUN)
   })
 
-  it.each(WORKFLOWS)('$file: a manual start can force own or hosted, and the group keeps hosted runs apart', ({ text, group }) => {
+  it.each(WORKFLOWS)('$file: a manual start can force own or hosted, and the group keeps hosted runs apart', ({ text, group, byDefault }) => {
     expect(text).toContain('options: [auto, own, hosted]')
-    expect(text).toContain('default: auto')
+    // Decision 2247: only Apple Silicon (CI) defaults to our own machine; a push or a pull request has no input and takes the same default.
+    expect(text).toContain(`        default: ${byDefault}\n`)
+    expect(text).toContain(`          WANT: \${{ inputs.runner || '${byDefault}' }}\n`)
     expect(text).toContain(`group: ${group}\n  cancel-in-progress: true`)
   })
 
@@ -318,7 +322,8 @@ describe('release.yml', () => {
 
   it('has one signed Mac job, publish, on the Mac Mini; windows, intel and sign-intel follow it (decisions 1415, 1416, 1566, slice 136)', () => {
     expect(release).toContain('\n  windows:')
-    expect(job('windows')).toContain('runs-on: [self-hosted, Windows, X64]')
+    expect(job('windows')).toContain('runs-on: windows-2025\n')
+    expect(job('windows')).not.toContain('secrets.')
     expect(job('windows')).toContain('needs: publish\n')
     expect(job('publish')).toContain('runs-on: [self-hosted, claunes]') // old name: the runner labels stay (slice 191 reworks the runners)
     expect(job('sign-intel')).toContain('runs-on: [self-hosted, claunes]') // old name: the runner labels stay (slice 191 reworks the runners)
@@ -328,13 +333,14 @@ describe('release.yml', () => {
   it('has the optional intel job only after publish, unsigned (decisions 1566, slice 136)', () => {
     const intel = job('intel')
     expect(intel).toContain('needs: publish\n')
-    expect(intel).toContain('runs-on: [self-hosted, claunes-x64]') // old name: the runner labels stay (slice 191 reworks the runners)
+    expect(intel).toContain('runs-on: macos-26-intel\n')
     expect(intel).toContain('scripts/build-app-copy.sh --adhoc')
     expect(intel).toContain('check-bundle-arch.sh "$APP" x86_64')
     expect(intel).toContain('-intel-unsigned.zip')
     expect(intel).not.toContain('secrets.')
-    // The Intel runner is named only in the intel job, and only sign-intel needs it: the arm64 release never depends on the Intel Mac.
-    expect(code(release.replace(intel, ''))).not.toContain('claunes-x64') // old name: the runner labels stay (slice 191 reworks the runners)
+    // The Intel image is named only in the intel job, and only sign-intel needs it: the arm64 release never depends on it.
+    expect(code(release.replace(intel, ''))).not.toContain('macos-26-intel')
+    expect(code(release)).not.toContain('claunes-x64') // old name: the runner labels stay
   })
 
   it('moves nothing through Actions artifacts (decisions 494, 1416)', () => {

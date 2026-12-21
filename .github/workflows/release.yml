@@ -9,11 +9,11 @@ name: Release
 # Decision 1415: no Intel (x64) Mac asset in a release. The Intel Mac only runs CI x64 (ci-x64.yml); build-x64, sign-x64 and
 # publish-x64 are gone, which also drops their artifact hand-offs (the Actions artifact storage quota failed release 0.18.0).
 # Decision 1416: no Actions artifact at all. build-arm64 and publish are one job, publish; the quota also failed release 0.18.1.
-# The intel job (amends 1415) builds the ad hoc Intel Mac app on the Intel Mac runner (claunes-x64) and adds it as -intel-unsigned.zip
+# The intel job (amends 1415) builds the ad hoc Intel Mac app on GitHub's hosted Intel Mac (decision 2247) and adds it as -intel-unsigned.zip
 # (+ .sha256); sign-intel (slice 136) then signs, notarizes and staples it on the Mac Mini and replaces that pair with -intel.zip
-# (+ .sha256). Both follow when the Intel Mac picks the job up; nothing waits for them. Re-run alone with gh run rerun <id> --failed.
-# Slice 118a: the unsigned Windows zip is built and added after publish by the windows job on the self-hosted Windows PC (no secret, no
-# billed minutes); it follows when the PC picks the job up. A failed or dropped windows job is re-run alone: gh run rerun <id> --failed.
+# (+ .sha256). Nothing waits for them. Re-run alone with gh run rerun <id> --failed.
+# Slice 118a: the unsigned Windows zip is built and added after publish by the windows job on GitHub's hosted Windows
+# runner (decision 2247; no secret). A failed or dropped windows job is re-run alone: gh run rerun <id> --failed.
 
 on:
   push:
@@ -141,11 +141,11 @@ jobs:
           rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
 
   intel:
-    # Optional: adds the unsigned (ad-hoc sealed) Intel Mac zip once Gunter's Intel Mac picks the job up, like the windows job.
-    # No secret, no signing, no notarization: the token is the job's own, only in the upload step. gh must be installed on the runner.
+    # Optional: adds the unsigned (ad-hoc sealed) Intel Mac zip on GitHub's hosted Intel Mac (decision 2247), like the windows job.
+    # No secret, no signing, no notarization: the token is the job's own, only in the upload step.
     # A failed or dropped job is re-run alone: gh run rerun <id> --failed.
     needs: publish
-    runs-on: [self-hosted, claunes-x64]
+    runs-on: macos-26-intel
     timeout-minutes: 45
     permissions:
       contents: write
@@ -303,10 +303,10 @@ jobs:
           rm -rf "$RUNNER_TEMP/in"
 
   windows:
-    # Optional: adds the unsigned Windows zip once the Windows PC picks the job up (GitHub drops a run queued 24 hours).
-    # No secret and no vars: the token is the job's own, only in the upload step. gh must be installed machine-wide on the PC (M0).
+    # Optional: adds the unsigned Windows zip on GitHub's hosted Windows runner (decision 2247).
+    # No secret and no vars: the token is the job's own, only in the upload step.
     needs: publish
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-2025
     timeout-minutes: 45
     permissions:
       contents: write

@@ -3,16 +3,14 @@ name: CI x64
 # Decision 83: typecheck, test, build, then package an ad-hoc bundle, check it and launch it once on the fake SDK.
 # Decision 494: no artifact upload (nothing consumed it; ~285 MB per push filled the account's Actions storage).
 # Nothing here signs with a real identity; the only secret is the read-only runner-status token of `pick`, and the real job gets none.
-# Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md). The smoke
-# launches the test copy in waldo's GUI session there, on a scratch DOZER_HOME, and stops only its own pid.
-# Slice 53c: runs on Gunter's Intel Mac (self-hosted runner gunter-mac-intel, label claunes-x64; docs/ci-runner.md).
-# OPTIONAL: its own workflow, so when that runner is offline the check stays pending without blocking the PR or the arm64 CI.
+# The smoke launches the test copy on a scratch DOZER_HOME and stops only its own pid.
+# Slice 53c: `own` is Gunter's Intel Mac (self-hosted runner gunter-mac-intel, label claunes-x64; docs/ci-runner.md).
+# OPTIONAL: its own workflow, so it never holds up a PR or the arm64 CI.
 # Never add "CI x64 / build" to the required checks.
 
-# Slice 191 (decision 2183): a first job `pick` chooses the runner. On a public repo a run uses our own runner when it is online and
-# GitHub's hosted runner otherwise; a pull request from a fork always runs hosted; while the repo is private everything runs on our
-# own runner. A manual start can force `own` or `hosted` (docs/ci-runner.md). A pull request can edit this file, so the approval
-# setting for outside contributors, not this file, protects our machines.
+# Slice 191 (decision 2183): a first job `pick` chooses the runner. Decision 2247: this workflow runs on GitHub's hosted runner unless a
+# manual start asks for `own` or `auto` (docs/ci-runner.md); only `CI` (Apple Silicon) runs on our own machine. A pull request can edit
+# this file, so the approval setting for outside contributors, not this file, protects our machines.
 
 on:
   push:
@@ -30,10 +28,10 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'Runner: auto (own when online, else GitHub), own (self-hosted) or hosted (GitHub; billed while the repo is private)'
+        description: 'Runner: hosted (GitHub), own (self-hosted) or auto (own when online, else GitHub)'
         type: choice
         options: [auto, own, hosted]
-        default: auto
+        default: hosted
 
 concurrency:
   group: ci-x64-${{ github.ref }}${{ inputs.runner == 'hosted' && '-hosted' || '' }}
@@ -52,7 +50,7 @@ jobs:
       - id: p
         env:
           GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-          WANT: ${{ inputs.runner || 'auto' }}
+          WANT: ${{ inputs.runner || 'hosted' }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           PRIVATE: ${{ github.event.repository.private }}
           LABEL: claunes-x64

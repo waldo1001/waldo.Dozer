@@ -62,6 +62,9 @@ Remove: `./config.sh remove --token <token>`, then `pm2 delete claunes-ci-runner
 
 ## Intel runner: Gunter's Mac (slice 53c)
 
+Since decision 2247 nothing uses this runner by itself: `CI x64` runs on GitHub's `macos-26-intel`. It is only used by a manual start
+with `-f runner=own` or `auto`.
+
 The x64 leg (`ci-x64.yml` only; decision 1415 removed the x64 jobs from `release.yml`, so a release has no Intel asset) runs on a second self-hosted runner on Gunter's Intel Mac (Electron is packaged for the
 build host's arch, so x64 needs an Intel Mac).
 
@@ -122,17 +125,21 @@ The token (decision 984): the bump job checks out with `persist-credentials: fal
 ## Mac Mini down for long
 
 Jobs for `release.yml` and `agents-bump.yml` wait in the queue (decision 446): they stay on our own runners.
-`CI`, `CI x64` and `CI Windows` choose by themselves, see the next section: a public repo falls back to GitHub's runners when the
-runner is offline. A private repo does not: start the run on GitHub's runner by hand (billed minutes):
+`CI` chooses by itself, see the next section: a public repo falls back to GitHub's runner when the Mac Mini is offline. A private
+repo does not: start the run on GitHub's runner by hand (billed minutes):
 
 ```bash
-gh workflow run ci.yml -f runner=hosted        # or ci-x64.yml, ci-windows.yml
+gh workflow run ci.yml -f runner=hosted
 ```
 
 ## GitHub-hosted runners (slice 191)
 
 Each of the three CI workflows starts with a job `pick` that chooses where the real job runs. The real job is `ci-mac` (`CI`), `build`
 (`CI x64`) and `windows` (`CI Windows`); only `ci-mac` is a required check (decision 2071), `pick` is not.
+
+`CI x64` and `CI Windows` always run hosted (decision 2247), also for a push or a pull request; only a manual start with `own` or `auto`
+sends them to Gunter's machines. In `release.yml` the `intel` and `windows` jobs run hosted too; `publish` and `sign-intel` hold the
+signing secrets and stay on the Mac Mini. The table is for `CI`:
 
 | Started by | Private repo | Public repo |
 |---|---|---|
@@ -155,7 +162,7 @@ also an empty one after a failed `pick`, gives the hosted label, so the red job 
 repo). To recover, fix the cause (GitHub status, billed Linux minutes) and run the workflow again.
 
 By hand: `gh workflow run ci-x64.yml -f runner=hosted` (also `own`, or `auto`). A run started with `hosted` has its own concurrency
-group, so it never cancels the run of the same branch on our runner. Releases (`release.yml`) and the agent bump stay on our own runners.
+group, so it never cancels the run of the same branch on our runner. The signing jobs of `release.yml` and the agent bump stay on the Mac Mini.
 
 On a public repo `pick` asks GitHub which runners are online (`GET /repos/{owner}/{repo}/actions/runners`). That needs the repository
 permission Administration (read), which the workflow's own token cannot have. So there is a repository secret `RUNNER_STATUS_TOKEN`:
