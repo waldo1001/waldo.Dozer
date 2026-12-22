@@ -1,7 +1,7 @@
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 
 /**
- * Decision 80: a model of what the Agent SDK (pinned to 0.3.353; re-read in slice 200a) puts on the command line of the `claude` child, so a test
+ * Decision 80: a model of what the Agent SDK (pinned to 0.3.355; re-read in slice 206a) puts on the command line of the `claude` child, so a test
  * can prove that no secret of a session's options becomes argv. Mirrors `ProcessTransport.initialize()` in
  * `node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs` (docs/SDK-FACTS.md, "Command line versus control channel").
  * A new SDK version must be re-read against this model; `tests/argvSecrets.test.ts` fails on a version change.
