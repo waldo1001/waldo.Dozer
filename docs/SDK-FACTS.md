@@ -1120,6 +1120,38 @@ The compaction runs have a mock model on 127.0.0.1 only; every child has a scrat
 - Not probed: the 5.6 lines that need a login or a real model (effort at medium, data retention, the Enterprise admin switch, a saved 5.5 pick moving to 5.6: `[changelog, not observed]`, P8), Auto and a recursive delete on a Claude account, a real Ollama server (slice 200's live check, M1).
 - [slice 206b, 2026-12-22] **The bump is in.** `package.json` pins `@anthropic-ai/claude-agent-sdk` to exactly 0.3.355 (`npm install --save-exact`); the lock diff holds the SDK and its eight platform packages (`darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-arm64-musl`, `linux-x64`, `linux-x64-musl`, `win32-arm64`, `win32-x64`), 72 changed lines, nothing else. `tests/argvSecrets.test.ts` pins `0.3.355` and the seven strings above, and is green; `src/main/setups/argv.ts` changed in its comment only. `SDK_DELIVERY` was not touched: the mutation `mcpServersDelivery: 'argv'` fails `tests/sdkDelivery.test.ts`.
 
+## Signed-in model rows (slice 207 M1, 2026-12-22)
+
+Observed by waldo with `scripts/probe-models.ts --config-dir` on the config dir of a signed-in `Test-M1` account (a Claude subscription login, scratch test copy), SDK 0.3.355, bundled CLI 2.1.355 (Claude Code), real `HOME`, the real `security` behind `PATH`. `supportedModels()` answered with 16 rows. The picker of the test copy, after one message, showed the same display names in the same order.
+
+```
+model default resolved=claude-opus-5-6 name=Default (recommended)
+model opus resolved=claude-opus-5-6 name=Opus 5.6
+model claude-opus-5-5 resolved=claude-opus-5-5 name=Opus 5.5
+model fable resolved=claude-fable-5-2 name=Fable 5.2
+model sonnet resolved=claude-sonnet-5-6 name=Sonnet 5.6
+model claude-sonnet-5-5 resolved=claude-sonnet-5-5 name=Sonnet 5.5
+model haiku resolved=claude-haiku-5-5 name=Haiku 5.5
+model claude-fable-5-1 resolved=claude-fable-5-1 name=Fable 5.1
+model claude-haiku-4-5-20251001 resolved=claude-haiku-4-5-20251001 name=Haiku 4.5
+model claude-sonnet-5 resolved=claude-sonnet-5 name=Sonnet 5
+model claude-opus-5 resolved=claude-opus-5 name=Opus 5
+model claude-fable-5 resolved=claude-fable-5 name=Fable 5
+model claude-opus-4-8 resolved=claude-opus-4-8 name=Opus 4.8
+model claude-opus-4-7 resolved=claude-opus-4-7 name=Opus 4.7
+model claude-opus-4-6 resolved=claude-opus-4-6 name=Opus 4.6
+model claude-sonnet-4-6 resolved=claude-sonnet-4-6 name=Sonnet 4.6
+opus -> claude-opus-5-6
+sonnet -> claude-sonnet-5-6
+RESULT opus5.6=yes sonnet5.6=yes
+signed-in: yes
+```
+
+- [observed 2.1.355] **The newest of a family has its alias as `value`; older versions have their full id.** `opus`, `sonnet`, `haiku` and `fable` are the alias rows (`Opus 5.6`, `Sonnet 5.6`, `Haiku 5.5`, `Fable 5.2`); the other 11 rows carry a full id as `value` (`claude-opus-5-5`, `claude-fable-5-1`, `claude-haiku-4-5-20251001`, `claude-sonnet-5`, ...). Every alias row has a `displayName` of the form `<Family> <digits and dots>`. `default` has `resolvedModel` `claude-opus-5-6`, the same as `opus`. The `value` of a row is not always `claude-<family>-<major>-<minor>`: `claude-sonnet-5`, `claude-opus-5` and `claude-fable-5` have no minor, and `claude-haiku-4-5-20251001` has a date.
+- [observed 2.1.355] **`opus` and `sonnet` resolve to 5.6 on a signed-in account**, as they do logged out on the same CLI (the "Re-read for SDK 0.3.355" section). `haiku` stays on `claude-haiku-5-5`, `fable` on `claude-fable-5-2`.
+- [observed 2.1.355] **`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` hides the catalog.** The probe as committed sets that variable on the child (slice 206a). On this signed-in account it printed the five alias rows of a logged-out run (`Opus`, `Sonnet`, ... without a version, `opus` -> `claude-opus-5-6`) and `signed-in: no`. The same probe with that single line removed printed the 16 rows above and `signed-in: yes`. A Dozer session of a Claude account does not set the variable (`src/main/local/env.ts` sets it for a Local model account only), so the rows above are what a session sees. The cached catalog is a file `cache/model-catalog/<account uuid>-<hash>-cc.json` in the account's config dir (name only; contents not read). The committed `--config-dir` mode still sets the variable: a follow-up changes that, until then use a copy of the probe without that line to read a signed-in account.
+- Rule 8 of slice 207c, checked against these rows: the follow rows (`value` not starting with `claude-`) are `opus`, `fable`, `sonnet`, `haiku` (and `default`, which the picker drops); the other 11 rows are fixed rows; the `displayName` of every alias row matches `/^(.+?)(?: \d+(?:\.\d+)*)?$/` with a non-empty family (`Opus`, `Fable`, `Sonnet`, `Haiku`). No row breaks rule 10.
+
 ## Observed in slice 95 (Electron 45.2.3, macOS, 2026-11-20)
 
 - P-1, `npx electron scripts/probe-paste-links.mjs --user-data-dir=<scratch>`: `await navigator.clipboard.readText()` returns the text written from the main process, without a prompt and without a rejection (the app sets no permission handler), on a `file:` page with focus held by `Emulation.setFocusEmulationEnabled`. A `data:` URL page has no `navigator.clipboard` (not a secure context), so a probe must load a file.
