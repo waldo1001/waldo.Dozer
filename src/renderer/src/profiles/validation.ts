@@ -19,6 +19,8 @@ export interface ProfileFormValues {
   defaultPermissionMode: PermissionMode
   /** Slice 186c (B11.1, P8): the Dozer guide and the session link tools. Absent = on. */
   dozerTools?: boolean
+  /** Slice 201: Local model accounts only: sessions in Auto run what Auto cannot check without a card. Absent = off. */
+  autoWithoutAsking?: boolean
 }
 
 export type ProfileFormErrors = Partial<Record<'name' | 'color' | 'icon' | 'accountId' | 'defaultPermissionMode', string>>
@@ -34,7 +36,7 @@ export const DEFAULT_SHARED_ITEMS: SharedItem[] = [...SHARED_ITEMS]
  * Slice 186c (B11.2, P3, P8, P9): on a local model account it starts lean: nothing shared, no MCP servers, the browser off, Dozer tools off.
  */
 export function blankProfileValues(accountId: string | null, provider: AccountProvider = 'claude'): ProfileFormValues {
-  if (provider === 'local') return { ...blankProfileValues(accountId), sharedItems: [], browserMode: 'no', dozerTools: false }
+  if (provider === 'local') return { ...blankProfileValues(accountId), sharedItems: [], browserMode: 'no', dozerTools: false, autoWithoutAsking: false }
   return { name: '', color: SWATCHES[0]!, icon: '', accountId, sharedItems: [...DEFAULT_SHARED_ITEMS], mcpServerNames: [], telemetryEnabled: true, chromeEnabled: false, browserMode: 'standard', defaultModel: '', defaultPermissionMode: 'default', dozerTools: true }
 }
 

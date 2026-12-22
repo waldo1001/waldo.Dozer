@@ -7,8 +7,8 @@ description: Ship a new waldo.Dozer version end to end - bump VERSION, push, wai
 
 GitHub builds every release (`.github/workflows/release.yml`): typecheck, tests, Developer ID signing, notarization, stapling,
 GitHub Release with zip + .sha256 (decision 81). Nothing is signed locally for a release. Invoking this skill is the user's
-go-ahead to push the version tag; if no version was named, confirm the version before tagging. The repo is private (decision 4):
-use `gh`, never anonymous `curl`.
+go-ahead to push the version tag; if no version was named, confirm the version before tagging. The repo is public (decision 2246);
+still use `gh`, never anonymous `curl`.
 
 **Hard rule: inside a Dozer session (`DOZER_SESSION=1`, until M5 also `CLAUNES_AGENTS_SESSION=1`) the release is cut and verified, and the deploy ends with the
 quit-and-open instruction. This skill never quits, restarts or kills the app.**
@@ -47,15 +47,15 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   wait for the Mac job, not for the whole run: poll
   `gh run view <id> -R waldo1001/waldo.Dozer --json jobs --jq '.jobs[]|select(.name=="publish")|.name+" "+.conclusion'`
   until it says `success` (a few minutes; notarization dominates). Any other non-empty conclusion (`failure`, `cancelled`, `skipped`) is a failed release: stop polling and go to "When a run fails". Do not use `gh run watch --exit-status` on the whole run: it includes the
-  `windows`, `intel` and `sign-intel` jobs (slice 118a, slice 136), which wait for the Windows PC or the Intel Mac (the Windows one up to 24 h) and the Windows one fails until `gh` is installed there (M0); the run's overall status stays
-  open or failed meanwhile, and that is not a failed release (decisions 1402, 1408).
-- A release needs only the Mac Mini runner online. The Intel zip follows in the jobs `intel` (Gunter's Intel Mac) and `sign-intel` (the Mac Mini, slice 136); never wait for them, like `windows`.
-- Only the `CI` workflow gates a release (decision 1501): never wait for `CI x64` (the Intel Mac) or `CI Windows` before tagging, and a red one of them never stops a release; mention it in the report.
+  `windows`, `intel` and `sign-intel` jobs (slice 118a, slice 136), which follow after `publish` (`windows` and `intel` on GitHub's hosted runners, decision 2247); the run's overall status stays
+  open meanwhile, and a failed one of them is not a failed release (decisions 1402, 1408): report it with `gh run rerun <id> --failed`.
+- A release needs only the Mac Mini runner online. The Intel zip follows in the jobs `intel` (GitHub-hosted) and `sign-intel` (the Mac Mini, slice 136); never wait for them, like `windows`.
+- Only the `CI` workflow gates a release (decision 1501): never wait for `CI x64` or `CI Windows` before tagging, and a red one of them never stops a release; mention it in the report.
 
 ## 4. Verify
 - `gh release view vX.Y.Z -R waldo1001/waldo.Dozer` lists two assets: `waldo.Dozer-X.Y.Z.zip` and `.zip.sha256`. The Windows pair (`waldo.Dozer-X.Y.Z-win.zip` and `.zip.sha256`) is added after `publish` by the `windows` job on
-  the Windows PC (slice 118a) and may come late (the job waits for the PC, up to 24 hours): the release is complete with two assets and gets four when it runs. Do not wait for it.
-  The Intel pair (`waldo.Dozer-X.Y.Z-intel.zip` and `.zip.sha256`, signed and notarized) is added by `sign-intel` after the Intel Mac built it; until then the release may show `waldo.Dozer-X.Y.Z-intel-unsigned.zip` (+ `.sha256`). Do not wait for it; report which of the two pairs the release holds.
+  GitHub's hosted Windows runner (slice 118a, decision 2247) and comes a little later: the release is complete with two assets and gets four when it runs. Do not wait for it.
+  The Intel pair (`waldo.Dozer-X.Y.Z-intel.zip` and `.zip.sha256`, signed and notarized) is added by `sign-intel` after the `intel` job built it; until then the release may show `waldo.Dozer-X.Y.Z-intel-unsigned.zip` (+ `.sha256`). Do not wait for it; report which of the two pairs the release holds.
 - Notarization accepted:
   `gh run view <id> -R waldo1001/waldo.Dozer --log | grep -E "status: Accepted|source=Notarized"`.
 

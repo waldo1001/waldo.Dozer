@@ -62,8 +62,10 @@ Remove: `./config.sh remove --token <token>`, then `pm2 delete claunes-ci-runner
 
 ## Intel runner: Gunter's Mac (slice 53c)
 
-The x64 leg (`ci-x64.yml` only; decision 1415 removed the x64 jobs from `release.yml`, so a release has no Intel asset) runs on a second self-hosted runner on Gunter's Intel Mac (Electron is packaged for the
-build host's arch, so x64 needs an Intel Mac).
+Since decision 2247 nothing uses this runner by itself: `CI x64` runs on GitHub's `macos-26-intel`. It is only used by a manual start
+with `-f runner=own` or `auto`.
+
+It is a second self-hosted runner, on Gunter's Intel Mac (Electron is packaged for the build host's arch, so x64 needs an Intel Mac).
 
 | What | Value |
 |---|---|
@@ -84,8 +86,8 @@ Register (on Gunter's Mac):
 
 Jobs there can read Gunter's home folder (accepted). The x64 job gets no secret.
 
-Offline: `CI x64` is its own workflow: its check stays pending and blocks nothing (never make it a required check). A release has no Intel
-asset (decision 1415), so this runner never blocks a release.
+Offline: only a run started with `own` waits for it. `CI x64` is its own workflow and blocks nothing (never make it a required check), and
+a release does not use this runner.
 
 Safety: the x64 job gets no secret; the smoke uses a scratch `DOZER_HOME` and stops only its own pid.
 
@@ -122,17 +124,21 @@ The token (decision 984): the bump job checks out with `persist-credentials: fal
 ## Mac Mini down for long
 
 Jobs for `release.yml` and `agents-bump.yml` wait in the queue (decision 446): they stay on our own runners.
-`CI`, `CI x64` and `CI Windows` choose by themselves, see the next section: a public repo falls back to GitHub's runners when the
-runner is offline. A private repo does not: start the run on GitHub's runner by hand (billed minutes):
+`CI` chooses by itself, see the next section: a public repo falls back to GitHub's runner when the Mac Mini is offline. A private
+repo does not: start the run on GitHub's runner by hand (billed minutes):
 
 ```bash
-gh workflow run ci.yml -f runner=hosted        # or ci-x64.yml, ci-windows.yml
+gh workflow run ci.yml -f runner=hosted
 ```
 
 ## GitHub-hosted runners (slice 191)
 
 Each of the three CI workflows starts with a job `pick` that chooses where the real job runs. The real job is `ci-mac` (`CI`), `build`
 (`CI x64`) and `windows` (`CI Windows`); only `ci-mac` is a required check (decision 2071), `pick` is not.
+
+`CI x64` and `CI Windows` always run hosted (decision 2247), also for a push or a pull request; only a manual start with `own` or `auto`
+sends them to Gunter's machines. In `release.yml` the `intel` and `windows` jobs run hosted too; `publish` and `sign-intel` hold the
+signing secrets and stay on the Mac Mini. The table is for `CI`:
 
 | Started by | Private repo | Public repo |
 |---|---|---|
@@ -155,7 +161,7 @@ also an empty one after a failed `pick`, gives the hosted label, so the red job 
 repo). To recover, fix the cause (GitHub status, billed Linux minutes) and run the workflow again.
 
 By hand: `gh workflow run ci-x64.yml -f runner=hosted` (also `own`, or `auto`). A run started with `hosted` has its own concurrency
-group, so it never cancels the run of the same branch on our runner. Releases (`release.yml`) and the agent bump stay on our own runners.
+group, so it never cancels the run of the same branch on our runner. The signing jobs of `release.yml` and the agent bump stay on the Mac Mini.
 
 On a public repo `pick` asks GitHub which runners are online (`GET /repos/{owner}/{repo}/actions/runners`). That needs the repository
 permission Administration (read), which the workflow's own token cannot have. So there is a repository secret `RUNNER_STATUS_TOKEN`:
@@ -181,9 +187,9 @@ approval setting, not the files, protects our machines.
 3. Make the repo public. Then Settings > Actions > General: choose "Require approval for all external contributors", save, reload the
    page and check it is still selected.
 4. Start the three runners again.
-5. Check: open a small pull request from a branch. With the three runners online each `pick` log says `runner: own`. Stop one runner
-   (for example `pm2 stop claunes-ci-runner`) and push to the pull request again: that workflow's `pick` says `runner: hosted` and it
-   runs on its hosted image; start the runner again. Then have an account that is not a collaborator open a pull request from a fork:
+5. Check: open a small pull request from a branch. With the Mac Mini online the `pick` log of `CI` says `runner: own`; `CI x64` and `CI Windows` say
+   `runner: hosted` (decision 2247). Stop the Mac Mini's runner (`pm2 stop claunes-ci-runner`) and push to the pull request again: `CI`
+   now says `runner: hosted` too and runs on its hosted image; start the runner again. Then have an account that is not a collaborator open a pull request from a fork:
    its runs wait for approval, and once approved every `pick` says `runner: hosted`. If any of this fails, stop the three runners
    again (step 2) and leave them off.
 

@@ -49,6 +49,8 @@ export function isFolderTrusted(claudeJsonText, paths) {
 }
 
 const NAME_RE = /^(pr|issue|stub)-([1-9][0-9]{0,6})$/
+const ITEM_NAME_RE = /^((pr|issue|stub)-[1-9][0-9]{0,6}|flake-[0-9a-f]{12})$/
+const SHA_RE = /^[0-9a-f]{40}$/
 const FLAKE_RE = /^flake-[0-9a-f]{12}$/
 
 /** `pr-12` (a ledger name only: PR code is never checked out), `issue-20`, `stub-20`. Throws on anything else. */
@@ -76,7 +78,7 @@ export function isWorktreeCopy(root) {
 }
 
 export function emptyState() {
-  return { version: 1, watermark: null, items: {}, stubRuns: {} }
+  return { version: 1, watermark: null, items: {}, stubRuns: {}, fixRuns: {}, list: [] }
 }
 
 /** `stubRuns` is an object of run time (the scan's doneAt) to a count; anything else, and any entry that is not a count, is dropped. */
@@ -85,12 +87,49 @@ function parseStubRuns(value) {
   return Object.fromEntries(Object.entries(value).filter(([, n]) => Number.isInteger(n) && n > 0))
 }
 
+/** `list` (slice 202a) is the item names of the last `needs-you`, in the order of its numbers; anything that is not an array of item names is dropped. */
+function parseList(value) {
+  if (!Array.isArray(value)) return []
+  return value.filter((n) => typeof n === 'string' && ITEM_NAME_RE.test(n))
+}
+
+/** `fix` (slice 202b): `{ attempts: 0 to FIX_ATTEMPTS, startHead, pushedHead?, blockedHead? }`; anything else is dropped. */
+function parseFix(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null
+  if (!Number.isInteger(v.attempts) || v.attempts < 0 || v.attempts > FIX_ATTEMPTS) return null
+  if (typeof v.startHead !== 'string' || !SHA_RE.test(v.startHead)) return null
+  for (const key of ['pushedHead', 'blockedHead']) if (v[key] !== undefined && !(typeof v[key] === 'string' && SHA_RE.test(v[key]))) return null
+  const out = { attempts: v.attempts, startHead: v.startHead }
+  if (v.pushedHead !== undefined) out.pushedHead = v.pushedHead
+  if (v.blockedHead !== undefined) out.blockedHead = v.blockedHead
+  return out
+}
+
+/** The keys of a ledger entry that came with slices 202a and 202b; a malformed value is dropped, the other keys stay as they are. */
+function parseEntry(entry) {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry
+  const { needs, reruns, judgedHead, fix, fixFor, ...rest } = entry
+  const out = { ...rest }
+  const keptFix = parseFix(fix)
+  if (keptFix) out.fix = keptFix
+  if (typeof fixFor === 'string' && /^issue-[1-9][0-9]{0,6}$/.test(fixFor)) out.fixFor = fixFor
+  if (isNeed(needs)) out.needs = { kind: needs.kind, text: needs.text, since: needs.since }
+  const keptReruns = Array.isArray(reruns) ? reruns.filter((r) => typeof r === 'string') : []
+  if (keptReruns.length > 0) out.reruns = keptReruns
+  if (typeof judgedHead === 'string' && SHA_RE.test(judgedHead)) out.judgedHead = judgedHead
+  return out
+}
+
+function parseItems(items) {
+  return Object.fromEntries(Object.entries(items).map(([name, entry]) => [name, parseEntry(entry)]))
+}
+
 /** Parses the state file text; unreadable or foreign content gives an empty state rather than a crash. */
 export function parseState(text) {
   try {
     const s = JSON.parse(text)
     if (!s || typeof s !== 'object' || s.version !== 1 || typeof s.items !== 'object' || s.items === null) return emptyState()
-    return { version: 1, watermark: typeof s.watermark === 'string' ? s.watermark : null, items: s.items, stubRuns: parseStubRuns(s.stubRuns) }
+    return { version: 1, watermark: typeof s.watermark === 'string' ? s.watermark : null, items: parseItems(s.items), stubRuns: parseStubRuns(s.stubRuns), fixRuns: parseStubRuns(s.fixRuns), list: parseList(s.list) }
   } catch {
     return emptyState()
   }
@@ -125,7 +164,7 @@ export function doneAtAllowed(at, now) {
   return !Number.isNaN(t) && t <= now.getTime() + DONE_FUTURE_SLACK_MS
 }
 
-const LEDGER_KEYS = ['verdict', 'seenUpdatedAt', 'fixPr', 'slice', 'loop', 'note']
+const LEDGER_KEYS = ['verdict', 'seenUpdatedAt', 'fixPr', 'slice', 'loop', 'note', 'needs', 'reruns', 'judgedHead', 'fix', 'fixFor']
 
 /** Returns a new state with the patch merged into one item's ledger entry. Unknown keys are refused. */
 export function applyLedger(state, name, patch) {
@@ -158,7 +197,8 @@ export function selectItems({ issues, prs, state, self }) {
     const author = login(row.author)
     const skip = (why) => skipped.push({ name, why })
     if (!(updated > since)) return skip('not updated since the watermark')
-    if (kind === 'pr' && author === self) return skip('own PR (bypasses the ruleset; dozer-reviewer already ran)')
+    // The watch's own fix PR (`fixFor`, slice 202b) is judged like a collaborator's.
+    if (kind === 'pr' && author === self && !entry?.fixFor) return skip('own PR (bypasses the ruleset; dozer-reviewer already ran)')
     // The bump bot opens its PRs as drafts and never marks them ready: those are reviewed as they are.
     if (kind === 'pr' && row.isDraft && author !== BUMP_BOT) return skip('draft PR (reviewed when it is marked ready)')
     if (entry?.seenUpdatedAt && !(updated > Date.parse(entry.seenUpdatedAt))) return skip('no activity since we handled it')
@@ -170,7 +210,7 @@ export function selectItems({ issues, prs, state, self }) {
       url: row.url,
       author,
       updatedAt: row.updatedAt,
-      reason: entry ? 'updated' : 'new',
+      reason: entry ? (entry.verdict === 'FIXING' ? 'fix again' : 'updated') : 'new',
       lastVerdict: entry?.verdict ?? null,
       bump: kind === 'pr' && author === BUMP_BOT
     })
@@ -434,7 +474,7 @@ export function checksReady(verdict, rollup) {
 export function recheckNames(state, items) {
   const have = new Set(items.map((i) => i.name))
   return Object.entries(state.items)
-    .filter(([name, e]) => /^(pr|issue)-[1-9][0-9]{0,6}$/.test(name) && !have.has(name) && e.verdict && (!e.seenUpdatedAt || e.verdict.startsWith('WAIT ')))
+    .filter(([name, e]) => /^(pr|issue)-[1-9][0-9]{0,6}$/.test(name) && !have.has(name) && e.verdict && (!e.seenUpdatedAt || e.verdict.startsWith('WAIT ') || e.verdict === 'FIXING'))
     .map(([name]) => ({ name, kind: name.startsWith('pr-') ? 0 : 1, number: Number(name.split('-')[1]) }))
     .sort((a, b) => a.kind - b.kind || a.number - b.number)
     .map((n) => n.name)
@@ -466,8 +506,9 @@ export function selectRechecks({ rows, state, self }) {
         bump: row.kind === 'pr' && author === BUMP_BOT
       })
     if (row.state !== 'OPEN') skip('closed')
-    else if (row.kind === 'pr' && author === self) skip('own PR (bypasses the ruleset; dozer-reviewer already ran)')
+    else if (row.kind === 'pr' && author === self && !entry?.fixFor) skip('own PR (bypasses the ruleset; dozer-reviewer already ran)')
     else if (row.kind === 'pr' && row.isDraft && author !== BUMP_BOT) skip('draft PR (reviewed when it is marked ready)')
+    else if (entry?.verdict === 'FIXING') item('fix again')
     else if (!entry?.seenUpdatedAt) item('retry')
     else if (entry.verdict?.startsWith('WAIT x64') && checksReady('WAIT x64', row.statusCheckRollup ?? [])) item('checks finished')
     else if (entry.verdict?.startsWith('WAIT CI') && checksReady('WAIT CI', row.statusCheckRollup ?? [])) item('checks finished')
@@ -487,4 +528,316 @@ export function markStuck(state, name, seen) {
   const { seenUpdatedAt: _gone, ...rest } = before
   const entry = before.verdict === 'STUCK' ? { ...rest, verdict: 'STUCK', seenUpdatedAt: seen } : { ...rest, verdict: 'STUCK' }
   return { ...state, items: { ...state.items, [name]: entry } }
+}
+
+// --- Slice 202a: CI release and rerun, auto-merge, the list of what waits for waldo (decisions 2248-2265) ---
+
+/** The files a bump of the agents touches (`scripts/bump-agents.mjs` PIN_FILES): `ci release` takes a PR with no other file. */
+export const BUMP_FILES = ['package.json', 'package-lock.json', 'src/main/codex/binary.ts', 'src/main/copilot/runtime.ts']
+
+/** Rule 5: a collaborator who may write. `read`, `triage` and every stranger are not trusted. */
+export function isTrusted(permission) {
+  return ['admin', 'maintain', 'write'].includes(permission)
+}
+
+/** Rule 1: why `ci release` may not release the runs of this PR, or null. `pr` is `gh pr view --json state,author,...` with the author's login and the file paths. */
+export function releaseRefusal(pr) {
+  if (pr.state !== 'OPEN') return `the PR is not open (${pr.state})`
+  if (pr.author !== BUMP_BOT) return `the author is ${pr.author}, not ${BUMP_BOT}`
+  if (pr.isCrossRepository) return 'the PR is cross-repository'
+  if (!String(pr.headRefName).startsWith('agents/')) return `the branch ${pr.headRefName} does not start with agents/`
+  if (pr.files.length === 0) return 'the PR changes no file'
+  const other = pr.files.filter((f) => !BUMP_FILES.includes(f))
+  if (other.length > 0) return `the PR changes ${other.join(', ')}, which a bump does not`
+  return null
+}
+
+/** Rule 2: why `ci rerun` may not rerun this run, or null. `key` is `<workflow>@<head>`; `failed` is `parseFailedTests` of the run's failed log. */
+export function rerunRefusal({ conclusion, failed, files, reruns, key }) {
+  if (reruns.includes(key)) return 'already rerun'
+  if (conclusion !== 'failure') return `the newest run did not fail (${conclusion || 'not finished'})`
+  const inDiff = failed.filter((f) => files.includes(f.file))
+  if (inDiff.length > 0) return `the failing test file ${[...new Set(inDiff.map((f) => f.file))].join(', ')} is in the PR's diff`
+  return null
+}
+
+/** The reruns of a ledger entry are kept to the 10 newest. */
+export const RERUNS_KEPT = 10
+
+function isCheckNamed(check, name) {
+  return check.name === name || check.context === name
+}
+
+/** Did a check named `ci-mac` finish with anything but SUCCESS? (A check still running or not there does not count: auto-merge waits for it.) */
+export function ciMacFailed(rollup) {
+  return rollup.some((c) => isCheckNamed(c, 'ci-mac') && !isPending(c) && c.conclusion !== 'SUCCESS' && c.state !== 'SUCCESS')
+}
+
+/** Did `ci-mac` finish with SUCCESS? At least one such check, and every one of them (a rerun leaves the older result in the rollup too). */
+export function ciMacSucceeded(rollup) {
+  const macs = rollup.filter((c) => isCheckNamed(c, 'ci-mac'))
+  return macs.length > 0 && macs.every((c) => (c.status === 'COMPLETED' && c.conclusion === 'SUCCESS') || c.state === 'SUCCESS')
+}
+
+/**
+ * Rule 3: may `merge auto` turn auto-merge on? `reviews` are `{ login, state, commit_id, submitted_at }`; `self` is the login the watch writes as; `trusted` is
+ * `isTrusted` of the author's permission. waldo's own newest review that is not a comment must be an approval of exactly `headRefOid`.
+ */
+export function autoMergeReady(pr, reviews, self, trusted) {
+  if (pr.author === self || !trusted || pr.isDraft || pr.isCrossRepository || pr.baseRefName !== 'main') return false
+  if (pr.reviewDecision !== 'APPROVED' || pr.autoMergeRequest) return false
+  if (ciMacFailed(pr.statusCheckRollup ?? [])) return false
+  return approvedOnHead(reviews, self, pr.headRefOid)
+}
+
+/** Did `self` approve exactly `head`? Their newest review that is not a comment (or a pending one) must be an approval of that commit. */
+export function approvedOnHead(reviews, self, head) {
+  const own = reviews.filter((r) => r.login === self && r.state !== 'COMMENTED' && r.state !== 'PENDING').sort((a, b) => Date.parse(a.submitted_at) - Date.parse(b.submitted_at))
+  const newest = own[own.length - 1]
+  return newest !== undefined && newest.state === 'APPROVED' && newest.commit_id === head
+}
+
+const NEED_KINDS = ['approve', 'merge', 'question', 'post', 'spec']
+const NEED_TEXT_MAX = 200
+
+// A line break or another control character in a text could print a fake numbered entry in the list (text of a PR or an issue reaches it).
+const NEED_TEXT_BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
+
+function isNeed(v) {
+  return (
+    !!v &&
+    typeof v === 'object' &&
+    NEED_KINDS.includes(v.kind) &&
+    typeof v.text === 'string' &&
+    v.text.length >= 1 &&
+    v.text.length <= NEED_TEXT_MAX &&
+    !NEED_TEXT_BAD.test(v.text) &&
+    typeof v.since === 'string' &&
+    !Number.isNaN(Date.parse(v.since))
+  )
+}
+
+/**
+ * Rule 4: sets or (with `null`) clears what an item needs from waldo. `since` stays while the kind is the same, otherwise it is `now`.
+ * Throws on a kind that is not one of NEED_KINDS or a text that is not 1 to 200 characters.
+ */
+export function setNeed(state, name, need, now) {
+  parseItemName(name)
+  const before = state.items[name] ?? {}
+  if (need === null) {
+    if (!state.items[name]) return state
+    const { needs: _gone, ...rest } = before
+    return { ...state, items: { ...state.items, [name]: rest } }
+  }
+  if (!NEED_KINDS.includes(need.kind)) throw new Error(`kind is one of ${NEED_KINDS.join(', ')}: ${need.kind}`)
+  if (typeof need.text !== 'string' || need.text.length < 1 || need.text.length > NEED_TEXT_MAX) throw new Error(`text is 1 to ${NEED_TEXT_MAX} characters`)
+  if (NEED_TEXT_BAD.test(need.text)) throw new Error('text holds a line break or another control character')
+  const since = before.needs?.kind === need.kind ? before.needs.since : now
+  return { ...state, items: { ...state.items, [name]: { ...before, needs: { kind: need.kind, text: need.text, since } } } }
+}
+
+const REPLY = { approve: (k) => `approve ${k}`, merge: (k) => `merge ${k}`, post: (k) => `post ${k}`, spec: () => 'grill it with dozer-spec' }
+
+function ageText(since, now) {
+  const days = Math.floor((Date.parse(now) - Date.parse(since)) / 86_400_000)
+  return days >= 1 ? `${days} day${days === 1 ? '' : 's'}` : ''
+}
+
+/**
+ * Rule 4: the markdown of `needs-you` and the item name of each number. Sorted by kind (approve, merge, question, post, spec), then the oldest `since`.
+ * A line is `[k] <kind> <name>: <text>`, ` (<n> days)` from one day on (before a closing full stop of the text), ` (could not be read)` for an `unread` item,
+ * and ` Reply: <reply>` for the kinds that have one.
+ */
+export function needsList(rows, now) {
+  const sorted = [...rows].sort((a, b) => NEED_KINDS.indexOf(a.need.kind) - NEED_KINDS.indexOf(b.need.kind) || Date.parse(a.need.since) - Date.parse(b.need.since))
+  const lines = sorted.map((row, i) => {
+    const k = i + 1
+    const age = ageText(row.need.since, now)
+    const stop = row.need.text.endsWith('.')
+    const body = stop ? row.need.text.slice(0, -1) : row.need.text
+    const text = `${body}${age ? ` (${age})` : ''}${stop ? '.' : ''}${row.unread ? ' (could not be read)' : ''}`
+    const reply = REPLY[row.need.kind]
+    return `[${k}] ${row.need.kind} ${row.name}: ${text}${reply ? ` Reply: ${reply(k)}` : ''}`
+  })
+  return { text: [`## Needs you (${sorted.length})`, ...lines].join('\n'), list: sorted.map((r) => r.name) }
+}
+
+/** `[...][...]` (a paged `gh api --paginate` that did not merge its pages) read as one array. */
+export function parseJsonArrays(text) {
+  return JSON.parse(String(text).trim().replace(/\]\s*\[/g, ','))
+}
+
+// --- Slice 202b: fixing by itself (decisions 2248-2271) ---
+
+/** At most this many attempts per PR or issue, over all runs (P9), and this many fixes started per run (P10). */
+export const FIX_ATTEMPTS = 3
+export const FIX_RUN_CAP = 2
+
+/** How many runs' fix counts the state keeps. */
+const FIX_RUNS_KEPT = 20
+
+/**
+ * Rule 3: the `fix` of the next attempt, or null when the attempts are used. `fix` is the ledger's `{ attempts, startHead, pushedHead? }` (or undefined), `head` the PR's head now.
+ * A head that is neither `startHead` nor `pushedHead` means the author pushed: the count (and a block) starts again at 1. A head the reviewer blocked (`blockedHead`) gets no attempt.
+ * The next attempt always starts from `head`.
+ */
+export function nextAttempt(fix, head) {
+  if (!fix) return { attempts: 1, startHead: head }
+  const known = head === fix.startHead || (fix.pushedHead !== undefined && head === fix.pushedHead)
+  if (!known) return { attempts: 1, startHead: head }
+  if (fix.attempts >= FIX_ATTEMPTS) return null
+  // The fix reviewer blocked this head (`fix block`): no further attempt on it. A new head from the author starts again above.
+  if (fix.blockedHead === head) return null
+  const next = { attempts: fix.attempts + 1, startHead: head }
+  if (fix.pushedHead !== undefined) next.pushedHead = fix.pushedHead
+  return next
+}
+
+function fixRunsCounted(state, doneAt) {
+  const runs = state.fixRuns ?? {}
+  return Object.hasOwn(runs, doneAt) && Number.isInteger(runs[doneAt]) ? runs[doneAt] : 0
+}
+
+/** A new state with one more fix started in the run `doneAt`; the 20 newest runs are kept. */
+export function countFixRun(state, doneAt) {
+  const before = fixRunsCounted(state, doneAt)
+  const entries = Object.entries(state.fixRuns ?? {}).filter(([k]) => k !== doneAt)
+  entries.push([doneAt, before + 1])
+  return { ...state, fixRuns: Object.fromEntries(entries.slice(-FIX_RUNS_KEPT)) }
+}
+
+/** How many more fixes this run may start. */
+export function fixRunsLeft(state, doneAt) {
+  return Math.max(0, FIX_RUN_CAP - fixRunsCounted(state, doneAt))
+}
+
+const FIX_PATH_PREFIXES = ['src/', 'tests/', 'docs/user/']
+const PATCH_FILES_MAX = 5
+const PATCH_SRC_LINES_MAX = 150
+
+function patchPathAllowed(path) {
+  if (path.startsWith('/') || path.includes('\\') || path.split('/').some((part) => part === '' || part === '.' || part === '..')) return false
+  if (path.startsWith('tests/watch-') || path === 'tests/argvSecrets.test.ts') return false
+  return path === 'CHANGELOG.md' || FIX_PATH_PREFIXES.some((p) => path.startsWith(p))
+}
+
+/**
+ * Rule 4: why a patch may not be pushed, or null. `entries` are `{ path, oldMode, newMode, added, deleted }` of the staged diff (`parseDiffEntries`); `added` and `deleted`
+ * are null for a binary file. Only src/, tests/, docs/user/ and CHANGELOG.md, only plain files (100644, no mode change), at most 5 files and 150 added plus deleted
+ * lines under src/ (tests, guide and changelog files and lines do not count), and at least one file under tests/.
+ */
+export function patchRefusal(entries) {
+  if (entries.length === 0) return 'the patch is empty'
+  for (const e of entries) {
+    if (!patchPathAllowed(e.path)) return `${e.path} is not allowed (only src/, tests/, docs/user/ and CHANGELOG.md, and not tests/watch-* or tests/argvSecrets.test.ts)`
+  }
+  for (const e of entries) {
+    for (const mode of [e.oldMode, e.newMode]) {
+      if (mode !== '000000' && mode !== '100644') return `${e.path} has the mode ${mode}: only plain files (100644) with no mode change are allowed`
+    }
+  }
+  const binary = entries.find((e) => e.path.startsWith('src/') && (e.added === null || e.deleted === null))
+  if (binary) return `${binary.path} is a binary file under src/`
+  // P6 (decision 2253): the 5 files and the 150 lines are those under src/; tests, guide and changelog do not count.
+  const src = entries.filter((e) => e.path.startsWith('src/'))
+  if (src.length > PATCH_FILES_MAX) return `the patch changes more than ${PATCH_FILES_MAX} files under src/ (${src.length})`
+  const lines = src.reduce((n, e) => n + (e.added ?? 0) + (e.deleted ?? 0), 0)
+  if (lines > PATCH_SRC_LINES_MAX) return `the patch changes more than ${PATCH_SRC_LINES_MAX} lines under src/ (${lines})`
+  if (!entries.some((e) => e.path.startsWith('tests/'))) return 'no test file under tests/ changes: a fix comes with a test'
+  return null
+}
+
+/** The staged diff as entries: `raw` is `git diff --raw -z --no-renames`, `numstat` is `git diff --numstat -z --no-renames`. A path without counts, and a binary file, get null counts. */
+export function parseDiffEntries(raw, numstat) {
+  const counts = new Map()
+  for (const token of String(numstat).split('\0')) {
+    if (token === '') continue
+    const a = token.indexOf('\t')
+    const b = token.indexOf('\t', a + 1)
+    if (a === -1 || b === -1) continue
+    const added = token.slice(0, a)
+    const deleted = token.slice(a + 1, b)
+    counts.set(token.slice(b + 1), { added: /^[0-9]+$/.test(added) ? Number(added) : null, deleted: /^[0-9]+$/.test(deleted) ? Number(deleted) : null })
+  }
+  const out = []
+  const tokens = String(raw).split('\0')
+  for (let i = 0; i + 1 < tokens.length; i += 2) {
+    const meta = tokens[i]
+    const path = tokens[i + 1]
+    if (!meta.startsWith(':') || path === '') break
+    const [oldMode, newMode] = meta.slice(1).split(' ')
+    const c = counts.get(path) ?? { added: null, deleted: null }
+    out.push({ path, oldMode, newMode, added: c.added, deleted: c.deleted })
+  }
+  return out
+}
+
+const FIX_NOTE_KEYS = ['title', 'problem', 'change', 'test']
+const FIX_NOTE_MAX = 200
+
+/** Rule 6: `fix.md` is exactly the four lines `title: `, `problem: `, `change: `, `test: `, each 1 to 200 characters without `@` or a control character. Throws with the reason. */
+export function parseFixNote(text) {
+  const lines = String(text).replace(/\n$/, '').split('\n')
+  if (lines.length > FIX_NOTE_KEYS.length) throw new Error(`fix.md is exactly ${FIX_NOTE_KEYS.length} lines: ${FIX_NOTE_KEYS.map((k) => `${k}: `).join(', ')}`)
+  const out = {}
+  FIX_NOTE_KEYS.forEach((key, i) => {
+    const line = lines[i] ?? ''
+    if (!line.startsWith(`${key}: `)) throw new Error(`line ${i + 1} of fix.md must start with \`${key}: \``)
+    const value = line.slice(key.length + 2)
+    if (value.length < 1 || value.length > FIX_NOTE_MAX) throw new Error(`${key} is 1 to ${FIX_NOTE_MAX} characters`)
+    if (value.includes('@')) throw new Error(`${key} must not hold an @`)
+    if (NEED_TEXT_BAD.test(value)) throw new Error(`${key} holds a control character`)
+    out[key] = value
+  })
+  return out
+}
+
+/**
+ * Rule 13: why `approve check` (and so an approval card) may not go ahead, or null. `pr` is `gh pr view --json state,baseRefName,isCrossRepository,headRefOid`,
+ * `entry` the ledger entry of the PR. Checked in this order, with these literal reasons.
+ */
+export function approveRefusal(pr, entry) {
+  if (pr.state !== 'OPEN') return `the PR is not open (${pr.state})`
+  if (pr.baseRefName !== 'main') return `the base is ${pr.baseRefName}, not main`
+  if (pr.isCrossRepository) return 'the PR comes from another repository'
+  if (entry.verdict !== 'LAND') return `the verdict is ${entry.verdict ?? 'none'}, not LAND`
+  if (entry.judgedHead !== pr.headRefOid) return `pushed after the verdict: judged ${entry.judgedHead ?? 'no commit'}, head ${pr.headRefOid}`
+  return null
+}
+
+/**
+ * Rule 1 for a PR: `{ code, reason }` when the watch may not fix it (and so not check it out), or null. `code` is 9 (the author is not trusted) or 13.
+ * `pr` is `{ state, author, isCrossRepository, headRefName, baseRefName }`, `entry` the ledger entry, `trusted` the author's write access (the bump bot counts),
+ * `approved` whether waldo approved the head. Only a `FIX`, or a `BREAKS` of the bump bot's PR, is fixed; never a Claude bump (P5).
+ */
+export function fixPrRefusal(pr, entry, { trusted, approved }) {
+  const no = (code, reason) => ({ code, reason })
+  if (pr.state !== 'OPEN') return no(13, `the PR is not open (${pr.state})`)
+  if (pr.isCrossRepository) return no(13, 'the PR comes from another repository: the code of a fork is never fetched or run')
+  if (!trusted) return no(9, `${pr.author || 'the author'} is not trusted (no write access)`)
+  if (String(pr.headRefName).startsWith('agents/claude-')) return no(13, `a Claude bump (${pr.headRefName}) is never fixed by the watch`)
+  if (pr.baseRefName !== 'main') return no(13, `the base is ${pr.baseRefName}, not main`)
+  if (approved) return no(13, 'waldo approved the PR on its head: an approved PR is never fixed')
+  const verdict = entry.verdict
+  const fixable = verdict === 'FIX' || (typeof verdict === 'string' && verdict.startsWith('BREAKS') && pr.author === BUMP_BOT)
+  if (!fixable) return no(13, `the verdict is ${verdict ?? 'none'}, not FIX (or BREAKS of a bump)`)
+  return null
+}
+
+/**
+ * Rule 1 for an issue: an open issue of a trusted author whose ledger verdict is `CONFIRMED`. `CAUSE PROVEN` and `small fix: yes` (the verifier's line in verification.md)
+ * are not checked here: the helper cannot read them from the ledger, so they stay with the skill (fix-flow.md, "When").
+ */
+export function fixIssueRefusal(issue, entry, trusted) {
+  const no = (code, reason) => ({ code, reason })
+  if (issue.state !== 'OPEN') return no(13, `the issue is not open (${issue.state})`)
+  if (!trusted) return no(9, `${issue.author || 'the author'} is not trusted (no write access)`)
+  if (entry.verdict !== 'CONFIRMED') return no(13, `the verdict is ${entry.verdict ?? 'none'}, not CONFIRMED`)
+  return null
+}
+
+/** Items with the reason `fix again` or `checks finished` first, then oldest first (rule 9). */
+export function orderItems(items) {
+  const first = (i) => (i.reason === 'fix again' || i.reason === 'checks finished' ? 0 : 1)
+  return [...items].sort((a, b) => first(a) - first(b) || Date.parse(a.updatedAt) - Date.parse(b.updatedAt))
 }
