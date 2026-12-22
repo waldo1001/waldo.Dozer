@@ -427,6 +427,8 @@ export interface ModelChoice {
   defaultEffort?: string
   /** Slice 74a (add-only): Copilot models only: one word for what the model costs (Copilot's own category, else derived from its price). */
   costWord?: 'low' | 'medium' | 'high' | 'very high' | 'varies'
+  /** Slice 207: a Claude alias row (`opus`, `sonnet`, ...) that Claude Code resolves to the newest version of its family. */
+  follows?: boolean
 }
 
 /**
@@ -437,6 +439,8 @@ export interface ModelList {
   models: ModelChoice[]
   source: 'sdk' | 'fallback'
   note: string | null
+  /** Slice 207: a Claude list, whose rows are follow rows or fixed versions. */
+  families?: boolean
 }
 
 /** Slice 122e (B5.1): one folder the folder picker of a host lists. */

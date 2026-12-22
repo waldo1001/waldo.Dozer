@@ -19,6 +19,7 @@ The six items you can share from `~/.claude` are `skills`, `agents`, `commands`,
    - **Export telemetry**, **Claude in Chrome**, **Built-in browser**, **Dozer tools**, **Default model** and **Default permission mode**.
    - **Dozer tools** (Claude and Local model accounts) gives sessions the nested sessions, the messages between sessions and the Dozer guide. It is on for a Claude profile and off for a profile on a Local model account, which also starts with nothing shared and no MCP servers.
    - **Run without asking in Auto** (Local model accounts only, off by default) lets sessions of this profile in Auto run actions that cannot be safety-checked, without a card. It takes effect at once, also in running sessions.
+   - Pick a model family (latest) as the **Default model** to follow new versions; a version marked (fixed) stays on that version.
 3. Press **Create profile**. To change a profile later, click its row, press **Edit**, change the form and press **Save**.
 4. **Delete profile…** on the profile screen removes the profile. It refuses while sessions of it run.
 

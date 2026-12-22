@@ -14,7 +14,7 @@ Press `⌘N` (`Ctrl+N` on Windows) to start one. The first message you type star
 2. When Claude wants to run a tool that needs your approval, a card appears with **Allow once**, **Deny**, and often **Allow for this session**. A plan appears as a card with **Approve** or **Keep planning**; add a note if you like. In Auto on a Local model account the card also offers **Allow everything for this session**.
 3. When Claude asks a question, answer it on the card, or type a message in the box instead: the card reads Skipped and your message goes into the same turn.
 4. Type `/` at the start of a message for the commands, skills and MCP prompts of this session. Arrow keys move, Enter or Tab inserts, Esc closes.
-5. Use the two menus in the header: the model (**Default** plus the models of the account) and the permission mode: **Ask**, **Accept edits**, **Plan**, **Auto** and **Don't ask**. Both act on the live session.
+5. Use the two menus in the header: the model (**Default**, each model family as **latest**, for example Opus (latest, now 5.6), and fixed versions marked (fixed)) and the permission mode: **Ask**, **Accept edits**, **Plan**, **Auto** and **Don't ask**. Both act on the live session.
 6. Attach files with the paperclip or `⌘⇧A` (`Ctrl+Shift+A` on Windows), by dropping them on the message box or by pasting. Images and PDFs reach Claude as they are, and text and code files as text. Any other kind of file, or a file that is too large, goes as its path, and only through the paperclip: a dropped or pasted file of that kind is refused with a note.
 7. Stop a working session with `⌘.` (`Ctrl+.` on Windows). Press **Done** (the check mark in the header) when you are finished: the session leaves the list but stays in the archive.
 

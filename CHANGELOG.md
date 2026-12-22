@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The model menu shows each model family as "latest", for example Opus (latest, now 5.6): pick it and Dozer follows new versions by itself. A version you pick by its number is marked (fixed) and stays.
 - On a Local model account, Auto no longer has to ask for every script: press Allow everything for this session on a card, or turn on Run without asking in Auto in the profile.
 - Claude sessions run on Agent SDK 0.3.355 (bundled Claude Code 2.1.355).
 - Claude Opus 5.6 and Sonnet 5.6: sessions on the Default model, Opus or Sonnet use them. A model you picked as Opus 5.5 or Sonnet 5.5 by its version stays on 5.5.
