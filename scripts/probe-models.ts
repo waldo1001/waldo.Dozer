@@ -17,13 +17,23 @@
  * Logged out, a "no" is only recorded (slice 206, P9): a live check with a login settles it.
  *
  * Slice 207b, `--config-dir <dir>`: read the rows of a SIGNED-IN account (the config dir of a `Test-*` account of a scratch test copy) instead of the empty fixture account.
- *   - `<dir>` is `CLAUDE_CONFIG_DIR` of the CLI. This file never removes, creates or writes anything inside it (no rmSync, mkdirSync, writeFileSync on a path in it);
- *     only the CLI itself writes there, as it does in a session of that account. The scratch folder (the positional argument) still holds HOME and cwd and is wiped as before.
+ *   - `<dir>` is `CLAUDE_CONFIG_DIR` of the CLI, passed as `path.resolve(<dir>)`: absolute, symlinks NOT followed, because the keychain item of the account is named from sha256 of
+ *     that string (docs/SDK-FACTS.md, "Account extensions") and the app builds the string from DOZER_HOME as given (`/var/...` stays `/var/...`, never `/private/var/...`).
+ *     This file never removes, creates or writes anything inside it (no rmSync, mkdirSync, writeFileSync on a path in it); only the CLI itself writes there, as it does in a session
+ *     of that account: seen logged out, `.claude.json`, `backups/`, `debug/`, `plans/`, `plugins/store/`, `projects/` and `sessions/`.
+ *   - HOME is the REAL home (`os.userInfo().homedir`), with USER and LOGNAME from the process, as a Dozer session of that account runs (slice 207, P12, decided by waldo 2026-12-22):
+ *     under a scratch HOME the CLI finds no default keychain (docs/SDK-FACTS.md, "Account extensions"), so the signed-in account's own item would not be found and M1 would
+ *     print `signed-in: no`. The env is `buildSessionEnv()` of the process env (HOME, USER, LOGNAME, SHELL, LANG, LC_*, TERM, SSH_AUTH_SOCK, XDG_CONFIG_HOME; no credential);
+ *     PATH is `/usr/bin:/bin` (it holds `/usr/bin/security` and no user folder; a session's login-shell PATH is not needed). cwd and TMPDIR stay in the scratch folder, which
+ *     still holds nothing of the account and is wiped as before. The real `~/.claude` is never used: CLAUDE_CONFIG_DIR points at `<dir>`, and `<dir>` may never be, lie in
+ *     or contain it (next point). With CLAUDE_CONFIG_DIR set, a logged-out run of CLI 2.1.353 wrote nothing under the real home (checked with `find -newer`, the real login folders
+ *     denied to it by `sandbox-exec`); anything the CLI writes besides the account dir is its own, as in a session.
  *   - It refuses, before anything is wiped or started (message `refusing <dir>: it is or overlaps <real path>`, exit 2), a `<dir>` that is, lies inside or contains the real
  *     `~/.claude`, `~/.dozer`, the old data folder of Dozer or `~/.clauth` (the guard of the app, `homeRefusal`, symlinks resolved), or that overlaps the scratch folder
  *     (it would be wiped); also a `<dir>` that does not exist or is not a folder (`refusing <dir>: it does not exist`, exit 2).
- *   - The stub `security` is LEFT OUT (slice 207, P11, an exception to decision 114 for this flag only): the CLI reads that account's own keychain item, as a session of
- *     that account does. The probe never calls `security` itself and prints nothing but the rows (no token, no keychain output). Without the flag the stub stays and is required.
+ *   - The stub `security` is LEFT OUT (slice 207, P11, an exception to decision 114 for this flag only): the CLI runs the real `security` through PATH and reads that account's own
+ *     keychain item, as a session of that account does. The probe never calls `security` itself and prints nothing but the rows (no token, no keychain output). Without the flag
+ *     the stub and the scratch HOME stay, as in 206a, and the stub is required (the fixture of `probe-panel-common.ts` throws when it is not first on PATH).
  *   - Output and exit codes as above, plus a last line `signed-in: <yes|no>`: `yes` when any row's `value` starts with `claude-` or any `displayName` has a digit (a catalog row), else `no`.
  *
  * M1, by waldo (slice 207, after 207b landed, before 207c can start):
@@ -31,6 +41,7 @@
  *   2. in it, add a Claude account named `Test-Models` with a Claude subscription login, and note its account id from Settings > Accounts;
  *   3. quit the test copy; run
  *      `node out/probe/models.mjs /tmp/probe-models-m1 --config-dir <scratch DOZER_HOME>/accounts/<account id>/claude`
+ *      (write `<scratch DOZER_HOME>` exactly as you set it in step 1, the same string: the login of the account is keyed to that string, and `/var/...` is not `/private/var/...`)
  *   4. paste the whole output in waldo's session, which commits it to `docs/SDK-FACTS.md` as `## Signed-in model rows (slice 207 M1, <date>)`, with the CLI version.
  *   If the output says `signed-in: no`, the session records that and asks waldo; 207c stays blocked.
  *
@@ -46,7 +57,7 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { homeRefusal, loginHomes } from '../src/main/platform/homeGuard'
@@ -84,7 +95,8 @@ const refused = homeRefusal({ DOZER_HOME: root, DOZER_TEST_COPY: '1' }, loginHom
 if (refused) throw new Error(`refusing ${rootArg}: ${refused}`)
 
 // `--config-dir`: the account's own folder, read by the CLI and never touched by this file. Checked BEFORE `makeFixture` wipes the scratch folder.
-let configDir: string | undefined
+let configDir: string | undefined // passed to the CLI as given: absolute, symlinks NOT followed (the keychain item is named from this very string)
+let configDirReal: string | undefined // symlinks resolved: for the refusals only
 if (configDirArg !== undefined) {
   let isDir = false
   try {
@@ -93,18 +105,27 @@ if (configDirArg !== undefined) {
     // missing, or a link that leads nowhere
   }
   if (!isDir) refuse(`refusing ${tilde(configDirArg)}: it does not exist or is not a folder`)
-  configDir = realResolve(configDirArg)
+  // The keychain item of an account is named from sha256 of the config dir STRING (docs/SDK-FACTS.md, "Account extensions"; the app builds it from DOZER_HOME as given), so the CLI gets
+  // `resolve()` (absolute, a link or `/var` -> `/private/var` is NOT followed), never `realpath`. The refusals below use the resolved path.
+  configDir = resolve(configDirArg)
+  configDirReal = realResolve(configDirArg)
   // The guard of the app: the dir (symlinks resolved) is, lies inside or contains one of the real folders of any login home. `DOZER_HOME` is its input name only.
-  const overlap = homeRefusal({ DOZER_HOME: configDir, DOZER_TEST_COPY: '1' }, loginHomes())
+  const overlap = homeRefusal({ DOZER_HOME: configDirReal, DOZER_TEST_COPY: '1' }, loginHomes())
   if (overlap) refuse(`refusing ${tilde(configDirArg)}: it is or overlaps ${overlap.replace(/^DOZER_HOME overlaps /, '')}`)
   // The scratch folder is wiped by `makeFixture`: a config dir that is, lies in or holds it would be wiped or hold the scratch files.
-  const low = configDir.toLowerCase()
+  const low = configDirReal.toLowerCase()
   const lowRoot = root.toLowerCase()
   if (low === lowRoot || low.startsWith(lowRoot + sep) || lowRoot.startsWith(low + sep)) refuse(`refusing ${tilde(configDirArg)}: it is or overlaps the scratch folder ${tilde(root)}`)
 }
 const fx = makeFixture(rootArg, where)
-// With `--config-dir` the CLI runs on that folder and WITHOUT the stub `security` (slice 207, P11): HOME and cwd stay in the scratch folder.
-const sessionEnv = configDir === undefined ? fx.options.env : buildSessionEnv({ base: { HOME: fx.home, PATH: '/usr/bin:/bin', TMPDIR: join(fx.root, 'tmp') }, configDir })
+// With `--config-dir` the CLI runs on that folder, WITHOUT the stub `security` and with the REAL HOME (slice 207, P11 and P12, as a Dozer session of that account does): the
+// keychain item of the account is only found with the user's default keychain. cwd and TMPDIR stay in the scratch folder. The env is the one a session gets from `buildSessionEnv()`
+// (HOME, USER, LOGNAME, SHELL, LANG, LC_*, TERM, SSH_AUTH_SOCK, XDG_CONFIG_HOME from the process; no credential); PATH is `/usr/bin:/bin` (that holds `/usr/bin/security` and no
+// user folder), not the login-shell PATH of a session.
+const sessionEnv =
+  configDir === undefined
+    ? fx.options.env
+    : buildSessionEnv({ base: { ...process.env, HOME: realHome, USER: process.env['USER'], LOGNAME: process.env['LOGNAME'], PATH: '/usr/bin:/bin', TMPDIR: join(fx.root, 'tmp') }, configDir })
 
 // The SDK and its binary that sit next to this file: the pinned one in the repo, or the scratch install under test.
 const sdkEntry = fileURLToPath(import.meta.resolve('@anthropic-ai/claude-agent-sdk'))
@@ -125,7 +146,7 @@ try {
   rows = await Promise.race([q.supportedModels(), new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout after 30 s')), 30_000))])
 } catch (error) {
   failure = scrub((error as Error).message, fx.root)
-  if (configDir !== undefined) failure = failure.split(configDir).join('<config-dir>')
+  if (configDir !== undefined && configDirReal !== undefined) failure = failure.split(configDir).join('<config-dir>').split(configDirReal).join('<config-dir>')
 } finally {
   q.close()
 }
@@ -147,7 +168,7 @@ if (configDir === undefined) {
   printStub(fx, 'models')
   checkStubUsed(fx)
 } else {
-  console.log('stub security: left out (--config-dir, slice 207 P11); the CLI used its own keychain access')
+  console.log('stub security: left out (--config-dir, slice 207 P11); the CLI ran with the real HOME and the real `security` behind PATH')
   // A catalog row (a full model id, or a name with a version number) only exists once the CLI is signed in.
   const signedIn = rows.some((r) => r.value.startsWith('claude-') || /\d/.test(r.displayName))
   console.log(`signed-in: ${signedIn ? 'yes' : 'no'}`)

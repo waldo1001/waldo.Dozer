@@ -55,11 +55,14 @@ Out of scope: rewriting stored defaults or session models (P3), Codex, Copilot a
 
 4. First check: `git show origin/main:scripts/probe-models.ts` must succeed. If it does not, stop as `blocked (207b: waits for 206a)` without a change.
 5. `scripts/probe-models.ts` gets a flag `--config-dir <dir>`. With it:
-   - the probe uses `<dir>` as `CLAUDE_CONFIG_DIR` and never removes, creates or writes anything in it (no `rmSync`, `mkdirSync` or `writeFileSync` on a path inside it);
-     its own scratch folder (the positional argument) still holds `HOME` and the stub `security`, and is still wiped as before;
+   - the probe uses `<dir>` as `CLAUDE_CONFIG_DIR`, passed as `path.resolve(<dir>)` (absolute, symlinks not followed: the keychain item is named from sha256 of that string), and never removes,
+     creates or writes anything in it (no `rmSync`, `mkdirSync` or `writeFileSync` on a path inside it); its own scratch folder (the positional argument) still holds `cwd` and `TMPDIR`
+     and is still wiped as before. The CLI runs with the REAL `HOME` (`os.userInfo().homedir`) plus `USER` and `LOGNAME` of the process, as a Dozer session does (P12; amended 2026-12-22,
+     after the review): under a scratch `HOME` the CLI finds no default keychain (`docs/SDK-FACTS.md`, "Account extensions"), so the signed-in account's item would not be found and M1 would
+     print `signed-in: no`. `CLAUDE_CONFIG_DIR` still points at `<dir>`, so the real `~/.claude` is never used. Without the flag `HOME` stays in the scratch folder;
    - it refuses (message `refusing <dir>: it is or overlaps <real path>`, exit 2) when `<dir>` resolves to, is inside, or contains `~/.claude`, `~/.dozer`, `~/.claunes` or `~/.clauth`
      (real home, `os.homedir()`), and when `<dir>` does not exist;
-   - the stub `security` is left out (P11): the CLI reads that account's own keychain item, as a session of that account does. Only with `--config-dir`; without it the
+   - the stub `security` is left out (P11): the CLI runs the real `security` and reads that account's own keychain item, as a session of that account does. Only with `--config-dir`; without it the
      stub stays and is required as in 206a. The probe never calls `security` itself and never prints anything but the rows (no token, no keychain output). The header says so.
    - output and exit codes as in 206a rule 4, plus one last line `signed-in: <yes|no>`: `yes` when any row's `value` starts with `claude-` or any `displayName` has a digit (a catalog row), else `no`.
    Without the flag the probe behaves exactly as in 206a.
@@ -69,6 +72,7 @@ Out of scope: rewriting stored defaults or session models (P3), Codex, Copilot a
    2. in it, add a Claude account named `Test-Models` with a Claude subscription login, and note its account id from Settings > Accounts;
    3. quit the test copy; run
       `node out/probe/models.mjs /tmp/probe-models-m1 --config-dir <scratch DOZER_HOME>/accounts/<account id>/claude`
+      (`<scratch DOZER_HOME>` written exactly as in step 1, the same string: the login is keyed to that string, and `/var/...` is not `/private/var/...`)
    4. paste the whole output in waldo's session, which commits it to `docs/SDK-FACTS.md` as `## Signed-in model rows (slice 207 M1, <date>)`, with the CLI version.
    If the output says `signed-in: no`, the session records that and asks waldo; 207c stays blocked.
 
@@ -133,6 +137,7 @@ Asked of waldo on 2026-12-22; P<n> is decision 2308 + n (2309-2319):
 - P9 Changelog: the line of the section below.
 - P10 Guide: `docs/user/sessions.md` step 5 and one bullet in `docs/user/profiles.md`.
 - P11 Keychain in M1: with `--config-dir` the probe runs without the stub `security`, so the CLI reads the Test account's own keychain item (an exception to decision 114 for this flag only; the refusal list keeps every real home out).
+- P12 Home in M1 (waldo, 2026-12-22, after the review of 207b): with `--config-dir` the probe runs the CLI with the real `HOME` (and `USER`, `LOGNAME`) as a Dozer session does, because under a scratch `HOME` the CLI finds no default keychain and the signed-in account's own item would not be found, so M1 would print `signed-in: no`. `CLAUDE_CONFIG_DIR` still points at `<dir>`; the real `~/.claude` is never used and the refusal list stays. Decision 2374.
 
 ## Tests (Red first)
 
