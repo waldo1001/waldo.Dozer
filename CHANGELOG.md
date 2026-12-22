@@ -3,7 +3,8 @@
 ## Unreleased
 
 - On a Local model account, Auto no longer has to ask for every script: press Allow everything for this session on a card, or turn on Run without asking in Auto in the profile.
-- Claude sessions run on Agent SDK 0.3.353 (bundled Claude Code 2.1.353).
+- Claude sessions run on Agent SDK 0.3.355 (bundled Claude Code 2.1.355).
+- Claude Opus 5.6 and Sonnet 5.6: sessions on the Default model, Opus or Sonnet use them. A model you picked as Opus 5.5 or Sonnet 5.5 by its version stays on 5.5.
 - Fixed in Claude Code: a resumed session could lose its earlier conversation.
 - Fixed in Claude Code: you could be signed out when a session stopped while your login was being renewed.
 - The guide was checked against the app and corrected where it was wrong.
