@@ -30,6 +30,8 @@ export interface StoredProfile {
   browserMode?: BrowserMode
   /** Slice 186 (P8): false = no Dozer guide and no link tools; absent = on. */
   dozerTools?: boolean
+  /** Slice 201: Local model accounts only; absent = off. */
+  autoWithoutAsking?: boolean
   /** Slice 112, legacy: only read (by `load()`), never written. */
   browserEnabled?: boolean
   cleanupOfferedAt?: string | null

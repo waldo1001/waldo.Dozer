@@ -852,6 +852,8 @@ export class SessionManager {
       if (!accountId) throw new Error('Always allow is not available.')
       add.call(this.deps, accountId, request.toolName) // a store error rethrows here: nothing is resolved, the card stays open
     }
+    // Slice 201: "Allow everything for this session" only for a card that offered it (a Local model account in Auto); refused before anything is resolved. A card left open when the user left Auto cannot start a grant that would outlive the next Auto (P6).
+    if (answer.kind === 'allow_everything' && (hosted || request.offersEverything !== true || live.summary.permissionMode !== 'auto')) throw new Error('Allow everything is only offered on a Local model account in Auto.')
     if (hosted || request.toolName === NEST_TOOL || request.toolName === SEND_TOOL) this.codexAnswers.set(requestId, answer) // the card path reads the raw answer: the broker's result cannot tell allow-once from allow-session (slice 100 B5: the Claude start card too)
     if (grantable && answer.kind === 'allow_session') this.toolGrants.add(id, request.toolName)
     this.broker.answer(requestId, answer)
@@ -864,7 +866,26 @@ export class SessionManager {
         this.append(live, { type: 'permission_resolved', requestId: other.id, answer })
       }
     }
+    // Slice 201 (P8): the grant is Dozer's, in memory; the other waiting cards of this session that Auto could not check get the same answer, oldest first.
+    if (answer.kind === 'allow_everything') {
+      this.uncheckedGrants.add(id)
+      for (const other of this.broker.pending(id)) {
+        if (other.offersEverything !== true) continue
+        this.broker.answer(other.id, answer)
+        this.append(live, { type: 'permission_resolved', requestId: other.id, answer })
+      }
+    }
     this.afterRequestsChanged(live)
+  }
+
+  /** Slice 201 (P5): the switch of the profile, read at every call so a change works at once, both ways; a profile that cannot be read counts as off. */
+  private profileRunsUnchecked(profileId: ProfileId | null | undefined): boolean {
+    if (!profileId) return false
+    try {
+      return this.deps.getProfile(profileId).autoWithoutAsking === true
+    } catch {
+      return false
+    }
   }
 
   async stop(id: SessionId): Promise<void> {
@@ -952,6 +973,7 @@ export class SessionManager {
     if (this.isChat(live.summary)) throw new Error('A chat always asks before connector actions.') // P14
     await live.run?.setPermissionMode(mode)
     live.summary.permissionMode = mode
+    if (mode !== 'auto') this.uncheckedGrants.delete(id) // slice 201 (P6)
     this.publish(live)
   }
 
@@ -2570,17 +2592,21 @@ export class SessionManager {
         if (assistantServer && ASSISTANT_ACTION_TOOLS.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 152c (P15): the Assistant has the guide tools, the link tools and ToolSearch, nothing else: no connector, however it was granted.
         if (assistant) return Promise.resolve(ASSISTANT_TOOLS.includes(toolName as (typeof ASSISTANT_TOOLS)[number]) ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The Dozer Assistant has no such tool.' })
+        // Slice 201: what Auto cannot check on a local model account runs without a card once the user said so, for this session or on the profile.
+        const unchecked = canUseOptions.autoModeUnchecked === true && isLocalAccount(account)
+        if (unchecked && (this.uncheckedGrants.has(summary.id) || this.profileRunsUnchecked(summary.profileId))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+        const ask = unchecked ? { ...canUseOptions, offersEverything: true } : canUseOptions
         // Slice 112 (B5.3, P12): a browser action tool asks like a connector tool, with the session grant but no lasting one: no `alwaysOn`, and the account's list is not read.
         if (browserOn && registeredBrowserTools('action').map(browserToolName).includes(toolName)) {
           if (this.toolGrants.has(summary.id, toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
-          return this.broker.ask(summary.id, toolName, input, canUseOptions)
+          return this.broker.ask(summary.id, toolName, input, ask)
         }
         // Slice 111 (B3, B4): a connector tool granted for this session or on this account asks nothing; no card, no event, no notice (P6).
         if (isGrantableTool(toolName)) {
           if (this.toolGrants.has(summary.id, toolName) || this.deps.getAccount(summary.accountId ?? account.id)?.alwaysAllowedTools?.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
-          return this.broker.ask(summary.id, toolName, input, { ...canUseOptions, alwaysOn: account.label })
+          return this.broker.ask(summary.id, toolName, input, { ...ask, alwaysOn: account.label })
         }
-        return this.broker.ask(summary.id, toolName, input, canUseOptions)
+        return this.broker.ask(summary.id, toolName, input, ask)
       }, // B16: no card for the link tools, in every mode; the nest tool raises its own card (slice 62, B7); so do the schedule tools (slice 88b, B4.4)
       abortController: abort,
       stderr: (data: string) => log('debug', 'sessions', 'claude stderr', { sessionId: summary.id, text: data.slice(0, 300) }),
@@ -2684,6 +2710,7 @@ export class SessionManager {
     const mode = permissionModeOf(message)
     if (mode && mode !== live.summary.permissionMode) {
       live.summary.permissionMode = mode
+      if (mode !== 'auto') this.uncheckedGrants.delete(live.summary.id) // slice 201 (P6)
       this.publish(live)
     }
     const assistantMsg = message as unknown as { type?: unknown; error?: unknown; message?: { content?: unknown } }
@@ -3307,6 +3334,8 @@ export class SessionManager {
 
   /** Slice 111 (B2): connector tools granted with "Allow for this session", by session id and exact tool name. In memory only, until Dozer quits. */
   private readonly toolGrants = new SessionToolGrants()
+  /** Slice 201: sessions whose user pressed "Allow everything for this session" (a Local model account in Auto). In memory only, until Dozer quits; a mode other than Auto drops it. */
+  private readonly uncheckedGrants = new Set<SessionId>()
 
   /** Slice 100 (B1): parents whose start card was answered "Allow for this session". In memory only, until Dozer quits (decisions 21, 1164). */
   private readonly nestGrants = new Set<SessionId>()

@@ -14,8 +14,22 @@ export const FOLLOW_UP_END: string[]
 export const STUB_CAP: number
 
 export type ItemKind = 'pr' | 'issue' | 'stub' | 'flake'
-export interface LedgerEntry { verdict?: string; seenUpdatedAt?: string; fixPr?: number; slice?: string; loop?: string; note?: string }
-export interface WatchState { version: 1; watermark: string | null; items: Record<string, LedgerEntry>; stubRuns: Record<string, number> }
+export type NeedKind = 'approve' | 'merge' | 'question' | 'post' | 'spec'
+export interface Need { kind: NeedKind; text: string; since: string }
+export interface LedgerEntry {
+  verdict?: string
+  seenUpdatedAt?: string
+  fixPr?: number
+  slice?: string
+  loop?: string
+  note?: string
+  needs?: Need
+  reruns?: string[]
+  judgedHead?: string
+  fix?: FixState
+  fixFor?: string
+}
+export interface WatchState { version: 1; watermark: string | null; items: Record<string, LedgerEntry>; stubRuns: Record<string, number>; fixRuns: Record<string, number>; list: string[] }
 export interface GhRow {
   number: number
   title: string
@@ -32,7 +46,7 @@ export interface WatchItem {
   url: string
   author: string
   updatedAt: string
-  reason: 'new' | 'updated' | 'retry' | 'checks finished'
+  reason: 'new' | 'updated' | 'retry' | 'checks finished' | 'fix again'
   lastVerdict: string | null
   bump: boolean
 }
@@ -76,10 +90,58 @@ export function forgetSeen(state: WatchState, name: string): WatchState
 export function countStub(state: WatchState, doneAt: string): WatchState
 export function stubsLeft(state: WatchState, doneAt: string): number
 
-export interface GhCheck { __typename?: string; workflowName?: string; status?: string; conclusion?: string; state?: string }
+export interface GhCheck { __typename?: string; workflowName?: string; name?: string; context?: string; status?: string; conclusion?: string; state?: string }
 export interface RecheckRow extends GhRow { kind: 'pr' | 'issue'; state: string; statusCheckRollup?: GhCheck[] }
 export function finishedRuns(rows: { databaseId: number; conclusion: string }[], limit: number): { databaseId: number; conclusion: string }[]
 export function recheckNames(state: WatchState, items: WatchItem[]): string[]
 export function checksReady(verdict: 'WAIT x64' | 'WAIT CI', rollup: GhCheck[]): boolean
 export function selectRechecks(input: { rows: RecheckRow[]; state: WatchState; self: string }): { items: WatchItem[]; skipped: { name: string; why: string }[] }
 export function markStuck(state: WatchState, name: string, seen: string): WatchState
+
+// Slice 202a
+export const BUMP_FILES: string[]
+export const RERUNS_KEPT: number
+export function isTrusted(permission: string): boolean
+export function releaseRefusal(pr: { state: string; author: string; isCrossRepository: boolean; headRefName: string; files: string[] }): string | null
+export function rerunRefusal(input: { conclusion: string; failed: FailedTest[]; files: string[]; reruns: string[]; key: string }): string | null
+export function ciMacFailed(rollup: GhCheck[]): boolean
+export function ciMacSucceeded(rollup: GhCheck[]): boolean
+export function autoMergeReady(
+  pr: {
+    author: string
+    baseRefName: string
+    isDraft: boolean
+    isCrossRepository: boolean
+    reviewDecision: string
+    autoMergeRequest: unknown
+    headRefOid: string
+    statusCheckRollup: GhCheck[]
+  },
+  reviews: { login: string; state: string; commit_id: string; submitted_at: string }[],
+  self: string,
+  trusted: boolean
+): boolean
+export function setNeed(state: WatchState, name: string, need: { kind: NeedKind; text: string } | null, now: string): WatchState
+export function needsList(rows: { name: string; need: Need; unread?: boolean }[], now: string): { text: string; list: string[] }
+export function parseJsonArrays(text: string): unknown[]
+
+// Slice 202b
+export const FIX_ATTEMPTS: 3
+export const FIX_RUN_CAP: 2
+export interface FixState { attempts: number; startHead: string; pushedHead?: string; blockedHead?: string }
+export interface DiffEntry { path: string; oldMode: string; newMode: string; added: number | null; deleted: number | null }
+export function nextAttempt(fix: FixState | undefined, head: string): FixState | null
+export function countFixRun(state: WatchState, doneAt: string): WatchState
+export function fixRunsLeft(state: WatchState, doneAt: string): number
+export function patchRefusal(entries: DiffEntry[]): string | null
+export function parseDiffEntries(raw: string, numstat: string): DiffEntry[]
+export function parseFixNote(text: string): { title: string; problem: string; change: string; test: string }
+export function approveRefusal(pr: { state: string; baseRefName: string; isCrossRepository: boolean; headRefOid: string }, entry: { verdict?: string; judgedHead?: string }): string | null
+export function approvedOnHead(reviews: { login: string; state: string; commit_id: string; submitted_at: string }[], self: string, head: string): boolean
+export function fixPrRefusal(
+  pr: { state: string; author: string; isCrossRepository: boolean; headRefName: string; baseRefName: string },
+  entry: LedgerEntry,
+  who: { trusted: boolean; approved: boolean }
+): { code: 9 | 13; reason: string } | null
+export function fixIssueRefusal(issue: { state: string; author: string }, entry: LedgerEntry, trusted: boolean): { code: 9 | 13; reason: string } | null
+export function orderItems<T extends { reason: string; updatedAt: string }>(items: T[]): T[]

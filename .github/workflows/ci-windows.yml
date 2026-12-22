@@ -4,13 +4,11 @@ name: CI Windows
 # Decision 1402: its own workflow, never a job in ci.yml. dozer-release and dev-loop wait on the CI run with
 # `gh run watch`; a Windows job queued while its runner is offline would hold that run open for up to 24 hours. Mac builds
 # and releases never wait on Windows.
-# Runs on a self-hosted Windows runner on Gunter's machine (the default labels GitHub gives a Windows x64 runner), or on windows-2025
-# when `pick` says hosted (slice 191).
+# Runs on windows-2025; `own` is the self-hosted Windows runner on Gunter's machine (the default labels of a Windows x64 runner).
 
-# Slice 191 (decision 2183): a first job `pick` chooses the runner. On a public repo a run uses our own runner when it is online and
-# GitHub's hosted runner otherwise; a pull request from a fork always runs hosted; while the repo is private everything runs on our
-# own runner. A manual start can force `own` or `hosted` (docs/ci-runner.md). A pull request can edit this file, so the approval
-# setting for outside contributors, not this file, protects our machines.
+# Slice 191 (decision 2183): a first job `pick` chooses the runner. Decision 2247: this workflow runs on GitHub's hosted runner unless a
+# manual start asks for `own` or `auto` (docs/ci-runner.md); only `CI` (Apple Silicon) runs on our own machine. A pull request can edit
+# this file, so the approval setting for outside contributors, not this file, protects our machines.
 
 on:
   push:
@@ -28,10 +26,10 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'Runner: auto (own when online, else GitHub), own (self-hosted) or hosted (GitHub; billed while the repo is private)'
+        description: 'Runner: hosted (GitHub), own (self-hosted) or auto (own when online, else GitHub)'
         type: choice
         options: [auto, own, hosted]
-        default: auto
+        default: hosted
 
 concurrency:
   group: ci-windows-${{ github.ref }}${{ inputs.runner == 'hosted' && '-hosted' || '' }}
@@ -50,7 +48,7 @@ jobs:
       - id: p
         env:
           GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-          WANT: ${{ inputs.runner || 'auto' }}
+          WANT: ${{ inputs.runner || 'hosted' }}
           FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
           PRIVATE: ${{ github.event.repository.private }}
           LABEL: Windows

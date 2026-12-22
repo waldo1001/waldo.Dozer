@@ -23,6 +23,8 @@ function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest
       return 'Allowed for this session'
     case 'allow_always':
       return `Always allowed on ${request.alwaysOn || 'this account'}` // slice 111 (B6)
+    case 'allow_everything':
+      return 'Allowed everything for this session' // slice 201
     case 'deny':
       return answer.note ? `Denied: ${answer.note}` : 'Denied'
     case 'answer':
@@ -88,6 +90,11 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
         {typeof request.alwaysOn === 'string' && request.alwaysOn !== '' && (
           <button type="button" className="btn" disabled={offline !== null} onClick={() => onAnswer(request.id, { kind: 'allow_always' })}>
             Always allow on {request.alwaysOn}
+          </button>
+        )}
+        {request.offersEverything === true && (
+          <button type="button" className="btn" disabled={offline !== null} onClick={() => onAnswer(request.id, { kind: 'allow_everything' })}>
+            Allow everything for this session
           </button>
         )}
         <span className="permission-deny">

@@ -4,7 +4,7 @@
 #   scripts/deploy.sh [--version X.Y.Z] [--zip <file>] [--local] [--dest <dir>] [--builds-dir <dir>]
 #                     [--quit] [--no-launch] [--prune-only] [--dry-run]
 #
-#   source        default: the latest release of waldo1001/waldo.Dozer (through `gh`: the repo is private).
+#   source        default: the latest release of waldo1001/waldo.Dozer (through `gh`).
 #                 --version X.Y.Z names a release (or a staged one under builds/release-X.Y.Z, then no download).
 #                 --zip <file> uses a local release zip (and its sibling .sha256 when present), no network.
 #                 --local builds with scripts/build-app-copy.sh (Developer ID, not notarized) and installs that.

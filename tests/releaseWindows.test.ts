@@ -72,9 +72,9 @@ describe('probe command and stale folders', () => {
 describe('release.yml windows job', () => {
   const t = job('windows')
 
-  it('needs publish, runs on the self-hosted Windows runner for at most 45 minutes', () => {
+  it('needs publish, runs on the GitHub-hosted Windows runner for at most 45 minutes', () => {
     expect(t).toContain('needs: publish\n')
-    expect(t).toContain('runs-on: [self-hosted, Windows, X64]')
+    expect(t).toContain('runs-on: windows-2025')
     expect(t).toContain('timeout-minutes: 45')
     expect(t).toContain('contents: write')
     expect(t).toContain('shell: cmd')

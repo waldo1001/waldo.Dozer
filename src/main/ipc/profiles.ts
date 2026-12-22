@@ -73,6 +73,11 @@ export function parseNewProfile(input: unknown, partial: boolean): Partial<NewPr
     if (typeof input['dozerTools'] !== 'boolean') throw new ProfileError('"dozerTools" must be true or false.')
     out['dozerTools'] = input['dozerTools']
   }
+  // Slice 201: the switch "Run without asking in Auto" (Local model accounts only; the store drops it elsewhere).
+  if (input['autoWithoutAsking'] !== undefined) {
+    if (typeof input['autoWithoutAsking'] !== 'boolean') throw new ProfileError('"autoWithoutAsking" must be true or false.')
+    out['autoWithoutAsking'] = input['autoWithoutAsking']
+  }
   return out as Partial<NewProfile>
 }
 

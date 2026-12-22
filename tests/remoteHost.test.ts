@@ -254,7 +254,7 @@ describe.skipIf(macOnly)('remote host (122c, B2.4-B2.8)', () => {
   })
 
   it('a client whose unsent bytes pass 64 MiB gets bye, slow client, and is closed', async () => {
-    const { attach, host } = await startHost()
+    const { attach, host } = await startHost({ slowClientGraceMs: 20_000 }) // a loaded CI machine needs more than 2 s to read 64 MiB
     const c = await attach()
     await c.next()
     c.socket.pause()

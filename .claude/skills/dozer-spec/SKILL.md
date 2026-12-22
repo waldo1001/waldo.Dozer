@@ -66,17 +66,23 @@ do not pick a number yourself. Revising an existing spec keeps its number. An ab
   dirs, `Test-*` profiles and the fake SDK.
 - Every choice waldo made is a `P<n>` in the Decisions section with his answer. Never number a decision yourself before release.
 - Fill `## User guide and changelog`: the page and the line are decided here, with waldo, not by the coder.
-- Add the `STATUS.md` row or rows, state `blocked (not approved yet)`, and a row in the `docs/slices/README.md` table.
+- Add the `STATUS.md` row or rows, state `todo (not approved yet)`, and a row in the `docs/slices/README.md` table. A row in
+  `STATUS.md` is never `blocked` or `in progress`: those states live on the branch `slice-claims` (slice 181b), and
+  `tests/claimsBranchDocs.test.ts` fails CI on such a row. What keeps an unapproved spec out of the queue is that it is not on
+  `origin/main` (step 5).
 - Run `node scripts/slice-queue.mjs validate`; it must print `ok`.
 
 ## 5. Finish
 
 Last round of `AskUserQuestion`, one decision: commit and push the spec (which also releases it), or leave it in the working tree
 unreleased. Committing and pushing always means releasing (waldo, 2026-11-06): never ask about the release separately, and never push
-a spec that is still `blocked (not approved yet)`.
+a spec to main that is still `todo (not approved yet)`.
 
 - **Release:** after `git fetch origin && git rebase origin/main`, give each `P<n>` the next free number in `DECISIONS.md`, and set
-  the `STATUS.md` rows to `todo`.
+  the `STATUS.md` rows to plain `todo`.
+- **Collaborator without push rights on main:** commit on a branch `spec-NN` in a worktree and open a pull request; the rows stay
+  `todo (not approved yet: waldo approves by merging PR #<n>)`. Merging is waldo's release: `/dev-loop` picks the part up from then on,
+  so he numbers the `P<n>` in `DECISIONS.md` and sets the rows to plain `todo` before or right after he merges.
 - **Commit:** on main, title `Spec NN: <name>`, staging only your own files and rows. Other sessions may be working in this checkout:
   if `git status` shows changes in `STATUS.md` or the README that are not yours, work in a worktree under
   `../waldo.Dozer-wt/spec-NN`. A rebase conflict in those two tables: keep both rows. Never force-push.
@@ -98,7 +104,7 @@ For every part of the spec, exactly one result:
 
 - **Picked up:** the first part is in `start`, and later parts wait only on earlier parts of this spec.
 - **Waiting on a dependency:** the part is in `waiting` because of another slice. Name that slice and its state.
-- **Not picked up:** anything else, such as not on `origin/main`, still `blocked (not approved yet)`, listed in `noFrontmatter`, a
+- **Not picked up:** anything else, such as not on `origin/main` (an unreleased spec, or a pull request not merged yet), listed in `noFrontmatter`, a
   `validate` error, or a branch or worktree `/dev-loop` would park it for. If waldo released and committed it, this is a defect: fix
   it, push and run this step again. If he chose to leave it queued or uncommitted, it is expected; say what he must do to change it.
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AccountPlugin, McpServerOption, Profile } from '../../../shared/contracts'
 import { accountMeta, accountOfProfile } from '../accounts/labels'
-import { hiddenProfileFields, localBadge, profileModelRow } from '../accounts/provider'
+import { hiddenProfileFields, localBadge, profileModelRow, showsAutoWithoutAsking } from '../accounts/provider'
 import { isLocalAccount, providerOf } from '../../../shared/provider'
 import { api } from '../lib/api'
 import { friendlyError } from '../shell/errors'
@@ -94,6 +94,12 @@ function SetupFacts({ profile }: { profile: Profile }): React.JSX.Element {
         </dd>
         <dt>Permissions</dt>
         <dd>{MODE_LABELS[profile.defaultPermissionMode]}</dd>
+        {showsAutoWithoutAsking(providerOf(account)) ? (
+          <>
+            <dt>Auto without asking</dt>
+            <dd>{profile.autoWithoutAsking === true ? 'On' : 'Off'}</dd>
+          </>
+        ) : null}
         <dt>Telemetry</dt>
         <dd>{profile.telemetryEnabled ? 'As configured in settings' : 'Off for sessions of this profile'}</dd>
         <dt>Claude in Chrome</dt>

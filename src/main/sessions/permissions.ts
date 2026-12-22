@@ -13,6 +13,8 @@ export interface AskOptions {
   offersSession?: boolean
   /** Slice 111 (B4): the account label; the card offers "Always allow on <label>". Set by the manager for a connector tool on a Claude account. */
   alwaysOn?: string
+  /** Slice 201: the card offers "Allow everything for this session" (a Local model account in Auto, an action Auto cannot check). */
+  offersEverything?: boolean
 }
 
 /**
@@ -23,6 +25,7 @@ export interface AskOptions {
 export function toResult(answer: PermissionAnswer, input: Record<string, unknown>, options: { suggestions?: PermissionUpdate[] }): PermissionResult {
   switch (answer.kind) {
     case 'allow_once':
+    case 'allow_everything': // slice 201: the grant is Dozer's own (the manager); the CLI is told to allow this call only
       return { behavior: 'allow', updatedInput: input }
     case 'allow_session': {
       const sessionOnly = (options.suggestions ?? []).filter((update) => update.destination === 'session')
@@ -73,7 +76,8 @@ export class PermissionBroker {
       decisionReason: options.decisionReason ?? null,
       createdAt: (this.hooks.now?.() ?? new Date()).toISOString(),
       ...(options.offersSession || (options.suggestions ?? []).some((u) => u.destination === 'session') || isGrantableTool(toolName) ? { offersSession: true } : {}),
-      ...(options.alwaysOn ? { alwaysOn: options.alwaysOn } : {})
+      ...(options.alwaysOn ? { alwaysOn: options.alwaysOn } : {}),
+      ...(options.offersEverything ? { offersEverything: true } : {})
     }
     return new Promise<PermissionResult>((resolve) => {
       const onAbort = (): void => {
