@@ -16,26 +16,64 @@
  * Exit code 0 whenever `supportedModels()` answered with at least one row; 1 when it threw, timed out after 30 s or answered no rows.
  * Logged out, a "no" is only recorded (slice 206, P9): a live check with a login settles it.
  *
+ * Slice 207b, `--config-dir <dir>`: read the rows of a SIGNED-IN account (the config dir of a `Test-*` account of a scratch test copy) instead of the empty fixture account.
+ *   - `<dir>` is `CLAUDE_CONFIG_DIR` of the CLI. This file never removes, creates or writes anything inside it (no rmSync, mkdirSync, writeFileSync on a path in it);
+ *     only the CLI itself writes there, as it does in a session of that account. The scratch folder (the positional argument) still holds HOME and cwd and is wiped as before.
+ *   - It refuses, before anything is wiped or started (message `refusing <dir>: it is or overlaps <real path>`, exit 2), a `<dir>` that is, lies inside or contains the real
+ *     `~/.claude`, `~/.dozer`, the old data folder of Dozer or `~/.clauth` (the guard of the app, `homeRefusal`, symlinks resolved), or that overlaps the scratch folder
+ *     (it would be wiped); also a `<dir>` that does not exist or is not a folder (`refusing <dir>: it does not exist`, exit 2).
+ *   - The stub `security` is LEFT OUT (slice 207, P11, an exception to decision 114 for this flag only): the CLI reads that account's own keychain item, as a session of
+ *     that account does. The probe never calls `security` itself and prints nothing but the rows (no token, no keychain output). Without the flag the stub stays and is required.
+ *   - Output and exit codes as above, plus a last line `signed-in: <yes|no>`: `yes` when any row's `value` starts with `claude-` or any `displayName` has a digit (a catalog row), else `no`.
+ *
+ * M1, by waldo (slice 207, after 207b landed, before 207c can start):
+ *   1. `scripts/build-app-copy.sh --adhoc`; start it with `scripts/smoke.sh` and a scratch `DOZER_HOME` set on the command (the yellow test copy banner must show);
+ *   2. in it, add a Claude account named `Test-Models` with a Claude subscription login, and note its account id from Settings > Accounts;
+ *   3. quit the test copy; run
+ *      `node out/probe/models.mjs /tmp/probe-models-m1 --config-dir <scratch DOZER_HOME>/accounts/<account id>/claude`
+ *   4. paste the whole output in waldo's session, which commits it to `docs/SDK-FACTS.md` as `## Signed-in model rows (slice 207 M1, <date>)`, with the CLI version.
+ *   If the output says `signed-in: no`, the session records that and asks waldo; 207c stays blocked.
+ *
  *   node_modules/.bin/rolldown scripts/probe-models.ts --platform node --format esm \
  *     --external @anthropic-ai/claude-agent-sdk --file out/probe/models.mjs
  *   node out/probe/models.mjs <scratch>/fixture      (from the repo root; <scratch> strictly inside the temp dir)
+ *   node out/probe/models.mjs <scratch>/fixture --config-dir <account config dir>      (slice 207b; refuses the real homes, exit 2)
  *
  * To read a SDK version that is not installed in the repo, install it in a scratch folder (`npm install --save-exact`) and write the bundle INTO that
  * folder (`--file <folder>/probe/models.mjs`): the external import then resolves to the scratch install, and so does its `claude`.
  * macOS and Linux only (the stub is a /bin/sh script).
  */
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { userInfo } from 'node:os'
-import { dirname, join } from 'node:path'
+import { readFileSync, statSync } from 'node:fs'
+import { homedir, userInfo } from 'node:os'
+import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { homeRefusal, loginHomes } from '../src/main/platform/homeGuard'
+import { buildSessionEnv } from '../src/main/profiles/env'
 import { check, checkFixtureRoot, checkStubUsed, defaultWhere, exitCode, makeFixture, neverPrompt, printStub, realResolve, scrub, type Where } from './probe-panel-common'
 
 if (process.platform === 'win32') throw new Error('probe-models starts the stub security with /bin/sh: not run on Windows')
-const rootArg = process.argv[2]
-if (!rootArg) throw new Error('usage: node models.mjs <scratch>/fixture')
+// Arguments: the scratch folder (positional) and, since slice 207b, `--config-dir <dir>` (in any position).
+const args = process.argv.slice(2)
+let configDirArg: string | undefined
+const positional: string[] = []
+for (let i = 0; i < args.length; i++) {
+  const arg = args[i] as string
+  if (arg === '--config-dir') {
+    configDirArg = args[++i]
+    if (configDirArg === undefined || configDirArg === '') refuse('usage: node models.mjs <scratch>/fixture [--config-dir <account config dir>]')
+  } else positional.push(arg)
+}
+const rootArg = positional[0]
+if (!rootArg || positional.length > 1) throw new Error('usage: node models.mjs <scratch>/fixture [--config-dir <account config dir>]')
+
+/** The refusals of `--config-dir`: a line on stderr and exit 2, before anything is wiped or started. */
+function refuse(message: string): never {
+  console.error(message)
+  process.exit(2)
+}
+const tilde = (text: string): string => text.split(homedir()).join('~')
 // The real folders of the app and the CLIs: a scratch path must not overlap them. `checkFixtureRoot` refuses `~/.claude`, `~/.dozer`, `~/.clauth` and `~/.claude.json`;
 // `homeRefusal` (the guard of the app itself, symlinks resolved) adds the old data folder of Dozer, which stays as a link to `~/.dozer`.
 const realHome = userInfo().homedir
@@ -44,14 +82,36 @@ const where: Where = { scratchRoots: defaultWhere().scratchRoots, real: [...new 
 const root = checkFixtureRoot(rootArg, where)
 const refused = homeRefusal({ DOZER_HOME: root, DOZER_TEST_COPY: '1' }, loginHomes())
 if (refused) throw new Error(`refusing ${rootArg}: ${refused}`)
+
+// `--config-dir`: the account's own folder, read by the CLI and never touched by this file. Checked BEFORE `makeFixture` wipes the scratch folder.
+let configDir: string | undefined
+if (configDirArg !== undefined) {
+  let isDir = false
+  try {
+    isDir = statSync(configDirArg).isDirectory()
+  } catch {
+    // missing, or a link that leads nowhere
+  }
+  if (!isDir) refuse(`refusing ${tilde(configDirArg)}: it does not exist or is not a folder`)
+  configDir = realResolve(configDirArg)
+  // The guard of the app: the dir (symlinks resolved) is, lies inside or contains one of the real folders of any login home. `DOZER_HOME` is its input name only.
+  const overlap = homeRefusal({ DOZER_HOME: configDir, DOZER_TEST_COPY: '1' }, loginHomes())
+  if (overlap) refuse(`refusing ${tilde(configDirArg)}: it is or overlaps ${overlap.replace(/^DOZER_HOME overlaps /, '')}`)
+  // The scratch folder is wiped by `makeFixture`: a config dir that is, lies in or holds it would be wiped or hold the scratch files.
+  const low = configDir.toLowerCase()
+  const lowRoot = root.toLowerCase()
+  if (low === lowRoot || low.startsWith(lowRoot + sep) || lowRoot.startsWith(low + sep)) refuse(`refusing ${tilde(configDirArg)}: it is or overlaps the scratch folder ${tilde(root)}`)
+}
 const fx = makeFixture(rootArg, where)
+// With `--config-dir` the CLI runs on that folder and WITHOUT the stub `security` (slice 207, P11): HOME and cwd stay in the scratch folder.
+const sessionEnv = configDir === undefined ? fx.options.env : buildSessionEnv({ base: { HOME: fx.home, PATH: '/usr/bin:/bin', TMPDIR: join(fx.root, 'tmp') }, configDir })
 
 // The SDK and its binary that sit next to this file: the pinned one in the repo, or the scratch install under test.
 const sdkEntry = fileURLToPath(import.meta.resolve('@anthropic-ai/claude-agent-sdk'))
 const sdkVersion = (JSON.parse(readFileSync(join(dirname(sdkEntry), 'package.json'), 'utf8')) as { version: string }).version
 const bin = fileURLToPath(import.meta.resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`))
 // The CLI's other traffic is off, as in the other probes: nothing but what it needs to start.
-const childEnv = { ...fx.options.env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
+const childEnv = { ...sessionEnv, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
 const cliVersion = execFileSync(bin, ['--version'], { encoding: 'utf8', env: childEnv as NodeJS.ProcessEnv }).trim()
 console.log(`SDK ${sdkVersion}, bundled CLI ${cliVersion}`)
 
@@ -65,6 +125,7 @@ try {
   rows = await Promise.race([q.supportedModels(), new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout after 30 s')), 30_000))])
 } catch (error) {
   failure = scrub((error as Error).message, fx.root)
+  if (configDir !== undefined) failure = failure.split(configDir).join('<config-dir>')
 } finally {
   q.close()
 }
@@ -82,6 +143,13 @@ console.log(`RESULT opus5.6=${opus === OPUS_56 ? 'yes' : 'no'} sonnet5.6=${sonne
 
 if (failure) console.log(`supportedModels() failed: ${failure}`)
 check('supportedModels() answered with at least one row', failure === '' && rows.length > 0, failure || `${rows.length} row(s)`)
-printStub(fx, 'models')
-checkStubUsed(fx)
+if (configDir === undefined) {
+  printStub(fx, 'models')
+  checkStubUsed(fx)
+} else {
+  console.log('stub security: left out (--config-dir, slice 207 P11); the CLI used its own keychain access')
+  // A catalog row (a full model id, or a name with a version number) only exists once the CLI is signed in.
+  const signedIn = rows.some((r) => r.value.startsWith('claude-') || /\d/.test(r.displayName))
+  console.log(`signed-in: ${signedIn ? 'yes' : 'no'}`)
+}
 process.exit(exitCode())
