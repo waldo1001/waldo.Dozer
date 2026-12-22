@@ -208,6 +208,8 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | done | [201 Auto on a local model without a card each time](201-auto-local-without-asking.md) | 188 (done); never beside 200; released (decisions 2235-2245) | one part: `sessions/manager.ts`, `sessions/permissions.ts`, the profile store and form, `PermissionCard.tsx`, `scripts/probe-auto-unchecked.ts`; three guide pages; see the frontmatter |
 | queued | [202 GitHub watch fixes by itself](202-github-watch-fixes.md) | 189 (done); released (decisions 2248-2265); 202b revised 2026-12-21 after 202a landed (decisions 2266-2271: approve check, three repairs) | 202a then 202b: `scripts/github-watch.mjs`, `scripts/lib/githubWatch.{mjs,d.mts}`, the github-watch skill files, `tests/githubWatch{,Actions,Fix,SkillCommands}.test.ts`; 202b also `.claude/settings.json` and one line of `CLAUDE.md`; see the frontmatter |
 | queued | [203 PowerShell test waits for PSReadLine](203-pwsh-test-readiness.md) | nothing; released (decisions 2272-2278) | one part: `tests/terminalPowershellInit.real.test.ts`; one bullet in `docs/SDK-FACTS.md` |
+| queued | [204 CI test fixes: slow watch tests and the midnight usage test](204-ci-test-fixes.md) | nothing; released (decisions 2293-2298; 2279-2292 are held by spec 199, PR #139) | one part: `tests/githubWatchFix.test.ts`, `tests/settingsAccountsUsageView.test.ts` |
+| queued | [206 Claude Agent SDK 0.3.355](206-claude-sdk-0355.md) | 200 (done); released (decisions 2299-2308) | 206a adds `scripts/probe-models.ts` and writes SDK-FACTS; then 206b (bump, `tests/argvSecrets.test.ts`, `setups/argv.ts` comment, changelog); replaces PR #155 |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
