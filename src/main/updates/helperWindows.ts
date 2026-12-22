@@ -214,7 +214,7 @@ export const WINDOWS_LAUNCHER_SCRIPT =
  * Waits for the launcher only (a second or two, at most LAUNCHER_WAIT_MS), never for the helper: a launcher that is still starting when the
  * app exits is ended with it (the job of the child), so the app must not exit before the launcher has started the helper.
  */
-export function spawnWindowsHelper(input: HelperInput & { env: NodeJS.ProcessEnv }): void {
+export function spawnWindowsHelper(input: HelperInput & { env: NodeJS.ProcessEnv }): boolean {
   const { env, ...rest } = input
   const encoded = Buffer.from(windowsHelperScript(rest), 'utf16le').toString('base64')
   if (encoded.length >= ENCODED_LIMIT) throw new Error('the update helper command is too long')
@@ -230,9 +230,17 @@ export function spawnWindowsHelper(input: HelperInput & { env: NodeJS.ProcessEnv
     env: childEnv,
     timeout: LAUNCHER_WAIT_MS
   })
-  if (run.error) return log('error', 'updates', 'the update helper did not start', { error: run.error.message })
-  if (run.status !== 0) return log('error', 'updates', 'the update helper launcher failed', { status: run.status })
+  // A launcher that fails (also the time-out: the helper may have started anyway, it then waits for the app) is `false`, so the caller keeps Dozer open (slice 199, P11).
+  if (run.error) {
+    log('error', 'updates', 'the update helper did not start', { error: run.error.message })
+    return false
+  }
+  if (run.status !== 0) {
+    log('error', 'updates', 'the update helper launcher failed', { status: run.status })
+    return false
+  }
   log('info', 'updates', 'update helper started', { version: input.version, reopen: input.reopen })
+  return true
 }
 
 /**

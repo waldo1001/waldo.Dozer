@@ -374,7 +374,7 @@ export class UpdateService {
   /** Slice 118 B10: the PowerShell helper; it gets its own small environment inside `spawnWindowsHelper`. */
   private startWindowsHelper(pid: number, version: string): boolean {
     try {
-      spawnWindowsHelper({
+      return spawnWindowsHelper({
         home: this.deps.home,
         pid,
         app: namesFor(version).app,
@@ -385,7 +385,6 @@ export class UpdateService {
         appEntries: [...WINDOWS_APP_ENTRIES],
         env: process.env
       })
-      return true
     } catch (error) {
       log('error', 'updates', 'could not start the update helper', { error: message(error) })
       return false

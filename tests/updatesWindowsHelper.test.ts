@@ -257,12 +257,16 @@ describe('spawnWindowsHelper', () => {
     expect(options.timeout).toBe(15_000)
   })
 
-  it('waits for the launcher (spawnSync), so the app cannot exit before it has started the helper; a failed launcher is logged, not thrown', () => {
+  it('waits for the launcher (spawnSync); a failed launcher (status, error, time-out) is logged, not thrown, and returns false; a good one returns true', () => {
     spawn.mockReturnValue({ status: 1, error: undefined })
-    expect(() => spawnWindowsHelper({ ...rest, env })).not.toThrow()
+    expect(spawnWindowsHelper({ ...rest, env })).toBe(false)
     spawn.mockReturnValue({ status: null, error: new Error('spawn ENOENT') })
-    expect(() => spawnWindowsHelper({ ...rest, env })).not.toThrow()
-    expect(spawn).toHaveBeenCalledTimes(2)
+    expect(spawnWindowsHelper({ ...rest, env })).toBe(false)
+    spawn.mockReturnValue({ status: null, error: Object.assign(new Error('spawnSync powershell.exe ETIMEDOUT'), { code: 'ETIMEDOUT' }) })
+    expect(spawnWindowsHelper({ ...rest, env })).toBe(false)
+    spawn.mockReturnValue({ status: 0, error: undefined })
+    expect(spawnWindowsHelper({ ...rest, env })).toBe(true)
+    expect(spawn).toHaveBeenCalledTimes(4)
   })
 
   it('gives the launcher an env of only the five names and the helper script; the test switches and secrets are never passed on', () => {
