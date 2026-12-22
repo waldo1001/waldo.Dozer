@@ -773,3 +773,10 @@ Probe P-1 (scratch folder under `mktemp`, never the repo; arm64 Mac, Node 24.22.
   `https://registry.npmjs.org/@github/copilot-sdk-darwin-x64/-/copilot-sdk-darwin-x64-1.0.34.tgz`, an `integrity` (sha512), `cpu: ["x64"]`, `os: ["darwin"]`,
   `optional: true` and a `deprecated` text ("Legacy platform dependency. Migrate the parent SDK to @microsoft/copilot-sdk").
 - No `node_modules` folder appeared (the cpu does not match the runner); the lock entry is complete. The bump installs the x64 twin with the same flags as the arm64 one.
+
+## Probe results, tools mode (slice 214; `node out/probe/copilot-tools.cjs --live-tools <scratch>`, run by waldo on 2026-12-23, SDK 1.0.34 as installed, his GitHub account on a scratch `COPILOT_HOME`)
+
+- **O1 PASS: `createSession` takes 30 custom tools and a `systemMessage` (`mode: 'append'`) of 60,000 characters.**
+- **O2 PASS: nothing of that is cut off.** Asked `What is the word?`, the handler of `fx_tool_30` (the last tool) was called once with `PINEAPPLE` (named in the last line of the system message); no other handler ran, the session went idle, and there was no send or session error.
+- **O3 (informational): with `skipPermission: true` on the tools, no `custom-tool` permission request arrived**, and no permission request of another kind.
+- The mode signed in through the browser (`web`) and signed the scratch home out again (`L-11 logout answered`).

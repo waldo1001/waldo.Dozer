@@ -10,6 +10,7 @@
  *   node out/probe/codex.cjs --live-sessions --only S-7,S-8 "$S"  # rerun single checks (P3)
  *   node out/probe/codex.cjs --live-setup "$S"                    # SETUP PROBE (slice 71): waldo, once, from a normal Terminal
  *   node out/probe/codex.cjs --live-setup --only X-1,X-10 "$S"    # rerun single checks
+ *   node out/probe/codex.cjs --live-tools "$S"                    # TOOL PROBE (slices 213, 214): waldo, once, from a normal Terminal
  *
  * (`--selftest-signout <S>` is a throwaway check of the Ctrl+C sign-out path, no login: it kills a server with SIGINT, then signs out on a fresh one.)
  *
@@ -29,6 +30,7 @@ import { startCodexServer, type CodexServer } from '../src/main/codex/process'
 import { codexHandshake, createRpcPeer, RpcError, type RpcPeer } from '../src/main/codex/rpc'
 import { checkCodexScratch, maskEmail } from './probe-codex-common'
 import { ONLY_USAGE, parseOnly, runSessionChecks, type SessionCheckId, type SessionContext, type SignOutHandle } from './probe-codex-sessions'
+import { runToolChecks } from './probe-codex-tool-call'
 import { SETUP_ONLY_USAGE, parseSetupOnly, runSetupChecks, type SetupCheckId, type SetupContext } from './probe-codex-setup'
 import { FIXTURE_MARKER, check, diffTrees, exitCode, hashTree, isObject, realResolve, refuseInSession, scrub } from './probe-panel-common'
 
@@ -46,6 +48,8 @@ const live = args.includes('--live')
 const liveSetup = args.includes('--live-setup')
 // --live-setup wins over --live and --live-sessions (slice 71, B1.5; as P-f of slice 67).
 const liveSessions = args.includes('--live-sessions') && !liveSetup
+// Slices 213 and 214: the tool probe; the other live modes win over it.
+const liveTools = args.includes('--live-tools') && !liveSetup && !liveSessions && !args.includes('--live')
 const onlyAt = args.indexOf('--only')
 const scratchArg = args.find((a, i) => !a.startsWith('--') && !(onlyAt >= 0 && i === onlyAt + 1))
 
@@ -66,12 +70,12 @@ if (onlyAt >= 0) {
   }
 }
 if (!scratchArg) {
-  console.error('usage: node out/probe/codex.cjs [--live | --live-sessions [--only S-1,...] | --live-setup [--only X-1,...]] <scratch folder under /tmp>')
+  console.error('usage: node out/probe/codex.cjs [--live | --live-sessions [--only S-1,...] | --live-setup [--only X-1,...] | --live-tools] <scratch folder under /tmp>')
   process.exit(2)
 }
 
 // Live modes first: nothing is wiped, set or redirected before a session is refused (they need a normal Terminal, by waldo).
-if (live || liveSessions || liveSetup) {
+if (live || liveSessions || liveSetup || liveTools) {
   try {
     refuseInSession()
   } catch (e) {
@@ -99,8 +103,8 @@ const binary = resolveCodexBinary((request) => join(process.cwd(), 'node_modules
 const sc = (text: string): string => scrub(text, root)
 const env = (): Record<string, string> => buildCodexEnv({ base: { ...process.env, HOME: home }, codexHome })
 
-if (live || liveSessions || liveSetup) {
-  const liveFile = join(root, liveSetup ? 'probe-codex-setup.txt' : liveSessions ? 'probe-codex-sessions.txt' : 'probe-codex-live.txt')
+if (live || liveSessions || liveSetup || liveTools) {
+  const liveFile = join(root, liveTools ? 'probe-codex-tools.txt' : liveSetup ? 'probe-codex-setup.txt' : liveSessions ? 'probe-codex-sessions.txt' : 'probe-codex-live.txt')
   const original = console.log.bind(console)
   console.log = (...parts: unknown[]): void => {
     original(...parts)
@@ -619,6 +623,22 @@ async function sessionsMode(): Promise<void> {
   await runSessionChecks(ctx)
 }
 
+// ---------------------------------------------------------------- tool probe (slices 213 and 214, waldo)
+
+async function toolsMode(): Promise<void> {
+  const ctx: SessionContext = {
+    start: (onServerRequest, experimentalApi) => start(onServerRequest, experimentalApi),
+    work,
+    fx,
+    fixture: join(process.cwd(), 'scripts', 'probe-codex-mcp-fixture.mjs'),
+    only: null,
+    login: (s) => loginChatgpt(s as Started, 'T-0  login'),
+    signOutFor: (get) => createSignOut(() => get() as Started),
+    scrub: sc
+  }
+  await runToolChecks(ctx)
+}
+
 // ---------------------------------------------------------------- setup probe (slice 71, M1, waldo)
 
 async function setupMode(): Promise<void> {
@@ -847,6 +867,7 @@ async function liveMode(): Promise<void> {
 async function main(): Promise<void> {
   try {
     if (liveSetup) await setupMode()
+    else if (liveTools) await toolsMode()
     else if (liveSessions) await sessionsMode()
     else if (live) await liveMode()
     else if (args.includes('--selftest-signout')) await selftestSignout()

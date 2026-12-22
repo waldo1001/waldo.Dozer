@@ -504,3 +504,13 @@ Probe P-1 (scratch folder under `mktemp`, never the repo; arm64 Mac, Node 24.22.
 - Note: npm also lists the package under the lock root's `dependencies` next to `optionalDependencies`. The smoke of slice 182 showed the same in the repo's own lock, for whichever
   platform-skipped install runs last (before slice 182 the arm64 alias sat there the same way); package.json is not affected. `npm ci --dry-run --ignore-scripts` passes on such a lock
   for arm64, `--cpu=x64 --os=darwin` and `--cpu=x64 --os=win32`.
+
+## Dynamic tools, live (slices 213 and 214; `node out/probe/codex-tools.cjs --live-tools <scratch>`, run by waldo on 2026-12-23, `@openai/codex` 0.178.0-darwin-arm64 as installed, his ChatGPT account on a scratch `CODEX_HOME`)
+
+This is the live check the notes of slice 78a did not have.
+
+- **T1 PASS: a dynamic tool call comes back and its answer is taken.** `thread/start` with one dynamic tool `fx_report` and the prompt `Call the tool fx_report with news false, then say done.`: one `item/tool/call` arrived with the params `arguments`, `callId`, `namespace`, `supportedResultFormat`, `threadId`, `tool`, `turnId` and the argument `news: false`; the answer `{ contentItems: [{ type: 'inputText', text: 'ok' }], success: true }` was followed by a turn with status `completed`.
+- **O1 PASS: `thread/start` takes 30 dynamic tools and `developerInstructions` of 60,000 characters.**
+- **O2 PASS: nothing of that is cut off.** Asked `What is the word?`, the model called `fx_tool_30` (the last tool) once with `PINEAPPLE` (named in the last line of the instructions), and no other tool.
+- **T2 CALLED (informational): after `thread/resume` on a fresh server without `dynamicTools`, `fx_report` was still called once.** One run; Dozer keeps passing the tools on every start and resume.
+- The mode signs the scratch home out again after the checks.

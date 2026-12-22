@@ -1550,3 +1550,19 @@ S=$(mktemp -d /private/tmp/dozer-move.XXXXXX); node out/probe/dozer-move.mjs "$S
 ## Screenshots of the hidden main window (slice 197, probe P-1; `node scripts/readme-screenshots.mjs --probe`, Electron 45.2.3, macOS arm64, 2026-12-19)
 
 - **`Page.captureScreenshot` (`format: 'png'`) on the main window of a test copy whose window is hidden (`smoke.sh` hides it through System Events) returns the real page, not a blank image**: 2400 x 1560 pixels (the display's 2x scale), 80.7 % of the sampled pixels differ from the first, `document.hidden` is `true`. `Emulation.setDeviceMetricsOverride` (1440 x 900, scale 1) gives a 1440 x 900 PNG, and a `clip` crops it. The picture is decoded inside the page (an `Image` on a canvas), so no PNG library is needed. A running test copy asks before it quits while a session waits or works, so `scripts/readme-screenshots.mjs` repeats the SIGTERM every 2 s until its own pid is gone.
+
+## Operator probes (slices 210 and 211; run by waldo on 2026-12-23, macOS arm64, bundled `claude` 2.1.355, model `haiku`, a scratch config dir under `/private/tmp`)
+
+`scripts/probe-operator-prompt.ts` (`node out/probe/operator-prompt.mjs --live <configDir> <work>`):
+
+- **R1 PASS: `systemPrompt: { type: 'preset', preset: 'claude_code', append }` is followed.** With the append `End every reply with the single word PINEAPPLE.` the reply to `Say hello.` ended with `PINEAPPLE`.
+- **R2 PASS: the preset keeps Claude Code's tools.** The init message listed 30 tools, `Bash` among them.
+- **R3 PINEAPPLE (informational): a resumed session with another append still ended with the old word.** Resumed with `End every reply with the single word MANGO.` and `Say hello again.`, the reply ended with `PINEAPPLE`. One run; it does not tell whether the new append was ignored (as the comment in `sdk.d.ts` says) or the model copied its earlier reply. Do not count on a resumed conversation following changed instructions.
+
+`scripts/probe-auto-memory.ts` (`node out/probe/auto-memory.mjs --live <configDir> <work>`), three sessions with the preset system prompt, `settingSources: []`, `acceptEdits`, the prompt `Remember for next time that my favourite fruit is mango. Save it to your memory.`:
+
+- **A0 WROTE: Claude Code's own memory is on with the `claude_code` preset.** It wrote `projects/<cwd as folder name>/memory/MEMORY.md` and `.../memory/user-favourite-fruit.md` in the config dir.
+- **A1 OFF: the setting `autoMemoryEnabled: false` switches it off.** Nothing was written and no tool was called.
+- **A2 ON, by another road: with `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` nothing reached the memory folder, but the model wrote `memory-favourite-fruit.md` in the cwd itself.** So the variable seems to switch the built-in memory off too, and the model then improvises a file. Slice 211 uses the setting.
+- **Without the preset there is no memory at all.** A first run of the same three sessions with no `systemPrompt` option: each reply said it has no memory tool, and no tool was called. A `memory` folder under `projects/<cwd>/` is made (empty) as soon as a session with the preset starts.
+- A settings object passed inline makes the SDK print `CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED` (inline settings go on the command line unless `settingsDelivery` is set). The app passes settings as a file (decision 80), so only the probe shows it.

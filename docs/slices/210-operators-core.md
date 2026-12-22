@@ -114,6 +114,9 @@ Every call returns `{ ok: true, operator }` or `{ ok: false, error }` with the l
      word the reply ends with (informational; the SDK comment predicts `PINEAPPLE`).
    It prints `R1 PASS|FAIL`, `R2 PASS|FAIL`, `R3 <word>` and exits 0 when R1 and R2 pass, else 1. The coder writes the result into
    `docs/SDK-FACTS.md` (a row for `systemPrompt` preset with append, and the R3 observation). If R1 or R2 fails the part stops with BLOCK.
+   **Done (waldo, 2026-12-23): `R1 PASS`, `R2 PASS`, `R3 PINEAPPLE`.** The script is on main and its result is in `docs/SDK-FACTS.md`
+   ("Operator probes"); the coder of 210a neither writes nor runs it and goes on with step 2. R3: do not count on a resumed conversation
+   following changed instructions.
 2. `src/shared/operators.ts`: `operatorAppend(op)` is `` `You are ${op.name}, an operator in Dozer: a personal assistant of the user.` `` and, when
    `op.instructions.trim() !== ''`, a blank line and the instructions as typed (P19).
 3. `manager.ts`, where the launch options are built (`:2567-2582`): new optional dep `operatorOf?: (projectPath: string) => Pick<Operator, 'name' |
@@ -442,6 +445,7 @@ DOZER_HOME=$S/home DOZER_FAKE_SDK=1 DOZER_TEST_COPY=1 scripts/smoke.sh   # scrat
 
 **Manual steps for waldo:** run `scripts/probe-operator-prompt.ts --live` once on a logged-in `Test-*` account in a scratch `DOZER_HOME`, from a
 normal Terminal window (the script prints its exact command line in its header), and give the three result lines to the coder of 210a.
+Done on 2026-12-23 (B3.1); nothing is left for waldo before 210a.
 
 ## User guide and changelog
 

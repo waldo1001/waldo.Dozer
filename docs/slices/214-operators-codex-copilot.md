@@ -80,6 +80,11 @@ PINEAPPLE.`, and sends `What is the word?` It prints `O1 PASS` when the session 
 writes both results into `docs/CODEX-FACTS.md` and `docs/COPILOT-FACTS.md`. A provider that fails is left out of this part: its profiles are
 refused in `validate.ts` with `Operators do not run on <Codex|Copilot> profiles yet.`, and the part's report says so.
 
+**Done (waldo, 2026-12-23): `O1 PASS` and `O2 PASS` on Codex and on Copilot, so no provider is left out.** As built, the checks are the mode
+`--live-tools` of `scripts/probe-codex.ts` (module `scripts/probe-codex-tool-call.ts`) and of `scripts/probe-copilot.ts` (module
+`scripts/probe-operator-tools.ts`). They are on main and their results are in `docs/CODEX-FACTS.md` ("Dynamic tools, live") and
+`docs/COPILOT-FACTS.md` ("Probe results, tools mode"); the coder of 214a neither writes nor runs them.
+
 ### B4 The operator's tools (214a, `src/main/operators/providers/tools.ts`)
 
 1. `operatorToolTable`: the 9 tools of `MEMORY_TOOLS` and the 11 of `OPERATOR_TOOLS`, each `{ name, description, inputSchema }` with the bare tool

@@ -177,6 +177,10 @@ removed and has `keepMemory`, else `{ ok: false, error: 'This operator keeps no 
    - A1: the settings object carries `autoMemoryEnabled: false`. Prints `A1 OFF` when no such file appears, else `A1 ON`.
    - A2: the env carries `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`. Prints `A2 OFF` or `A2 ON`.
    Exit 0 always when the three ran. The coder writes the three lines into `docs/SDK-FACTS.md`.
+   **Done (waldo, 2026-12-23): `A0 WROTE`, `A1 OFF`, `A2 ON`.** The script is on main and its result is in `docs/SDK-FACTS.md` ("Operator
+   probes"); the coder of 211a neither writes nor runs it and builds the `A1 OFF` line of step 2. As run, the three sessions carry
+   `systemPrompt: { type: 'preset', preset: 'claude_code' }` (without the preset the CLI has no memory of its own at all), and transcripts,
+   `.claude.json` with its backups and the plugin cache are not counted.
 2. What is built, by the result:
    - `A0 NONE`: nothing; Claude Code keeps no memory of its own in a Dozer session.
    - `A1 OFF`: `sessionSetupContent` (`src/main/setups/options.ts`) gets the optional input `settingsExtra?: Record<string, unknown>`, deep-merged
@@ -409,6 +413,7 @@ DOZER_HOME=$S/home DOZER_FAKE_SDK=1 DOZER_TEST_COPY=1 scripts/smoke.sh   # scrat
 
 **Manual steps for waldo:** run `scripts/probe-auto-memory.ts --live` once on a logged-in `Test-*` account in a scratch `DOZER_HOME`, from a
 normal Terminal window (the script prints its exact command line in its header), and give the three result lines to the coder of 211a.
+Done on 2026-12-23 (B6.1); nothing is left for waldo before 211a.
 
 ## User guide and changelog
 

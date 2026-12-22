@@ -60,6 +60,10 @@ news false, then say done.` It prints `T1 PASS` when an `item/tool/call` for `fx
 [{ type: 'inputText', text: 'ok' }], success: true }` is followed by `turn/completed`, else `T1 FAIL`, and exits 0 or 1. waldo runs it once; the
 coder writes the result into `docs/CODEX-FACTS.md`. On FAIL the part stops with BLOCK.
 
+**Done (waldo, 2026-12-23): `T1 PASS`.** As built, the check is the module `scripts/probe-codex-tool-call.ts` behind the mode `--live-tools` of
+`scripts/probe-codex.ts` (which owns the scratch home, the sign-in and the sign-out). It is on main and its result is in `docs/CODEX-FACTS.md`
+("Dynamic tools, live"); the coder of 213a neither writes nor runs it.
+
 ### B2 Provider mode of a schedule (213a)
 
 1. Migration `*_schedule_provider_mode.ts` (the next free number): `ALTER TABLE schedules ADD COLUMN provider_mode TEXT`, idempotent as
