@@ -68,13 +68,10 @@ describe('docs/user links', () => {
 })
 
 describe('CHANGELOG.md', () => {
-  it('lists the guide check under Unreleased', () => {
+  // Slice 198 pinned this line under `## Unreleased`, which fails at the first release (bump-version.sh moves the section). It must stay in the changelog.
+  it('lists the guide check in the changelog, under Unreleased or in the version that shipped it', () => {
     const text = readFileSync(CHANGELOG, 'utf8')
-    const start = text.indexOf('## Unreleased')
-    expect(start).toBeGreaterThanOrEqual(0)
-    const rest = text.slice(start + '## Unreleased'.length)
-    const next = rest.search(/^## /m)
-    const section = next === -1 ? rest : rest.slice(0, next)
-    expect(section.split('\n')).toContain('- The guide was checked against the app and corrected where it was wrong.')
+    expect(text.indexOf('## Unreleased')).toBeGreaterThanOrEqual(0)
+    expect(text.split('\n')).toContain('- The guide was checked against the app and corrected where it was wrong.')
   })
 })
