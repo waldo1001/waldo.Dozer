@@ -32,6 +32,7 @@
  *     `~/.claude`, `~/.dozer`, the old data folder of Dozer or `~/.clauth` (the guard of the app, `homeRefusal`, symlinks resolved), or that overlaps the scratch folder
  *     (it would be wiped); also a `<dir>` that does not exist or is not a folder (`refusing <dir>: it does not exist`, exit 2). Both checks also compare device and inode of the dir and
  *     its ancestors with those of the real folders and of the scratch folder, so a firmlink spelling (`/System/Volumes/Data/Users/<u>/.claude`), a case variant or a link is refused too.
+ *     A real folder that cannot be stat'ed (it does not exist) is skipped by the identity check: for it only the string check applies (nothing there to reach).
  *   - The stub `security` is LEFT OUT (slice 207, P11, an exception to decision 114 for this flag only): the CLI runs the real `security` through PATH and reads that account's own
  *     keychain item, as a session of that account does. The probe never calls `security` itself and prints nothing but the rows (no token, no keychain output). Without the flag
  *     the stub and the scratch HOME stay, as in 206a, and the stub is required (the fixture of `probe-panel-common.ts` throws when it is not first on PATH).
@@ -43,7 +44,7 @@
  *   3. quit the test copy; run
  *      `node out/probe/models.mjs /tmp/probe-models-m1 --config-dir <scratch DOZER_HOME>/accounts/<account id>/claude`
  *      run it yourself from Terminal; it runs the real `security` against the Test-Models keychain item with your real HOME
- *      (write `<scratch DOZER_HOME>` exactly as you set it in step 1, the same string: the login of the account is keyed to that string, and `/var/...` is not `/private/var/...`)
+ *      (`<scratch DOZER_HOME>` written exactly as in step 1, the same string: the login is keyed to that string, and `/var/...` is not `/private/var/...`)
  *   4. paste the whole output in waldo's session, which commits it to `docs/SDK-FACTS.md` as `## Signed-in model rows (slice 207 M1, <date>)`, with the CLI version.
  *   If the output says `signed-in: no`, the session records that and asks waldo; 207c stays blocked.
  *
@@ -165,7 +166,12 @@ if (configDirArg !== undefined) {
   // The keychain item of an account is named from sha256 of the config dir STRING (docs/SDK-FACTS.md, "Account extensions"; the app builds it from DOZER_HOME as given), so the CLI gets
   // `resolve()` (absolute, a link or `/var` -> `/private/var` is NOT followed), never `realpath`. The refusals below use the resolved path.
   configDir = resolve(configDirArg)
-  configDirReal = realResolve(configDirArg)
+  try {
+    configDirReal = realResolve(configDirArg)
+  } catch (error) {
+    // A spelling such as `/.vol/<dev>/<ino>` that `realpath` cannot follow: refused like every other, nothing is created or started.
+    refuse(`refusing ${tilde(configDirArg)}: ${scrub((error as Error).message, root).replace(/^refusing [^:]*: /, '')}`)
+  }
   // The guard of the app: the dir (symlinks resolved) is, lies inside or contains one of the real folders of any login home. `DOZER_HOME` is its input name only.
   const overlap = homeRefusal({ DOZER_HOME: configDirReal, DOZER_TEST_COPY: '1' }, loginHomes())
   if (overlap) refuse(`refusing ${tilde(configDirArg)}: it is or overlaps ${overlap.replace(/^DOZER_HOME overlaps /, '')}`)
@@ -177,7 +183,8 @@ if (configDirArg !== undefined) {
   const lowRoot = root.toLowerCase()
   if (low === lowRoot || low.startsWith(lowRoot + sep) || lowRoot.startsWith(low + sep)) refuse(`refusing ${tilde(configDirArg)}: it is or overlaps the scratch folder ${tilde(root)}`)
   const rootSelf = idOf(root)
-  if (rootSelf !== undefined && (identityChain(configDir).includes(rootSelf) || identityChain(configDirReal).includes(rootSelf) || identityChain(root).includes(idOf(configDir) ?? ''))) {
+  // `identityChain(root)` walks the existing ancestors, so the last clause also holds while the scratch folder does not exist yet (the probe would create it inside the config dir).
+  if ((rootSelf !== undefined && (identityChain(configDir).includes(rootSelf) || identityChain(configDirReal).includes(rootSelf))) || identityChain(root).includes(idOf(configDir) ?? '')) {
     refuse(`refusing ${tilde(configDirArg)}: it is or overlaps the scratch folder ${tilde(root)}`)
   }
 }
