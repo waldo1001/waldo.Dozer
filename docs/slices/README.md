@@ -211,6 +211,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [204 CI test fixes: slow watch tests and the midnight usage test](204-ci-test-fixes.md) | nothing; released (decisions 2293-2298; 2279-2292 are held by spec 199, PR #139) | one part: `tests/githubWatchFix.test.ts`, `tests/settingsAccountsUsageView.test.ts` |
 | queued | [206 Claude Agent SDK 0.3.355](206-claude-sdk-0355.md) | 200 (done); released (decisions 2299-2308) | 206a adds `scripts/probe-models.ts` and writes SDK-FACTS; then 206b (bump, `tests/argvSecrets.test.ts`, `setups/argv.ts` comment, changelog); replaces PR #155 |
 | queued | [207 Model families that follow new versions](207-model-families.md) | nothing for 207a; 207b after 206a; 207c after waldo's M1; released (decisions 2309-2319) | 207a cron of the bump bot; 207b `probe-models.ts --config-dir`; 207c the model menu (`src/shared/models.ts`, `pickers/models.ts`), guide and changelog |
+| queued | [208 GitHub watch: conflicts, carried approvals, fewer disputes](208-github-watch-conflicts.md) | 202 (done); released (decisions 2320-2333) | 208a then 208b: `scripts/github-watch.mjs`, `scripts/lib/githubWatch.{mjs,d.mts}`, the github-watch skill files, `tests/githubWatch{Actions,Stub,SkillCommands,Conflicts}.test.ts`; one line of `CLAUDE.md`; see the frontmatter |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
