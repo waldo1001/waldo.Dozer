@@ -96,6 +96,6 @@ describe('the manager asks Codex for the models of a Codex account', () => {
     expect((await h.manager.supportedModels(session.id)).models[0]!.value).toBe('fake-codex-model')
     expect(h.fakes).toHaveLength(1) // a session picker never starts a process of its own
     const claude = await h.manager.modelsFor('pc')
-    expect(claude.models.map((m) => m.value)).toContain('claude-opus-5-5')
+    expect(claude.models.map((m) => m.value)).toContain('opus')
   })
 })

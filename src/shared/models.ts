@@ -4,13 +4,14 @@ import type { ModelChoice, ModelList } from './contracts'
 export const FALLBACK_NOTE = 'from the SDK once a session runs'
 
 export const FALLBACK_MODELS: readonly ModelChoice[] = [
-  { value: 'claude-opus-5-5', displayName: 'Claude Opus 5.5', description: 'Most capable, slowest, most expensive' },
-  { value: 'claude-sonnet-5-5', displayName: 'Claude Sonnet 5.5', description: 'Balanced for everyday work' },
-  { value: 'claude-haiku-5-5', displayName: 'Claude Haiku 5.5', description: 'Fastest and cheapest' }
+  // Slice 207: aliases, not full ids: Claude Code resolves each to the newest version of its family.
+  { value: 'opus', displayName: 'Opus', description: 'Most capable, slowest, most expensive', follows: true },
+  { value: 'sonnet', displayName: 'Sonnet', description: 'Balanced for everyday work', follows: true },
+  { value: 'haiku', displayName: 'Haiku', description: 'Fastest and cheapest', follows: true }
 ]
 
 export function fallbackModelList(): ModelList {
-  return { models: FALLBACK_MODELS.map((m) => ({ ...m })), source: 'fallback', note: FALLBACK_NOTE }
+  return { models: FALLBACK_MODELS.map((m) => ({ ...m })), source: 'fallback', note: FALLBACK_NOTE, families: true }
 }
 
 /** The part of the SDK's `ModelInfo` that is read (sdk.d.ts: ModelInfo). */
@@ -32,7 +33,9 @@ export function modelListFromSdk(rows: readonly SdkModelRow[]): ModelList {
       value: row.value,
       displayName: row.displayName ? row.displayName : row.value,
       description: row.description ?? '',
-      ...(row.resolvedModel ? { resolvedModel: row.resolvedModel } : {})
+      ...(row.resolvedModel ? { resolvedModel: row.resolvedModel } : {}),
+      // Slice 207: an alias row (not a full `claude-...` id) follows the newest version of its family.
+      ...(row.value.startsWith('claude-') ? {} : { follows: true })
     }))
-  return models.length > 0 ? { models, source: 'sdk', note: null } : fallbackModelList()
+  return models.length > 0 ? { models, source: 'sdk', note: null, families: true } : fallbackModelList()
 }
