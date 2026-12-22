@@ -1,6 +1,6 @@
 name: Agents bump
 
-# Slice 86 (decisions 6, 444; P1-P20 of docs/slices/86-agent-cli-bump.md): once a week, find newer stable versions of the three bundled agents
+# Slice 86 (decisions 6, 444; P1-P20 of docs/slices/86-agent-cli-bump.md): every weekday, find newer stable versions of the three bundled agents
 # (Claude Agent SDK with its claude CLI, the Codex binary, the Copilot SDK with its runtime), bump one provider per branch, run the CI
 # checks (the composite action shared with ci.yml) and that provider's no-login probe, and open one PR per provider (a draft when anything
 # failed). waldo runs the live checks on a test copy and merges: nothing reaches the app without his merge and a release.
@@ -10,8 +10,8 @@ name: Agents bump
 
 on:
   schedule:
-    # Monday 05:00 UTC: 06:00 Brussels in winter, 07:00 in summer (P4).
-    - cron: '0 5 * * 1'
+    # Monday to Friday 05:00 UTC: 06:00 Brussels in winter, 07:00 in summer (slice 207, P8; was Monday only, slice 86 P4).
+    - cron: '0 5 * * 1-5'
   workflow_dispatch:
     inputs:
       dry_run:
