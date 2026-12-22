@@ -23,8 +23,8 @@ const steps = (text: string): string[] => text.split(/\n(?=      - )/).slice(1)
 const tripwire = (): string => code(steps(job('bump')).find((st) => st.includes('id: tripwire'))!)
 
 describe('agents-bump.yml', () => {
-  it('runs on a weekly schedule (Monday 05:00 UTC) and can be dispatched with a dry_run input', () => {
-    expect(bump).toContain("- cron: '0 5 * * 1'")
+  it('runs on a weekday schedule (Monday to Friday 05:00 UTC) and can be dispatched with a dry_run input', () => {
+    expect(bump).toContain("- cron: '0 5 * * 1-5'")
     expect(bump).toContain('workflow_dispatch:')
     expect(bump).toMatch(/dry_run:\s*\n(\s+.*\n)*?\s+type: boolean\s*\n\s+default: false/)
     expect(bump).toContain('Run everything except push, PR and close')

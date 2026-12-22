@@ -93,7 +93,7 @@ Safety: the x64 job gets no secret; the smoke uses a scratch `DOZER_HOME` and st
 
 ## Agent bumps (slice 86)
 
-`.github/workflows/agents-bump.yml` runs on this runner every Monday at 05:00 UTC (06:00 Brussels in winter, 07:00 in summer) and on demand.
+`.github/workflows/agents-bump.yml` runs on this runner every weekday (Monday to Friday) at 05:00 UTC (06:00 Brussels in winter, 07:00 in summer) and on demand.
 It finds newer stable versions of the three bundled agents (Claude Agent SDK, Codex, Copilot SDK), bumps one provider per branch
 (`agents/<provider>-<version>`), runs the CI checks (the composite action `.github/actions/ci-checks`, shared with `ci.yml`) and that
 provider's no-login probe, and opens one PR per provider with `gh` and `github.token`, as a draft when a check or the probe failed.
@@ -113,7 +113,7 @@ First time (M1, by waldo):
 Per bump PR: do the checklist in its body, merge, release with `claunes-release` when it suits.
 
 Declining a version (decision 987): close the PR and keep its branch. `detect` sees the branch `agents/<provider>-<version>` and skips that
-version (log line `already proposed: branch ... exists`), so it is not proposed again every Monday; a newer version opens a new PR. To
+version (log line `already proposed: branch ... exists`), so it is not proposed again every day; a newer version opens a new PR. To
 retry the same version, delete the branch first. A stale branch that `detect` did not see (it appeared after the check) makes the push
 refuse: the job goes red and no PR opens.
 
