@@ -68,6 +68,14 @@ export function showsDozerTools(provider: AccountProvider): boolean {
   return provider === 'claude' || provider === 'local'
 }
 
+/** Slice 201 (rule 17): the switch "Run without asking in Auto" is for Local model accounts only. */
+export function showsAutoWithoutAsking(provider: AccountProvider): boolean {
+  return provider === 'local'
+}
+
+export const AUTO_WITHOUT_ASKING_LABEL = 'Run without asking in Auto'
+export const AUTO_WITHOUT_ASKING_HINT = 'Auto has no safety check on a local server, so it asks you. On: sessions of this profile in Auto run those actions without a card, unchecked. Takes effect at once.'
+
 export const DOZER_TOOLS_HINT = 'Nested sessions, messages between sessions and the Dozer guide. Each adds tool descriptions to every turn.'
 
 /** B13.4: the note under the Account dropdown when an edit moves the profile to the other provider (main resets, B2). */
@@ -116,7 +124,7 @@ export function resetForProviderChange(
   creating = false
 ): { values: ProfileFormValues; codex: CodexDefaults; copilot: CopilotDefaults } {
   if (from === to) return { values, codex, copilot }
-  let next: ProfileFormValues = { ...values, defaultModel: '', defaultPermissionMode: 'default' }
+  let next: ProfileFormValues = { ...values, defaultModel: '', defaultPermissionMode: 'default', autoWithoutAsking: false } // slice 201: the switch starts again on every change of provider
   // Item 5 of the review: the store sets the switch off on a move to a local account and deletes it on a move away; the form shows the same.
   if (!creating && to === 'local') next = { ...next, dozerTools: false }
   else if (!creating && from === 'local') next = { ...next, dozerTools: true }
@@ -154,7 +162,7 @@ export function profileSaveBody(values: ProfileFormValues, codex?: CodexDefaults
     defaultPermissionMode: values.defaultPermissionMode
   }
   // Slice 186c (B11.1, B11.2): a profile on a local account has no model of its own (the account's is the only one) and sends its Dozer tools switch.
-  if (provider === 'local') return { ...body, defaultModel: null, dozerTools: values.dozerTools ?? false }
+  if (provider === 'local') return { ...body, defaultModel: null, dozerTools: values.dozerTools ?? false, autoWithoutAsking: values.autoWithoutAsking ?? false }
   if (showsDozerTools(provider)) body.dozerTools = values.dozerTools ?? true
   // Slice 74c (B12.6, decision 938): a Copilot profile stores its model, effort and mode; the Claude mode stays 'default'.
   if (provider === 'copilot') return { ...body, defaultPermissionMode: 'default', defaultEffort: copilot.defaultEffort, defaultCopilotMode: copilot.defaultCopilotMode }

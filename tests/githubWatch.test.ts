@@ -327,6 +327,8 @@ if (key === 'repo view') out('waldo1001/x\\n')
 else if (key === 'api user') out('waldo1001\\n')
 else if (key === 'issue list') out(readFileSync(join(dir, 'issues.json'), 'utf8'))
 else if (key === 'pr list') out(readFileSync(join(dir, 'prs.json'), 'utf8'))
+else if (key === 'pr view') out(JSON.stringify({ state: 'OPEN', author: { login: 'Stranger' }, isCrossRepository: false, headRefName: 'x', baseRefName: 'main', headRefOid: 'a'.repeat(40), url: 'https://github.com/waldo1001/x/pull/7', updatedAt: '2026-12-21T10:00:00Z' }))
+else if (key.startsWith('api repos/') && key.includes('/collaborators/')) out('read\\n')
 else { process.stderr.write('unexpected gh ' + a.join(' ') + '\\n'); process.exit(9) }
 `
 
@@ -416,15 +418,21 @@ describe('github-watch CLI', () => {
     expect(existsSync(join(fx.root, '.dozer-watch/state.lock'))).toBe(false)
   })
 
-  it('never checks out or runs a pull request', () => {
+  // Slice 202b (decisions 2248 and 2249): the code of a PR is fetched only for a trusted author's PR of this repo (the fake answers `read` for everybody else).
+  it('refuses wt add of an untrusted author\'s PR with 9 and makes no checkout; wt test, typecheck and reset of a PR never added say no checkout', () => {
     const fx = fixture()
-    for (const args of [['wt', 'add', 'pr-7'], ['wt', 'add', 'pr-7', '--no-install'], ['wt', 'test', 'pr-7'], ['wt', 'typecheck', 'pr-7'], ['wt', 'reset', 'pr-7']]) {
+    for (const args of [['wt', 'add', 'pr-7'], ['wt', 'add', 'pr-7', '--no-install']]) {
       const r = cli(fx, args)
-      expect(r.code, args.join(' ')).toBe(3)
-      expect(r.err).toMatch(/never fetched or run/)
+      expect(r.code, args.join(' ')).toBe(9)
+      expect(r.err).toMatch(/not trusted/)
+    }
+    for (const step of ['test', 'typecheck', 'reset']) {
+      const r = cli(fx, ['wt', step, 'pr-7'])
+      expect(r.code, step).toBe(1)
+      expect(r.err).toMatch(/no checkout pr-7/)
     }
     expect(existsSync(join(fx.root, '.dozer-watch/wt/pr-7'))).toBe(false)
-    expect(existsSync(join(fx.fake, 'calls.log'))).toBe(false)
+    expect(readFileSync(join(fx.fake, 'calls.log'), 'utf8')).not.toMatch(/fetch|refs\/pull/)
   })
 
   it("checks main out as a clone of its own that cannot see the repo's git folder, and removes it", () => {
@@ -433,7 +441,7 @@ describe('github-watch CLI', () => {
     expect(add.code, add.err).toBe(0)
     const wt = join(fx.root, '.dozer-watch/wt/issue-7')
     expect(readFileSync(join(wt, 'src/a.ts'), 'utf8')).toBe('main\n')
-    expect(readFileSync(join(wt, '.git'), 'utf8')).toContain(join(fx.root, '.dozer-watch/git/issue-7'))
+    expect(readFileSync(join(wt, '.git'), 'utf8')).toContain(join(fx.root, '.dozer-watch/git/issue-7').replaceAll('\\', '/')) // git writes the path with forward slashes, also on Windows
     expect(existsSync(join(fx.root, '.git/worktrees'))).toBe(false)
     expect(g(fx.root, 'for-each-ref', 'refs/dozer-watch/')).toBe('')
     expect(cli(fx, ['wt', 'list']).out).toBe('issue-7\n')

@@ -116,6 +116,6 @@ describe('the log never holds the token', () => {
     expect(JSON.stringify(vi.mocked(log).mock.calls)).not.toMatch(/tok-never-logged/)
     const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]))
     const holders = walk(home).filter((f) => readFileSync(f, 'utf8').includes('tok-never-logged'))
-    expect(holders.map((f) => f.slice(home.length))).toEqual(['/profiles.json'])
+    expect(holders.map((f) => f.slice(home.length).replaceAll('\\', '/'))).toEqual(['/profiles.json'])
   })
 })

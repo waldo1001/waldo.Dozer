@@ -32,6 +32,14 @@
  * point and prints the first compaction and the threshold range `(lo, hi]` it implies; the result is the formula in docs/SDK-FACTS.md.
  *
  * The verdict line `LOCAL_COMPACT_ENV = <name or null>` follows the rule of B12.3.
+ *
+ * Slice 200a adds two flags (without them the probe behaves as before):
+ *   `--app-env`        the child's env leaves out DISABLE_TELEMETRY and DISABLE_ERROR_REPORTING, as Dozer's own env does (`src/main/local/env.ts`
+ *                      sets only CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC). The other traffic switches and both proxies on the closed port stay.
+ *   `--check-formula`  (implies `--matrix`; defaults `--growth 2000 --turns 90`) runs five points and compares each with `expectedThreshold`
+ *                      (the formula of docs/SDK-FACTS.md): PASS when lo < T <= hi, FAIL when it never compacted; any FAIL exits with code 1.
+ * Every run ends with `auth headers sent: authorization=<yes|no> x-api-key=<yes|no>`: the mock notes only whether the two headers of
+ * `POST /v1/messages` were present, never a value.
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -67,11 +75,22 @@ const numArg = (name: string, fallback: number): number => {
   const v = i >= 0 ? Number(process.argv[i + 1]) : NaN
   return Number.isFinite(v) ? v : fallback
 }
+const CHECK_FORMULA = process.argv.includes('--check-formula')
+const APP_ENV = process.argv.includes('--app-env')
 const CONTEXT_WINDOW = numArg('--window', 20000)
-const TURNS = numArg('--turns', 12)
-const GROWTH = numArg('--growth', 6000)
+const TURNS = numArg('--turns', CHECK_FORMULA ? 90 : 12)
+const GROWTH = numArg('--growth', CHECK_FORMULA ? 2000 : 6000)
 const MODEL = 'probe-local-model:1b'
 const FAKE_TOKEN = 'probe-fake-token-not-a-real-token'
+
+/**
+ * The compaction threshold of the formula in docs/SDK-FACTS.md ("Context window on a custom endpoint"): the usage at which the CLI compacts,
+ * for `CLAUDE_CODE_AUTO_COMPACT_WINDOW` = `window` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` = `pct` (null: not set). The window is a floor of 100000.
+ */
+function expectedThreshold(window: number, pct: number | null): number {
+  const w = Math.max(window, 100000)
+  return Math.min(w - 33000, ((pct ?? 100) / 100) * (w - 20000))
+}
 
 const sdkEntry = fileURLToPath(import.meta.resolve('@anthropic-ai/claude-agent-sdk'))
 const sdkVersion = (JSON.parse(readFileSync(join(dirname(sdkEntry), 'package.json'), 'utf8')) as { version: string }).version
@@ -79,15 +98,22 @@ const bin = fileURLToPath(import.meta.resolve(`@anthropic-ai/claude-agent-sdk-${
 const hardenedEnv: Record<string, string> = {
   ...(fx.options.env as Record<string, string>),
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-  DISABLE_TELEMETRY: '1',
-  DISABLE_ERROR_REPORTING: '1',
+  // `--app-env`: Dozer's own env does not set these two (`src/main/local/env.ts`), so the probe leaves them out to measure what the app gets.
+  ...(APP_ENV ? {} : { DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1' }),
   DISABLE_AUTOUPDATER: '1',
   HTTPS_PROXY: 'http://127.0.0.1:9',
   HTTP_PROXY: 'http://127.0.0.1:9',
   NO_PROXY: '127.0.0.1,localhost'
 }
 const cliVersion = execFileSync(bin, ['--version'], { encoding: 'utf8', env: hardenedEnv as NodeJS.ProcessEnv }).trim()
-console.log(`SDK ${sdkVersion}, bundled CLI ${cliVersion}; context window ${CONTEXT_WINDOW}, ${TURNS} turns, +${GROWTH} input tokens per turn`)
+console.log(`SDK ${sdkVersion}, bundled CLI ${cliVersion}; context window ${CONTEXT_WINDOW}, ${TURNS} turns, +${GROWTH} input tokens per turn${APP_ENV ? '; --app-env (no DISABLE_TELEMETRY, no DISABLE_ERROR_REPORTING)' : ''}`)
+
+// What the mock saw of the two auth headers on `POST /v1/messages`: counts only, never a value.
+const authSeen = { requests: 0, authorization: 0, apiKey: 0 }
+const printAuth = (): void => {
+  console.log(`auth headers sent: authorization=${authSeen.authorization > 0 ? 'yes' : 'no'} x-api-key=${authSeen.apiKey > 0 ? 'yes' : 'no'}`)
+  console.log(`  (of ${authSeen.requests} POST /v1/messages request(s): authorization on ${authSeen.authorization}, x-api-key on ${authSeen.apiKey}; no value recorded)`)
+}
 
 interface Block {
   type?: string
@@ -137,6 +163,9 @@ async function startMock(): Promise<Mock> {
       res.end(JSON.stringify({ type: 'error', error: { type: 'not_found_error', message: 'the probe mock answers /v1/messages only' } }))
       return
     }
+    authSeen.requests += 1
+    if (req.headers['authorization'] !== undefined) authSeen.authorization += 1
+    if (req.headers['x-api-key'] !== undefined) authSeen.apiKey += 1
     let body: MessagesBody = {}
     try {
       body = JSON.parse(raw) as MessagesBody
@@ -224,14 +253,16 @@ interface Run {
 }
 // `--matrix` (slice 186a, FIX round 1, decision on P-A1): pins how CLAUDE_CODE_AUTO_COMPACT_WINDOW and CLAUDE_AUTOCOMPACT_PCT_OVERRIDE combine.
 // Each point is (window, pct); null leaves that variable out. Use with `--growth 2000 --turns 80` for a precision of 2000 tokens.
-const matrix = process.argv.includes('--matrix')
+const matrix = process.argv.includes('--matrix') || CHECK_FORMULA
 // `--points 100000:1,100000:101` replaces the list (window:pct, `-` for none), to probe the edges of the accepted range.
 const pointsArg = process.argv.indexOf('--points')
 const parsePoint = (text: string): [number | null, number | null] => {
   const [w, p] = text.split(':')
   return [w === '-' || w === undefined ? null : Number(w), p === '-' || p === undefined ? null : Number(p)]
 }
-const MATRIX: [number | null, number | null][] = pointsArg >= 0 ? (process.argv[pointsArg + 1] ?? '').split(',').map(parsePoint) : [
+// `--check-formula` runs the five points of the spec of slice 200a: the edge of the 65536 default, the minimum, the default window, and two high windows.
+const FORMULA_POINTS: [number | null, number | null][] = [[65536, null], [100000, 4], [100000, 69], [150000, 98], [200000, 94]]
+const MATRIX: [number | null, number | null][] = CHECK_FORMULA ? FORMULA_POINTS : pointsArg >= 0 ? (process.argv[pointsArg + 1] ?? '').split(',').map(parsePoint) : [
   [100000, null], [65536, null], [20000, null], [65536, 60], [100000, 30], [100000, 45], [100000, 60], [100000, 75], [100000, 90],
   [150000, null], [150000, 40], [150000, 60], [200000, null], [200000, 50], [null, 30]
 ]
@@ -336,8 +367,21 @@ if (matrix) {
     const n = seen[run.label]!.compactedAt
     console.log(`${run.what.padEnd(30)} ${n === null ? 'none in ' + seen[run.label]!.mainTurns + ' turns' : String(n).padEnd(8) + '(' + (n - 2) * GROWTH + ', ' + (n - 1) * GROWTH + ']'}`)
   }
+  if (CHECK_FORMULA) {
+    for (const [i, run] of matrixRuns.entries()) {
+      const [w, p] = MATRIX[i]!
+      const t = expectedThreshold(w ?? 0, p)
+      const n = seen[run.label]!.compactedAt
+      const range = n === null ? null : [(n - 2) * GROWTH, (n - 1) * GROWTH] as const
+      const ok = range !== null && range[0] < t && t <= range[1]
+      check(`${run.what}: formula ${Math.round(t * 100) / 100}, measured ${range === null ? `none in ${seen[run.label]!.mainTurns} turns` : `(${range[0]}, ${range[1]}]`}`, ok)
+    }
+  }
+  const otherMatrix = [...new Set(Object.values(seen).flatMap((s) => s.others))]
+  console.log(`other requests the child sent to the mock (answered 404): ${otherMatrix.length > 0 ? otherMatrix.join(', ') : 'none'}`)
+  printAuth()
   printStub(fx, 'all runs')
-  process.exit(0)
+  process.exit(CHECK_FORMULA ? exitCode() : 0)
 }
 
 const early = (label: string): boolean => {
@@ -352,5 +396,6 @@ const verdict = early('c') ? null : early('a') ? 'CLAUDE_CODE_AUTO_COMPACT_WINDO
 console.log(`LOCAL_COMPACT_ENV = ${verdict === null ? 'null' : verdict}${early('c') ? '  (the baseline compacted too, so no variable is proven)' : ''}`)
 const others = [...new Set(Object.values(seen).flatMap((s) => s.others))]
 console.log(`other requests the child sent to the mock (answered 404): ${others.length > 0 ? others.join(', ') : 'none'}`)
+printAuth()
 printStub(fx, 'all runs')
 process.exit(exitCode())

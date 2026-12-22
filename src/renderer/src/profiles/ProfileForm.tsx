@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { BROWSER_MODES, PERMISSION_MODES, SHARED_ITEMS, type Account, type AccountProvider, type BrowserMode, type CodexMode, type CopilotMode, type McpServerOption, type PermissionMode, type Profile, type SharedItem } from '../../../shared/contracts'
 import { ACCOUNT_LABEL_MAX, validateAccountLabel } from '../accounts/labels'
 import { LocalAddForm } from '../accounts/LocalAddForm'
-import { BLANK_CODEX_DEFAULTS, BLANK_COPILOT_DEFAULTS, DOZER_TOOLS_HINT, PROVIDER_CHOICES, accountOptionText, formModelsRequest, hiddenProfileFields, profileSaveBody, providerMoveNote, resetForProviderChange, showsDozerTools, type CodexDefaults, type CopilotDefaults } from '../accounts/provider'
+import { BLANK_CODEX_DEFAULTS, BLANK_COPILOT_DEFAULTS, AUTO_WITHOUT_ASKING_HINT, AUTO_WITHOUT_ASKING_LABEL, DOZER_TOOLS_HINT, PROVIDER_CHOICES, accountOptionText, formModelsRequest, hiddenProfileFields, profileSaveBody, providerMoveNote, resetForProviderChange, showsAutoWithoutAsking, showsDozerTools, type CodexDefaults, type CopilotDefaults } from '../accounts/provider'
 import { BROWSER_MODE_LABELS } from '../../../shared/browser'
 import { providerOf } from '../../../shared/provider'
 import { CODEX_MODE_OPTIONS } from '../chat/codex/codexModes'
@@ -64,7 +64,8 @@ function initial(profile: Profile | undefined, accounts: readonly Account[], pre
     browserMode: profile.browserMode ?? 'standard',
     defaultModel: profile.defaultModel ?? '',
     defaultPermissionMode: profile.defaultPermissionMode,
-    dozerTools: profile.dozerTools ?? true // slice 186c (B11.1): absent = on
+    dozerTools: profile.dozerTools ?? true, // slice 186c (B11.1): absent = on
+    autoWithoutAsking: profile.autoWithoutAsking ?? false // slice 201: absent = off
   }
 }
 
@@ -458,6 +459,16 @@ export function ProfileForm({
             ))}
           </select>
           {show('defaultPermissionMode') ? <span className="field-error">{show('defaultPermissionMode')}</span> : null}
+        </label>
+      ) : null}
+
+      {showsAutoWithoutAsking(providerOfForm) ? (
+        <label className="field row">
+          <input type="checkbox" role="switch" checked={values.autoWithoutAsking ?? false} onChange={(e) => set('autoWithoutAsking', e.target.checked)} />
+          <span>
+            <span className="label inline">{AUTO_WITHOUT_ASKING_LABEL}</span>
+            <span className="hint block">{AUTO_WITHOUT_ASKING_HINT}</span>
+          </span>
         </label>
       ) : null}
 

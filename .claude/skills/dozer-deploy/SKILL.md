@@ -5,7 +5,7 @@ description: Install or update Dozer on this Mac from the signed GitHub release 
 
 # Deploy Dozer on this Mac
 
-`scripts/deploy.sh` does the work (decisions 81 and 82). It downloads the release with `gh` (the repo is private), verifies it,
+`scripts/deploy.sh` does the work (decisions 81 and 82). It downloads the release with `gh`, verifies it,
 stages it under `builds/release-<version>/`, moves the previous `/Applications/Dozer.app` to the Trash, installs the new
 one and opens it. It never kills a process and never overwrites a running bundle: when a copy runs from `/Applications` it stops
 with exit 3 and the instruction to quit and rerun.
