@@ -23,14 +23,15 @@
  *     of that account: seen logged out, `.claude.json`, `backups/`, `debug/`, `plans/`, `plugins/store/`, `projects/` and `sessions/`.
  *   - HOME is the REAL home (`os.userInfo().homedir`), with USER and LOGNAME from the process, as a Dozer session of that account runs (slice 207, P12, decided by waldo 2026-12-22):
  *     under a scratch HOME the CLI finds no default keychain (docs/SDK-FACTS.md, "Account extensions"), so the signed-in account's own item would not be found and M1 would
- *     print `signed-in: no`. The env is `buildSessionEnv()` of the process env (HOME, USER, LOGNAME, SHELL, LANG, LC_*, TERM, SSH_AUTH_SOCK, XDG_CONFIG_HOME; no credential);
+ *     print `signed-in: no`. The env is `buildSessionEnv()` of the process env (HOME, USER, LOGNAME, SHELL, LANG, LC_*, TERM; SSH_AUTH_SOCK and XDG_CONFIG_HOME are dropped; no credential);
  *     PATH is `/usr/bin:/bin` (it holds `/usr/bin/security` and no user folder; a session's login-shell PATH is not needed). cwd and TMPDIR stay in the scratch folder, which
  *     still holds nothing of the account and is wiped as before. The real `~/.claude` is never used: CLAUDE_CONFIG_DIR points at `<dir>`, and `<dir>` may never be, lie in
  *     or contain it (next point). With CLAUDE_CONFIG_DIR set, a logged-out run of CLI 2.1.353 wrote nothing under the real home (checked with `find -newer`, the real login folders
  *     denied to it by `sandbox-exec`); anything the CLI writes besides the account dir is its own, as in a session.
  *   - It refuses, before anything is wiped or started (message `refusing <dir>: it is or overlaps <real path>`, exit 2), a `<dir>` that is, lies inside or contains the real
  *     `~/.claude`, `~/.dozer`, the old data folder of Dozer or `~/.clauth` (the guard of the app, `homeRefusal`, symlinks resolved), or that overlaps the scratch folder
- *     (it would be wiped); also a `<dir>` that does not exist or is not a folder (`refusing <dir>: it does not exist`, exit 2).
+ *     (it would be wiped); also a `<dir>` that does not exist or is not a folder (`refusing <dir>: it does not exist`, exit 2). Both checks also compare device and inode of the dir and
+ *     its ancestors with those of the real folders and of the scratch folder, so a firmlink spelling (`/System/Volumes/Data/Users/<u>/.claude`), a case variant or a link is refused too.
  *   - The stub `security` is LEFT OUT (slice 207, P11, an exception to decision 114 for this flag only): the CLI runs the real `security` through PATH and reads that account's own
  *     keychain item, as a session of that account does. The probe never calls `security` itself and prints nothing but the rows (no token, no keychain output). Without the flag
  *     the stub and the scratch HOME stay, as in 206a, and the stub is required (the fixture of `probe-panel-common.ts` throws when it is not first on PATH).
@@ -41,6 +42,7 @@
  *   2. in it, add a Claude account named `Test-Models` with a Claude subscription login, and note its account id from Settings > Accounts;
  *   3. quit the test copy; run
  *      `node out/probe/models.mjs /tmp/probe-models-m1 --config-dir <scratch DOZER_HOME>/accounts/<account id>/claude`
+ *      run it yourself from Terminal; it runs the real `security` against the Test-Models keychain item with your real HOME
  *      (write `<scratch DOZER_HOME>` exactly as you set it in step 1, the same string: the login of the account is keyed to that string, and `/var/...` is not `/private/var/...`)
  *   4. paste the whole output in waldo's session, which commits it to `docs/SDK-FACTS.md` as `## Signed-in model rows (slice 207 M1, <date>)`, with the CLI version.
  *   If the output says `signed-in: no`, the session records that and asks waldo; 207c stays blocked.
@@ -55,7 +57,7 @@
  * macOS and Linux only (the stub is a /bin/sh script).
  */
 import { execFileSync } from 'node:child_process'
-import { readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -94,6 +96,61 @@ const root = checkFixtureRoot(rootArg, where)
 const refused = homeRefusal({ DOZER_HOME: root, DOZER_TEST_COPY: '1' }, loginHomes())
 if (refused) throw new Error(`refusing ${rootArg}: ${refused}`)
 
+// Identity of a folder, whatever its spelling: device and inode (`stat` follows links). On macOS `/System/Volumes/Data/Users/<u>` is the same folder as `/Users/<u>` (a firmlink) and
+// `realpath` does not turn one into the other, so the string checks of `homeRefusal` miss it; the identity of the folder and of every ancestor does not. Case variants count too.
+const idOf = (path: string): string | undefined => {
+  try {
+    const st = statSync(path)
+    return `${st.dev}:${st.ino}`
+  } catch {
+    return undefined
+  }
+}
+/** The identities of `path` itself and of every ancestor of it, nearest first (a path that does not exist adds nothing). */
+const identityChain = (path: string): string[] => {
+  const ids: string[] = []
+  for (let cur = resolve(path); ; cur = dirname(cur)) {
+    const id = idOf(cur)
+    if (id !== undefined && !ids.includes(id)) ids.push(id)
+    if (dirname(cur) === cur) break
+  }
+  return ids
+}
+const FIRMLINK_DATA = '/System/Volumes/Data'
+/**
+ * The real folders (existing ones only) of every login home, found through the guard of the app so the old data folder is covered without naming it: every entry of the home that
+ * `homeRefusal` refuses as a `DOZER_HOME`. For each: its own identity and the identities of its ancestors, also through the firmlink spelling of its path.
+ */
+function realFolderIdentities(): { name: string; self: string; chain: string[] }[] {
+  const out: { name: string; self: string; chain: string[] }[] = []
+  for (const home of loginHomes()) {
+    let entries: string[] = []
+    try {
+      entries = readdirSync(home)
+    } catch {
+      // unreadable home: the string check still runs
+    }
+    for (const name of new Set(['.claude', '.dozer', '.clauth', ...entries.filter((n) => n.startsWith('.')).filter((n) => homeRefusal({ DOZER_HOME: join(home, n), DOZER_TEST_COPY: '1' }, [home]) !== null)])) {
+      const path = join(home, name)
+      const self = idOf(path)
+      if (self === undefined) continue
+      const chain = new Set([...identityChain(path), ...identityChain(realResolve(path))])
+      for (const spelling of [path, realResolve(path)]) if (process.platform === 'darwin' && idOf(FIRMLINK_DATA + spelling) !== undefined) identityChain(FIRMLINK_DATA + spelling).forEach((id) => chain.add(id))
+      out.push({ name, self, chain: [...chain] })
+    }
+  }
+  return out
+}
+/** `~/<name>` of the real folder that `dir` is, lies inside or contains (by identity), else undefined. */
+function realFolderOverlapByIdentity(dir: string, dirReal: string): string | undefined {
+  const dirIds = new Set([...identityChain(dir), ...identityChain(dirReal)])
+  const self = idOf(dir)
+  for (const folder of realFolderIdentities()) {
+    if (dirIds.has(folder.self) || (self !== undefined && folder.chain.includes(self))) return `~/${folder.name}`
+  }
+  return undefined
+}
+
 // `--config-dir`: the account's own folder, read by the CLI and never touched by this file. Checked BEFORE `makeFixture` wipes the scratch folder.
 let configDir: string | undefined // passed to the CLI as given: absolute, symlinks NOT followed (the keychain item is named from this very string)
 let configDirReal: string | undefined // symlinks resolved: for the refusals only
@@ -112,20 +169,29 @@ if (configDirArg !== undefined) {
   // The guard of the app: the dir (symlinks resolved) is, lies inside or contains one of the real folders of any login home. `DOZER_HOME` is its input name only.
   const overlap = homeRefusal({ DOZER_HOME: configDirReal, DOZER_TEST_COPY: '1' }, loginHomes())
   if (overlap) refuse(`refusing ${tilde(configDirArg)}: it is or overlaps ${overlap.replace(/^DOZER_HOME overlaps /, '')}`)
+  // The same by IDENTITY (device and inode of the dir and its ancestors against the real folders): the firmlink spelling `/System/Volumes/Data/Users/<u>/.claude` passes the string check.
+  const sameFolder = realFolderOverlapByIdentity(configDir, configDirReal)
+  if (sameFolder) refuse(`refusing ${tilde(configDirArg)}: it is or overlaps ${sameFolder}`)
   // The scratch folder is wiped by `makeFixture`: a config dir that is, lies in or holds it would be wiped or hold the scratch files.
   const low = configDirReal.toLowerCase()
   const lowRoot = root.toLowerCase()
   if (low === lowRoot || low.startsWith(lowRoot + sep) || lowRoot.startsWith(low + sep)) refuse(`refusing ${tilde(configDirArg)}: it is or overlaps the scratch folder ${tilde(root)}`)
+  const rootSelf = idOf(root)
+  if (rootSelf !== undefined && (identityChain(configDir).includes(rootSelf) || identityChain(configDirReal).includes(rootSelf) || identityChain(root).includes(idOf(configDir) ?? ''))) {
+    refuse(`refusing ${tilde(configDirArg)}: it is or overlaps the scratch folder ${tilde(root)}`)
+  }
 }
 const fx = makeFixture(rootArg, where)
 // With `--config-dir` the CLI runs on that folder, WITHOUT the stub `security` and with the REAL HOME (slice 207, P11 and P12, as a Dozer session of that account does): the
 // keychain item of the account is only found with the user's default keychain. cwd and TMPDIR stay in the scratch folder. The env is the one a session gets from `buildSessionEnv()`
-// (HOME, USER, LOGNAME, SHELL, LANG, LC_*, TERM, SSH_AUTH_SOCK, XDG_CONFIG_HOME from the process; no credential); PATH is `/usr/bin:/bin` (that holds `/usr/bin/security` and no
+// (HOME, USER, LOGNAME, SHELL, LANG, LC_*, TERM from the process, but not SSH_AUTH_SOCK and XDG_CONFIG_HOME; no credential); PATH is `/usr/bin:/bin` (that holds `/usr/bin/security` and no
 // user folder), not the login-shell PATH of a session.
+// A models probe needs neither the ssh agent nor XDG_CONFIG_HOME (no prompt is ever answered, no setting source is read), so both are dropped.
+const { SSH_AUTH_SOCK: _sshAgent, XDG_CONFIG_HOME: _xdg, ...processEnv } = process.env
 const sessionEnv =
   configDir === undefined
     ? fx.options.env
-    : buildSessionEnv({ base: { ...process.env, HOME: realHome, USER: process.env['USER'], LOGNAME: process.env['LOGNAME'], PATH: '/usr/bin:/bin', TMPDIR: join(fx.root, 'tmp') }, configDir })
+    : buildSessionEnv({ base: { ...processEnv, HOME: realHome, USER: process.env['USER'], LOGNAME: process.env['LOGNAME'], PATH: '/usr/bin:/bin', TMPDIR: join(fx.root, 'tmp') }, configDir })
 
 // The SDK and its binary that sit next to this file: the pinned one in the repo, or the scratch install under test.
 const sdkEntry = fileURLToPath(import.meta.resolve('@anthropic-ai/claude-agent-sdk'))
