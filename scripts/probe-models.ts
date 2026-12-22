@@ -3,10 +3,10 @@
  * `opus` and `sonnet` resolve to? (CLI 2.1.354 made Opus 5.6 and Sonnet 5.6 the default Opus and Sonnet; docs/SDK-FACTS.md, "Re-read for SDK 0.3.355".)
  *
  * It runs the SDK that sits next to the built file (the repo's `node_modules`, or a scratch install when the bundle is written there) and its bundled
- * `claude`, on fixtures only: a scratch HOME, CLAUDE_CONFIG_DIR and cwd (an empty account: no login), env from `buildSessionEnv()`, and a STUB `security`
+ * `claude`, on fixtures only: a scratch HOME, CLAUDE_CONFIG_DIR and cwd (an empty account: no login), env from `buildSessionEnv()` plus `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, and a STUB `security`
  * first on the child's PATH (decision 114; `makeFixture` of `probe-panel-common.ts`), so the real keychain is never called. The probe fails when the stub
  * was never called. The prompt iterable never yields, so no model is called and nothing is sent. `supportedModels()` is called once, then `close()`.
- * It refuses a scratch path that overlaps `~/.claude`, `~/.dozer`, `~/.claunes` or `~/.clauth` (`checkFixtureRoot`).
+ * It refuses a scratch path that overlaps the real `~/.claude`, `~/.dozer`, the old data folder of Dozer or `~/.clauth` (`checkFixtureRoot` and `homeRefusal`).
  *
  * Prints the SDK and CLI versions, then
  *   model <value> resolved=<resolvedModel or -> name=<displayName>      one line per row
@@ -30,29 +30,35 @@ import { userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { query } from '@anthropic-ai/claude-agent-sdk'
+import { homeRefusal, loginHomes } from '../src/main/platform/homeGuard'
 import { check, checkFixtureRoot, checkStubUsed, defaultWhere, exitCode, makeFixture, neverPrompt, printStub, realResolve, scrub, type Where } from './probe-panel-common'
 
 if (process.platform === 'win32') throw new Error('probe-models starts the stub security with /bin/sh: not run on Windows')
 const rootArg = process.argv[2]
 if (!rootArg) throw new Error('usage: node models.mjs <scratch>/fixture')
-// The real folders of the app and the CLIs: a scratch path must not overlap them (checkFixtureRoot also refuses the real home, `.claude.json` and symlinks into them).
+// The real folders of the app and the CLIs: a scratch path must not overlap them. `checkFixtureRoot` refuses `~/.claude`, `~/.dozer`, `~/.clauth` and `~/.claude.json`;
+// `homeRefusal` (the guard of the app itself, symlinks resolved) adds the old data folder of Dozer, which stays as a link to `~/.dozer`.
 const realHome = userInfo().homedir
-const realPaths = ['.claude', '.dozer', '.claunes', '.clauth', '.claude.json'].map((n) => join(realHome, n))
+const realPaths = ['.claude', '.dozer', '.clauth', '.claude.json'].map((n) => join(realHome, n))
 const where: Where = { scratchRoots: defaultWhere().scratchRoots, real: [...new Set([...realPaths, ...realPaths.map(realResolve)])] }
-checkFixtureRoot(rootArg, where)
+const root = checkFixtureRoot(rootArg, where)
+const refused = homeRefusal({ DOZER_HOME: root, DOZER_TEST_COPY: '1' }, loginHomes())
+if (refused) throw new Error(`refusing ${rootArg}: ${refused}`)
 const fx = makeFixture(rootArg, where)
 
 // The SDK and its binary that sit next to this file: the pinned one in the repo, or the scratch install under test.
 const sdkEntry = fileURLToPath(import.meta.resolve('@anthropic-ai/claude-agent-sdk'))
 const sdkVersion = (JSON.parse(readFileSync(join(dirname(sdkEntry), 'package.json'), 'utf8')) as { version: string }).version
 const bin = fileURLToPath(import.meta.resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`))
-const cliVersion = execFileSync(bin, ['--version'], { encoding: 'utf8', env: fx.options.env as NodeJS.ProcessEnv }).trim()
+// The CLI's other traffic is off, as in the other probes: nothing but what it needs to start.
+const childEnv = { ...fx.options.env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
+const cliVersion = execFileSync(bin, ['--version'], { encoding: 'utf8', env: childEnv as NodeJS.ProcessEnv }).trim()
 console.log(`SDK ${sdkVersion}, bundled CLI ${cliVersion}`)
 
 const OPUS_56 = 'claude-opus-5-6'
 const SONNET_56 = 'claude-sonnet-5-6'
 
-const q = query({ prompt: neverPrompt(), options: { ...fx.options, pathToClaudeCodeExecutable: bin } })
+const q = query({ prompt: neverPrompt(), options: { ...fx.options, env: childEnv, pathToClaudeCodeExecutable: bin } })
 let rows: Awaited<ReturnType<typeof q.supportedModels>> = []
 let failure = ''
 try {
