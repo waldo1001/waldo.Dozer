@@ -514,3 +514,10 @@ This is the live check the notes of slice 78a did not have.
 - **O2 PASS: nothing of that is cut off.** Asked `What is the word?`, the model called `fx_tool_30` (the last tool) once with `PINEAPPLE` (named in the last line of the instructions), and no other tool.
 - **T2 CALLED (informational): after `thread/resume` on a fresh server without `dynamicTools`, `fx_report` was still called once.** One run; Dozer keeps passing the tools on every start and resume.
 - The mode signs the scratch home out again after the checks.
+
+## Operators on Codex (slice 214a; as built, [not verified live beyond the checks above])
+
+- An operator's text (its name line and instructions, the memory block, the reach block) is appended to `developerInstructions` through `codexSetupFor`, after the setup's own text and before the sentence of the link tools. `thread/resume` sends the setup's instructions, so a reopened thread gets the current text.
+- The 20 tools of an operator (9 memory, 11 reach) are `dynamicTools` of `thread/start` beside the link tools, under bare names. A call goes to the handlers of the Claude servers (cards included); the answer is `{ contentItems: [{ type: 'inputText', text }], success }` as for the link tools.
+- `thread/resume` is sent without `dynamicTools`, so Dozer tells the user that the tools are off in a reopened conversation (decision P6 of slice 214). The one run of T2 above called a tool after a resume without the list; that is not relied on.
+- Codex sends Dozer no request for a read, so nothing makes the memory folder readable: a file in the inbox that is not text answers `<name> is not text and cannot be read here.`

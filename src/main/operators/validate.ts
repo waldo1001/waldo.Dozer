@@ -1,8 +1,7 @@
 import { realpathSync, statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
-import type { Account, Operator, Profile } from '../../shared/contracts'
+import type { Operator, Profile } from '../../shared/contracts'
 import { BUILT_IN_NAME, INSTRUCTIONS_MAX, OPERATOR_NAME_MAX, operatorOfPath } from '../../shared/operators'
-import { runsClaudeCode } from '../../shared/provider'
 import { isInside } from './home'
 
 /** Slice 210 (B2): the rules of an operator, each with the literal text of the spec. Pure; the service chains them. */
@@ -26,17 +25,14 @@ export function validateName(raw: unknown, operators: readonly Pick<Operator, 'i
 }
 
 export interface ProfileLookup {
-  getProfile(id: string): Pick<Profile, 'deletedAt' | 'accountId'> | undefined
-  getAccount(id: string): Pick<Account, 'provider'> | undefined
+  getProfile(id: string): Pick<Profile, 'deletedAt'> | undefined
 }
 
-/** B2.2 (P3): the profile exists, is not deleted, and its account runs `claude`. */
+/** B2.2, B1.1 of slice 214 (P1): the profile exists and is not deleted; any provider runs an operator. */
 export function validateProfile(profileId: unknown, lookup: ProfileLookup): Checked<string> {
   if (typeof profileId !== 'string' || profileId === '') return fail('Profile not found.')
   const profile = lookup.getProfile(profileId)
   if (profile === undefined || profile.deletedAt !== null) return fail('Profile not found.')
-  const account = profile.accountId ? lookup.getAccount(profile.accountId) : undefined
-  if (!runsClaudeCode(account)) return fail('Operators run on a Claude or Local model profile.')
   return { ok: true, value: profileId }
 }
 

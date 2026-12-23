@@ -40,6 +40,8 @@ export interface CodexRunnerDeps {
   configuredServers?: () => { profile: string[]; account: string[] }
   /** Slice 78a (B2, decision 821): the link tools of this session as dynamic tools of `thread/start`, and what answers their calls. Absent: none (a plain chat of a test, a manager without links). */
   links?: CodexLinks
+  /** Slice 214a (B4.4): shown with `host.notice('info', ...)` once `thread/resume` has succeeded: the thread has none of Dozer's tools. Absent: none. */
+  resumeNotice?: string
   /** The clock of the live-output windows (default: `setTimeout`); tests turn it by hand. */
   timers?: { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void }
 }
@@ -428,6 +430,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     })
     lastModel = typeof resumed?.model === 'string' ? resumed.model : lastModel
     threadReady = true
+    if (deps.resumeNotice) host.notice('info', deps.resumeNotice)
     return resumed
   }
 

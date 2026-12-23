@@ -37,8 +37,9 @@ export interface MemoryStore {
   /** B5.2: for the operator, text up to 200,000 characters. */
   readInboxForOperator(name: string): Res<InboxContent>
   inboxPath(name: string): string
-  snapshot(): MemorySnapshot
-  memory(): OperatorMemory
+  /** `cap`: the characters of notes loaded whole; default `NOTES_CAP` (slice 214a: `NOTES_CAP_SMALL` on Codex and Copilot). */
+  snapshot(cap?: number): MemorySnapshot
+  memory(cap?: number): OperatorMemory
 }
 
 export const PREVIEW_MAX_BYTES = 1024 * 1024
@@ -65,26 +66,26 @@ export function createMemoryStore(dir: string, now: () => Date): MemoryStore {
     readInbox: (name, done) => readInbox(ctx, name, done, PREVIEW_MAX_BYTES),
     readInboxForOperator: (name) => readInbox(ctx, name, false, Number.MAX_SAFE_INTEGER, OPERATOR_READ_MAX_CHARS),
     inboxPath: (name) => inboxPath(ctx, name, false),
-    snapshot() {
+    snapshot(cap = NOTES_CAP) {
       const notes = listNotes(ctx)
-      const loaded = loadedNotes(notes)
+      const loaded = loadedNotes(notes, cap)
       return {
         notes: notes.map((n) => ({ title: n.title, file: n.file, text: n.text, loaded: loaded.has(n.file) })),
         log: readLog(ctx, LOG_LOADED),
         inbox: waiting(ctx).map((i) => i.name)
       }
     },
-    memory() {
+    memory(cap = NOTES_CAP) {
       ensureDirs(ctx)
       const notes = listNotes(ctx)
       const files = new Set(notes.map((n) => n.file))
-      const loaded = loadedNotes(notes)
+      const loaded = loadedNotes(notes, cap)
       const filed = filedItems(ctx, FILED_SHOWN)
       return {
         notes: notes.map((n) => ({ file: n.file, title: n.title, chars: n.chars, changedAt: n.changedAt.toISOString(), loaded: loaded.has(n.file), links: linksOf(n.text, files).filter((f) => f !== n.file) })),
         removed: listRemoved(ctx),
         notesChars: notes.reduce((sum, n) => sum + n.chars, 0),
-        cap: NOTES_CAP,
+        cap,
         log: readLog(ctx, LOG_SHOWN),
         inbox: waiting(ctx),
         filed: filed.items,

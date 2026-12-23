@@ -85,7 +85,6 @@ describe('create', () => {
   it('returns the error text and writes and emits nothing when a rule fails', async () => {
     const { api, store } = service()
     expect(await api.create({ name: '', profileId: 'p1' })).toEqual({ ok: false, error: 'Give it a name.' })
-    expect(await api.create({ name: 'A', profileId: 'px' })).toEqual({ ok: false, error: 'Operators run on a Claude or Local model profile.' })
     expect(await api.create({ name: 'A', profileId: 'pgone' })).toEqual({ ok: false, error: 'Profile not found.' })
     expect(await api.create({ name: 'A', profileId: 'p1', icon: 'ab' })).toEqual({ ok: false, error: 'One emoji or one letter.' })
     expect(await api.create({ name: 'A', profileId: 'p1', existingFolder: join(root, 'nope') })).toEqual({ ok: false, error: 'Folder not found.' })
@@ -124,7 +123,7 @@ describe('update', () => {
 
   it('applies the rules, and a failed change changes nothing', async () => {
     const { api, operator, store } = await made()
-    expect(await api.update(operator.id, { name: 'New', profileId: 'px' })).toEqual({ ok: false, error: 'Operators run on a Claude or Local model profile.' })
+    expect(await api.update(operator.id, { name: 'New', profileId: 'pgone' })).toEqual({ ok: false, error: 'Profile not found.' })
     expect(store.get(operator.id)?.name).toBe('Tank')
   })
 

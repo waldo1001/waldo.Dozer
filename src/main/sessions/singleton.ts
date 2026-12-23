@@ -11,6 +11,7 @@ import { bundledClaudePath } from '../platform/cli'
 import { log } from '../platform/log'
 import { operatorStore } from '../operators/instance'
 import { operatorMemoryPort } from '../operators/memory/instance'
+import { operatorProvidersPort } from '../operators/providers/instance'
 import { operatorReachPort } from '../operators/reach/instance'
 import { paths } from '../platform/paths'
 import type { CodexConnection } from '../codex/connection'
@@ -196,6 +197,8 @@ export function sessionManager(): SessionManager {
       operatorMemory: operatorMemoryPort(),
       // Slice 212 (B2.1): the reach of that operator: its own server, spaces, schedules and limits.
       operatorReach: operatorReachPort(),
+      // Slice 214a (B2, B4): the same operator on a Codex or Copilot profile.
+      operatorProviders: operatorProvidersPort(),
       // Slice 88b (B6.6, P35): a handover moves the schedules its source made.
       schedules: { repointSource: (fromId, toId) => scheduleRuntime().store.repointSource(fromId, toId) },
       // Decision 90: continue a session on another account.

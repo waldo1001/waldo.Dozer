@@ -34,7 +34,7 @@ function signalOf(runner: AbortSignal, invocation: AbortSignal | undefined): Abo
 
 /** B2.2: one tool per spec of 78a, with `skipPermission` (P2) and no `defer`: the SDK default, as decision 387. */
 export function copilotLinkTools(links: CopilotLinks, runnerSignal: () => AbortSignal): CopilotTool[] {
-  return linkToolSpecs({ nest: links.nest, message: links.message, ...(links.schedule ? { schedule: links.schedule } : {}), provider: 'copilot' }).map((spec) => ({
+  return linkToolSpecs({ nest: links.nest, message: links.message, ...(links.schedule ? { schedule: links.schedule } : {}), ...(links.extra ? { extra: links.extra } : {}), provider: 'copilot' }).map((spec) => ({
     name: spec.name,
     description: spec.description,
     parameters: spec.inputSchema as Record<string, unknown>,

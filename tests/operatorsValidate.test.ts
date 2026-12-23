@@ -63,12 +63,10 @@ describe('validateProfile', () => {
     expect(validateProfile('gone', deps)).toEqual({ ok: false, error: 'Profile not found.' })
     expect(validateProfile(5, deps)).toEqual({ ok: false, error: 'Profile not found.' })
   })
-  it('refuses a profile on a Codex account', () => {
-    expect(validateProfile('codex', deps)).toEqual({ ok: false, error: 'Operators run on a Claude or Local model profile.' })
-  })
-  it('accepts a Claude and a Local model profile', () => {
+  it('accepts a profile of any provider (slice 214a)', () => {
     expect(validateProfile('claude', deps)).toEqual({ ok: true, value: 'claude' })
     expect(validateProfile('local', deps)).toEqual({ ok: true, value: 'local' })
+    expect(validateProfile('codex', deps)).toEqual({ ok: true, value: 'codex' })
   })
 })
 

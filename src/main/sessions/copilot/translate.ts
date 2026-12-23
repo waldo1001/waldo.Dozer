@@ -27,7 +27,8 @@ const cut = (text: string): string => (text.length > RESULT_CUT ? text.slice(0, 
 type AssistantBlocks = Extract<ChatEvent, { type: 'assistant_message' }>['blocks']
 
 /** B7 for one event. `model` is the summary's model (empty when none is chosen). */
-export function translateCopilotEvent(event: CopilotEvent, ctx: { model: string | null; now: () => Date }): ChatEvent[] {
+/** `extraNames`: the tools of an operator of this session (slice 214a, B4.3); a call shows its name, never its arguments (a note, an instruction text, a prompt). */
+export function translateCopilotEvent(event: CopilotEvent, ctx: { model: string | null; now: () => Date; extraNames?: readonly string[] }): ChatEvent[] {
   const data = isObject(event.data) ? event.data : undefined
   if (!data) return []
   const at = (): string => ctx.now().toISOString()
@@ -74,6 +75,10 @@ export function translateCopilotEvent(event: CopilotEvent, ctx: { model: string 
             : toolName === 'list_sessions' || toolName === 'list_spaces' || toolName === 'list_profiles'
               ? { tool: toolName }
               : { tool: toolName, link: str(args['link']).slice(0, 300) }
+      } else if (ctx.extraNames?.includes(toolName)) {
+        // Slice 214a (B4.3): a call of an operator's tool; a start shows its title and space, never the prompt (the start card shows that).
+        name = LINK_TOOL_USE
+        input = toolName === 'start_in_space' ? { tool: toolName, title: str(args['title']).slice(0, 300), space: str(args['space']).slice(0, 300) } : { tool: toolName }
       } else {
         name = toolName
         input = args
