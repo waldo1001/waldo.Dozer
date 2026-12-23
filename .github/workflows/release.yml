@@ -16,6 +16,9 @@ name: Release
 # runner (decision 2247; no secret). A failed or dropped windows job is re-run alone: gh run rerun <id> --failed.
 # Slice 223 (decision 2611): publish and sign-intel run in the protected environment release, which holds the
 # signing and notary secrets; only the admin role and the Dozer GitHub App may create, move or delete a v* tag (tag ruleset).
+# Slice 229 (decisions 2609, 2616, 2617): publish creates a pre-release, which the updater and deploy.sh do not see. verify downloads that
+# asset, checks and launches it (scripts/verify-release-asset.sh); promote makes it latest once verify and windows passed. A failure
+# leaves it a pre-release; gh run rerun <id> --failed promotes once they pass.
 
 on:
   push:
@@ -134,7 +137,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${FILES[@]}" --clobber
           else
-            gh release create "$TAG" "${FILES[@]}" --title "Dozer $VERSION" --generate-notes --verify-tag
+            gh release create "$TAG" "${FILES[@]}" --title "Dozer $VERSION" --generate-notes --verify-tag --prerelease
           fi
 
       - name: Clean up keychain
@@ -142,6 +145,41 @@ jobs:
         run: |
           [ -n "${KEYCHAIN:-}" ] && security delete-keychain "$KEYCHAIN" || true
           rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/cert.p12"
+
+  verify:
+    # Slice 229: the exact published asset, on GitHub's hosted Apple Silicon Mac. No environment and no secret, only the job's own token.
+    needs: publish
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+
+      - name: Verify the published asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/verify-release-asset.sh "$TAG"
+
+  promote:
+    # Slice 229 (decision 2616): waits for windows, whose updater reads the latest release too; never for intel or sign-intel.
+    needs: [verify, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Promote the pre-release to latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "$TAG" --prerelease=false --latest
 
   intel:
     # Optional: adds the unsigned (ad-hoc sealed) Intel Mac zip on GitHub's hosted Intel Mac (decision 2247), like the windows job.

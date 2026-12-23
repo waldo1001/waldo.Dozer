@@ -117,10 +117,10 @@ describe('ci.yml', () => {
     expect(bump).not.toContain('skip-tests')
   })
 
-  it('keeps the agent bump and every release job that signs or publishes on the Mac Mini; only intel and windows run hosted (decisions 2183, 2247)', () => {
+  it('keeps the agent bump and every release job that signs or publishes on the Mac Mini; verify, promote, intel and windows run hosted (decisions 2183, 2247, slice 229)', () => {
     expect(code(bump)).not.toMatch(/macos-\d|windows-20\d\d|ubuntu-latest|inputs\.runner/)
     const runsOn = [...code(release).matchAll(/^    runs-on: (.*)$/gm)].map((m) => m[1])
-    expect(runsOn).toEqual(['[self-hosted, claunes]', 'macos-26-intel', '[self-hosted, claunes]', 'windows-2025'])
+    expect(runsOn).toEqual(['[self-hosted, claunes]', 'macos-26', 'ubuntu-latest', 'macos-26-intel', '[self-hosted, claunes]', 'windows-2025'])
   })
 
   it('runs the bundled Codex on a fresh CODEX_HOME, here, in ci-x64 and in the release script (slice 65, decision 1404)', () => {
