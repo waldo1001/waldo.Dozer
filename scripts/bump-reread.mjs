@@ -240,6 +240,10 @@ function checkPush(worktree) {
   } catch {
     throw new Exit(4, `${worktree}: the branch tracks no remote branch, so what it started on is unknown`)
   }
+  // Decision 2607: only on the bump PR's own branch, never on main.
+  if (!git(['rev-parse', '--symbolic-full-name', '@{upstream}'], worktree).startsWith('refs/remotes/origin/agents/claude-') || git(['rev-parse', '--abbrev-ref', 'HEAD'], worktree).trim() === 'main') {
+    throw new Exit(4, `${worktree}: the branch must track origin/agents/claude-* and must not be main`)
+  }
   // What HEAD would push, and what the folder holds besides: one can hide the other.
   const changed = [...changes(worktree, [base, 'HEAD']), ...changes(worktree, ['HEAD'])]
   const untracked = git(['ls-files', '--others', '--exclude-standard', '-z'], worktree).split('\0').filter(Boolean)

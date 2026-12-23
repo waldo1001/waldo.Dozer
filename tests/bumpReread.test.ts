@@ -61,6 +61,15 @@ describe('argvChangeIsCommentOnly', () => {
     expect(argvChangeIsCommentOnly(fullDiff(OLD, `${OLD}/* never closed\n`))).toBe(false)
   })
 
+  it('is false for a changed code line after a comment with non-ASCII characters', () => {
+    // The parser's comment offsets must count like the string's: byte offsets would eat the code behind these comments.
+    for (const comment of ['/* é→é→é→é→é→é→ */ ', '// é→é→é→é→é→é→\n']) {
+      const before = `${comment}const x = 1\n// é→\nconst y = 2\n`
+      expect(argvChangeIsCommentOnly(fullDiff(before, before.replace('x = 1', 'x = 3')))).toBe(false)
+      expect(argvChangeIsCommentOnly(fullDiff(before, before.replace('é→é→é→é→é→é→', 'é→')))).toBe(true)
+    }
+  })
+
   it('is false for a diff with less than the full file', () => {
     expect(argvChangeIsCommentOnly('@@ -3,1 +3,1 @@\n-// a\n+// b\n')).toBe(false)
   })
@@ -111,7 +120,7 @@ describe('the files of the repo it reads', () => {
   })
 })
 
-/** A scratch repo on branch `reread` that tracks `bump`, as the skill's worktree tracks the PR branch. */
+/** A scratch repo on branch `reread` that tracks `origin/agents/claude-0.3.357`, as the skill's worktree tracks the PR branch. */
 function scratchRepo(): { dir: string; write: (file: string, text: string) => void; git: (...args: string[]) => string; check: () => { status: number | null; out: string } } {
   const dir = temp()
   const git = (...args: string[]): string => {
@@ -129,7 +138,9 @@ function scratchRepo(): { dir: string; write: (file: string, text: string) => vo
   write('package.json', '{}\n')
   git('add', '-A')
   git('commit', '-qm', 'bump')
-  git('checkout', '-q', '--track', '-b', 'reread', 'bump')
+  git('remote', 'add', 'origin', '.')
+  for (const ref of ['agents/claude-0.3.357', 'main']) git('update-ref', `refs/remotes/origin/${ref}`, 'HEAD')
+  git('checkout', '-q', '--track', '-b', 'reread', 'origin/agents/claude-0.3.357')
   const check = (): { status: number | null; out: string } => {
     const r = spawnSync(process.execPath, [SCRIPT, 'check-push', dir], { encoding: 'utf8' })
     return { status: r.status, out: r.stdout + r.stderr }
@@ -171,6 +182,19 @@ describe('check-push', () => {
     rmSync(join(repo.dir, 'docs/SDK-FACTS.md'))
     symlinkSync('../package.json', join(repo.dir, 'docs/SDK-FACTS.md'))
     repo.git('commit', '-qam', 'x')
+    expect(repo.check().status).toBe(4)
+  })
+
+  it('refuses a branch that tracks main or a local branch, and a local branch named main', () => {
+    const repo = scratchRepo()
+    repo.write('docs/SDK-FACTS.md', 'facts\nmore\n')
+    repo.git('commit', '-qam', 're-read')
+    for (const upstream of ['origin/main', 'bump']) {
+      repo.git('branch', `--set-upstream-to=${upstream}`)
+      expect(repo.check().status).toBe(4)
+    }
+    repo.git('checkout', '-q', '-B', 'main')
+    repo.git('branch', '--set-upstream-to=origin/agents/claude-0.3.357')
     expect(repo.check().status).toBe(4)
   })
 
