@@ -89,6 +89,15 @@ Every release, also one waldo starts by hand, goes through three states (decisio
 - waldo sets or rotates these secrets himself, in Settings > Environments > `release`. `scripts/setup-release-secrets.sh` writes
   repository secrets, not environment secrets. The repository copies are removed after the first release with the environment passed (M3).
 
+## Bump merges by the Dozer App (slice 228)
+`.github/workflows/bump-merge.yml` (`gh workflow run bump-merge.yml -f pr=<n>`) merges a bump PR without waldo only when every gate of
+decision 2602 holds for its head commit; otherwise it comments `Not merged automatically (decision 2602): ...` and the PR waits for waldo.
+- **See them**: the merged PR's `merged_by` is the App's bot (`gh api repos/waldo1001/waldo.Dozer/pulls/<n> --jq .merged_by.login`).
+- **Stop them** (waldo, in the GitHub settings): suspend the App installation, or remove its bypass entry on ruleset 29719454. A stopped App
+  leaves bump PRs to waldo as before; no code change is needed.
+- The environment `dozer-app` holds `DOZER_APP_ID` and `DOZER_APP_PRIVATE_KEY` and allows the branch `main` only, so that a changed
+  workflow on another branch never gets the key.
+
 ## When a run fails
 - `gh run view <id> -R waldo1001/waldo.Dozer --log-failed | tail -80`, then by step:
   - Check tag matches VERSION: delete the bad tag (`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`), fix, retag.

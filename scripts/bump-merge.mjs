@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+// Slice 228 (decisions 2600-2602, 2627-2630): the steps of .github/workflows/bump-merge.yml. The merge itself is `gh` in the workflow.
+//
+//   node scripts/bump-merge.mjs verdict --pr <n>                may the App merge it? JSON { ok, sha, provider, reasons }; exit 0, 2 the PR could not be read
+//   node scripts/bump-merge.mjs report --pr <n> --sha <sha>     one comment per head with env REASONS (a JSON array)
+//   node scripts/bump-merge.mjs token                           an installation token of the App (env DOZER_APP_ID, DOZER_APP_PRIVATE_KEY,
+//                                                               GITHUB_REPOSITORY), masked, as the step output `token`
+//   env BUMP_MERGE_GH  the gh binary (tests: a fake; a .mjs file runs through node)
+//   exit 1 anything else that failed, 64 usage
+//
+// The libraries are imported where they are used: `token` runs in the job that holds the App's key, which installs no package.
+import { execFileSync } from 'node:child_process'
+import { appendFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const USAGE = 'usage: bump-merge.mjs verdict --pr <n> | report --pr <n> --sha <sha> | token'
+
+class Exit extends Error {
+  constructor(code, message) {
+    super(message)
+    this.code = code
+  }
+}
+
+const run = (bin, args) => execFileSync(bin, args, { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+const gh = (args) => {
+  const bin = process.env.BUMP_MERGE_GH || 'gh'
+  return /\.m?js$/.test(bin) ? run(process.execPath, [bin, ...args]) : run(bin, args)
+}
+const git = (args) => run('git', args)
+const lines = (text) => text.split('\n').filter(Boolean)
+/** Every item of a paginated list, one JSON value per line. */
+const list = (path, jq) => lines(gh(['api', '--paginate', path, '--jq', `${jq} | @json`])).map((l) => JSON.parse(l))
+
+function option(args, name, pattern) {
+  const value = args[args.indexOf(name) + 1]
+  if (!args.includes(name) || !pattern.test(value ?? '')) throw new Exit(64, USAGE)
+  return value
+}
+const prNumber = (args) => option(args, '--pr', /^[1-9]\d*$/)
+
+/** Reads everything about one head commit. The files and the checks are asked for that commit, not for "the PR now". */
+async function verdict(number) {
+  const { ARGV_FILE } = await import('./lib/bumpReread.mjs')
+  const { mergeVerdict } = await import('./lib/bumpMerge.mjs')
+  const pr = JSON.parse(gh(['pr', 'view', number, '--json', 'author,baseRefName,headRefName,headRefOid,isCrossRepository,state']))
+  const sha = pr.headRefOid
+  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`#${number}: no head commit`)
+  // `compare` gives at most 300 files, far above what a bump changes; a full list is refused below.
+  const files = lines(gh(['api', `repos/{owner}/{repo}/compare/main...${sha}`, '--jq', '.files[] | .filename, (.previous_filename // empty)']))
+  let argvDiff = null
+  if (files.includes(ARGV_FILE)) {
+    git(['fetch', '--quiet', 'origin', 'main', `pull/${number}/head`])
+    const base = git(['merge-base', 'origin/main', sha]).trim()
+    argvDiff = git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--text', '-U1000000', base, sha, '--', ARGV_FILE])
+  }
+  const checks = list(`repos/{owner}/{repo}/commits/${sha}/check-runs?per_page=100&filter=all`, '.check_runs[] | {id, name, head_sha, status, conclusion, app: .app.slug}')
+  const statuses = list(`repos/{owner}/{repo}/commits/${sha}/statuses?per_page=100`, '.[] | {id, context, state, creator: .creator.login}')
+  const result = mergeVerdict({ ...pr, author: pr.author?.login ?? '', files, argvDiff }, checks, statuses)
+  if (files.length >= 300) Object.assign(result, { ok: false, reasons: [...result.reasons, 'too many files to judge'] })
+  return result
+}
+
+async function report(number, sha) {
+  const { alreadyReported, commentBody } = await import('./lib/bumpMerge.mjs')
+  const reasons = JSON.parse(process.env.REASONS ?? '[]')
+  if (!Array.isArray(reasons) || reasons.length === 0) throw new Error('REASONS holds no reason')
+  const comments = `repos/{owner}/{repo}/issues/${number}/comments`
+  // Only the workflow's own comments count: another one with the marker does not silence the report.
+  const own = list(`${comments}?per_page=100`, '.[] | select(.user.login == "github-actions[bot]") | .body')
+  if (alreadyReported(own, sha)) return console.log(`#${number}: already reported for ${sha}`)
+  gh(['api', '-X', 'POST', comments, '-f', `body=${commentBody(sha, reasons)}`])
+}
+
+async function token() {
+  const { appJwt, installationToken } = await import('./lib/appToken.mjs')
+  const { DOZER_APP_ID: id, DOZER_APP_PRIVATE_KEY: key, GITHUB_REPOSITORY: name, GITHUB_OUTPUT: out } = process.env
+  if (!id || !key || !name || !out) throw new Error('DOZER_APP_ID, DOZER_APP_PRIVATE_KEY, GITHUB_REPOSITORY and GITHUB_OUTPUT must be set')
+  const value = await installationToken(appJwt(id, key, Math.floor(Date.now() / 1000)), name)
+  console.log(`::add-mask::${value}`)
+  appendFileSync(out, `token=${value}\n`)
+}
+
+async function main([command, ...args]) {
+  if (command === 'verdict') {
+    const number = prNumber(args)
+    let result
+    try {
+      result = await verdict(number)
+    } catch (error) {
+      throw new Exit(2, `#${number} could not be read: ${error.stderr || error.message}`)
+    }
+    console.log(JSON.stringify(result))
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `ok=${result.ok}\nsha=${result.sha}\nreasons=${JSON.stringify(result.reasons)}\n`)
+  } else if (command === 'report') await report(prNumber(args), option(args, '--sha', /^[0-9a-f]{40}$/))
+  else if (command === 'token') await token()
+  else throw new Exit(64, USAGE)
+}
+
+main(process.argv.slice(2)).catch((error) => {
+  console.error(`bump-merge: ${error.stderr || error.message}`)
+  process.exit(error instanceof Exit ? error.code : 1)
+})
