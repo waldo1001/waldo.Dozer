@@ -186,9 +186,12 @@ Mutation (213b): make `runModesFor('codex')` return `RUN_MODES`; the first `sche
 A test copy with a scratch `DOZER_HOME`, `--user-data-dir` and scratch `CODEX_HOME` and `COPILOT_HOME`, `DOZER_TEST_COPY=1`, `DOZER_FAKE_CODEX=1`
 and the Copilot dev fake, `Test-*` profiles (`scripts/smoke.sh`).
 
-1. In a `Test-Codex` session send `call-schedule Daily|0 9 * * *|Say hi`: a card; Allow. `Daily` shows in Scheduled and in the Schedules tab.
+1. In a `Test-Codex` session send `call-schedule Daily|0 9 * * *|call-report false|`: a card; Allow. `Daily` shows in Scheduled and in the Schedules tab.
+   The schedule's prompt is itself `call-report false|`, because `report_run` counts only in the run's first, scheduled turn
+   (`SessionManager.setRunReport`, `reportOpen`; corrected by slice 217). On the Copilot fake this message also calls `report_run` once in the
+   creating session, which refuses it with `report_run only counts in the scheduled turn of a run.`: expected.
 2. Its screen offers two modes; pick `Ask before every change`; `Run now` starts a run whose header shows that mode.
-3. In the run send `call-report false|`: the run closes by itself.
+3. The run's first turn calls `report_run` with no news: the run closes by itself.
 4. The same three steps in a `Test-Copilot` session, with `Autopilot`.
 5. The `New schedule` button of the Schedules tab is enabled in both sessions.
 

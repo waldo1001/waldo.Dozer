@@ -405,7 +405,7 @@ describe('the GitHub watch skill commands', () => {
     expect(skill('issue-flow.md')).toContain('fix-flow.md')
   })
 
-  it('.claude/settings.json has exactly the Edit rules of 202b and the Bash and MCP rules of 2490-2491 (test 23)', () => {
+  it('.claude/settings.json has exactly the Edit rules of 202b and the Bash and MCP rules of 2545-2546 (test 23)', () => {
     const edits = allow.filter((r) => r.startsWith('Edit('))
     expect(edits).toEqual([
       'Edit(/.dozer-watch/items/*/*.md)',
@@ -425,7 +425,7 @@ describe('the GitHub watch skill commands', () => {
       'Edit(/.dozer-watch/wt/pr-*/CHANGELOG.md)',
       'Edit(/.dozer-watch/wt/issue-*/CHANGELOG.md)'
     ])
-    // Decisions 2490-2491 replace the one github-watch.mjs rule of 2033 with its local subcommands and add the read-only rules.
+    // Decisions 2545-2546 replace the one github-watch.mjs rule of 2033 with its local subcommands and add the read-only rules.
     expect(allow.filter((r) => !r.startsWith('Edit('))).toEqual([
       'Bash(node scripts/github-watch.mjs scan)',
       'Bash(node scripts/github-watch.mjs scan *)',
@@ -487,7 +487,7 @@ describe('the GitHub watch skill commands', () => {
     ])
   })
 
-  it('no allow rule covers a github-watch.mjs subcommand that writes to GitHub (decision 2490)', () => {
+  it('no allow rule covers a github-watch.mjs subcommand that writes to GitHub (decision 2545)', () => {
     const writers = ['fix push pr-1 --sha256 ab', 'merge auto', 'ci rerun pr-1 --workflow ci.yml', 'ci release pr-1', 'stub open issue-1 --run 2026-01-01T00:00:00Z --source x', 'conflicts']
     for (const w of writers) expect(matchesRule(`node scripts/github-watch.mjs ${w}`), w).toBe(false)
     expect(allow).not.toContain('Bash(node scripts/github-watch.mjs *)')
