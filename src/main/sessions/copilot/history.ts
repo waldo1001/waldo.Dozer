@@ -1,5 +1,6 @@
 import type { ChatEvent } from '../../../shared/contracts'
 import { stripHandoverBlock } from '../../handover/copilot'
+import { OPERATOR_TOOL_NAMES } from '../../operators/providers/toolNames'
 import type { CopilotPictureSink } from './pictures'
 import { translateCopilotEvent, type CopilotEvent } from './translate'
 
@@ -52,7 +53,7 @@ export function historyEvents(events: CopilotEvent[], ctx: { model: string | nul
       case 'tool.execution_partial_result':
         return
       default:
-        out.push(...translateCopilotEvent(event, { model: ctx.model, now: () => at }))
+        out.push(...translateCopilotEvent(event, { model: ctx.model, now: () => at, extraNames: OPERATOR_TOOL_NAMES }))
     }
   })
   return out
