@@ -41,8 +41,8 @@ const MAX_SOCKET_PATH_BYTES = 103
 const MAX_UNSENT_BYTES = 64 * 1024 * 1024
 /** B2.7: a client that sent nothing for this long is closed. */
 const SILENCE_MS = 45_000
-/** Slice 127a: the one method a watch connection may invoke. */
-const WATCH_CHANNEL = 'sessions:listOpen'
+/** Slice 127a: the one method a watch connection may invoke; slice 215 (B3.1, decision 1497 extended): and the list of operators. */
+export const WATCH_CHANNELS: readonly string[] = ['sessions:listOpen', 'operators:list']
 
 const isDozerSummary = (value: unknown): boolean => typeof value === 'object' && value !== null && (value as { origin?: unknown }).origin === 'dozer'
 
@@ -176,7 +176,7 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
       if (bytes > (deps.maxAnswerBytes ?? MAX_ANSWER_BYTES)) return void write(client, encodeFrame({ t: 'result', id: frame.id, ok: false, error: 'The answer is too large.' }))
       void writeParts(client, frame.id, line.slice(0, -1))
     }
-    if (client.watch && frame.channel !== WATCH_CHANNEL) return answer({ t: 'result', id: frame.id, ok: false, error: 'Not available to a watch connection.' })
+    if (client.watch && !WATCH_CHANNELS.includes(frame.channel)) return answer({ t: 'result', id: frame.id, ok: false, error: 'Not available to a watch connection.' })
     let cls: RemoteClass
     try {
       cls = deps.classOf(frame.channel)
@@ -297,7 +297,8 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
         return // a payload JSON cannot hold is dropped, never thrown into the emitter
       }
       // A watch client sees only the summaries of Dozer sessions (decision 1497); everything else is dropped for it.
-      const watchSees = event === 'session:summary' && isDozerSummary(payload)
+      // Slice 215 (B3.1): and the list of operators when it changes (`operators:memory-changed` stays with the full clients).
+      const watchSees = (event === 'session:summary' && isDozerSummary(payload)) || event === 'operators:changed'
       for (const client of targets) if (!client.watch || watchSees) write(client, line)
     },
 

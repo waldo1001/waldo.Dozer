@@ -268,7 +268,7 @@ describe('events and calls over the promoted connection (128a, P1, P7)', () => {
     const bad = r.watch.invoke('a', 'sessions:stop', ['s1'])
     const big = r.watch.invoke('a', 'sessions:events', ['s1'])
     const badSettled = expect(bad).rejects.toThrow('No such session.')
-    const frames = c.written.filter((f) => f.t === 'invoke') as Array<{ id: number; channel: string; args: unknown[] }>
+    const frames = c.written.filter((f) => f.t === 'invoke' && f.channel !== 'operators:list') as Array<{ id: number; channel: string; args: unknown[] }> // slice 215: operators:list is asked beside the open list
     expect(frames.slice(1).map((f) => [f.channel, f.args])).toEqual([['sessions:answer', ['s1', 'req', { behavior: 'allow' }]], ['sessions:stop', ['s1']], ['sessions:events', ['s1']]])
     expect(new Set(frames.map((f) => f.id)).size).toBe(4)
     await c.reply({ t: 'result', id: frames[2]!.id, ok: false, error: 'No such session.' })

@@ -342,6 +342,15 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     }
     if (!current()) return
     if (Array.isArray(schedules)) deps.onEvent('schedules:changed', schedules)
+    // Slice 215 (B1.3): the operators of the host, as an `operators:changed` of the whole list.
+    let operators: unknown = null
+    try {
+      operators = await call(c, 'operators:list', [])
+    } catch {
+      // as above
+    }
+    if (!current()) return
+    if (Array.isArray(operators)) deps.onEvent('operators:changed', operators)
     deps.onEvent('brain:changed', {})
     finishAttached(c, false)
   }
