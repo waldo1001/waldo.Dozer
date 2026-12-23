@@ -12,3 +12,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 199b | blocked (waldo: spec not approved, parked for the overnight loop) |
 | 204 | blocked (landing denied: auto mode blocked the admin merge as for 209; reviewer LAND, branch feat/loop-204 at 89d0b4f, no PR yet; needs CI, CI x64, CI Windows runs on its PR first) |
 | 208b | in progress (since 2026-12-23, waldo@waldos-Mac-3, branch feat/loop-208b) |
+| 210a | in progress (since 2026-12-23, waldo@waldos-Mac-3, branch feat/loop-210a) |
