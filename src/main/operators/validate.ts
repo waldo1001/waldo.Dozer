@@ -1,4 +1,5 @@
 import { realpathSync, statSync } from 'node:fs'
+import { isAbsolute } from 'node:path'
 import type { Account, Operator, Profile } from '../../shared/contracts'
 import { BUILT_IN_NAME, INSTRUCTIONS_MAX, OPERATOR_NAME_MAX, operatorOfPath } from '../../shared/operators'
 import { runsClaudeCode } from '../../shared/provider'
@@ -82,7 +83,8 @@ const real = (path: string): string => {
 export function checkExistingFolder(path: string, deps: FolderCheckDeps): { ok: true; realPath: string } | { ok: false; error: string } {
   let realPath: string
   try {
-    if (typeof path !== 'string' || path === '') throw new Error('no path')
+    // A relative path would resolve against main's working folder: refuse it before `realpathSync` (as `sessions:start` does).
+    if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('no absolute path')
     realPath = realpathSync(path)
     if (!statSync(realPath).isDirectory()) throw new Error('not a folder')
   } catch {

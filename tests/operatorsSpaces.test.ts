@@ -1,5 +1,9 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isOperatorHomePath } from '../src/main/operators/home'
+import { isOperatorHomePath, makeHome } from '../src/main/operators/home'
+import { paths } from '../src/main/platform/paths'
 import { buildSpaces, type SpaceProject } from '../src/main/spaces/buildSpaces'
 import type { FolderClass } from '../src/main/spaces/folderClass'
 import type { Operator, SessionSummary } from '../src/shared/contracts'
@@ -52,5 +56,23 @@ describe('isOperatorHomePath (B4.3)', () => {
   it('is false for an existing folder of a removed operator and for a sibling of the operators folder', () => {
     expect(isOperatorHomePath([op({ homePath: '/a/op', removedAt: '2026-12-24T00:00:00.000Z' })], '/a/op', dir)).toBe(false)
     expect(isOperatorHomePath([], '/dozer/operators-other', dir)).toBe(false)
+  })
+})
+
+describe('isOperatorHomePath through a linked DOZER_HOME (B4.3)', () => {
+  // POSIX symlinks: Windows needs a privilege to make one.
+  it.skipIf(process.platform === 'win32')('a removed Dozer operator folder is still no space when DOZER_HOME is reached through a link', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'dozer-operators-spaces-')))
+    try {
+      mkdirSync(join(root, 'real-home'))
+      symlinkSync(join(root, 'real-home'), join(root, 'linked-home'))
+      const env = { DOZER_HOME: join(root, 'linked-home') }
+      const homePath = makeHome('o1', env) // the real path, as the service stores it
+      expect(homePath).toBe(join(root, 'real-home', 'operators', 'o1'))
+      const removed = { homePath, removedAt: '2026-12-24T00:00:00.000Z' }
+      expect(isOperatorHomePath([removed], homePath, paths.operatorsDir(env))).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

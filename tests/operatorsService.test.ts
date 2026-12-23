@@ -63,6 +63,7 @@ describe('create', () => {
     const folder = join(home, 'operators', 'op1')
     expect(operator.homePath).toBe(realpathSync(folder))
     expect(readdirSync(folder)).toEqual([])
+    // POSIX modes: Windows has no 0700.
     if (process.platform !== 'win32') expect(statSync(folder).mode & 0o777).toBe(0o700)
     expect(emitted).toHaveLength(1)
     expect(emitted[0]).toEqual(store.list())

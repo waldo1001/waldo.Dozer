@@ -111,6 +111,11 @@ describe('checkExistingFolder', () => {
     expect(checkExistingFolder(join(root, 'file.txt'), deps())).toEqual({ ok: false, error: 'Folder not found.' })
     expect(checkExistingFolder(3 as unknown as string, deps())).toEqual({ ok: false, error: 'Folder not found.' })
   })
+  it('refuses a path that is not absolute, whatever the working folder is', () => {
+    for (const relative of ['.', '..', 'fresh', './fresh']) {
+      expect(checkExistingFolder(relative, deps())).toEqual({ ok: false, error: 'Folder not found.' })
+    }
+  })
   it('refuses the chat folder', () => {
     expect(checkExistingFolder(chat, deps())).toEqual({ ok: false, error: 'This folder belongs to chats.' })
   })
@@ -120,6 +125,7 @@ describe('checkExistingFolder', () => {
     expect(checkExistingFolder(home, deps())).toEqual({ ok: false, error: text })
     expect(checkExistingFolder(join(home, 'inner'), deps())).toEqual({ ok: false, error: text })
     if (process.platform !== 'win32') {
+      // POSIX links: Windows needs a privilege to make a symlink.
       symlinkSync(join(home, 'inner'), join(root, 'to-inner'))
       expect(checkExistingFolder(join(root, 'to-inner'), deps())).toEqual({ ok: false, error: text })
     }
@@ -130,6 +136,7 @@ describe('checkExistingFolder', () => {
     const operators = [op({ homePath: other, name: 'Tank' })]
     expect(checkExistingFolder(other, deps(operators))).toEqual({ ok: false, error: 'This folder already belongs to Tank.' })
     if (process.platform !== 'win32') {
+      // POSIX links: Windows needs a privilege to make a symlink.
       symlinkSync(other, join(root, 'link'))
       expect(checkExistingFolder(join(root, 'link'), deps(operators))).toEqual({ ok: false, error: 'This folder already belongs to Tank.' })
     }
