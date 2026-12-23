@@ -8,7 +8,7 @@ edits.216: CLAUDE.md
 
 # Slice 216: GitHub watch: fixes from the 208b review
 
-`queued`, not approved yet: waldo approves by merging the spec PR. Depends on: 208 (done). Decisions: 2320-2333 (slice 208), 2248-2271 (slice 202); P1-P10 below. Owns: see the frontmatter. One part.
+`queued`, released by waldo 2026-12-23 (PR #185). Depends on: 208 (done). Decisions: 2320-2333 (slice 208), 2248-2271 (slice 202); 2477-2486 (P1-P10 below, P<n> = decision 2476+n). Owns: see the frontmatter. One part.
 
 ## Goal
 
