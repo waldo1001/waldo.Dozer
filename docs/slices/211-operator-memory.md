@@ -7,8 +7,8 @@ owns.211a: src/main/operators/memory/**, src/shared/operatorMemory.ts, scripts/p
 edits.211a: src/shared/contracts.ts, src/shared/remoteClasses.ts, src/shared/operators.ts, src/main/platform/paths.ts, src/main/operators/service.ts, src/main/operators/validate.ts, src/main/ipc/operators.ts, src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessions/devFakeSdk.ts, src/main/setups/options.ts, src/main/profiles/env.ts, docs/SDK-FACTS.md, tests/operatorsService.test.ts
 owns.211b: src/renderer/src/operators/memory/**, tests/memoryModel.test.ts, tests/memoryTabView.test.ts, tests/memoryNoteEditor.test.ts, tests/memoryInboxView.test.ts
 edits.211b: src/renderer/src/operators/OperatorScreen.tsx, src/renderer/src/operators/operators.css, tests/operatorsScreen.test.ts, docs/user/operators.md, CHANGELOG.md
-owns.211c: src/renderer/src/operators/brainmap/**, tests/brainmapGraph.test.ts, tests/brainmapLayout.test.ts, tests/brainmapView.test.ts
-edits.211c: src/renderer/src/operators/memory/MemoryTab.tsx, src/renderer/src/operators/operators.css, docs/user/operators.md
+owns.211c: src/renderer/src/operators/brainmap/**, tests/brainmapGraph.test.ts, tests/brainmapLayout.test.ts, tests/operatorBrainmapView.test.ts
+edits.211c: src/renderer/src/operators/memory/MemoryTab.tsx, src/renderer/src/operators/memory/NotesPart.tsx, src/renderer/src/operators/operators.css, docs/user/operators.md
 ---
 
 # Slice 211: Operator memory
@@ -383,7 +383,7 @@ text without a call (the pure size check).
 211c, `tests/brainmapGraph.test.ts`: three notes where A links B and B links A → one edge; a link to a missing file → no edge.
 211c, `tests/brainmapLayout.test.ts`: the same input gives the same positions twice; every node is inside the margin; a note without an edge is
 farther from the centre than a note with one; `radiusOf(0)` is 6 and `radiusOf(20000)` is 16; `nodeAt` finds the node under a point.
-211c, `tests/brainmapView.test.ts`: no notes renders the empty sentence and no canvas.
+211c, `tests/operatorBrainmapView.test.ts`: no notes renders the empty sentence and no canvas.
 
 **Mutations:** 211a: in `loadedNotes`, stop at the first note that does not fit; the test `loadedNotes` must fail. 211b: in the counter, use
 the loaded characters instead of all; the test of the counter text must fail. 211c: in `graphOf`, add an edge per link instead of per pair;
@@ -450,7 +450,7 @@ Done on 2026-12-23 (B6.1); nothing is left for waldo before 211a.
   `InboxPart.tsx`) and its four test files. Edits: `OperatorScreen.tsx` (tabs, `Keep memory`), `operators.css`, `tests/operatorsScreen.test.ts`,
   `docs/user/operators.md`, `CHANGELOG.md`.
 - 211c owns `src/renderer/src/operators/brainmap/**` (`graph.ts`, `layout.ts`, `Brainmap.tsx`) and its three test files. Edits: `MemoryTab.tsx`
-  (the fourth button and part), `operators.css`, `docs/user/operators.md` (the map sentence).
+  (the fourth button and part), `NotesPart.tsx` (the optional `initialFile` prop), `operators.css`, `docs/user/operators.md` (the map sentence).
 - Shared by all: `docs/slices/STATUS.md` and `docs/slices/README.md` (their rows), `docs/DEVELOPMENT.md`.
 
 ## Done when
