@@ -221,6 +221,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | done | [215 Remote operators](215-remote-operators.md) | 212; released (decisions 2460-2476) | 215a then 215b: 215a owns `src/main/remote/operators.ts`, edits `shared/remoteClasses.ts`, `remote/{host,watch,watchInstance,client}.ts`, `ipc/remote.ts`; 215b owns `src/renderer/src/operators/remote/**`, edits `OperatorsSection.tsx`, `NewOperatorDialog.tsx`, `memory/InboxPart.tsx` |
 | queued | [217 Operators text cleanup](217-operators-text-cleanup.md) | 215; not approved yet | one part: `tests/staleGuideText.test.ts`; edits `src/main/help/server.ts`, `tests/helpServer.test.ts`, two comments, five `docs/user` pages; text only |
 | queued | [231 Operators fold like spaces](231-operators-fold-like-spaces.md) | 210 (done); released (decisions 2477-2483) | one part: owns `src/renderer/src/operators/{OperatorsSection.tsx,model.ts,operators.css}`, `tests/operatorsSpacesFold.test.ts`; edits `nested/NestedRows.tsx` (none expected), four operator test files, `docs/user/operators.md`, `CHANGELOG.md` |
+| queued | [218 Operators: linked folders and worktrees](218-operators-linked-folders.md) | 210, 213, 214 (done); released (decisions 2534-2544) | 218 alone: owns `src/main/sessions/realPath.ts`, `tests/sessionsRealPath.test.ts`, edits `sessions/manager.ts`, `ipc/sessions.ts`, `operators/validate.ts`, specs 209, 210, 213, `CODEX-FACTS.md`, guide and changelog |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
