@@ -1,5 +1,6 @@
 import type { AppSettings } from '../../shared/contracts'
 import { MAX_CUSTOM_THEMES, parseCustomTheme, type CustomTheme } from '../../shared/customThemes'
+import { OPERATOR_MAX_OPEN, OPERATOR_MAX_SCHEDULES } from '../../shared/operatorReach'
 import { isSeasonalPackId } from '../../shared/seasonal'
 import { THEMES, isThemeId } from '../../shared/themes'
 import { isBrainLens } from './store'
@@ -71,6 +72,12 @@ export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
     } else if (key === 'customTheme') {
       if (value !== null && typeof value !== 'string') throw new Error('customTheme must be a theme id or null')
       changes.customTheme = value
+    } else if (key === 'operatorMaxOpen') {
+      if (!Number.isInteger(value) || (value as number) < OPERATOR_MAX_OPEN.min || (value as number) > OPERATOR_MAX_OPEN.max) throw new Error('operatorMaxOpen must be a whole number from 1 to 20')
+      changes.operatorMaxOpen = value as number
+    } else if (key === 'operatorMaxSchedules') {
+      if (!Number.isInteger(value) || (value as number) < OPERATOR_MAX_SCHEDULES.min || (value as number) > OPERATOR_MAX_SCHEDULES.max) throw new Error('operatorMaxSchedules must be a whole number from 1 to 50')
+      changes.operatorMaxSchedules = value as number
     } else {
       throw new Error(`Unknown setting: ${key}`)
     }

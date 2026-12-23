@@ -55,6 +55,8 @@ import { BROWSER_SERVER, browserToolName } from '../../shared/browser'
 import { browserHandlersOf } from '../browser/server'
 import { memoryHandlersOf } from '../operators/memory/tools'
 import { MEMORY_SERVER } from '../../shared/operatorMemory'
+import { OPERATOR_SERVER } from '../../shared/operatorReach'
+import { reachHandlersOf, type ReachToolName } from '../operators/reach/server'
 import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS, linkHandlersOf } from '../sessionLinks/server'
 import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
 import { helpHandlersOf } from '../help/server'
@@ -441,6 +443,37 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       const toolUseId = `toolu_fake_${nextId()}`
       yield assistantToolUse(sessionId, toolUseId, `mcp__${MEMORY_SERVER}__${call.tool}`, input, model)
       const out = await handler(input)
+      yield toolResult(sessionId, toolUseId, out.text, out.isError)
+      if (signal.aborted) return yield* interrupted()
+      yield* streamed(out.text, signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+    // Slice 212 (B11): `operator me|spaces|add <path>|drop <path>|always <path>|start <path>|<title>|<prompt>|schedule <name>|<cron>|<prompt>|rename <name>` call the tools of the operator's own server; the reply is the tool's answer. First match wins.
+    const word = (value: string | undefined): string => (value ?? '').trim()
+    const operatorCalls: Array<{ pattern: RegExp; tool: ReachToolName; input: (m: RegExpExecArray) => Record<string, unknown> }> = [
+      { pattern: /(?:^|\n)[ \t]*operator me\b/i, tool: 'get_operator', input: () => ({}) },
+      { pattern: /(?:^|\n)[ \t]*operator spaces\b/i, tool: 'list_my_spaces', input: () => ({}) },
+      { pattern: /(?:^|\n)[ \t]*operator add ([^\n]+)/i, tool: 'add_space', input: (m) => ({ space: word(m[1]) }) },
+      { pattern: /(?:^|\n)[ \t]*operator drop ([^\n]+)/i, tool: 'remove_space', input: (m) => ({ space: word(m[1]) }) },
+      { pattern: /(?:^|\n)[ \t]*operator always ([^\n]+)/i, tool: 'set_always_allow', input: (m) => ({ space: word(m[1]), on: true }) },
+      { pattern: /(?:^|\n)[ \t]*operator start ([^|\n]+)\|([^|\n]+)\|([^\n]+)/i, tool: 'start_in_space', input: (m) => ({ space: word(m[1]), title: word(m[2]), prompt: word(m[3]) }) },
+      { pattern: /(?:^|\n)[ \t]*operator schedule ([^|\n]+)\|([^|\n]+)\|([^\n]+)/i, tool: 'schedule_prompt', input: (m) => ({ name: word(m[1]), cron: word(m[2]), prompt: word(m[3]) }) },
+      { pattern: /(?:^|\n)[ \t]*operator rename ([^\n]+)/i, tool: 'rename_operator', input: (m) => ({ name: word(m[1]) }) }
+    ]
+    for (const call of operatorCalls) {
+      const match = call.pattern.exec(text)
+      if (!match) continue
+      const handler = reachHandlersOf(options.mcpServers?.[OPERATOR_SERVER])?.[call.tool]
+      if (!handler) {
+        yield* streamed('No operator tools in this session (fake).', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const input = call.input(match)
+      const toolUseId = `toolu_fake_${nextId()}`
+      yield assistantToolUse(sessionId, toolUseId, `mcp__${OPERATOR_SERVER}__${call.tool}`, input, model)
+      const out = await handler(input, signal)
       yield toolResult(sessionId, toolUseId, out.text, out.isError)
       if (signal.aborted) return yield* interrupted()
       yield* streamed(out.text, signal)

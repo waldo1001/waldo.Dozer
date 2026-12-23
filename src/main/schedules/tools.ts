@@ -118,6 +118,8 @@ export interface UpdateRule {
   toolName: string
   allowed(s: ScheduleRecord, reader: SessionSummary): boolean
   notAllowed: string
+  /** Slice 212 (B5.4, P8): when the only change is `paused` from false to true, no card is asked (pausing narrows reach). */
+  pauseWithoutCard?: boolean
 }
 
 /**
@@ -158,10 +160,13 @@ export async function updateSchedule(deps: UpdateScheduleDeps, readerId: string,
   if (pausedWanted !== stored.paused) changes.push(pausedWanted ? 'paused' : 'resumed')
   if (changes.length === 0) return refuse('Nothing to change.')
 
-  const cardInput: Record<string, unknown> = { id }
-  for (const key of given) cardInput[key] = input[key]
-  const answer = await deps.ask(readerId, rule.toolName, cardInput, { signal, decisionReason: `Changes the schedule "${stored.name}": ${changes.join('; ')}` })
-  if (answer.behavior !== 'allow') return refuse(`The user did not allow this change.${noteOf(answer.message)}`)
+  const onlyPausing = rule.pauseWithoutCard === true && changes.length === 1 && pausedWanted && !stored.paused
+  if (!onlyPausing) {
+    const cardInput: Record<string, unknown> = { id }
+    for (const key of given) cardInput[key] = input[key]
+    const answer = await deps.ask(readerId, rule.toolName, cardInput, { signal, decisionReason: `Changes the schedule "${stored.name}": ${changes.join('; ')}` })
+    if (answer.behavior !== 'allow') return refuse(`The user did not allow this change.${noteOf(answer.message)}`)
+  }
 
   const fresh = store.get(id)
   if (!mine(fresh)) return refuse(rule.notAllowed) // deleted while the card waited

@@ -161,6 +161,8 @@ export function codexAnsweredLabel(answer: PermissionAnswer, request?: Pick<Perm
       return 'Always allowed' // slice 111 (B9): never sent to a Codex or Copilot session
     case 'allow_everything':
       return 'Allowed everything for this session' // slice 201: only for the typecheck; never sent to a Codex or Copilot session
+    case 'allow_space':
+      return 'Allowed once' // slice 212: only for the typecheck; never sent to a Codex or Copilot session
     case 'deny':
       return 'Denied'
     case 'stop':

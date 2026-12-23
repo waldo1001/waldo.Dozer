@@ -23,6 +23,8 @@ function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest
       return 'Allowed for this session'
     case 'allow_always':
       return `Always allowed on ${request.alwaysOn || 'this account'}` // slice 111 (B6)
+    case 'allow_space':
+      return 'Allowed for this space' // slice 212 (B4.1); 212b adds the button
     case 'allow_everything':
       return 'Allowed everything for this session' // slice 201
     case 'deny':

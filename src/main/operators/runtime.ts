@@ -8,6 +8,7 @@ import { sessionManager } from '../sessions/singleton'
 import { makeHome } from './home'
 import { operatorStore } from './instance'
 import { emitMemoryChanged } from './memory/instance'
+import { pauseSchedulesOf, spacesOfUser } from './reach/instance'
 import { createOperatorService } from './service'
 
 let instance: DozerApi['operators'] | undefined
@@ -23,7 +24,9 @@ export function operatorService(): DozerApi['operators'] {
     dozerHome: () => dozerHome(),
     makeHome: (id) => makeHome(id),
     emit: (operators) => emitEvent(() => BrowserWindow.getAllWindows(), 'operators:changed', operators),
-    emitMemory: (id) => emitMemoryChanged(id)
+    emitMemory: (id) => emitMemoryChanged(id),
+    spaces: () => spacesOfUser(),
+    pauseSchedules: (id) => pauseSchedulesOf(id)
   })
   return instance
 }
