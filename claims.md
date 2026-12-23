@@ -8,6 +8,5 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 151c | blocked (M1: Gunter has not got a successful live run yet, so G1 and G2 are not in SDK-FACTS; Gunter sets this row to todo when they hold) |
 | 154c | blocked (Gunter's, on Windows: he unblocks and claims it from his PC (spec routing note)) |
 | 158b | blocked (Mac half waits for probe M1 (waldo, Mac); Windows half landed in #121 (decision 2179)) |
-| 225 | blocked (spec: no usage meter on a Local account (step meter); plain echo shows no approval card (step turn); waldo decides) |
 | 226 | blocked (review BLOCK: rolldown/utils imported but not declared in package.json (pinning); FIX: check-push must refuse an upstream that is not origin/agents/claude-*; add a non-ASCII comment test) |
 | 232a | in progress (since 2026-12-23, waldo@waldos-Mac-3, branch feat/loop-232a) |
