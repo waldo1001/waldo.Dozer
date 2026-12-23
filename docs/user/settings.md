@@ -17,6 +17,8 @@ The cards, from the top:
 - **Keep Mac awake** (**Keep PC awake** on Windows): **Keep this Mac awake while sessions work**, on by default. It keeps the computer from sleeping while a session or subagent works, and it may sleep again 30 seconds after everything is done or waiting for you. The screen still turns off, and closing the lid can still put it to sleep.
 - **Message suggestions**: **Suggest my next message**, on by default. After Claude answers, a likely next message shows in grey in the box; `Tab` puts it in. It uses a little of your plan, applies to Claude sessions only and is never saved.
 - **Dozer Assistant**: the **Account** the Assistant runs on, with the first choice **Not set**. A change applies to the next Assistant chat. See the page on the Dozer Assistant.
+- **Operators**: two limits that hold for every operator: **Open sessions an operator may have started** (1 to 20, default 5) and **Schedules per operator** (1 to 50, default 20). Each saves when you leave the box. Lowering one stops nothing that already runs. See the page on operators.
+- **Removed operators** (only when you removed one): each with **Restore**.
 - **Remote access** (Mac only) and **Remote hosts**: see the page on remote hosts.
 - **Updates**: the version, **Check for updates automatically**, **Check now** and the state line. See the page on updates.
 - **Chat fixture**: a button **Open** that shows the chat on a canned conversation, to look at it without a session.

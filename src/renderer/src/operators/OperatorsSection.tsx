@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { SessionSummary } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
+import { useSchedules } from '../schedules/useSchedules'
 import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { useRemote } from '../remote/useRemote'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
@@ -12,6 +13,7 @@ import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { chatRowTitle } from '../chats/model'
 import { NewOperatorDialog } from './NewOperatorDialog'
 import { OPERATOR_DONE_LIMIT, dozerChats, foldedKey, operatorEntries, parseFolded, serializeFolded, type OperatorEntry } from './model'
+import { withReachAttention } from './reach/model'
 import { useOperators } from './useOperators'
 import './operators.css'
 
@@ -238,7 +240,9 @@ export function OperatorsSection(): React.JSX.Element | null {
   const { status: remote } = useRemote()
   const { operators } = useOperators()
   const rowMenu = useSessionRowMenu()
-  const entries = useMemo(() => operatorEntries(operators, summaries, profiles, accounts, authByAccount), [operators, summaries, profiles, accounts, authByAccount])
+  const { schedules } = useSchedules()
+  // Slice 212b (B10): what waits in an operator's spaces counts in its badge too.
+  const entries = useMemo(() => withReachAttention(operatorEntries(operators, summaries, profiles, accounts, authByAccount), operators, schedules, summaries), [operators, summaries, profiles, accounts, authByAccount, schedules])
   const dozer = useMemo(() => dozerChats(summaries, chatFolder), [summaries, chatFolder])
   const route = state.route
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId

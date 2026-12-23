@@ -7,15 +7,18 @@ import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
 import { changesOf, draftOf, openConversationCount, openConversationsText, operatorProfiles, problemWithIcon, problemWithInstructions, problemWithName, type OperatorDraft } from './model'
 import { MemoryTab } from './memory/MemoryTab'
+import { OperatorSchedulesTab } from './reach/OperatorSchedulesTab'
+import { SpacesList } from './reach/SpacesList'
 import { keepsMemory } from './memory/model'
 import { useOperators } from './useOperators'
 import './operators.css'
 
 /** Slice 211b (B7.1): the two tabs of the screen. */
-export type OperatorScreenTab = 'settings' | 'memory'
+export type OperatorScreenTab = 'settings' | 'memory' | 'schedules'
 const TABS: { id: OperatorScreenTab; label: string }[] = [
   { id: 'settings', label: 'Settings' },
-  { id: 'memory', label: 'Memory' }
+  { id: 'memory', label: 'Memory' },
+  { id: 'schedules', label: 'Schedules' }
 ]
 
 export interface OperatorScreenViewProps {
@@ -38,6 +41,10 @@ export interface OperatorScreenViewProps {
   onTab?(tab: OperatorScreenTab): void
   /** Slice 211b (B7.2): the switch `Keep memory` acts at once; it is not part of the draft. */
   onKeepMemory?(on: boolean): void
+  /** Slice 212b (B8.1): the block `Spaces` under Instructions; the container passes `SpacesList`. */
+  spaces?: React.ReactNode
+  /** Slice 212b (B8.2): the body of the tab `Schedules`; the container passes `OperatorSchedulesTab`. */
+  schedules?: React.ReactNode
   onChange(patch: Partial<OperatorDraft>): void
   onSave(): void
   onNewConversation(): void
@@ -47,7 +54,7 @@ export interface OperatorScreenViewProps {
 }
 
 /** Slice 210b (B7): the operator's screen as a view of its props. An unknown or removed operator reads `This operator was removed.` (B7.5). */
-export function OperatorScreenView({ operator, draft, options, profileMissing, openCount, dirty, busy, error, confirming, startDisabledReason = null, tab = 'settings', onTab, onKeepMemory, onChange, onSave, onNewConversation, onAskRemove, onConfirmRemove, onCancelRemove }: OperatorScreenViewProps): React.JSX.Element {
+export function OperatorScreenView({ operator, draft, options, profileMissing, openCount, dirty, busy, error, confirming, startDisabledReason = null, tab = 'settings', onTab, onKeepMemory, spaces, schedules, onChange, onSave, onNewConversation, onAskRemove, onConfirmRemove, onCancelRemove }: OperatorScreenViewProps): React.JSX.Element {
   if (operator === undefined || operator.removedAt !== null || draft === null) {
     return (
       <div className="screen op-screen">
@@ -79,6 +86,17 @@ export function OperatorScreenView({ operator, draft, options, profileMissing, o
         {tabs}
         <section className="card" aria-label="Memory">
           <MemoryTab operator={operator} />
+        </section>
+      </div>
+    )
+  }
+  if (tab === 'schedules') {
+    return (
+      <div className="screen op-screen">
+        {head}
+        {tabs}
+        <section className="card" aria-label="Schedules">
+          {schedules}
         </section>
       </div>
     )
@@ -125,6 +143,7 @@ export function OperatorScreenView({ operator, draft, options, profileMissing, o
             <textarea rows={8} value={draft.instructions} onChange={(e) => onChange({ instructions: e.target.value })} />
             <span className="hint">New conversations use these instructions. A conversation that is already open keeps the ones it started with.</span>
           </label>
+          {spaces}
           <label className="field op-switch">
             <input type="checkbox" checked={draft.showFiles} onChange={(e) => onChange({ showFiles: e.target.checked })} />
             <span>Show Files and Terminal</span>
@@ -141,7 +160,7 @@ export function OperatorScreenView({ operator, draft, options, profileMissing, o
           {error !== null ? <p className="form-error">{error}</p> : null}
           {confirming ? (
             <div className="sch-confirm">
-              <span>{`Remove ${operator.name}? Its conversations and files are kept; you can bring it back in Settings.`}</span>
+              <span>{`Remove ${operator.name}? Its conversations and files are kept and its schedules are paused; you can bring it back in Settings.`}</span>
               <button type="button" className="button destructive" disabled={busy} onClick={onConfirmRemove}>
                 Remove
               </button>
@@ -208,6 +227,8 @@ export function OperatorScreen({ operatorId }: { operatorId: string }): React.JS
       startDisabledReason={startDisabledReason}
       tab={tab}
       onTab={setTab}
+      spaces={operator === undefined ? undefined : <SpacesList operator={operator} />}
+      schedules={operator === undefined ? undefined : <OperatorSchedulesTab operator={operator} />}
       onKeepMemory={(on) => {
         if (operator === undefined) return
         setBusy(true)

@@ -16,6 +16,7 @@ function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest
   // Slice 100 (B7): a start that skipped the card says why before the answer decides anything.
   if (request.autoAllowed === 'account') return 'Allowed by the account setting'
   if (request.autoAllowed === 'session') return 'Allowed for this session'
+  if (request.autoAllowed === 'space') return 'Allowed for this space' // slice 212b: a start in a space that is always allowed
   switch (answer.kind) {
     case 'allow_once':
       return 'Allowed once'
@@ -24,7 +25,7 @@ function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest
     case 'allow_always':
       return `Always allowed on ${request.alwaysOn || 'this account'}` // slice 111 (B6)
     case 'allow_space':
-      return 'Allowed for this space' // slice 212 (B4.1); 212b adds the button
+      return 'Allowed for this space' // slice 212 (B4.1)
     case 'allow_everything':
       return 'Allowed everything for this session' // slice 201
     case 'deny':
@@ -87,6 +88,11 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
         {request.offersSession === true && (
           <button type="button" className="btn" disabled={offline !== null} onClick={() => onAnswer(request.id, { kind: 'allow_session' })}>
             Allow for this session
+          </button>
+        )}
+        {typeof request.alwaysSpace === 'string' && request.alwaysSpace !== '' && (
+          <button type="button" className="btn" disabled={offline !== null} title={`Sessions this operator starts in ${request.alwaysSpace} will not ask again`} onClick={() => onAnswer(request.id, { kind: 'allow_space' })}>
+            Always allow for this space
           </button>
         )}
         {typeof request.alwaysOn === 'string' && request.alwaysOn !== '' && (

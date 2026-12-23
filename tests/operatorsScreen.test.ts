@@ -84,7 +84,7 @@ describe('OperatorScreenView (B7)', () => {
 
   it('asking to remove shows the confirmation with Remove and Cancel', () => {
     const out = render(op(), { confirming: true })
-    expect(out).toContain('Remove Tank? Its conversations and files are kept; you can bring it back in Settings.')
+    expect(out).toContain('Remove Tank? Its conversations and files are kept and its schedules are paused; you can bring it back in Settings.')
     expect(out).toContain('Cancel')
   })
 
@@ -138,5 +138,29 @@ describe('OperatorScreenView (B7)', () => {
     const out = render(op(), { tab: 'memory' })
     expect(out).not.toContain('>Instructions<')
     expect(out).toContain('Loading')
+  })
+
+  // Slice 212b (B8): the Spaces block under Instructions and the third tab.
+  it('shows the tabs Settings, Memory and Schedules in that order (212b B8.2)', () => {
+    const out = render(op())
+    expect(out.indexOf('>Settings<')).toBeLessThan(out.indexOf('>Memory<'))
+    expect(out.indexOf('>Memory<')).toBeLessThan(out.indexOf('>Schedules<'))
+  })
+
+  it('the spaces slot shows on the Settings tab after Instructions, and not on the others (212b B8.1)', () => {
+    const spaces = createElement('div', { className: 'spaces-slot' }, 'SPACES-BLOCK')
+    const out = render(op(), { spaces })
+    expect(out).toContain('SPACES-BLOCK')
+    expect(out.indexOf('>Instructions<')).toBeLessThan(out.indexOf('SPACES-BLOCK'))
+    expect(render(op(), { spaces, tab: 'memory' })).not.toContain('SPACES-BLOCK')
+    expect(render(op())).not.toContain('SPACES-BLOCK')
+  })
+
+  it('the Schedules tab shows the schedules slot and none of the settings (212b B8.2)', () => {
+    const schedules = createElement('div', null, 'SCHEDULES-BODY')
+    const out = render(op(), { tab: 'schedules', schedules })
+    expect(out).toContain('SCHEDULES-BODY')
+    expect(out).not.toContain('>Instructions<')
+    expect(out).toMatch(/id="op-tab-schedules"[^>]*aria-selected="true"|aria-selected="true"[^>]*id="op-tab-schedules"/)
   })
 })

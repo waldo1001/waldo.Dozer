@@ -1,10 +1,12 @@
 import { useCallback, useState } from 'react'
-import type { ScheduleView, SessionSummary } from '../../../shared/contracts'
+import type { Operator, ScheduleView, SessionSummary } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
 import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
 import { friendlyError } from '../shell/errors'
+import { useOperators } from '../operators/useOperators'
+import { byLine, operatorScheduleEntries, placeLine } from '../operators/reach/model'
 import { scheduledOf, scheduleRoute, type ScheduledEntry } from './model'
 import { lastRunLine, newScheduleState, spaceEntries, timingLine } from './panelModel'
 import { useSchedules } from './useSchedules'
@@ -23,9 +25,15 @@ export interface SchedulesTabViewProps {
   onSelectRun(sessionId: string): void
   onTogglePause(schedule: ScheduleView): void
   onRunNow(id: string): void
+  /** Slice 212b (B9.2): a line directly under the name line (`In its own folder`, `By Tank`); nothing when it returns null. */
+  sub?: (schedule: ScheduleView) => string | null
+  /** Slice 212b (B9.2): the two lines shown instead of the space's when there is no schedule. */
+  emptyTexts?: readonly [string, string]
 }
 
-export function SchedulesTabView({ entries, summaries, newSchedule, busy, notes, onNewSchedule, onOpenSchedule, onSelectRun, onTogglePause, onRunNow }: SchedulesTabViewProps): React.JSX.Element {
+export const SPACE_EMPTY_TEXTS: readonly [string, string] = ['No schedules in this space yet.', 'A schedule runs a prompt here at set times, each time as a new session.']
+
+export function SchedulesTabView({ entries, summaries, newSchedule, busy, notes, onNewSchedule, onOpenSchedule, onSelectRun, onTogglePause, onRunNow, sub, emptyTexts = SPACE_EMPTY_TEXTS }: SchedulesTabViewProps): React.JSX.Element {
   return (
     <div className="schp">
       <div className="schp-top">
@@ -36,13 +44,14 @@ export function SchedulesTabView({ entries, summaries, newSchedule, busy, notes,
       </div>
       {entries.length === 0 && (
         <>
-          <p className="schp-empty">No schedules in this space yet.</p>
-          <p className="schp-empty">A schedule runs a prompt here at set times, each time as a new session.</p>
+          <p className="schp-empty">{emptyTexts[0]}</p>
+          <p className="schp-empty">{emptyTexts[1]}</p>
         </>
       )}
       {entries.map(({ schedule, label, openRuns }) => {
         const isBusy = busy.has(schedule.id)
         const note = notes.get(schedule.id)
+        const subLine = sub?.(schedule) ?? null
         return (
           <div key={schedule.id} className="schp-block">
             <div className="sch-row">
@@ -51,6 +60,7 @@ export function SchedulesTabView({ entries, summaries, newSchedule, busy, notes,
               </button>
               {schedule.paused && <span className="sch-pill">Paused</span>}
             </div>
+            {subLine !== null && <div className="schp-line">{subLine}</div>}
             <div className="schp-line">{timingLine(schedule)}</div>
             <div className="schp-line">{lastRunLine(schedule.lastRun, summaries)}</div>
             {schedule.attention !== null && schedule.attention !== '' && (
@@ -82,13 +92,10 @@ export function SchedulesTabView({ entries, summaries, newSchedule, busy, notes,
   )
 }
 
-export function SchedulesTab({ projectPath, codex, copilot, scheduledRun, onNewSchedule }: { projectPath: string; codex: boolean; copilot: boolean; scheduledRun: boolean; onNewSchedule(): void }): React.JSX.Element {
-  const { schedules } = useSchedules()
-  const { summaries, selectSession } = useOverview()
-  const { select } = useShell()
+/** The pause and run-now calls of a Schedules tab with their busy marks and notes; shared by the tab of a session and the tab of an operator's screen. */
+export function useScheduleActions(): { busy: ReadonlySet<string>; notes: ReadonlyMap<string, string>; togglePause(schedule: ScheduleView): void; runNow(id: string): void } {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const [notes, setNotes] = useState<ReadonlyMap<string, string>>(new Map())
-  const entries = spaceEntries(scheduledOf(schedules, summaries), projectPath)
 
   const mark = useCallback((id: string, on: boolean): void => {
     setBusy((before) => {
@@ -121,6 +128,18 @@ export function SchedulesTab({ projectPath, codex, copilot, scheduledRun, onNewS
       (error: unknown) => note(id, friendlyError(error))
     ).finally(() => mark(id, false))
   }
+  return { busy, notes, togglePause, runNow }
+}
+
+/** `operator` (slice 212b, B9.3): set in a conversation of an operator, whose tab shows the operator's schedules, each with where it runs. */
+export function SchedulesTab({ projectPath, codex, copilot, scheduledRun, onNewSchedule, operator }: { projectPath: string; codex: boolean; copilot: boolean; scheduledRun: boolean; onNewSchedule(): void; operator?: Operator }): React.JSX.Element {
+  const { schedules } = useSchedules()
+  const { summaries, selectSession } = useOverview()
+  const { select } = useShell()
+  const { operators } = useOperators()
+  const { busy, notes, togglePause, runNow } = useScheduleActions()
+  const all = scheduledOf(schedules, summaries)
+  const entries = operator !== undefined ? operatorScheduleEntries(all, operator, operators) : spaceEntries(all, projectPath)
 
   return (
     <SchedulesTabView
@@ -134,6 +153,7 @@ export function SchedulesTab({ projectPath, codex, copilot, scheduledRun, onNewS
       onSelectRun={selectSession}
       onTogglePause={togglePause}
       onRunNow={runNow}
+      sub={operator !== undefined ? (schedule) => placeLine(schedule, operator) : (schedule) => byLine(schedule, operators)}
     />
   )
 }
