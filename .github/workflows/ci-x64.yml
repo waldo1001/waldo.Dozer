@@ -1,12 +1,14 @@
 name: CI x64
 
-# Decision 83: typecheck, test, build, then package an ad-hoc bundle, check it and launch it once on the fake SDK.
+# Decision 83: typecheck, build, then package an ad-hoc bundle, check it and launch it once on the fake SDK.
 # Decision 494: no artifact upload (nothing consumed it; ~285 MB per push filled the account's Actions storage).
 # Nothing here signs with a real identity; the only secret is the read-only runner-status token of `pick`, and the real job gets none.
 # The smoke launches the test copy on a scratch DOZER_HOME and stops only its own pid.
 # Slice 53c: `own` is Gunter's Intel Mac (self-hosted runner gunter-mac-intel, label claunes-x64; docs/ci-runner.md).
 # OPTIONAL: its own workflow, so it never holds up a PR or the arm64 CI.
 # Never add "CI x64 / build" to the required checks.
+# Decision 2484: no `npm test` here. The suite is arch-neutral and runs in `CI` (gating) and `CI Windows`; on the hosted Intel runner it took
+# ~11 of ~16 minutes and failed on timeouts. This leg proves what only Intel can: npm ci, the x64 package and its arch, the bundled binaries, the smoke.
 
 # Slice 191 (decision 2183): a first job `pick` chooses the runner. Decision 2247: this workflow runs on GitHub's hosted runner unless a
 # manual start asks for `own` or `auto` (docs/ci-runner.md); only `CI` (Apple Silicon) runs on our own machine. A pull request can edit
@@ -87,3 +89,4 @@ jobs:
       - uses: ./.github/actions/ci-checks
         with:
           arch: x64
+          skip-tests: 'true'
