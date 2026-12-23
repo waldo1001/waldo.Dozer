@@ -38,7 +38,8 @@ All must hold for `VERIFIED`; one missing gives `PARTIAL` (FIX), one wrong gives
    `windows on main: <file> > <name>; ...` of `analysis.md` and `verification.md`, with no key and no stub; the report shows it as
    `Also failing on main (Windows): <file> > <name>; ...`. A failure that is not in `failures`, or whose file the diff touches, counts against the PR. For each `CI x64` flake key write
    `.dozer-watch/items/<key>/stub.md` when that folder has none yet (decision 2111): first line `# Slice NN: Flaky test <file> > <name>`
-   (at most 80 characters after `NN: `, shortened when needed), no frontmatter, then the run links, the failing lines, and
+   (at most 80 characters after `NN: `, shortened when needed), as its second line `Test file: <file>` (the full path, for example `Test file: tests/githubWatchFix.test.ts`;
+   `stub open` reads it, decision 2331), no frontmatter, then the run links, the failing lines, and
    "fails on main in <k> of the last 20 finished runs". The run opens it (SKILL.md, Turn 1 step 4). Rerun CI only through `ci rerun` (below).
 2. The tests cover the change, by reading the diff: a test asserts the fixed or new behaviour and would fail without the change
    to the source. No such test: `PARTIAL`.

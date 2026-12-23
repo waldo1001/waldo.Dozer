@@ -8,6 +8,7 @@ import {
   autoMergeReady,
   ciMacSucceeded,
   isTrusted,
+  mergeMethod,
   needsList,
   parseState,
   rerunRefusal,
@@ -241,7 +242,7 @@ const routes = (fx: Fx, list: Route[]) => writeFileSync(join(fx.fake, 'routes.js
 function cli(fx: Fx, args: string[]) {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, ...GIT_ENV, ELECTRON_RUN_AS_NODE: '1', DOZER_WATCH_ROOT: fx.root, DOZER_WATCH_GH: join(fx.fake, 'gh.mjs'), DOZER_WATCH_SCRATCH: join(fx.top, 'scratch'), FAKE: fx.fake }
+    env: { ...process.env, ...GIT_ENV, ELECTRON_RUN_AS_NODE: '1', DOZER_WATCH_ROOT: fx.root, DOZER_WATCH_GH: join(fx.fake, 'gh.mjs'), DOZER_WATCH_SCRATCH: join(fx.top, 'scratch'), DOZER_WATCH_RETRY_MS: '10', FAKE: fx.fake }
   })
   return { code: r.status, out: r.stdout, err: r.stderr }
 }
@@ -413,6 +414,8 @@ describe.skipIf(process.platform === 'win32')('merge auto (rule 3)', () => {
       { match: 'api repos/{owner}/{repo}/collaborators/PunkyGP/permission', out: 'write\n' },
       { match: 'api repos/{owner}/{repo}/pulls/1/reviews --paginate', out: JSON.stringify(reviewed) },
       { match: 'api repos/{owner}/{repo}/pulls/2/reviews --paginate', out: JSON.stringify(reviewed) },
+      { match: 'api repos/{owner}/{repo}/pulls/1 --jq .rebaseable', out: 'true\n' },
+      { match: 'api repos/{owner}/{repo}/pulls/2 --jq .rebaseable', out: 'true\n' },
       { match: `pr merge 1 --auto --rebase --match-head-commit ${HEAD}`, code: 1, err: 'merge refused' },
       { match: `pr merge 2 --auto --rebase --match-head-commit ${HEAD}`, out: '' }
     ])
@@ -449,17 +452,85 @@ describe.skipIf(process.platform === 'win32')('merge auto (rule 3)', () => {
   })
 })
 
+describe('mergeMethod (slice 208a, P2)', () => {
+  it('gives rebase for true, squash for false and null for everything else', () => {
+    expect(mergeMethod(true)).toBe('rebase')
+    expect(mergeMethod(false)).toBe('squash')
+    for (const v of [null, undefined, 'x', 'true', 0, 1]) expect(mergeMethod(v), String(v)).toBeNull()
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('merge method (slice 208a, P2)', () => {
+  const ci = [{ __typename: 'CheckRun', name: 'ci-mac', status: 'COMPLETED', conclusion: 'SUCCESS' }]
+  const row = { number: 5, author: { login: 'PunkyGP' }, baseRefName: 'main', isDraft: false, isCrossRepository: false, reviewDecision: 'APPROVED', autoMergeRequest: null, headRefOid: HEAD, statusCheckRollup: ci }
+  const reviewed = [{ user: { login: 'waldo1001' }, state: 'APPROVED', commit_id: HEAD, submitted_at: '2026-12-21T10:00:00Z' }]
+  const REBASEABLE = 'api repos/{owner}/{repo}/pulls/5 --jq .rebaseable'
+  const auto = (fx: Fx, rebaseable: string) =>
+    routes(fx, [
+      { match: 'api user --jq .login', out: 'waldo1001\n' },
+      { match: 'pr list --state open', out: JSON.stringify([row]) },
+      { match: 'api repos/{owner}/{repo}/collaborators/PunkyGP/permission', out: 'write\n' },
+      { match: 'api repos/{owner}/{repo}/pulls/5/reviews --paginate', out: JSON.stringify(reviewed) },
+      { match: REBASEABLE, out: rebaseable },
+      { match: 'pr merge 5 --auto', out: '' }
+    ])
+  const view = JSON.stringify({ state: 'OPEN', baseRefName: 'main', headRefOid: HEAD, statusCheckRollup: [{ name: 'ci-mac', status: 'COMPLETED', conclusion: 'SUCCESS' }] })
+  const check = (fx: Fx, rebaseable: string) => {
+    routes(fx, [{ match: 'pr view 5', out: view }, { match: REBASEABLE, out: rebaseable }])
+    expect(cli(fx, ['ledger', 'set', 'pr-5', '--verdict', 'LAND', '--judged-head', HEAD]).code).toBe(0)
+    return cli(fx, ['merge', 'check', 'pr-5'])
+  }
+
+  it('merge check prints squash for rebaseable false and rebase for true', () => {
+    const fx = fixture()
+    const squash = check(fx, 'false\n')
+    expect(squash.code, squash.err).toBe(0)
+    expect(JSON.parse(squash.out)).toEqual({ head: HEAD, method: 'squash' })
+    const rebase = check(fx, 'true\n')
+    expect(rebase.code, rebase.err).toBe(0)
+    expect(JSON.parse(rebase.out)).toEqual({ head: HEAD, method: 'rebase' })
+  })
+
+  it('merge check exits 13 when GitHub has not computed rebaseable after one more read', () => {
+    const fx = fixture()
+    const r = check(fx, 'null\n')
+    expect(r.code).toBe(13)
+    expect(r.err).toContain('GitHub has not computed whether pr-5 can be rebased; try again')
+    expect(calls(fx).filter((c) => c === REBASEABLE)).toHaveLength(2)
+  })
+
+  it('merge auto uses --squash for rebaseable false', () => {
+    const fx = fixture()
+    auto(fx, 'false\n')
+    const r = cli(fx, ['merge', 'auto'])
+    expect(r.code, r.err).toBe(0)
+    expect(JSON.parse(r.out)).toEqual({ enabled: [5], failed: [] })
+    expect(calls(fx)).toContain(`pr merge 5 --auto --squash --match-head-commit ${HEAD}`)
+  })
+
+  it('merge auto skips a PR whose rebaseable is unknown after one more read, with no merge call', () => {
+    const fx = fixture()
+    auto(fx, 'null\n')
+    const r = cli(fx, ['merge', 'auto'])
+    expect(r.code, r.err).toBe(0)
+    expect(JSON.parse(r.out)).toEqual({ enabled: [], failed: [{ pr: 5, why: 'rebaseable unknown' }] })
+    expect(calls(fx).filter((c) => c.startsWith('pr merge'))).toEqual([])
+    expect(calls(fx).filter((c) => c === REBASEABLE)).toHaveLength(2)
+  })
+})
+
 describe.skipIf(process.platform === 'win32')('merge check (rule 6)', () => {
+  const REBASE5 = { match: 'api repos/{owner}/{repo}/pulls/5 --jq .rebaseable', out: 'true\n' }
   const view = (over: Record<string, unknown> = {}) =>
     JSON.stringify({ state: 'OPEN', baseRefName: 'main', headRefOid: HEAD, statusCheckRollup: [{ name: 'ci-mac', status: 'COMPLETED', conclusion: 'SUCCESS' }], ...over })
 
   it('prints the head when the verdict was judged on it and ci-mac is green, else exits 13 with the reason', () => {
     const fx = fixture()
-    routes(fx, [{ match: 'pr view 5', out: view() }])
+    routes(fx, [REBASE5, { match: 'pr view 5', out: view() }])
     expect(cli(fx, ['ledger', 'set', 'pr-5', '--verdict', 'LAND', '--judged-head', HEAD]).code).toBe(0)
     const ok = cli(fx, ['merge', 'check', 'pr-5'])
     expect(ok.code, ok.err).toBe(0)
-    expect(JSON.parse(ok.out)).toEqual({ head: HEAD })
+    expect(JSON.parse(ok.out)).toEqual({ head: HEAD, method: 'rebase' })
 
     expect(cli(fx, ['ledger', 'set', 'pr-5', '--judged-head', OTHER]).code).toBe(0)
     const stale = cli(fx, ['merge', 'check', 'pr-5'])
@@ -474,24 +545,24 @@ describe.skipIf(process.platform === 'win32')('merge check (rule 6)', () => {
     expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(13)
     expect(cli(fx, ['ledger', 'set', 'pr-5', '--verdict', 'READY']).code).toBe(0)
 
-    routes(fx, [{ match: 'pr view 5', out: view({ statusCheckRollup: [{ name: 'ci-mac', status: 'IN_PROGRESS' }] }) }])
+    routes(fx, [REBASE5, { match: 'pr view 5', out: view({ statusCheckRollup: [{ name: 'ci-mac', status: 'IN_PROGRESS' }] }) }])
     const pending = cli(fx, ['merge', 'check', 'pr-5'])
     expect(pending.code).toBe(13)
     expect(pending.err).toContain('ci-mac')
     // a mixed result is not a success (fix 2)
     const mixed = (...conclusions: (string | null)[]) =>
       view({ statusCheckRollup: conclusions.map((c) => (c === null ? { name: 'ci-mac', status: 'IN_PROGRESS' } : { name: 'ci-mac', status: 'COMPLETED', conclusion: c })) })
-    routes(fx, [{ match: 'pr view 5', out: mixed('FAILURE', 'SUCCESS') }])
+    routes(fx, [REBASE5, { match: 'pr view 5', out: mixed('FAILURE', 'SUCCESS') }])
     expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(13)
-    routes(fx, [{ match: 'pr view 5', out: mixed(null, 'SUCCESS') }])
+    routes(fx, [REBASE5, { match: 'pr view 5', out: mixed(null, 'SUCCESS') }])
     expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(13)
-    routes(fx, [{ match: 'pr view 5', out: mixed('SUCCESS', 'SUCCESS') }])
+    routes(fx, [REBASE5, { match: 'pr view 5', out: mixed('SUCCESS', 'SUCCESS') }])
     expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(0)
-    routes(fx, [{ match: 'pr view 5', out: view({ statusCheckRollup: [] }) }])
+    routes(fx, [REBASE5, { match: 'pr view 5', out: view({ statusCheckRollup: [] }) }])
     expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(13)
-    routes(fx, [{ match: 'pr view 5', out: view({ baseRefName: 'spec-1' }) }])
+    routes(fx, [REBASE5, { match: 'pr view 5', out: view({ baseRefName: 'spec-1' }) }])
     expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(13)
-    routes(fx, [{ match: 'pr view 5', out: view({ state: 'MERGED' }) }])
+    routes(fx, [REBASE5, { match: 'pr view 5', out: view({ state: 'MERGED' }) }])
     expect(cli(fx, ['merge', 'check', 'pr-5']).code).toBe(13)
     expect(writes(fx)).toEqual([])
   })

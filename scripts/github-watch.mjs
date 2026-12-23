@@ -45,6 +45,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { comparePartIds, effectiveRow, globsOverlap, loadRepo } from './lib/sliceQueue.mjs'
 import {
   FOLLOW_UP_END,
   HELPER_PATH,
@@ -76,6 +77,7 @@ import {
   isTrusted,
   isWorktreeCopy,
   markStuck,
+  mergeMethod,
   needsList,
   nextAttempt,
   orderItems,
@@ -655,6 +657,27 @@ function readStub(item) {
 
 const GITHUB_URL_START = 'https://github.com/'
 
+/** Slice 208a (P12): the first part (by comparePartIds) of docs/slices on origin/main whose owns match the file and whose effective row is not done; null when none does. */
+function coveringPart(file) {
+  git(['fetch', '--quiet', 'origin', 'main'])
+  const tmp = mkdtempSync(join(tmpdir(), 'dozer-watch-slices-'))
+  try {
+    const tar = spawnSync('git', [...SAFE_GIT, 'archive', 'origin/main', 'docs/slices'], { cwd: ROOT, env: { ...process.env, ...OWN_CONFIG_ONLY }, maxBuffer: 64 * 1024 * 1024 })
+    if (tar.status !== 0) fail(`git archive origin/main docs/slices failed: ${String(tar.stderr).trim()}`)
+    const un = spawnSync('tar', ['-x', '-C', tmp], { input: tar.stdout })
+    if (un.status !== 0) fail(`could not extract docs/slices: ${String(un.stderr).trim()}`)
+    const repo = loadRepo(join(tmp, 'docs/slices'))
+    const parts = repo.specs.flatMap((spec) => spec.parts.filter((id) => (spec.owns[id] ?? []).some((glob) => globsOverlap(glob, file))))
+    for (const id of parts.sort(comparePartIds)) {
+      const row = effectiveRow(repo, id)
+      if (row && row.state !== 'done') return { id, state: row.state }
+    }
+    return null
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
 /** Opens one slice stub (Behaviour 4 of slice 187): number from `reserve`, branch `docs/slice-stub-<item>`, one PR. */
 function stubOpen(args) {
   const item = args[0] ?? fail('stub open needs an item name')
@@ -670,10 +693,20 @@ function stubOpen(args) {
     process.stdout.write(JSON.stringify({ slice: known, already: true }) + '\n')
     return
   }
+  // 1b. Slice 208a (P12): a flake stub names its test file; a part of origin/main that is not done and owns that file means no stub.
+  const text = readStub(item)
+  if (kind === 'flake') {
+    const file = /^Test file: (tests\/[^\s]+\.test\.tsx?)$/m.exec(text)?.[1]
+    if (!file) fail('a flake stub needs a line "Test file: tests/<file>"')
+    const covered = coveringPart(file)
+    if (covered) {
+      process.stdout.write(JSON.stringify({ covered: covered.id, state: covered.state }) + '\n')
+      fail(`${file} is owned by slice ${covered.id} (${covered.state}): no stub`, 14)
+    }
+  }
   // 2. The cap of the run.
   if (stubsLeft(state, doneAt) === 0) fail('cap of 3 stubs for this run reached', 6)
-  // 3. The stub text.
-  const text = readStub(item)
+  // 3. The stub text (read above).
   let title
   try {
     ;({ title } = parseStub(text))
@@ -838,6 +871,18 @@ function ciRerun(args) {
   process.stdout.write(JSON.stringify({ rerun: newest.databaseId }) + '\n')
 }
 
+/** Slice 208a (P2): `rebaseable` of a PR, read from the REST API (`gh pr view --json` has no such field); null while GitHub computes it: one more read after a wait. */
+function readMergeMethod(number) {
+  const read = () => {
+    const text = ghOrThrow(['api', `repos/{owner}/{repo}/pulls/${number}`, '--jq', '.rebaseable']).trim()
+    return mergeMethod(text === 'true' ? true : text === 'false' ? false : null)
+  }
+  const first = read()
+  if (first !== null) return first
+  sleep(Number(process.env.DOZER_WATCH_RETRY_MS) || 5000)
+  return read()
+}
+
 /** Rule 3: auto-merge on, bound to the head, for every PR waldo approved on that head. */
 function mergeAuto() {
   const self = gh(['api', 'user', '--jq', '.login']).trim()
@@ -860,7 +905,12 @@ function mergeAuto() {
       }))
       const pr = { author, baseRefName: row.baseRefName, isDraft: row.isDraft, isCrossRepository: row.isCrossRepository, reviewDecision: row.reviewDecision, autoMergeRequest: row.autoMergeRequest, headRefOid: checkedHead(row.headRefOid), statusCheckRollup: row.statusCheckRollup ?? [] }
       if (!autoMergeReady(pr, reviews, self, trustedAuthor(author, trust))) continue
-      ghOrThrow(['pr', 'merge', String(row.number), '--auto', '--rebase', '--match-head-commit', pr.headRefOid])
+      const method = readMergeMethod(row.number)
+      if (method === null) {
+        failed.push({ pr: row.number, why: 'rebaseable unknown' })
+        continue
+      }
+      ghOrThrow(['pr', 'merge', String(row.number), '--auto', `--${method}`, '--match-head-commit', pr.headRefOid])
       enabled.push(row.number)
     } catch (e) {
       failed.push({ pr: row.number, why: String(e.message).slice(0, 300) })
@@ -882,7 +932,14 @@ function mergeCheck(args) {
   const verdict = entry.verdict
   if (verdict !== 'LAND' && verdict !== 'READY') fail(`the verdict is ${entry.verdict ?? 'none'}, not LAND or READY`, 13)
   if (entry.judgedHead !== head) fail(`the verdict was judged on ${entry.judgedHead ?? 'no commit'}, the head is ${head}`, 13)
-  process.stdout.write(JSON.stringify({ head }) + '\n')
+  let method
+  try {
+    method = readMergeMethod(number)
+  } catch (e) {
+    return fail(e.message)
+  }
+  if (method === null) fail(`GitHub has not computed whether pr-${number} can be rebased; try again`, 13)
+  process.stdout.write(JSON.stringify({ head, method }) + '\n')
 }
 
 /** Rule 4: every item with `needs`, read from GitHub: an item that is no longer open drops out (and its need is cleared); one that cannot be read stays. */

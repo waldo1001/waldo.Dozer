@@ -20,7 +20,7 @@ A fix PR of the watch itself (the ledger key `fixFor`) is fixed the same way whe
 ## The attempt, in this order
 
 1. **Start.** A fix needs an agreed verdict (rule 1). First the check of the run's step 2.3 (SKILL.md), made by you now: the last lines of `analysis.md` and `verification.md` name the same verdict
-   (for an issue the same V1 and V2); otherwise no fix: verdict.md is `DISPUTED | <what differs>`, and the item session ends there. The helper reads the verdict from the ledger and the run records it only after the session,
+   (for a PR the same verdict word and head, a V1 or V2 difference is only noted, `V1 differs`; for an issue the same V1 and V2); otherwise no fix: verdict.md is `DISPUTED | <what differs>`, and the item session ends there. The helper reads the verdict from the ledger and the run records it only after the session,
    so when they agree, record it, without `--seen`:
    `node scripts/github-watch.mjs ledger set <item> --verdict "<FIX, or BREAKS <fact or error>, or CONFIRMED>"`. Then
    `node scripts/github-watch.mjs fix start <item> --run <doneAt>` (`<doneAt>` is the scan's; Bash timeout 600000, it installs in the sandbox). It counts the attempt, makes

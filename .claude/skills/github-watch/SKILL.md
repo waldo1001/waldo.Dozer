@@ -60,7 +60,8 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    2. `wait_for_session` until it ends (call again after 10 minutes, at most 6 times). It leaves in `.dozer-watch/items/<name>/`:
       `evidence.md`, `analysis.md` with the drafts, `verification.md`, and `verdict.md` (one line).
    3. Check `verdict.md` against the last lines of `analysis.md` and `verification.md` yourself: `agree` only when both name the
-      same verdict; otherwise record `DISPUTED`, whatever `verdict.md` says. Exception: a `verdict.md` that starts with `WAIT CI | released` or
+      same verdict; otherwise record `DISPUTED`, whatever `verdict.md` says. For a pull request the same verdict word is enough (decision 2325, see step 3 of the item session): a V1 or V2
+      difference beside the same verdict word on the same head is no dispute, and goes into the report as `V1 differs` or `V2 differs`. Exception: a `verdict.md` that starts with `WAIT CI | released` or
       `WAIT CI | head moved while judging` has no analyst and verifier files (older ones in the folder do not count): record `WAIT CI`.
       A `verdict.md` that starts with `FIXING |` or `WAIT CI | fixed` follows a fix attempt of the session (fix-flow.md). It still gets the agreement check against `analysis.md` and `verification.md` of this run:
       both must name the same verdict (`FIX`, `BREAKS ...` or the V1 and V2 of the issue); disagreement is `DISPUTED`, with a `question` need, whatever `verdict.md` says (a fix pushed on a disagreement is reported to waldo, not hidden).
@@ -106,6 +107,8 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    `{"slice":"<NN>","pr":"<url>"}`, or `{"slice":"<NN>","already":true}` when the item had its stub before (nothing is written then).
    - Exit 6 (the cap of 3 for this run): stop opening; write every stub not yet opened as a line `- <item> <source url>` under
      `## Stubs waiting for the next run` in this run's `report.md` (step 5). The next run opens them first (above): the stub files stay.
+   - Exit 14 (a flake only, decision 2331): a part of `origin/main` that is not `done` already owns the flaky test's file, so no stub was reserved. The item is not `STUCK` and no need is set: the report names it
+     under `## Done without you` as `- flake-<key>: covered by slice <id> (<state>), no stub` (`<id>` and `<state>` from the printed `{"covered":"<id>","state":"<state>"}`). If that slice lands and the test still fails on main, a later run opens a stub as usual (the part is `done` then).
    - Exit 7 (the branch `docs/slice-stub-<item>` is already on origin): the item is `STUCK` with the message; go on with the next.
    - Exit 1 (for example `stub has frontmatter; the spec session adds it`, or a first line that is not `# Slice NN: <title>`) or
      exit 5: the item is `STUCK` with the message, in the report; the stub is not retried in this run.
@@ -138,8 +141,9 @@ First, for a bump PR (bump: true): `node scripts/github-watch.mjs ci release pr-
    Verifier block of <flow>, filled in. Do not put your verdicts, analysis.md or the drafts into that prompt: it reads the item and
    evidence.md itself and writes verification.md. Wait for it.
 3. Compare analysis.md with verification.md. The verdict is V1 for an issue (CONFIRMED, TRACED, ...) and, for a pull request, LAND,
-   FIX, BLOCK or SUPERSEDED (a collaborator PR) or READY, WAIT x64, WAIT CI or BREAKS <fact or error> (a bump PR). Same V1 and V2 (and, for a PR, the same verdict and the same `head:` commit in evidence.md and verification.md) gives the final verdict; any difference is DISPUTED.
+   FIX, BLOCK or SUPERSEDED (a collaborator PR) or READY, WAIT x64, WAIT CI or BREAKS <fact or error> (a bump PR). For an issue, the same V1 and V2 gives the final verdict; any difference is DISPUTED. For a PR, analyst and verifier agree when they name the same verdict word (LAND, FIX, BLOCK, SUPERSEDED, READY, WAIT x64, WAIT CI or BREAKS <...>) and the same `head:` commit in evidence.md and verification.md: a V1 or V2 difference is then not a dispute, and the final verdict is that verdict word. A different verdict word or head is DISPUTED.
 4. Write .dozer-watch/items/<name>/verdict.md, one line: `<final verdict or DISPUTED> | analyst: <V1, V2[, verdict]> | verifier: <V1, V2[, verdict]>`.
+   For a PR whose V1 or V2 differ beside the same verdict word, the line still reads `<verdict> | analyst: <V1, V2, verdict> | verifier: <V1, V2, verdict>`; the report says what differs.
    For an issue the first field is exactly the V1 word (for example CONFIRMED): a later PR review reads it from the ledger.
    A stub is yours to write (a stub.md in the item folder, per the flow) and never to open: the run's own session opens it.
 5. A fix, only when .claude/skills/github-watch/fix-flow.md says so (a collaborator PR with verdict FIX, a bump PR of the bot with BREAKS, an issue CONFIRMED with CAUSE PROVEN and `small fix: yes`):
@@ -187,6 +191,7 @@ A stub opened in turn 1 (step 4) is not a numbered draft: it is already open by 
 Per item add these lines:
 
 ```
+Analyst vs verifier: agree (verdict); V1 differs: <analyst> vs <verifier>   (a PR with the same verdict word and head and a different V1; or `V2 differs`, or both; replaces the agree line above)
 Opened: slice <NN> stub <pr url>              (an item whose stub the run opened)
 Your next step: <the line of the verdict table>   (a bump PR, see pr-flow.md)
 Also failing on main (Windows): <file> > <name>; ...   (an item whose analysis.md has the `windows on main:` line, see pr-flow.md)
