@@ -10,4 +10,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 158b | blocked (Mac half waits for probe M1 (waldo, Mac); Windows half landed in #121 (decision 2179)) |
 | 199a | blocked (waldo: spec not approved, parked for the overnight loop) |
 | 199b | blocked (waldo: spec not approved, parked for the overnight loop) |
-| 211b | in progress (since 2026-12-23, waldo@waldos-Mac-3, branch feat/loop-211b) |
+| 211c | in progress (since 2026-12-23, waldo@waldos-Mac-3, branch feat/loop-211c) |
