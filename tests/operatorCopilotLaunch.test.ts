@@ -94,7 +94,7 @@ describe('the configuration of a conversation in an operator folder', () => {
     const tools = toolNames(config)
     expect(tools).toContain('add_log')
     expect(tools).toContain('start_in_space')
-    expect(tools).toHaveLength(7 + 20)
+    expect(tools).toHaveLength(8 + 20)
     expect(tools.filter((n) => n === 'schedule_prompt')).toHaveLength(1)
   })
 
@@ -105,7 +105,7 @@ describe('the configuration of a conversation in an operator folder', () => {
     await until(() => h.fake.sessions.length === 1, 'the resumed session')
     const config = h.fake.sessions[0]!.config
     expect(h.fake.clientCalls.some((c) => c.startsWith('resumeSession'))).toBe(true)
-    expect(toolNames(config)).toHaveLength(7 + 20)
+    expect(toolNames(config)).toHaveLength(8 + 20)
     expect(toolNames(config)).toContain('add_log')
     expect((config['systemMessage'] as { content: string }).content).toContain(operatorTextFor(pw.deps, pw.w.work, 'copilot')!)
   })

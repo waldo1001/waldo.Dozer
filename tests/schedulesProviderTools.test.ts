@@ -41,7 +41,7 @@ describe('link tools with the schedule flags', () => {
 
   it('linkToolSpecs and linkInstruction append the schedule part', () => {
     const flags = { create: true, update: true, report: false }
-    expect(names(linkToolSpecs({ nest: true, message: true, schedule: flags }))).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions', 'schedule_prompt', 'update_schedule'])
+    expect(names(linkToolSpecs({ nest: true, message: true, schedule: flags }))).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'mark_session_done', 'send_to_session', 'list_sessions', 'schedule_prompt', 'update_schedule'])
     expect(linkInstruction({ nest: true, message: true, schedule: flags })).toContain('schedule_prompt')
     expect(linkInstruction({ nest: true, message: true })).not.toContain('schedule_prompt')
   })
