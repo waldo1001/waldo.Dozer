@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: a session started through a link to an operator's folder now shows under that operator.
+
 ## 1.2.0 (2026-12-23)
 
 - Operators now run on Codex and Copilot profiles too, with the same instructions, memory and tools.

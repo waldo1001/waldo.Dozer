@@ -512,7 +512,7 @@ This is the live check the notes of slice 78a did not have.
 - **T1 PASS: a dynamic tool call comes back and its answer is taken.** `thread/start` with one dynamic tool `fx_report` and the prompt `Call the tool fx_report with news false, then say done.`: one `item/tool/call` arrived with the params `arguments`, `callId`, `namespace`, `supportedResultFormat`, `threadId`, `tool`, `turnId` and the argument `news: false`; the answer `{ contentItems: [{ type: 'inputText', text: 'ok' }], success: true }` was followed by a turn with status `completed`.
 - **O1 PASS: `thread/start` takes 30 dynamic tools and `developerInstructions` of 60,000 characters.**
 - **O2 PASS: nothing of that is cut off.** Asked `What is the word?`, the model called `fx_tool_30` (the last tool) once with `PINEAPPLE` (named in the last line of the instructions), and no other tool.
-- **T2 CALLED (informational): after `thread/resume` on a fresh server without `dynamicTools`, `fx_report` was still called once.** One run; Dozer keeps passing the tools on every start and resume.
+- **T2 CALLED (informational): after `thread/resume` on a fresh server without `dynamicTools`, `fx_report` was still called once.** One run; Dozer passes the tools only on thread/start; a call after a resume is still answered (runner.ts linksOn stays true), but the model is not told the tools (slice 218).
 - The mode signs the scratch home out again after the checks.
 
 ## Operators on Codex (slice 214a; as built, [not verified live beyond the checks above])

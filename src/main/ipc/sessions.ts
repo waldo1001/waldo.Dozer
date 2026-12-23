@@ -43,7 +43,7 @@ export function registerSessions(): void {
       assertDirectory(parsed.projectPath)
       const started = await sessionManager().start(parsed)
       // Slice 08 feeds recentProjects; decision 77 also remembers the profile that started the session in this space.
-      spacesService().recordStart({ projectPath: parsed.projectPath, profileId: started.profileId })
+      spacesService().recordStart({ projectPath: started.projectPath, profileId: started.profileId })
       return started
     },
     // Slice 45: a chat has no folder to check and no space to remember, so `recordStart` is not called (the chat folder never shows as recent).

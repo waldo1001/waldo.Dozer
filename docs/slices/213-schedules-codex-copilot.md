@@ -100,7 +100,7 @@ coder writes the result into `docs/CODEX-FACTS.md`. On FAIL the part stops with 
    `handlers.update(...)` and `handlers.report(readerId, args)` and return their `LinkResult`.
 4. Copilot: `copilot/approvals.ts:115-118` and `copilot/translate.ts:56` accept `SCHEDULE_TOOL_NAMES` beside `LINK_TOOL_NAMES`.
 5. The cards are raised by the handlers under `SCHEDULE_TOOL` and `UPDATE_SCHEDULE_TOOL` (`tools.ts:13-14`), as on Claude.
-6. A Codex session reopened after its process ended has no Dozer tools (`thread/resume` carries none); a schedule is made from a new session.
+6. A Codex session reopened after its process ended is not offered Dozer's tools (thread/resume carries no dynamicTools); a tool call it still makes is answered as in a new session, with the same cards. A schedule is best made from a new session. (Corrected by slice 218: decision 2437 as amended by 2538.)
 7. Dev fakes: `devFakeCodex.ts` and `devFakeCopilot.ts` get `call-schedule <name>|<cron>|<prompt>` and `call-report <true|false>|<summary>`,
    beside `call-start`.
 

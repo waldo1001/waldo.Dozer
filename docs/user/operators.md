@@ -68,6 +68,7 @@ Three things differ:
 
 - An operator can run on any profile, whatever its kind: Claude, Local model, Codex or GitHub Copilot. See **On Codex and Copilot** above.
 - One operator per folder. A folder you gave to an operator is not listed under **Spaces**; it comes back there when you remove the operator.
+- A Claude worktree (a folder inside .claude/worktrees) cannot be an operator's folder; pick its repo instead.
 - Instructions reach new conversations. A conversation that is already open keeps the instructions it started with, even after you save new ones. They can be 20,000 characters long.
 - A name is 1 to 40 characters and must differ, ignoring case, from the other operators and from **Dozer**.
 - The right panel of a conversation has no **Files** and no **Terminal** unless **Show Files and Terminal** is on (it starts on for an existing folder).
