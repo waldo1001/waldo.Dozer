@@ -58,6 +58,9 @@ node scripts/codex-protocol.mjs check                     # exit 0 no change, 1 
 
 Followed: 624, 969, 2605, 2614, 2615.
 
+P7: scope widened to src/main/sessions/codex (waldo, 2026-12-23, amends 2615). `src/main/codex/**` holds only the account and initialize calls; the
+thread, turn, item and approval protocol is used in `src/main/sessions/codex/**`. `--experimental` is not added, so `thread/backgroundTerminals/*` stays uncovered.
+
 ## Tests (Red first)
 
 - `tests/codexProtocol.test.ts`: `compareTrees` of two equal hash lists: no change; one changed hash: `changed` holds that path.

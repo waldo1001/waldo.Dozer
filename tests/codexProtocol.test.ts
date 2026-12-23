@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { compareTrees, generate, hashLines, literalsOf, runCli, scopeOf } from '../scripts/lib/codexProtocol.mjs'
+import { SOURCE_DIRS, compareTrees, generate, hashLines, literalsOf, runCli, scopeOf } from '../scripts/lib/codexProtocol.mjs'
 import { buildCodexEnv } from '../src/main/codex/env'
 
 // Slice 227 (decisions 2605, 2615): the Codex protocol pin. Only temp dirs and a fake binary; the real codex never runs here.
@@ -46,6 +46,19 @@ function deps(files: Record<string, string>, pinDir: string, version: string): P
   writeFileSync(join(sources, 'devFakeCodex.ts'), "'thread/unused'\n")
   return { binary: fakeBinary(files).binary, pinDir, sourceDirs: [sources], version, buildEnv: buildCodexEnv, log: (line: string) => out.push(line), out, env: {} }
 }
+
+describe('codex protocol pin: the repo pin (decision 2615 as amended by waldo, 2026-12-23)', () => {
+  it('takes its method names from the account code and from the session code', () => {
+    expect(SOURCE_DIRS).toEqual(['src/main/codex', 'src/main/sessions/codex'])
+  })
+
+  it('compares the types of the session protocol: threads, turns, items and approvals', () => {
+    const scope = JSON.parse(readFileSync(join(__dirname, '../docs/codex-protocol/scope.json'), 'utf8')) as { names: string[]; files: string[] }
+    expect(scope.names).toEqual(expect.arrayContaining(['thread/start', 'turn/start', 'item/started', 'item/commandExecution/requestApproval']))
+    expect(scope.files).toEqual(expect.arrayContaining(['v2/TurnStartParams.ts', 'v2/CommandExecutionRequestApprovalResponse.ts']))
+    for (const file of scope.files) expect(existsSync(join(__dirname, '../docs/codex-protocol', file))).toBe(true)
+  })
+})
 
 describe('codex protocol pin: comparing', () => {
   it('reports no change for two equal hash lists', () => {
