@@ -11,7 +11,7 @@ edits.220b: scripts/probe-models.ts, docs/SDK-FACTS.md
 
 # Slice 220: Hardening: homeGuard firmlink, probe-models env
 
-`queued`. Depends on: 40 (Test copy home guard), 207 (Model families, the `--config-dir` mode of the models probe, 207b). Decisions: 2487-2489 (this slice), 258-263 and
+`queued`. Depends on: 40 (Test copy home guard), 207 (Model families, the `--config-dir` mode of the models probe, 207b). Decisions: 2575-2577 (this slice), 258-263 and
 291-293 (slice 40), 2137-2153 (the data folder move and `homeGuard`), 2319 and 2374 (slice 207). Owns: `tests/homeGuardFirmlink.test.ts`,
 `scripts/probe-models-env.ts`, `tests/probeModelsEnv.test.ts`.
 
@@ -100,9 +100,9 @@ export function modelsChildEnv(sessionEnv: Record<string, string | undefined>, c
 Follows 258-263 and 291-293 (slice 40: the home guard and its texts), 2137-2153 (`~/.dozer` and `~/.claunes` protected like `~/.claude` and `~/.clauth`),
 2319 and 2374 (slice 207: the `--config-dir` mode runs as a session of that account). Asked of waldo on 2026-12-23:
 
-- P1 (decision 2487) The firmlink gap is closed in `resolveDeep` (drop a leading `/System/Volumes/Data` when the shorter path has the same device and inode), so all six callers get it; `/.vol` spellings stay uncovered. (waldo: recommended option)
-- P2 (decision 2488) `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is dropped only in `--config-dir` mode; the fixture mode keeps it; SDK-FACTS line 1152 loses its "until then" sentence. (waldo: recommended option)
-- P3 (decision 2489) Two slices: slice 219 (Operators UI and notes) and this one, with no shared files, so they may run in parallel. (waldo: recommended option)
+- P1 (decision 2575) The firmlink gap is closed in `resolveDeep` (drop a leading `/System/Volumes/Data` when the shorter path has the same device and inode), so all six callers get it; `/.vol` spellings stay uncovered. (waldo: recommended option)
+- P2 (decision 2576) `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` is dropped only in `--config-dir` mode; the fixture mode keeps it; SDK-FACTS line 1152 loses its "until then" sentence. (waldo: recommended option)
+- P3 (decision 2577) Two slices: slice 219 (Operators UI and notes) and this one, with no shared files, so they may run in parallel. (waldo: recommended option)
 
 ## Tests (Red first)
 

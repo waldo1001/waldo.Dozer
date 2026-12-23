@@ -11,7 +11,7 @@ edits.219b: src/main/operators/memory/notes.ts, src/main/operators/service.ts, s
 
 # Slice 219: Operators polish: keyboard, Done fold, Dozer archive, notes
 
-`queued`. Depends on: 210 (Operators core and the built-in Dozer, 210c) and 211 (Operator memory, 211b). Decisions: 2477-2486 (this slice), 2344-2373 (slice 210),
+`queued`. Depends on: 210 (Operators core and the built-in Dozer, 210c) and 211 (Operator memory, 211b). Decisions: 2565-2574 (this slice), 2344-2373 (slice 210),
 2375-2399 (slice 211). Owns: two new test files; everything else is a one-concern edit, listed under Files.
 
 ## Goal
@@ -152,16 +152,16 @@ noteSave(id: OperatorId, input: { file?: string; title: string; text: string; ba
 Follows 2344-2373 (slice 210: B5.3 badge, B5.4 unfold on selection, B10 the built-in Dozer) and 2375-2399 (slice 211: B2.1 titles, B2.3 save,
 P3 and P4 of 211b). Asked of waldo on 2026-12-23:
 
-- P1 (decision 2477) Keyboard (item 1): the `Dozer` name becomes a real button (`aria-label="Open Dozer"`); operator names stay as they are, their caret and `…` already are buttons. (waldo: recommended option)
-- P2 (decision 2478) Dozer's Archive link (item 3): it opens the Archive filtered to Dozer's chats through a route flag `assistantOnly` and `isAssistantHit`; a chat not in the loaded summaries drops out. (waldo: recommended option)
-- P3 (decision 2479) Done fold (item 2): selecting a Done conversation opens its group once, as B5.4 unfolds an operator; after that the toggle always works and folding hides the selected row. (waldo: recommended option)
-- P4 (decision 2480) New-note race (item 4): `noteSave` gets `createOnly`, and main refuses an existing title in the same call with `Another note is already called <title>.` (waldo: recommended option)
-- P5 (decision 2481) Whether a Done group is open is not remembered across restarts, as today. (waldo: recommended option)
-- P6 (decision 2482) The stale texts of PR #170 (help sentence, settings, local models, schedules order, two comments) are fixed in this slice. (waldo: recommended option; the schedules order was checked against `Slots.tsx`: Scheduled sits under Chats, not between Chats and Spaces)
-- P7 (decision 2483) The Archive shows the note `Only Dozer's chats` while the filter is on; picking a Project clears it. (waldo: recommended option)
-- P8 (decision 2484) Rename after `changed` re-reads the note itself with `noteRead`, the form stays open with the error. (waldo: recommended option)
-- P9 (decision 2485) Two slices: this one (Operators UI and notes) and slice 220 (hardening), no shared files, so they may run in parallel. (waldo: recommended option)
-- P10 (decision 2486) Changelog: one combined line, notes fixes not mentioned (below). (waldo: recommended option)
+- P1 (decision 2565) Keyboard (item 1): the `Dozer` name becomes a real button (`aria-label="Open Dozer"`); operator names stay as they are, their caret and `…` already are buttons. (waldo: recommended option)
+- P2 (decision 2566) Dozer's Archive link (item 3): it opens the Archive filtered to Dozer's chats through a route flag `assistantOnly` and `isAssistantHit`; a chat not in the loaded summaries drops out. (waldo: recommended option)
+- P3 (decision 2567) Done fold (item 2): selecting a Done conversation opens its group once, as B5.4 unfolds an operator; after that the toggle always works and folding hides the selected row. (waldo: recommended option)
+- P4 (decision 2568) New-note race (item 4): `noteSave` gets `createOnly`, and main refuses an existing title in the same call with `Another note is already called <title>.` (waldo: recommended option)
+- P5 (decision 2569) Whether a Done group is open is not remembered across restarts, as today. (waldo: recommended option)
+- P6 (decision 2570) The stale texts of PR #170 (help sentence, settings, local models, schedules order, two comments) are fixed in this slice. (waldo: recommended option; the schedules order was checked against `Slots.tsx`: Scheduled sits under Chats, not between Chats and Spaces)
+- P7 (decision 2571) The Archive shows the note `Only Dozer's chats` while the filter is on; picking a Project clears it. (waldo: recommended option)
+- P8 (decision 2572) Rename after `changed` re-reads the note itself with `noteRead`, the form stays open with the error. (waldo: recommended option)
+- P9 (decision 2573) Two slices: this one (Operators UI and notes) and slice 220 (hardening), no shared files, so they may run in parallel. (waldo: recommended option)
+- P10 (decision 2574) Changelog: one combined line, notes fixes not mentioned (below). (waldo: recommended option)
 
 ## Tests (Red first)
 
