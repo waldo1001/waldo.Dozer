@@ -1,0 +1,39 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+// Slice 224: the invariants of the bump gate workflow, read from the YAML text (the `yaml` package is not a dependency).
+const path = resolve(__dirname, '../.github/workflows/bump-gates.yml')
+const text = existsSync(path) ? readFileSync(path, 'utf8').replace(/\r\n/g, '\n') : ''
+const code = text.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n')
+
+describe('bump-gates.yml', () => {
+  it('runs on pull requests to main only, with read-only permissions', () => {
+    expect(code).toMatch(/\non:\n {2}pull_request:\n {4}branches: \[main\]\n/)
+    expect(code).not.toContain('pull_request_target')
+    expect(code).toMatch(/\npermissions:\n {2}contents: read\n/)
+  })
+
+  it('has the job bump-probes for Claude bump branches of this repo only, on the hosted macos-26', () => {
+    expect(code).toMatch(/\n {2}bump-probes:\n/)
+    expect(code).toContain("if: startsWith(github.head_ref, 'agents/claude-') && github.event.pull_request.head.repo.full_name == github.repository")
+    expect(code).toContain('runs-on: macos-26\n')
+    expect(code).not.toContain('self-hosted')
+    expect(code).toContain('timeout-minutes: 40')
+  })
+
+  it('checks out the PR head, runs the probes against origin/main and compares them', () => {
+    expect(code).toContain('ref: ${{ github.event.pull_request.head.sha }}')
+    expect(code).toContain('persist-credentials: false')
+    expect(code).toContain('node scripts/bump-probes.mjs run --base-ref origin/main --out "$RUNNER_TEMP/probes"')
+    expect(code).toContain('node scripts/bump-probes.mjs compare "$RUNNER_TEMP/probes"')
+    for (const use of code.match(/uses: .*/g) ?? []) expect(use).toMatch(/uses: actions\/[\w-]+@[0-9a-f]{40}/)
+  })
+
+  it('uses no secret and no token', () => {
+    expect(code).toContain('bump-probes')
+    expect(text).not.toContain('secrets.')
+    expect(text).not.toContain('github.token')
+    expect(text).not.toContain('GH_TOKEN')
+  })
+})
