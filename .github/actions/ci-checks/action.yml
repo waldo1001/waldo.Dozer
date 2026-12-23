@@ -15,6 +15,10 @@ inputs:
     description: The Mac arch of the runner, `arm64` or `x64` (slice 53). Picks the bundled CLI, Codex and Copilot packages and the arch the bundle check demands.
     required: false
     default: arm64
+  skip-tests:
+    description: "'true' leaves out the test step (decision 2484: ci-x64.yml, where the suite takes ~11 min on the hosted Intel runner and times out). Everything else still runs."
+    required: false
+    default: 'false'
 
 runs:
   using: composite
@@ -30,6 +34,7 @@ runs:
         npm run typecheck
         echo "typecheck" >> "$RUNNER_TEMP/ci-checks.done"
     - name: test
+      if: ${{ inputs.skip-tests != 'true' }}
       shell: bash
       env:
         TEST_EXCLUDE: ${{ inputs.test-exclude }}
