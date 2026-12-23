@@ -77,7 +77,7 @@ function stageWin(home: string, version: string, opts: { marker?: boolean; exe?:
 const stateFile = (home: string): string => join(home, 'updates', 'state.json')
 
 beforeEach(() => {
-  spawnWindowsHelper.mockReset()
+  spawnWindowsHelper.mockReset().mockReturnValue(true)
   spawnHelper.mockReset()
   auto = true
   ghCalls = []
@@ -224,6 +224,16 @@ describe('install at start (B3)', () => {
     r.service.onWillQuit(2)
     expect(spawnWindowsHelper).toHaveBeenCalledTimes(2)
     expect((spawnWindowsHelper.mock.calls[1]![0] as Record<string, unknown>)['reopen']).toBe(false)
+  })
+  it('T14b a launcher that failed (spawnWindowsHelper returned false) keeps Dozer open: installAtStart returns false and the quit goes on (slice 199, P11)', () => {
+    const r = rig('win32')
+    stageWin(r.home, '0.7.3')
+    r.service.start()
+    spawnWindowsHelper.mockReturnValueOnce(false)
+    expect(r.service.installAtStart(4242)).toBe(false)
+    spawnWindowsHelper.mockReturnValueOnce(false)
+    expect(() => r.service.onWillQuit(7)).not.toThrow()
+    expect(spawnWindowsHelper).toHaveBeenCalledTimes(2)
   })
   it('T15 a state.json that cannot be written stops it', () => {
     const r = rig('win32')
