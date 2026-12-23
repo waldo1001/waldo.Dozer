@@ -3,6 +3,7 @@ import { INSTRUCTIONS_MAX, OPERATOR_NAME_MAX, operatorOfPath } from '../../../sh
 import type { Account, AccountId, AccountStatus, NewOperator, Operator, Profile, SessionSummary } from '../../../shared/contracts'
 import { CODEX_TAG, COPILOT_TAG, LOCAL_TAG, isCodexAccount, isCopilotAccount, isLocalAccount } from '../../../shared/provider'
 import { authStateOf } from '../shell/store'
+import { startableProfiles } from '../overview/profileFilters'
 
 /** Slice 210b (B5.2, B6, B7): the pure rules of the Operators section, its dialog and its screen; the components only wire them. */
 
@@ -80,9 +81,9 @@ export function dozerChats(summaries: readonly SessionSummary[], chatFolder: str
   return { live, done: rest.slice(0, OPERATOR_DONE_LIMIT), doneCount: rest.length }
 }
 
-/** B1.2 of slice 214 (P1): every profile that is not deleted, whatever its provider. Sorted by name. */
-export function operatorProfiles(profiles: readonly Profile[]): Profile[] {
-  return profiles.filter((p) => p.deletedAt === null).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : 1))
+/** B1.2 of slice 214 (P1): the profiles on a live account (`startableProfiles`: main refuses a conversation on a profile without one), whatever the provider. Sorted by name. */
+export function operatorProfiles(profiles: readonly Profile[], accounts: readonly Account[]): Profile[] {
+  return startableProfiles(profiles, accounts).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : 1))
 }
 
 /** B1.2: the text of a select row: the profile's name, then its provider tag as the profile lists show it (`Codex`, `Copilot`, `Local`; nothing for Claude). */
