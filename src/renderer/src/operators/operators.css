@@ -9,6 +9,19 @@
 .operators-section .op-name {
   cursor: pointer;
 }
+.operators-section .op-dozer-name {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.operators-section .op-dozer-name:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: 1px;
+}
 .operators-section .sp-head .section-count,
 .operators-section .sp-head .panel-tab-dot {
   flex: none;

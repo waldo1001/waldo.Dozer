@@ -13,7 +13,7 @@ import { archiveRouteOf, historyMarker } from '../spaces/model'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { chatRowTitle } from '../chats/model'
 import { NewOperatorDialog } from './NewOperatorDialog'
-import { OPERATOR_DONE_LIMIT, dozerChats, foldedKey, operatorEntries, parseFolded, serializeFolded, type OperatorEntry } from './model'
+import { OPERATOR_DONE_LIMIT, doneGroupOf, dozerChats, foldedKey, operatorEntries, parseFolded, serializeFolded, type OperatorEntry } from './model'
 import { withReachAttention } from './reach/model'
 import { RemoteOperatorRows, type RemoteOperatorRowsProps } from './remote/RemoteOperatorRows'
 import { createRemoteStarter, remoteOperatorEntries } from './remote/model'
@@ -93,7 +93,7 @@ export function OperatorsSectionView({ entries, dozer, showsHost, activeId, acti
   const { collapsedSections } = useShell()
   const remoteEntries = showsHost ? [] : (remote?.entries ?? [])
   const dozerBadge = { waiting: dozer.live.filter((s) => s.status === 'waiting').length, unread: dozer.live.some((s) => s.unread) }
-  const dozerOpen = dozerDoneOpen || dozer.done.some((s) => s.id === activeId)
+  const dozerOpen = dozerDoneOpen
   return (
     <nav className="sp-section operators-section" aria-label="Operators">
       <div className="section-head">
@@ -116,9 +116,9 @@ export function OperatorsSectionView({ entries, dozer, showsHost, activeId, acti
                 <span className="sp-assistant-icon" aria-hidden>
                   <ActionIcon kind="assistant" />
                 </span>
-                <div className="sp-name op-name" onClick={onOpenDozer}>
+                <button type="button" className="sp-name op-name op-dozer-name" onClick={onOpenDozer} aria-label="Open Dozer">
                   <span className="sp-title">Dozer</span>
-                </div>
+                </button>
                 <Badge entry={dozerBadge} />
               </div>
               {dozer.live.map((s) => (
@@ -160,7 +160,7 @@ export function OperatorsSectionView({ entries, dozer, showsHost, activeId, acti
           {entries.map((entry) => {
             const { operator } = entry
             const isFolded = folded.has(operator.id)
-            const open = doneOpen.has(operator.id) || entry.done.some((s) => s.id === activeId)
+            const open = doneOpen.has(operator.id)
             const tooltip = (s: SessionSummary): string => statusTitle(s)
             return (
               <div key={operator.id} className="sp-space">
@@ -288,6 +288,15 @@ export function OperatorsSection(): React.JSX.Element | null {
   const [doneOpen, setDoneOpen] = useState<ReadonlySet<string>>(new Set())
   const [dozerDoneOpen, setDozerDoneOpen] = useState(false)
   const [creating, setCreating] = useState(false)
+  // Slice 219a (B2.3): selecting a Done conversation opens its group once; after that the toggle always works. Keyed on the group, not on the lists.
+  const doneGroup = useMemo(() => doneGroupOf(activeId, entries, dozer.done), [activeId, entries, dozer.done])
+  const doneKey = doneGroup === null ? null : doneGroup.kind === 'dozer' ? 'dozer' : `op:${doneGroup.operatorId}`
+  useEffect(() => {
+    if (doneKey === null) return
+    if (doneKey === 'dozer') return setDozerDoneOpen(true)
+    const id = doneKey.slice('op:'.length)
+    setDoneOpen((prev) => (prev.has(id) ? prev : new Set([...prev, id])))
+  }, [doneKey])
   const [notice, setNotice] = useState<string | null>(null)
 
   const startConversation = useCallback(
@@ -363,7 +372,7 @@ export function OperatorsSection(): React.JSX.Element | null {
         }
         onToggleDozerDone={() => setDozerDoneOpen((open) => !open)}
         onOpenDozer={() => void openAssistant()}
-        onArchiveDozer={() => select(archiveRouteOf({ path: chatFolder, worktreePaths: [] }))}
+        onArchiveDozer={() => select({ ...archiveRouteOf({ path: chatFolder, worktreePaths: [] }), assistantOnly: true })}
         onNew={() => setCreating(true)}
         onNewConversation={startConversation}
         onSettings={(operatorId) => select({ kind: 'operator', operatorId })}

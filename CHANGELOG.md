@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Operators: reach Dozer with the keyboard, fold a Done group even while one of its conversations is open, and Dozer's Show all in Archive now lists only Dozer's chats.
 - Fixed: a session started through a link to an operator's folder now shows under that operator.
 
 ## 1.2.0 (2026-12-23)

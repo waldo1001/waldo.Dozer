@@ -8,7 +8,7 @@ An operator has a free **Name**, an icon, one **Profile** (so one account, with 
 
 The **Operators** section is the first section of the sidebar. It starts with **Dozer**, the first operator, which is built in: it knows this guide and can start sessions and schedules for you. See the page on the Dozer operator. Your own operators are listed under it, by name.
 
-Each operator row shows its icon and name, a number when conversations wait for you (otherwise a dot when one has something new), and a `!` when it cannot start a conversation: its profile is gone, or its account needs a login. Under the row are its open conversations, then a collapsed **Done (n)** group.
+Each operator row shows its icon and name, a number when conversations wait for you (otherwise a dot when one has something new), and a `!` when it cannot start a conversation: its profile is gone, or its account needs a login. Under the row are its open conversations, then a collapsed **Done (n)** group. Opening a conversation from the **Done** group keeps the group open until you fold it again. You can reach **Dozer** with the Tab key and open it with Enter.
 
 ### Memory
 
@@ -49,11 +49,10 @@ An operator can run on a Codex profile and on a GitHub Copilot profile too. In t
 
 What is the same: the instructions, the memory (notes, log and inbox), the spaces and the schedules, and the same tools. The operator changes its own name, notes and spaces by chatting, and the same cards ask before it gets more reach.
 
-Three things differ:
+Two things differ:
 
 - Less memory is shown at the start. On Codex and Copilot an operator sees up to 20,000 characters of notes at the start of a conversation instead of 40,000, the most recently changed first. The **Memory** tab shows the number that applies to the operator's profile.
 - On Codex, a conversation that you reopen after it ended does not get the operator's tools back. The operator's screen says so under the profile, and the conversation shows a notice. Start a new conversation to use the tools.
-- A session or a schedule that an operator starts in one of your spaces still needs a Claude or Local model profile on that space.
 
 ## How to use it
 
@@ -94,4 +93,4 @@ Answer in Dutch. Keep replies short. Ask before you change anything.
 
 ### Tidy up
 
-Mark a conversation **Done** when you are finished with it. Open the **Done (n)** group to read an old one, or find it later in the **Archive**.
+Mark a conversation **Done** when you are finished with it. Open the **Done (n)** group to read an old one, or find it later in the **Archive**. Under **Dozer**, **Show all in Archive** lists only Dozer's chats.

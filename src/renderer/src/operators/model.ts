@@ -81,6 +81,20 @@ export function dozerChats(summaries: readonly SessionSummary[], chatFolder: str
   return { live, done: rest.slice(0, OPERATOR_DONE_LIMIT), doneCount: rest.length }
 }
 
+export type DoneGroup = { kind: 'dozer' } | { kind: 'operator'; operatorId: string }
+
+/** Slice 219a (B2.2): the Done group that holds the selection, Dozer's first; null when the selection is in none. */
+export function doneGroupOf(
+  activeId: string | null,
+  entries: readonly Pick<OperatorEntry, 'operator' | 'done'>[],
+  dozerDone: readonly Pick<SessionSummary, 'id'>[]
+): DoneGroup | null {
+  if (activeId === null) return null
+  if (dozerDone.some((s) => s.id === activeId)) return { kind: 'dozer' }
+  const entry = entries.find((e) => e.done.some((s) => s.id === activeId))
+  return entry === undefined ? null : { kind: 'operator', operatorId: entry.operator.id }
+}
+
 /** B1.2 of slice 214 (P1): the profiles on a live account (`startableProfiles`: main refuses a conversation on a profile without one), whatever the provider. Sorted by name. */
 export function operatorProfiles(profiles: readonly Profile[], accounts: readonly Account[]): Profile[] {
   return startableProfiles(profiles, accounts).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : 1))

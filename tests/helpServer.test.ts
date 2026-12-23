@@ -105,5 +105,6 @@ describe('helpInstructions (B6)', () => {
     expect(helpInstructions(true)).toBe(BASE)
     expect(helpInstructions(false)).toBe(BASE + SENTENCE)
     expect(helpInstructions(true)).not.toContain('Dozer Assistant')
+    expect(helpInstructions(false)).not.toContain('Chats header')
   })
 })
