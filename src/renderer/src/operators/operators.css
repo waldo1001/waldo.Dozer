@@ -56,3 +56,21 @@
 .new-operator textarea {
   resize: vertical;
 }
+.op-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.op-tab {
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.op-tab.on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}

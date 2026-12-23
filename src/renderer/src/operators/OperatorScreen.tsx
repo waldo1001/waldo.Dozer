@@ -6,8 +6,17 @@ import { SWATCHES } from '../profiles/validation'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
 import { changesOf, draftOf, openConversationCount, openConversationsText, operatorProfiles, problemWithIcon, problemWithInstructions, problemWithName, type OperatorDraft } from './model'
+import { MemoryTab } from './memory/MemoryTab'
+import { keepsMemory } from './memory/model'
 import { useOperators } from './useOperators'
 import './operators.css'
+
+/** Slice 211b (B7.1): the two tabs of the screen. */
+export type OperatorScreenTab = 'settings' | 'memory'
+const TABS: { id: OperatorScreenTab; label: string }[] = [
+  { id: 'settings', label: 'Settings' },
+  { id: 'memory', label: 'Memory' }
+]
 
 export interface OperatorScreenViewProps {
   /** Undefined for an unknown id. */
@@ -24,6 +33,11 @@ export interface OperatorScreenViewProps {
   confirming: boolean
   /** Why `New conversation` is not offered, if it is not. */
   startDisabledReason?: string | null
+  /** Slice 211b: the tab shown; `settings` when absent. */
+  tab?: OperatorScreenTab
+  onTab?(tab: OperatorScreenTab): void
+  /** Slice 211b (B7.2): the switch `Keep memory` acts at once; it is not part of the draft. */
+  onKeepMemory?(on: boolean): void
   onChange(patch: Partial<OperatorDraft>): void
   onSave(): void
   onNewConversation(): void
@@ -33,7 +47,7 @@ export interface OperatorScreenViewProps {
 }
 
 /** Slice 210b (B7): the operator's screen as a view of its props. An unknown or removed operator reads `This operator was removed.` (B7.5). */
-export function OperatorScreenView({ operator, draft, options, profileMissing, openCount, dirty, busy, error, confirming, startDisabledReason = null, onChange, onSave, onNewConversation, onAskRemove, onConfirmRemove, onCancelRemove }: OperatorScreenViewProps): React.JSX.Element {
+export function OperatorScreenView({ operator, draft, options, profileMissing, openCount, dirty, busy, error, confirming, startDisabledReason = null, tab = 'settings', onTab, onKeepMemory, onChange, onSave, onNewConversation, onAskRemove, onConfirmRemove, onCancelRemove }: OperatorScreenViewProps): React.JSX.Element {
   if (operator === undefined || operator.removedAt !== null || draft === null) {
     return (
       <div className="screen op-screen">
@@ -42,13 +56,37 @@ export function OperatorScreenView({ operator, draft, options, profileMissing, o
     )
   }
   const blocked = openCount > 0
+  const tabs = (
+    <div className="op-tabs" role="tablist" aria-label="Operator">
+      {TABS.map((t) => (
+        <button key={t.id} type="button" role="tab" id={`op-tab-${t.id}`} aria-selected={t.id === tab} className={t.id === tab ? 'op-tab on' : 'op-tab'} onClick={() => onTab?.(t.id)}>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  )
+  const head = (
+    <div className="screen-head">
+      <div className="screen-title">
+        <h1>{operator.name}</h1>
+      </div>
+    </div>
+  )
+  if (tab === 'memory') {
+    return (
+      <div className="screen op-screen">
+        {head}
+        {tabs}
+        <section className="card" aria-label="Memory">
+          <MemoryTab operator={operator} />
+        </section>
+      </div>
+    )
+  }
   return (
     <div className="screen op-screen">
-      <div className="screen-head">
-        <div className="screen-title">
-          <h1>{operator.name}</h1>
-        </div>
-      </div>
+      {head}
+      {tabs}
       <section className="card" aria-label="Operator">
         <form className="form" onSubmit={(e) => e.preventDefault()} noValidate>
           <label className="field">
@@ -91,6 +129,11 @@ export function OperatorScreenView({ operator, draft, options, profileMissing, o
             <input type="checkbox" checked={draft.showFiles} onChange={(e) => onChange({ showFiles: e.target.checked })} />
             <span>Show Files and Terminal</span>
           </label>
+          <label className="field op-switch">
+            <input type="checkbox" checked={keepsMemory(operator)} disabled={busy || operator.homeKind === 'dozer'} onChange={(e) => onKeepMemory?.(e.target.checked)} />
+            <span>Keep memory</span>
+          </label>
+          <span className="hint block">{operator.homeKind === 'dozer' ? "Dozer keeps this operator's memory." : "Memory is kept by Dozer, not in the operator's folder."}</span>
           <dl className="facts">
             <dt>Folder</dt>
             <dd>{operator.homeKind === 'dozer' ? 'Files kept by Dozer' : operator.homePath}</dd>
@@ -139,6 +182,7 @@ export function OperatorScreen({ operatorId }: { operatorId: string }): React.JS
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
+  const [tab, setTab] = useState<OperatorScreenTab>('settings')
   const draft = edited ?? base
   const changes = operator !== undefined && draft !== null ? changesOf(operator, draft) : {}
   const dirty = Object.keys(changes).length > 0
@@ -162,6 +206,17 @@ export function OperatorScreen({ operatorId }: { operatorId: string }): React.JS
       error={error ?? (dirty ? problem : null)}
       confirming={confirming}
       startDisabledReason={startDisabledReason}
+      tab={tab}
+      onTab={setTab}
+      onKeepMemory={(on) => {
+        if (operator === undefined) return
+        setBusy(true)
+        setError(null)
+        api.operators.update(operator.id, { keepMemory: on }).then((result) => {
+          if (!result.ok) setError(result.error)
+          setBusy(false)
+        }, fail)
+      }}
       onChange={(patch) => {
         setError(null)
         if (draft !== null) setEdited({ ...draft, ...patch })

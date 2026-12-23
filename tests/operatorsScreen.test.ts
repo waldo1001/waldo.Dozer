@@ -105,4 +105,38 @@ describe('OperatorScreenView (B7)', () => {
     expect(out).toContain('<p class="form-error">Instructions can be 20,000 characters at most.</p>')
     expect(out).toContain('New conversation')
   })
+
+  it('shows the tabs Settings and Memory, starting on Settings (211b B7.1)', () => {
+    const out = render(op())
+    expect(out).toContain('>Settings<')
+    expect(out).toContain('>Memory<')
+    expect(out).toContain('>Instructions<')
+    expect(out).not.toContain('Notes: ')
+  })
+
+  it('Keep memory is on and disabled for a Dozer folder, with its line (211b B7.2)', () => {
+    const out = render(op())
+    expect(out).toContain('Keep memory')
+    expect(out).toMatch(/<input type="checkbox" (?=[^>]*checked="")(?=[^>]*disabled="")[^>]*><span>Keep memory/)
+    expect(out).toContain('Dozer keeps this operator&#x27;s memory.')
+  })
+
+  it('Keep memory is free and off for an existing folder, with its line (211b B7.2)', () => {
+    const out = render(
+      op({
+        homeKind: 'existing',
+        homePath: '/Users/me/work',
+        keepMemory: false
+      })
+    )
+    expect(out).toContain('Memory is kept by Dozer, not in the operator&#x27;s folder.')
+    expect(out).toMatch(/<input type="checkbox"(?![^>]*disabled)[^>]*><span>Keep memory/)
+    expect(out).not.toMatch(/<input type="checkbox" checked=""[^>]*><span>Keep memory/)
+  })
+
+  it('the Memory tab shows the memory of the operator (211b B7.4)', () => {
+    const out = render(op(), { tab: 'memory' })
+    expect(out).not.toContain('>Instructions<')
+    expect(out).toContain('Loading')
+  })
 })

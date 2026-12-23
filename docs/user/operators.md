@@ -10,6 +10,18 @@ The **Operators** section is the first section of the sidebar. It starts with **
 
 Each operator row shows its icon and name, a number when conversations wait for you (otherwise a dot when one has something new), and a `!` when it cannot start a conversation: its profile is gone, or its account needs a login. Under the row are its open conversations, then a collapsed **Done (n)** group.
 
+### Memory
+
+An operator keeps notes, a log and an inbox. Dozer shows them to the operator at the start of every conversation and run: the notes up to 40,000 characters (the most recently changed first, the rest by title), the newest 30 log lines and what waits in the inbox. A conversation that is already open keeps what it started with.
+
+The operator writes its memory itself, without asking. Tell it "remember that ..." or drop something in its inbox. Open the **Memory** tab of the operator's screen to see and change it:
+
+- **Notes**: read a note, press **Edit** (the pencil) to change it, **New note** to add one, **Rename** to give it another title (links from other notes follow) and **Remove** to put it away. **Removed notes** at the bottom lists what you removed, each with **Restore**. A note that no longer fits in the 40,000 characters shows **not loaded**. If a note changed while you edited it, the bar **This note changed on disk.** offers **Reload** and **Overwrite**.
+- **Log**: the lines the operator wrote about what it finished, newest first.
+- **Inbox**: type something or drop a file (at most 5 MB, at most 20 waiting) and press **Add**. The operator files each item into its notes; filed items are under **Filed**.
+
+The switch **Keep memory** on the **Settings** tab is always on for an operator whose files Dozer keeps. For an operator on your own folder it is off until you turn it on, and then the memory still lives with Dozer, not in your folder.
+
 ## How to use it
 
 1. Press the **New operator** button in the **Operators** header.
@@ -28,6 +40,7 @@ Each operator row shows its icon and name, a number when conversations wait for 
 - The right panel of a conversation has no **Files** and no **Terminal** unless **Show Files and Terminal** is on (it starts on for an existing folder).
 - The **Operators** section is hidden while the window shows another Mac.
 - An operator cannot be moved to another folder.
+- A note is at most 20,000 characters and a title 60. Do not put passwords, keys or tokens in memory. **Dozer**, the built-in operator, has no memory.
 
 ## Tips
 
