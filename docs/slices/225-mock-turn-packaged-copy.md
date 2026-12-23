@@ -3,7 +3,7 @@ slice: 225
 title: Mock turn on a packaged test copy
 parts: 225
 depends: 224
-owns.225: scripts/mock-local-model.mjs, scripts/mock-turn.mjs, scripts/lib/mockTurn.mjs, tests/mockLocalModel.test.ts, tests/mockTurnSteps.test.ts
+owns.225: scripts/mock-local-model.mjs, scripts/mock-turn.mjs, scripts/lib/mockTurn.mjs, scripts/lib/mockTurn.d.mts, tests/mockLocalModel.test.ts, tests/mockTurnSteps.test.ts
 edits.225: .github/workflows/bump-gates.yml, tests/bumpGatesWorkflow.test.ts, docs/SDK-FACTS.md
 ---
 

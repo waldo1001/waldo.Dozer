@@ -208,7 +208,9 @@ const steps = {
   },
 
   async meter() {
-    await until('the Context section', async () => (await inPage(`Boolean(document.querySelector('.po-section .ctx-head, .po-section .ctx-empty'))`)) || !(await click('[aria-label*="Show or hide the panel"]')))
+    // One click: a second one would close the panel again.
+    if (!(await inPage(`Boolean(document.querySelector('.po-section'))`))) await clickWhenThere('the panel button', '[aria-label*="Show or hide the panel"]')
+    await until('the Context section', () => inPage(`Boolean(document.querySelector('.po-section .ctx-head, .po-section .ctx-empty'))`))
     const text = await until('the Context reading', () => inPage(`document.querySelector('.ctx-head')?.innerText`))
     const found = /(\d+)% used\s*([\d.]+[kM]?) \/ ([\d.]+[kM]?)/.exec(text.replace(/\s+/g, ' '))
     // The mock reports 32000 input tokens (plus 34 out): anything else is the CLI's own estimate, not the model's usage.
@@ -257,7 +259,7 @@ try {
       try {
         detail = await Promise.race([
           steps[name](),
-          sleep(STEP_MS * (name === 'restart' ? 2 : 1)).then(() => Promise.reject(new Error('the step took too long')))
+          sleep(STEP_MS).then(() => Promise.reject(new Error('the step took too long')))
         ])
         ok = true
       } catch (error) {
