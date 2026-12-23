@@ -38,12 +38,11 @@ function render(list: Operator[], summaries: ReturnType<typeof summary>[], over:
     showsHost: false,
     activeId: null,
     activeOperatorId: null,
-    folded: new Set<string>(),
-    doneOpen: new Set<string>(),
-    dozerDoneOpen: false,
-    onToggleFold: noop,
-    onToggleDone: noop,
-    onToggleDozerDone: noop,
+    expanded: new Set<string>(),
+    onToggleExpanded: noop,
+    onMarkDone: noop,
+    doneBusy: new Set<string>(),
+    doneNotes: new Map<string, string>(),
     onOpenDozer: noop,
     onArchiveDozer: noop,
     onNew: noop,
@@ -57,7 +56,7 @@ function render(list: Operator[], summaries: ReturnType<typeof summary>[], over:
   return renderToStaticMarkup(createElement(OperatorsSectionView, props))
 }
 
-const toggleOf = (html: string): string => html.match(/<button[^>]*class="sp-done-toggle"[^>]*>/)?.[0] ?? ''
+const caretOf = (html: string, name: string): string => html.match(new RegExp(`<button[^>]*class="sp-expand"[^>]*aria-label="(Expand|Collapse) ${name}"[^>]*>`))?.[0] ?? ''
 
 describe('keyboard access to Dozer (B1)', () => {
   it('T1: the name Dozer is a button with the label Open Dozer, not a clickable div', () => {
@@ -67,21 +66,22 @@ describe('keyboard access to Dozer (B1)', () => {
   })
 })
 
-describe('a Done group folds while selected (B2)', () => {
-  it("T2: Dozer's Done group stays folded while its chat is selected", () => {
+describe('a Done group folds while selected (B2; slice 231: the caret)', () => {
+  it("T2: Dozer's Done chats stay hidden while collapsed, with its chat selected", () => {
     const html = render([], [dozerDoneChat], { activeId: 'd1' })
-    expect(toggleOf(html)).toContain('aria-expanded="false"')
+    expect(caretOf(html, 'Dozer')).toContain('aria-expanded="false"')
     expect(html).not.toContain('sp-session done')
   })
 
-  it("T3: an operator's Done group stays folded while its conversation is selected", () => {
+  it("T3: an operator's Done conversations stay hidden while collapsed, with one selected", () => {
     const html = render([operator], [tankDone], { activeId: 's1' })
-    expect(toggleOf(html)).toContain('aria-expanded="false"')
+    expect(caretOf(html, 'Tank')).toContain('aria-expanded="false"')
     expect(html).not.toContain('sp-session done')
   })
 
-  it('T4: it is open when the stored state says so, with the selected row marked', () => {
-    const html = render([operator], [tankDone], { activeId: 's1', doneOpen: new Set(['o1']) })
+  it('T4: expanded, the selected row shows and is marked', () => {
+    const html = render([operator], [tankDone], { activeId: 's1', expanded: new Set(['o1']) })
+    expect(caretOf(html, 'Tank')).toContain('aria-expanded="true"')
     expect(html).toContain('class="sp-session done selected"')
     expect(html).toContain('Tank talk')
   })
