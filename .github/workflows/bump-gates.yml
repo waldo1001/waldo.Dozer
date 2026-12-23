@@ -3,6 +3,8 @@ name: Bump gates
 # Slice 224 (decisions 2156, 2602, 2603, 2623): the gates of a bump PR, run on the PR head. `bump-probes` runs the no-login Claude probes
 # on the SDK of main and on the SDK of the PR and passes only when their results are equal (scripts/bump-probes.mjs).
 # `bump-mock-turn` (slice 225) runs one real turn of a packaged test copy (scripts/mock-turn.mjs).
+# `bump-codex-protocol` (slice 227, decisions 2605, 2615) compares the Codex protocol types with the pin in docs/codex-protocol/;
+# `bump-codex-probe` and `bump-copilot-probe` (slice 227, decision 2614) run the no-login probe of agents-bump.yml on the PR head.
 # GitHub-hosted runner only, never our own: this runs the code of the PR. No login, no secret, no token in any step.
 
 on:
@@ -57,3 +59,60 @@ jobs:
         run: scripts/build-app-copy.sh --adhoc
       - name: Mock turn
         run: node scripts/mock-turn.mjs --app "$(ls -d builds/*/mac*/Dozer.app | head -1)"
+
+  # A difference in the pinned protocol files sends the PR to waldo, who runs `pin` on the bump branch (decision 2605).
+  bump-codex-protocol:
+    if: startsWith(github.head_ref, 'agents/codex-') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Protocol types against the pin
+        run: node scripts/codex-protocol.mjs check
+
+  bump-codex-probe:
+    if: startsWith(github.head_ref, 'agents/codex-') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Probe (no login)
+        run: |
+          S=$(mktemp -d)
+          trap 'rm -rf "$S"' EXIT
+          node_modules/.bin/rolldown scripts/probe-codex.ts --platform node --format cjs --file out/probe/codex.cjs
+          node out/probe/codex.cjs "$S"
+
+  bump-copilot-probe:
+    if: startsWith(github.head_ref, 'agents/copilot-') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Probe (no login)
+        run: |
+          S=$(mktemp -d)
+          trap 'rm -rf "$S"' EXIT
+          node_modules/.bin/rolldown scripts/probe-copilot.ts --platform node --format cjs --file out/probe/copilot.cjs --no-codeSplitting
+          node out/probe/copilot.cjs "$S"

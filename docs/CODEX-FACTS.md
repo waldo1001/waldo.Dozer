@@ -47,6 +47,7 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
   `clientInfo.name` is what OpenAI's compliance logs identify the client by.
 - [docs] `codex app-server generate-ts --out <dir>` and `generate-json-schema --out <dir>` write the protocol types of that exact version
   (on 0.167: 97 files at the top level, 678 under `v2/`). Fields marked experimental need `capabilities.experimentalApi: true`.
+- [observed 0.178] The pin of these types is `docs/codex-protocol/` (`VERSION`, `files.sha256` of all generated files, `scope.json` and the files in scope: what the method names in `src/main/codex/**` reach, decision 2615); `node scripts/codex-protocol.mjs check` (CI `bump-codex-protocol` on a Codex bump) compares it with the current binary, `pin` rewrites it.
 - [source] `app-server-protocol/src/protocol/common.rs`. Client requests used by the planned slices: `thread/start`, `thread/resume`,
   `thread/fork`, `thread/read`, `thread/list`, `thread/turns/list`, `thread/items/list`, `thread/name/set`, `thread/archive`,
   `turn/start`, `turn/steer`, `turn/interrupt`, `model/list`, `skills/list`, `skills/extraRoots/set`, `mcpServerStatus/list`,
