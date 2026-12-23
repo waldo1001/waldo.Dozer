@@ -405,7 +405,7 @@ describe('the GitHub watch skill commands', () => {
     expect(skill('issue-flow.md')).toContain('fix-flow.md')
   })
 
-  it('.claude/settings.json has exactly the new Edit rules of 202b and no new Bash rule (test 23)', () => {
+  it('.claude/settings.json has exactly the Edit rules of 202b and the Bash and MCP rules of 2490-2491 (test 23)', () => {
     const edits = allow.filter((r) => r.startsWith('Edit('))
     expect(edits).toEqual([
       'Edit(/.dozer-watch/items/*/*.md)',
@@ -425,8 +425,25 @@ describe('the GitHub watch skill commands', () => {
       'Edit(/.dozer-watch/wt/pr-*/CHANGELOG.md)',
       'Edit(/.dozer-watch/wt/issue-*/CHANGELOG.md)'
     ])
+    // Decisions 2490-2491 replace the one github-watch.mjs rule of 2033 with its local subcommands and add the read-only rules.
     expect(allow.filter((r) => !r.startsWith('Edit('))).toEqual([
-      'Bash(node scripts/github-watch.mjs *)',
+      'Bash(node scripts/github-watch.mjs scan)',
+      'Bash(node scripts/github-watch.mjs scan *)',
+      'Bash(node scripts/github-watch.mjs trust-check)',
+      'Bash(node scripts/github-watch.mjs trust-check *)',
+      'Bash(node scripts/github-watch.mjs main-failures *)',
+      'Bash(node scripts/github-watch.mjs needs-you)',
+      'Bash(node scripts/github-watch.mjs needs-you *)',
+      'Bash(node scripts/github-watch.mjs done *)',
+      'Bash(node scripts/github-watch.mjs ledger *)',
+      'Bash(node scripts/github-watch.mjs wt *)',
+      'Bash(node scripts/github-watch.mjs item archive-verdict *)',
+      'Bash(node scripts/github-watch.mjs merge check *)',
+      'Bash(node scripts/github-watch.mjs approve check *)',
+      'Bash(node scripts/github-watch.mjs fix start *)',
+      'Bash(node scripts/github-watch.mjs fix diff *)',
+      'Bash(node scripts/github-watch.mjs fix reset *)',
+      'Bash(node scripts/github-watch.mjs fix block *)',
       'Bash(gh issue view *)',
       'Bash(gh issue list)',
       'Bash(gh issue list *)',
@@ -443,8 +460,37 @@ describe('the GitHub watch skill commands', () => {
       'Bash(gh release view *)',
       'Bash(gh label list)',
       'Bash(gh label list *)',
-      'Bash(gh search *)'
+      'Bash(gh search *)',
+      'Bash(gh pr view)',
+      'Bash(gh pr diff)',
+      'Bash(gh pr checks)',
+      'Bash(git fetch)',
+      'Bash(git fetch origin)',
+      'Bash(git fetch -q origin)',
+      'Bash(git fetch origin -q)',
+      'Bash(npm test)',
+      'Bash(npm test -- *)',
+      'Bash(npm run typecheck)',
+      'Bash(npx tsc --noEmit)',
+      'Bash(npx tsc --noEmit -p tsconfig.json)',
+      'Bash(npx vitest run *)',
+      'Bash(node scripts/slice-queue.mjs next)',
+      'Bash(node scripts/slice-queue.mjs next *)',
+      'Bash(node scripts/slice-queue.mjs validate)',
+      'Bash(node scripts/slice-queue.mjs validate *)',
+      'mcp__dozer-links__read_session',
+      'mcp__dozer-links__wait_for_session',
+      'mcp__dozer-links__list_sessions',
+      'mcp__dozer-links__list_spaces',
+      'mcp__dozer-operator__get_operator',
+      'mcp__dozer-operator__list_schedules'
     ])
+  })
+
+  it('no allow rule covers a github-watch.mjs subcommand that writes to GitHub (decision 2490)', () => {
+    const writers = ['fix push pr-1 --sha256 ab', 'merge auto', 'ci rerun pr-1 --workflow ci.yml', 'ci release pr-1', 'stub open issue-1 --run 2026-01-01T00:00:00Z --source x', 'conflicts']
+    for (const w of writers) expect(matchesRule(`node scripts/github-watch.mjs ${w}`), w).toBe(false)
+    expect(allow).not.toContain('Bash(node scripts/github-watch.mjs *)')
   })
 
   it('rule 12: the texts say a PR is fetched and run only for a trusted author in this repo, in the sandbox, through wt and fix; a fork never', () => {
