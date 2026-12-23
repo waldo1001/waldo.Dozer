@@ -1,7 +1,7 @@
 import { realpathSync, statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import type { Operator, Profile } from '../../shared/contracts'
-import { BUILT_IN_NAME, INSTRUCTIONS_MAX, OPERATOR_NAME_MAX, operatorOfPath } from '../../shared/operators'
+import { BUILT_IN_NAME, INSTRUCTIONS_MAX, OPERATOR_NAME_MAX, homeKeyOf, operatorOfPath } from '../../shared/operators'
 import { isInside } from './home'
 
 /** Slice 210 (B2): the rules of an operator, each with the literal text of the spec. Pure; the service chains them. */
@@ -74,7 +74,7 @@ const real = (path: string): string => {
 
 /**
  * B2.5 (P4, P8): an existing folder is resolved with `realpathSync` first, then refused in this order: missing or not a folder, the chat folder,
- * `DOZER_HOME` or inside it, a folder an operator already has. Both ends are compared as real paths.
+ * `DOZER_HOME` or inside it, a Claude worktree (slice 218), a folder an operator already has. Both ends are compared as real paths.
  */
 export function checkExistingFolder(path: string, deps: FolderCheckDeps): { ok: true; realPath: string } | { ok: false; error: string } {
   let realPath: string
@@ -88,6 +88,8 @@ export function checkExistingFolder(path: string, deps: FolderCheckDeps): { ok: 
   }
   if (realPath === real(deps.chatFolder)) return { ok: false, error: 'This folder belongs to chats.' }
   if (isInside(real(deps.dozerHome), realPath)) return { ok: false, error: "This folder is part of Dozer's own data." }
+  // Slice 218 (B2): a worktree is its repo for every list of Dozer, so it cannot be an operator's folder of its own.
+  if (homeKeyOf(realPath) !== realPath) return { ok: false, error: 'This folder is a Claude worktree. Pick its repo instead.' }
   const owner = operatorOfPath(deps.operators, realPath)
   if (owner !== undefined) return { ok: false, error: `This folder already belongs to ${owner.name}.` }
   return { ok: true, realPath }

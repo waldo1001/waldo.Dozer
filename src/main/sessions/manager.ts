@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstatSync, realpathSync } from 'node:fs'
+import { lstatSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import type { McpSdkServerConfigWithInstance, Options } from '@anthropic-ai/claude-agent-sdk'
 import {
@@ -84,6 +84,7 @@ import type { ReplayOptions } from '../archive/replay'
 import { codexSetup, type CodexSetup } from './codex/setup'
 import type { UserInput } from './codex/translate'
 import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from './chat'
+import { realOrGiven } from './realPath'
 import { LoginCommandsError, loginCommandBlock, type LoginBlock } from '../mcp/loginCommands'
 import type { SignInNote } from './mcpSignInNote'
 import { CHROME_SKIPPED_TEXT, chromeLaunch, chromeNote, chromeNotConnected, chromeNotConnectedText, withChrome, type ChromeNote } from './chrome'
@@ -549,12 +550,8 @@ export class SessionManager {
   /** `start`, and the nested start of slice 62 (`nested` is given by `startNested` only). */
   private async startSession(request: NewSessionRequest, nested?: NestedStart, scheduled?: ScheduledStart, started?: AssistantStart | LinkedStart): Promise<SessionSummary> {
     // The chat folder is a real path, so the requested folder is resolved too: a symlink to it is the chat folder as well.
-    let requested = request.projectPath
-    try {
-      requested = realpathSync(requested)
-    } catch {
-      // a folder that does not exist keeps the path as given
-    }
+    // Slice 218 (B1.1): the real path is what the session stores and launches with too; a folder that does not exist keeps the path as given.
+    const requested = realOrGiven(request.projectPath)
     if (isChatPath(requested, this.chatFolderPath())) throw new Error('This folder belongs to chats. Start a chat instead.')
     const profile = this.deps.getProfile(request.profileId)
     // Decision 62/63: refuse early, before a summary exists, when there is no live account to run under. A resume runs
@@ -585,7 +582,7 @@ export class SessionManager {
       id,
       profileId: profile.id,
       accountId: account.id,
-      projectPath: request.projectPath,
+      projectPath: requested,
       title: nested ? nested.title : scheduled ? scheduled.title : started ? started.title : empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
       titleSource: nested || scheduled || started ? 'manual' : 'first_message', // P13: a nested session is named by its parent, the title generator is not used; slice 88b (P16): nor is a run's; slice 152d (D3.8): nor is one the Assistant started
       origin: 'dozer',
@@ -1658,7 +1655,7 @@ export class SessionManager {
         id: randomUUID(),
         profileId: profile?.id ?? '', // a chat has no profile
         accountId: account.id,
-        projectPath: source.projectPath,
+        projectPath: realOrGiven(source.projectPath), // slice 218 (B1.2)
         title: source.title,
         titleSource: source.titleSource === 'manual' ? 'manual' : 'generated',
         origin: 'dozer',

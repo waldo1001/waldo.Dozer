@@ -149,4 +149,39 @@ describe('checkExistingFolder', () => {
     mkdirSync(fresh)
     expect(checkExistingFolder(fresh, deps())).toEqual({ ok: true, realPath: fresh })
   })
+  describe('a Claude worktree (slice 218, B2)', () => {
+    const text = 'This folder is a Claude worktree. Pick its repo instead.'
+    let repo: string
+    let worktree: string
+    beforeEach(() => {
+      repo = join(root, 'repo')
+      worktree = join(repo, '.claude', 'worktrees', 'w')
+      mkdirSync(join(worktree, 'sub'), { recursive: true })
+    })
+
+    it('refuses the worktree folder', () => {
+      expect(checkExistingFolder(worktree, deps([]))).toEqual({ ok: false, error: text })
+    })
+    it('refuses a folder inside a worktree', () => {
+      expect(checkExistingFolder(join(worktree, 'sub'), deps())).toEqual({ ok: false, error: text })
+    })
+    it('accepts the worktrees folder itself and the repo', () => {
+      const worktrees = join(repo, '.claude', 'worktrees')
+      expect(checkExistingFolder(worktrees, deps())).toEqual({ ok: true, realPath: worktrees })
+      expect(checkExistingFolder(repo, deps())).toEqual({ ok: true, realPath: repo })
+    })
+    // POSIX links: Windows needs a privilege to make a symlink.
+    it.skipIf(process.platform === 'win32')('refuses a link to a worktree: the check runs on the real path', () => {
+      symlinkSync(worktree, join(root, 'elsewhere'))
+      expect(checkExistingFolder(join(root, 'elsewhere'), deps())).toEqual({ ok: false, error: text })
+    })
+    it('says worktree, not owned, for a worktree of a repo an operator has', () => {
+      expect(checkExistingFolder(worktree, deps([op({ homePath: repo, name: 'Tank' })]))).toEqual({ ok: false, error: text })
+    })
+    it("still says Dozer's own data for a worktree under DOZER_HOME", () => {
+      const inHome = join(home, '.claude', 'worktrees', 'w')
+      mkdirSync(inHome, { recursive: true })
+      expect(checkExistingFolder(inHome, deps())).toEqual({ ok: false, error: "This folder is part of Dozer's own data." })
+    })
+  })
 })
