@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A session can mark the nested and linked sessions it started Done when their work is finished, so finished helpers no longer pile up.
 - Operators work like spaces in the sidebar: open conversations always show, with a check mark to mark one Done, and the caret shows or hides the Done ones. Dozer too.
 - Fixes for operators: permission cards of Dozer's tools say what they do and name Codex or Copilot in their sessions.
 - A conversation of another Mac's operator is listed once, and the schedule's model menu shows latest and fixed like the others.

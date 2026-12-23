@@ -26,6 +26,8 @@ export interface LinkServiceDeps {
   startLinked?(starterId: string, input: { title: string; prompt: string; space: string; profile?: string }, signal?: AbortSignal): Promise<LinkResult>
   listSpaces?(): Promise<LinkResult>
   listProfiles?(): Promise<LinkResult>
+  /** Slice 232 (B2): marks a session the starter started Done; absent where marking is not available. */
+  markStartedDone?(starterId: string, targetId: string): Promise<LinkResult>
   /** Slice 121 (B3.6): `manager.sendToSession` and `manager.listSessions`. Absent where messages are not wired. */
   sendMessage?(senderId: string, input: { link: string; message: string }, signal?: AbortSignal): Promise<LinkResult>
   listSessions?(readerId: string): Promise<LinkResult>
@@ -126,6 +128,15 @@ export class LinkService {
   async listSpaces(_readerId: string): Promise<LinkResult> {
     if (!this.deps.listSpaces) return refuse(LINKED_OFF)
     return this.deps.listSpaces()
+  }
+
+  /** Slice 232 (B2.1): no read grant is needed, a starter has one anyway. */
+  async markDone(readerId: string, input: { link: string }): Promise<LinkResult> {
+    const id = parseSessionLink(input.link)
+    if (id === null) return refuse(NOT_A_LINK)
+    if (id === readerId) return refuse(OWN_LINK)
+    if (!this.deps.markStartedDone) return refuse('Marking sessions done is not available.')
+    return this.deps.markStartedDone(readerId, id)
   }
 
   async listProfiles(_readerId: string): Promise<LinkResult> {

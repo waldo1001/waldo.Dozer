@@ -101,7 +101,8 @@ import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
 import { ASSISTANT_ACTION_TOOLS, ASSISTANT_MAX_OPEN, ASSISTANT_SERVER, ASSISTANT_TITLE } from '../../shared/assistant'
 import { listProfilesText, listSpacesText, resolveTarget, type TargetDeps } from '../assistant/targets'
 import { ASSISTANT_TOOLS, assistantSystemPrompt } from './assistant'
-import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL, SPACE_TOOLS } from '../sessionLinks/server'
+import { chainOf } from '../sessionLinks/instance'
+import { DONE_TOOL, LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL, SPACE_TOOLS } from '../sessionLinks/server'
 import { CardlessBrake, activityOf, renderMessageNotSent, renderMessageNotice, renderNotDelivered, renderSessionList, splitMessageNotice, type ListRow } from '../sessionLinks/messages'
 import { redact } from '../archive/index/redact'
 import { formatSlot } from '../schedules/format'
@@ -981,6 +982,44 @@ export class SessionManager {
     this.publish(live)
     this.settleNotices(live)
     if (live.summary.scheduleId) this.closeRunChildren(id) // slice 167a (B5.2)
+  }
+
+  /**
+   * Slice 232 (B2, B3): a session marks a nested or linked session it started Done. A handover moves the work to a new
+   * session on both sides, so the starter counts with every session it continues, and the target with its newest
+   * continuation. Never throws.
+   */
+  async markStartedDone(starterId: SessionId, targetId: SessionId): Promise<{ text: string; isError: boolean }> {
+    const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
+    const summaryOf = (id: string): SessionSummary | undefined => this.sessions.get(id)?.summary ?? this.deps.repository.get(id)
+    let id = targetId
+    for (let steps = 0; steps < 21; steps++) {
+      const next = this.continuationOf(id)
+      if (!next) break
+      id = next
+    }
+    if (summaryOf(id)?.origin !== 'dozer') return refuse('That session no longer exists in Dozer.')
+    const starters = chainOf(starterId, summaryOf)
+    if (starters.includes(id)) return refuse('That link is this session itself.')
+    const started = chainOf(id, summaryOf).some((t) => {
+      const s = summaryOf(t)
+      return [s?.parentSessionId, s?.linkedFromSessionId].some((by) => typeof by === 'string' && starters.includes(by))
+    })
+    if (!started) return refuse('This session did not start that session. It can mark done only the nested and linked sessions it started.')
+    try {
+      const live = this.require(id)
+      const status = live.summary.status
+      if (status === 'done') return { text: 'That session was already marked done.', isError: false }
+      if (status === 'working') return refuse('That session is working. Wait for it with wait_for_session, then mark it done.')
+      if (status === 'waiting') return refuse('That session waits for the user. Ask the user to answer it or to mark it done.')
+      const title = summaryOf(starterId)?.title || 'Untitled session'
+      this.notice(live, 'info', `Marked done by "${title}" (${sessionLinkOf(starterId)}).`)
+      await this.markDone(id)
+      return { text: `Marked done: "${live.summary.title}".`, isError: false }
+    } catch (error) {
+      log('warn', 'sessions', 'mark started session done failed', { sessionId: id, error: String(error) })
+      return refuse(`Could not mark the session done: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   async markRead(id: SessionId): Promise<void> {
@@ -2755,7 +2794,7 @@ export class SessionManager {
       ...(links ? { [LINK_SERVER]: links.serverFor(summary.id, { nest, message, ...(assistant ? { readAsk: true } : {}), ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) } : {}),
       ...(browserOn ? { [BROWSER_SERVER]: browser.serverFor(summary.id, { chat, chrome: chrome === 'on' }) } : {})
     }
-    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL, ...SPACE_TOOLS] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : []), ...(assistantServer ? ASSISTANT_ACTION_TOOLS : []), ...(memoryServer ? MEMORY_TOOL_NAMES : []), ...(reachServer ? OPERATOR_TOOLS : [])]
+    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : []), ...(assistantServer ? ASSISTANT_ACTION_TOOLS : []), ...(memoryServer ? MEMORY_TOOL_NAMES : []), ...(reachServer ? OPERATOR_TOOLS : [])]
     // Slice 210 (B3.3, P19): the preset keeps Claude Code's own prompt and tools (docs/SDK-FACTS.md, R1 and R2); the name line and the instructions are appended.
     const operator = chat ? undefined : this.deps.operatorOf?.(summary.projectPath)
     // Slice 211 (B3.5): the operator's own text, a blank line, then the memory read from disk now; an open conversation keeps what it started with (P17).
@@ -2791,7 +2830,7 @@ export class SessionManager {
         // Slice 212 (B2.1): the eleven tools of the operator's own server, by name; each handler raises its own card where one is due.
         if (reachServer && OPERATOR_TOOLS.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         if (memoryPort && memoryServer && toolName === 'Read' && memoryPort.allowsRead(summary.projectPath, String((input as { file_path?: unknown }).file_path ?? ''))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
-        if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && (toolName === NEST_TOOL || (SPACE_TOOLS as readonly string[]).includes(toolName))) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+        if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && (toolName === NEST_TOOL || toolName === DONE_TOOL || (SPACE_TOOLS as readonly string[]).includes(toolName))) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 152d (D1): the six tools of the Assistant's own server, by name; each handler raises its own card. Nothing else is let through.
         if (assistantServer && ASSISTANT_ACTION_TOOLS.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 152c (P15): the Assistant has the guide tools, the link tools and ToolSearch, nothing else: no connector, however it was granted.

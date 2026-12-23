@@ -42,7 +42,7 @@ describe('start_session on the link server (slice 62, B2-B4)', () => {
     const { service } = fakeService()
     const instance = (opts?: { nest: boolean }) => (linkServer(service, 'p', opts) as unknown as { instance: { _registeredTools: Record<string, { description?: string }> } }).instance
     const withNest = instance({ nest: true })._registeredTools
-    expect(Object.keys(withNest).sort()).toEqual(['list_profiles', 'list_spaces', 'read_session', 'start_session', 'wait_for_session'])
+    expect(Object.keys(withNest).sort()).toEqual(['list_profiles', 'list_spaces', 'mark_session_done', 'read_session', 'start_session', 'wait_for_session'])
     expect(withNest['start_session']!.description).toBe(
       'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
     )
@@ -55,7 +55,7 @@ describe('start_session on the link server (slice 62, B2-B4)', () => {
       "A link like dozer://session/<id> in the user's message names another Dozer session; use these dozer-links tools for it, never SendMessage or ListAgents. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first."
     for (const opts of [{ nest: true }, { nest: false }, undefined]) {
       const server = (linkServer(service, 'p', opts) as unknown as { instance: { server: { _instructions?: string } } }).instance.server
-      expect(server._instructions).toBe(text)
+      expect(server._instructions).toBe(opts?.nest ? `${text} Use mark_session_done on a nested or linked session you started once its work is finished.` : text)
     }
   })
 })

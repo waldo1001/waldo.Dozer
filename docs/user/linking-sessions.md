@@ -18,13 +18,15 @@ A plain chat can read and wait for a linked session, but it cannot start nested 
 2. **Paste it** into another session and ask it to read or wait. A link in Claude's reply is clickable: it selects that session, or opens it in the history when it is Done.
 3. **Start a nested session.** Ask a session to do something in a nested session. A card asks you to allow the start. **Allow for this session** lets later starts of that parent go through without a card until Dozer quits.
 4. **Start a linked session in another space.** Ask a session to start a fresh session in one of your spaces with a prompt. It shows up as its own session in that space, in default mode, with a block saying which session started it. The card shows the space, profile and account. The starting session gets no message when it ends; it can read it or wait for it when you ask.
-5. **Skip the cards for an account.** On the account screen the **Nested sessions** card has the checkbox **Start and message sessions without asking**. It covers nested starts and messages between sessions of that account. The card then says `Allowed by the account setting`.
-6. **Send a message.** Ask a session to list your open sessions and send one a message. A card reads `Claude wants to send a message to "<title>"` with the message in it, and offers **Allow once**, **Allow for this session** and **Deny**. After an allowed send, the sender may read the receiver.
-7. When the turn that the message started ends, the sender gets a notice `The turn after your message finished.` with the last reply. An idle sender wakes up for it.
+5. **Mark a started session Done.** When a nested or linked session it started has finished, a session can mark it Done itself, without a card. A session that is still working or waits for you is left alone. The marked session shows a line saying which session marked it Done.
+6. **Skip the cards for an account.** On the account screen the **Nested sessions** card has the checkbox **Start and message sessions without asking**. It covers nested starts and messages between sessions of that account. The card then says `Allowed by the account setting`.
+7. **Send a message.** Ask a session to list your open sessions and send one a message. A card reads `Claude wants to send a message to "<title>"` with the message in it, and offers **Allow once**, **Allow for this session** and **Deny**. After an allowed send, the sender may read the receiver.
+8. When the turn that the message started ends, the sender gets a notice `The turn after your message finished.` with the last reply. An idle sender wakes up for it.
 
 ## Limits
 
 - A session can have at most 5 open nested or linked sessions together, a scheduled run at most 5 nested sessions working at once; a run's linked sessions do not count.
+- A session can mark Done only the nested and linked sessions it started, also after either of them was continued on another account. It cannot mark itself, its parent or another session Done.
 - A message to a session of **another account** always asks. **Allow for this session** is not offered for it.
 - After 5 messages in a row went through to one receiver without a card, the card shows again. The count restarts when you type in either session or allow a card.
 - A working receiver takes the message into its running turn; an idle, stopped or failed one starts a turn; one that waits on a question or permission keeps the message until you answered. A Done session is refused, and a message to a receiver that was stopped or Done meanwhile is dropped, with a line for the sender.
