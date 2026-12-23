@@ -12,3 +12,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 199b | blocked (waldo: spec not approved, parked for the overnight loop) |
 | 208b | in progress (since 2026-12-23, waldo@waldos-Mac-3, branch feat/loop-208b) |
 | 210b | in progress (since 2026-12-23, waldo@waldos-Mac-3, branch feat/loop-210b) |
+| 213a | in progress (since 2026-12-23, waldo@waldos-Mac-3, branch feat/loop-213a) |
