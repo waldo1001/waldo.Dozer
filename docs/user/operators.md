@@ -19,6 +19,7 @@ The operator writes its memory itself, without asking. Tell it "remember that ..
 - **Notes**: read a note, press **Edit** (the pencil) to change it, **New note** to add one, **Rename** to give it another title (links from other notes follow) and **Remove** to put it away. **Removed notes** at the bottom lists what you removed, each with **Restore**. A note that no longer fits in the 40,000 characters shows **not loaded**. If a note changed while you edited it, the bar **This note changed on disk.** offers **Reload** and **Overwrite**.
 - **Log**: the lines the operator wrote about what it finished, newest first.
 - **Inbox**: type something or drop a file (at most 5 MB, at most 20 waiting) and press **Add**. The operator files each item into its notes; filed items are under **Filed**.
+- **Brainmap**: a map of the notes. Each dot is a note and each line is a link between two notes. A bigger dot is a longer note, a faded one has not changed for a week, and a click on a dot opens that note on **Notes**. Scroll or pinch to zoom, drag to move the map.
 
 The switch **Keep memory** on the **Settings** tab is always on for an operator whose files Dozer keeps. For an operator on your own folder it is off until you turn it on, and then the memory still lives with Dozer, not in your folder.
 
