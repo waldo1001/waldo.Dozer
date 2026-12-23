@@ -11,7 +11,7 @@ edits.199b: src/main/updates/service.ts, src/main/ipc/updates.ts, src/shared/con
 
 # Slice 199: Windows update helper spawn fix
 
-`queued`. Choices by Gunter (2026-12-20 to 2026-12-22), numbered 2279-2292 in `DECISIONS.md` (P1-P14 below), merged with PR #139; revised by waldo on 2026-12-23 after Dozer 1.2.0 shipped with the bug (P15-P21, numbered 2477-2483; P15 replaces P13). Depends on: 194 (done).
+`queued`. Choices by Gunter (2026-12-20 to 2026-12-22), numbered 2279-2292 in `DECISIONS.md` (P1-P14 below), merged with PR #139; revised by waldo on 2026-12-23 after Dozer 1.2.0 shipped with the bug (P15-P23, numbered 2477-2485; P15 replaces P13). Depends on: 194 (done).
 Nothing else edits the helper files now. Decisions: 1351 (update after quit), 1402 (CI Windows reports only; P18 makes one exception), slice 118 B10, slice 130 B10/B11, slice 174 B3/B4, slice 193 B5/P6; P1-P21 below. Owns: see the frontmatter.
 Two parts: 199a, then 199b. 199a carries the fix and the guide section for installing by hand, so it can ship alone (P15); 199b adds the in-app message and the button. Coded on the Mac by the dev-loop; the Windows proof is the CI Windows run on the 199a PR (P18) and Gunter's scratch install M1 before the release (P17).
 
@@ -61,6 +61,8 @@ the quit behaviour of decision 22 (closing the window keeps Dozer running).
 | `vitest.config.mts:23` sets `testTimeout: 30_000` for every test | `vitest.config.mts:23` | The real test (30 s poll after a launcher of up to 15 s) gets its own limit of 60 s (P19) |
 | CI Windows runs on every pull request (hosted `windows-2025` by default) but is report only: the dev-loop and releases never wait on it (decision 1402) | `.github/workflows/ci-windows.yml:1-27` | P18: the 199a PR must show it green before landing |
 | The guide tells Windows users `... open it again and the update installs, or choose Quit.`; the Windows menu has **File > Exit** | `docs/user/updates.md:13`; row 45 above | 199a fixes the line (P20) |
+| PR #143 (Gunter, branch `feat/199a-spawn`, head `fc7bfa0`, 2026-12-22, not reviewed) implements 199a of the spec before this revision | `gh pr view 143`; `git log origin/main..origin/feat/199a-spawn` | P22: Gunter updates #143; the dev-loop would park 199a for that branch anyway |
+| On #143 the real test `runs the script when started like the app` FAILED on GitHub's hosted runner (`windows-2025-vs2026`, CI Windows run 50980763791, job `windows`): `no last-result.json after 30 s: the helper did not run`; the run shows success only because the workflow is report only | `gh run view 50980763791 --log-failed` | P23: the cause is found before 199a lands (step 0 below) |
 | The guide's `## Tips` section is at line 35 and its last subsection is `### Update on your own schedule` | `docs/user/updates.md:35-47` | The by-hand section goes after it, in 199a |
 
 ## Proof that the helper outlives the app (P14)
@@ -70,6 +72,8 @@ No probe script: the scratch install of M1 is the proof (the whole chain ended `
 ## Behaviour
 
 ### 199a: the spawn
+
+**Step 0. Probe (P23), before anything else of 199a.** Find out why the helper does not run on the hosted runner (run 50980763791): the launcher's exit status and stderr, whether a second `powershell.exe` appears, and whether `update-helper.log` gets a first line; compare the same test on Gunter's PC and on his own runner (`gh workflow run ci-windows.yml --ref feat/199a-spawn -f runner=own`). Write the cause as a row in the verification table with its evidence. If it is a fault real users can hit, fix it in B1/B2 and the gate stays as P18. If it is a quirk of the hosted runner only, stop and bring the result to waldo: he revises the gate (P18) with the `dozer-spec` skill before 199a lands.
 
 **B1. Two stages, and the app waits for the launcher** (`spawnWindowsHelper` in `src/main/updates/helperWindows.ts`). `encoded` (the UTF-16LE base64 of `windowsHelperScript(rest)`)
 and the `ENCODED_LIMIT` check stay. The child environment is the five variables of today plus `DOZER_HELPER_SCRIPT` = `encoded`. The launcher is run with
@@ -176,6 +180,8 @@ the next check). Choices made by Gunter (numbered 2279-2292 in `DECISIONS.md`: P
 - **P18** 199a is coded on the Mac by the dev-loop; its PR must show the CI Windows run green, with `tests/updatesWindowsSpawn.real.test.ts` passed and not skipped, before the coder lands; the reviewer checks it. A one-off exception to decision 1402 for 199a. 199b lands on the Mac CI as usual.
 - **P19** The real test case gets its own limit: `{ timeout: 60_000 }`.
 - **P20** 199a changes `or choose Quit.` to `or choose File > Exit.` on line 13 of `docs/user/updates.md`.
+- **P22** PR #143 is not closed: Gunter updates it to this revision (rebase on main; the by-hand guide section, `1.2.0 and earlier`, `{ timeout: 60_000 }`, `File > Exit`), then `dozer-reviewer` reviews it and waldo approves the auto-merge. P18 and P21 (coded on the Mac) apply to whoever codes; for #143 the coder is Gunter on Windows, and his own smoke on Windows counts too.
+- **P23** The hosted-runner failure of the real test is explained before 199a lands (Step 0); a cause that only the hosted runner has goes back to waldo.
 - **P21** The smoke on the Mac is `npm test`, `npm run typecheck`, `npm run build` and `scripts/smoke.sh`; the Windows steps are the CI Windows run (P18) and M1 (P17).
 
 ## Tests (Red first)
@@ -252,6 +258,6 @@ The README rules hold; `npm test`, typecheck and build pass on the Mac; for 199a
 - [x] The spec names the guide page and the changelog line, or says "Nothing visible to the user."
 - [x] Every claim about existing code has a file:line or command in the verification table.
 - [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
-- [x] Every choice is a `P<n>` with Gunter's (P1-P14) or waldo's (P15-P21) answer; P1-P14 are numbered 2279-2292 in `DECISIONS.md`, P15-P21 are numbered 2477-2483. No open choices, no assumptions.
+- [x] Every choice is a `P<n>` with Gunter's (P1-P14) or waldo's (P15-P23) answer; P1-P14 are numbered 2279-2292 in `DECISIONS.md`, P15-P23 are numbered 2477-2485. No open choices, no assumptions.
 - [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1. (Survival of the two-stage helper after the app exits: M1, run on 2026-12-21 and again before the release, P17.)
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
