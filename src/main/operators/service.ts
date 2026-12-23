@@ -266,7 +266,9 @@ export function createOperatorService(deps: OperatorServiceDeps): DozerApi['oper
       if (input.file !== undefined && typeof input.file !== 'string') throw new Error('Invalid note file')
       const base = input.base
       if (base !== undefined && (!isObject(base) || typeof base.version !== 'string' || (base.overwrite !== undefined && typeof base.overwrite !== 'boolean'))) throw new Error('Invalid base version')
-      return memoryCall(id, true, (store) => store.saveNote({ title: input.title, text: input.text, ...(input.file !== undefined ? { file: input.file } : {}), ...(base !== undefined ? { base } : {}) }))
+      if (input.createOnly !== undefined && typeof input.createOnly !== 'boolean') throw new Error('Invalid note')
+      const only = input.createOnly === true ? { createOnly: true } : {}
+      return memoryCall(id, true, (store) => store.saveNote({ title: input.title, text: input.text, ...(input.file !== undefined ? { file: input.file } : {}), ...(base !== undefined ? { base } : {}), ...only }))
     },
 
     async noteRemove(id: OperatorId, file: string) {

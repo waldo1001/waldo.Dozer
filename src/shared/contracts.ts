@@ -1193,7 +1193,7 @@ export interface DozerApi {
     /** Slice 211 (B4): the memory of an operator; each answers `This operator keeps no memory.` without `keepMemory`. */
     memory(id: OperatorId): Promise<MemoryResult<{ memory: OperatorMemory }>>
     noteRead(id: OperatorId, file: string): Promise<MemoryResult<{ title: string; text: string; version: string }>>
-    noteSave(id: OperatorId, input: { file?: string; title: string; text: string; base?: { version: string; overwrite?: boolean } }): Promise<MemoryResult<{ file: string; version: string }>>
+    noteSave(id: OperatorId, input: { file?: string; title: string; text: string; base?: { version: string; overwrite?: boolean }; createOnly?: boolean }): Promise<MemoryResult<{ file: string; version: string }>>
     noteRemove(id: OperatorId, file: string): Promise<MemoryResult>
     noteRestore(id: OperatorId, removedFile: string): Promise<MemoryResult<{ file: string }>>
     inboxAddText(id: OperatorId, text: string): Promise<MemoryResult<{ name: string }>>
