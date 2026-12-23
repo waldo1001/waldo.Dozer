@@ -44,6 +44,43 @@ describe('bump-gates.yml', () => {
     for (const use of job.match(/uses: .*/g) ?? []) expect(use).toMatch(/uses: actions\/[\w-]+@[0-9a-f]{40}/)
   })
 
+  // Slice 227 (decisions 2605, 2614, 2615): the Codex protocol pin and the no-login probes, on the PR head.
+  const job = (name: string): string => {
+    const from = code.indexOf(`\n  ${name}:\n`)
+    if (from < 0) return ''
+    const rest = code.slice(from + 1)
+    const next = rest.slice(1).search(/\n {2}[\w-]+:\n/)
+    return next < 0 ? rest : rest.slice(0, next + 1)
+  }
+
+  it.each([
+    ['bump-codex-protocol', 'agents/codex-'],
+    ['bump-codex-probe', 'agents/codex-'],
+    ['bump-copilot-probe', 'agents/copilot-']
+  ])('has the job %s for %s branches of this repo, on the hosted macos-26, on the PR head', (name, prefix) => {
+    const text227 = job(name)
+    expect(text227).toContain(`if: startsWith(github.head_ref, '${prefix}') && github.event.pull_request.head.repo.full_name == github.repository`)
+    expect(text227).toContain('runs-on: macos-26\n')
+    expect(text227).toContain('timeout-minutes: 20')
+    expect(text227).toContain('ref: ${{ github.event.pull_request.head.sha }}')
+    expect(text227).toContain('persist-credentials: false')
+    expect(text227).toContain('- run: npm ci\n')
+    expect(text227).not.toContain('secrets.')
+    for (const use of text227.match(/uses: .*/g) ?? []) expect(use).toMatch(/uses: actions\/[\w-]+@[0-9a-f]{40}/)
+  })
+
+  it('runs the protocol check and the probes in default mode on a scratch folder, as agents-bump.yml does', () => {
+    expect(job('bump-codex-protocol')).toContain('node scripts/codex-protocol.mjs check')
+    const bump = readFileSync(resolve(__dirname, '../.github/workflows/agents-bump.yml'), 'utf8').replace(/\r\n/g, '\n')
+    for (const [name, agent] of [['bump-codex-probe', 'codex'], ['bump-copilot-probe', 'copilot']] as const) {
+      const lines = bump.slice(bump.indexOf(`            ${agent})\n`)).split(';;')[0]!.split('\n').slice(1).map((l) => l.trim()).filter(Boolean)
+      expect(lines).toHaveLength(2)
+      for (const line of lines) expect(job(name)).toContain(line)
+      expect(job(name)).toContain('S=$(mktemp -d)')
+      expect(job(name)).not.toContain('--live')
+    }
+  })
+
   it('uses no secret and no token', () => {
     expect(code).toContain('bump-probes')
     expect(text).not.toContain('secrets.')
