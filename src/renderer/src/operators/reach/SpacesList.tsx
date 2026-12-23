@@ -7,10 +7,10 @@ import { friendlyError } from '../../shell/errors'
 
 /** Slice 212b (B8.1, P17): the block `Spaces` of the operator's screen. Each control calls its `api.operators` call at once, outside `Save`. */
 
-/** The spaces of the user that are not hidden and not yet on the operator's list, in the order given. */
+/** The spaces of the user that are not hidden and not yet on the operator's list, by name, then path (B8.1). */
 export function availableSpaces(operator: Pick<Operator, 'spaces'>, spaces: readonly Space[]): Space[] {
   const listed = new Set(spacesOf(operator).map((s) => pathKey(s.path)))
-  return spaces.filter((s) => !s.hidden && !listed.has(pathKey(s.path)))
+  return spaces.filter((s) => !s.hidden && !listed.has(pathKey(s.path))).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 }
 
 /** B8.1: null when the call went through, else the text to show under the block. */

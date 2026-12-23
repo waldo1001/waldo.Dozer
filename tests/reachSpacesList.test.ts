@@ -60,6 +60,9 @@ describe('SpacesListView (B8.1)', () => {
     const tank = op({ spaces: [{ path: '/work/a', alwaysAllow: false, addedAt: '2026-12-23T08:00:00.000Z' }] })
     const all = [space('/work/a/'), space('/work/b'), space('/work/c', { hidden: true })]
     expect(availableSpaces(tank, all).map((s) => s.path)).toEqual(['/work/b'])
+    // by name (B8.1), not in the order of the sidebar: an open-session space comes first in the input
+    const mixed = [space('/work/zeta', { active: [{ id: 's' }] as Space['active'] }), space('/work/Beta'), space('/work/alpha'), space('/other/alpha')]
+    expect(availableSpaces(op(), mixed).map((s) => s.path)).toEqual(['/other/alpha', '/work/alpha', '/work/Beta', '/work/zeta'])
     const out = renderToStaticMarkup(createElement(SpacesListView, props({ operator: tank, spaces: all })))
     expect(out).toContain('Add a space')
     expect(out).toContain('>b<')
