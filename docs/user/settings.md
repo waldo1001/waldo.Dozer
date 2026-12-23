@@ -41,7 +41,7 @@ The cards, from the top:
 ### Give the Assistant a home
 
 1. In **Settings**, find the **Dozer Assistant** card and pick your main Claude account under **Account**.
-2. Click the Assistant icon in the **Chats** header and ask:
+2. Click **Dozer** in the **Operators** section and ask:
 
 ```
 Which settings can I change in the Settings screen, and what does each one do?

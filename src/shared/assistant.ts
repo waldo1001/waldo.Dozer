@@ -1,5 +1,5 @@
-/** Slice 152c (C2): the fixed name of the Dozer Assistant chat. Shared by the main process and the window. */
-export const ASSISTANT_TITLE = 'Dozer Assistant'
+/** Slice 152c (C2): the fixed name of the Dozer Assistant chat. Slice 210c (P18, amends decision 1732): the built-in operator is called `Dozer`. Shared by the main process and the window. */
+export const ASSISTANT_TITLE = 'Dozer'
 
 /** Slice 152d (D1): the Assistant's own in-process server, its six tools and its limits. */
 export const ASSISTANT_SERVER = 'dozer-assistant'

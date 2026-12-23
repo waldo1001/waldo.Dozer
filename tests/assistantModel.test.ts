@@ -66,9 +66,9 @@ describe('archiveFolderLabel and chatsOf (E5, E7)', () => {
     expect(archiveFolderLabel(FOLDER, FOLDER)).toBe('Chat')
     expect(archiveFolderLabel('/work/alpha', FOLDER, true)).toBe('alpha')
   })
-  it('chatsOf still lists an Assistant chat among the chats', () => {
+  it('chatsOf leaves an Assistant chat out: it shows under the operator Dozer (slice 210c)', () => {
     const { live } = chatsOf([chat('a1', { assistant: true }), chat('c1')], FOLDER)
-    expect(live.map((s) => s.id).sort()).toEqual(['a1', 'c1'])
+    expect(live.map((s) => s.id)).toEqual(['c1'])
   })
   it('isAssistantHit looks the marker up by the hit id', () => {
     const hit = { sessionId: 'a1' } as ArchiveHit
@@ -79,8 +79,8 @@ describe('archiveFolderLabel and chatsOf (E5, E7)', () => {
 })
 
 describe('the row and the header (E5, E6)', () => {
-  it('the row text is Dozer Assistant whatever the stored title', () => {
-    expect(chatRowTitle(chat('a1', { assistant: true, title: 'Something else' }))).toBe('Dozer Assistant')
+  it('the row text is Dozer whatever the stored title', () => {
+    expect(chatRowTitle(chat('a1', { assistant: true, title: 'Something else' }))).toBe('Dozer')
     expect(chatRowTitle(chat('c1', { title: 'My chat' }))).toBe('My chat')
     expect(chatRowTitle(chat('c1', { title: '' }))).toBe('Untitled')
   })
@@ -175,7 +175,8 @@ describe('no shortcut (E2, P36)', () => {
   it('no text of the window names a shortcut for the Assistant', () => {
     const dir = join(__dirname, '../src/renderer/src/assistant')
     for (const file of readdirSync(dir)) expect(readFileSync(join(dir, file), 'utf8'), file).not.toMatch(/shortcutLabel|Cmd\+|Ctrl\+|⌘/)
+    // Slice 210c: the Assistant icon left the Chats header; the built-in operator Dozer is reached from the Operators section.
     const section = read('src/renderer/src/chats/ChatsSection.tsx')
-    expect(section).toMatch(/title=\{ASSISTANT_TITLE\}/)
+    expect(section).not.toMatch(/openAssistant|ASSISTANT_TITLE/)
   })
 })

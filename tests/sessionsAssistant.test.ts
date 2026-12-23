@@ -51,7 +51,7 @@ describe('startChat as the Assistant (C2)', () => {
     const h = setup()
     const s = await h.manager.startChat({ accountId: 'a1' }, { assistant: true })
     expect(s).toMatchObject({ assistant: true, title: ASSISTANT_TITLE, titleSource: 'manual', projectPath: h.chat, profileId: '', accountId: 'a1', permissionMode: 'default', model: null, origin: 'dozer' })
-    expect(h.repository.get(s.id)).toMatchObject({ assistant: true, title: 'Dozer Assistant' })
+    expect(h.repository.get(s.id)).toMatchObject({ assistant: true, title: 'Dozer' })
     expect(h.manager.isChat(s)).toBe(true)
   })
 

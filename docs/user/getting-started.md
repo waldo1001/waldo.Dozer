@@ -7,9 +7,10 @@ Dozer is one window for all your Claude accounts. You add an account, make a pro
 Dozer runs Claude Code sessions for you in one window, on as many Claude accounts as you have (for example Work and Personal). The sidebar groups what is going on:
 
 - **Needs me** lists the sessions that wait for you.
+- **Operators** holds your own assistants, each with conversations of its own, starting with the built-in **Dozer**.
+- **Spaces** holds your project folders, each with its sessions.
 - **Chats** holds plain conversations with no project folder.
 - **Scheduled** holds prompts that run on a timing.
-- **Spaces** holds your project folders, each with its sessions.
 - **Agents**, **Archive** and **Settings** sit at the bottom.
 
 Three words come back everywhere. An **account** is one Claude login. A **profile** is a named setup (color, shared skills, MCP servers, default model and mode) that sits on one account. A **session** is a conversation with Claude in a project folder, using a profile.

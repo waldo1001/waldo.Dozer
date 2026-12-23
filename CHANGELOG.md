@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: Operators, your own assistants with a name, a profile, instructions and conversations of their own. The Dozer Assistant is now the operator "Dozer", and the sidebar starts with Operators.
 - The right panel of a session has a Schedules tab: it lists the schedules of the session's space with their next and last run, and you can pause, resume or run one from there.
 
 ## 1.1.0 (2026-12-22)
