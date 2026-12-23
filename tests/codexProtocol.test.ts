@@ -125,14 +125,6 @@ describe('codex protocol pin: the scope', () => {
     expect(scope.files).toEqual(['v2/XParams.ts', 'v2/XResponse.ts'])
   })
 
-  it('reads the method names of a single source file beside the folders', () => {
-    const pinDir = tmp()
-    const file = join(tmp(), 'replay.ts')
-    writeFileSync(file, "peer.request('thread/start', {})\n")
-    expect(runCli(['pin'], { ...deps(tree(), pinDir, '1.0.0'), sourcePaths: [file] })).toBe(0)
-    expect(JSON.parse(readFileSync(join(pinDir, 'scope.json'), 'utf8')).names).toEqual(['thread/start'])
-  })
-
   it('refuses a request whose response type it cannot find', () => {
     const files = { 'ClientRequest.ts': 'export type ClientRequest = { "method": "x/go", id: RequestId, params: undefined, };\n' }
     expect(() => scopeOf(files, ['x/go'])).toThrow(/no response type for x\/go/)
@@ -144,6 +136,14 @@ describe('codex protocol pin: the scope', () => {
 })
 
 describe.skipIf(process.platform === 'win32')('codex protocol pin: the command (POSIX fake binary)', () => {
+  it('reads the method names of a single source file beside the folders', () => {
+    const pinDir = tmp()
+    const file = join(tmp(), 'replay.ts')
+    writeFileSync(file, "peer.request('thread/start', {})\n")
+    expect(runCli(['pin'], { ...deps(tree(), pinDir, '1.0.0'), sourcePaths: [file] })).toBe(0)
+    expect(JSON.parse(readFileSync(join(pinDir, 'scope.json'), 'utf8')).names).toEqual(['thread/start'])
+  })
+
   it('generate writes the files and runs the binary on a scratch CODEX_HOME and HOME', () => {
     const { binary, envDump } = fakeBinary(tree())
     const out = join(tmp(), 'out')
