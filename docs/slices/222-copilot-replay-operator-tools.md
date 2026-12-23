@@ -48,6 +48,8 @@ No change to `src/shared/contracts.ts`.
 
 ## Decisions
 
+P1-P3 = decisions 2486-2488 (waldo, 2026-12-23).
+
 Followed: 2446 (same tools by the same names on Codex and Copilot), 2450 (Copilot reads memory files without a card; untouched).
 
 - P1: A replayed Copilot conversation (reopen and Archive) hides operator tool arguments exactly as live, by the fixed list of the twenty names. (waldo, 2026-12-23)
