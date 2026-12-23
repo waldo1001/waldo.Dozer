@@ -90,6 +90,10 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
       return isNew
     },
     schedule: deps.scheduleHandlers !== undefined,
+    // Slice 213a (B3.3): read when a Codex or Copilot runner is made, as `serverFor` reads it at a Claude launch.
+    get scheduleHandlers() {
+      return deps.scheduleHandlers?.()
+    },
     serverFor(readerId, opts) {
       return linkServer(service, readerId, { nest: false, ...opts, scheduleHandlers: deps.scheduleHandlers?.() })
     }

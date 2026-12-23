@@ -436,7 +436,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
     delete fromSetup['trustWorkingDirectory']
     const links = withLinks ? deps.links : undefined
     // Slice 83a (B2.2, P1, P3): the tools, and the instruction appended after the shared instructions of the setup (slice 82b), never replacing them.
-    const instruction = links ? linkInstruction({ nest: links.nest, message: links.message }) : null
+    const instruction = links ? linkInstruction(links) : null
     const base = setup.session.systemMessage?.content
     return {
       ...fromSetup,

@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { PermissionAnswer } from '../../../shared/contracts'
+import { SCHEDULE_TOOL_NAMES } from '../../schedules/providerTools'
 import { LINK_TOOL_NAMES } from '../codex/linkTools'
 import type { CopilotRunMode } from './modes'
 import { IMAGE_TOOL } from './pictures'
@@ -115,7 +116,7 @@ function basePolicy(mode: CopilotRunMode, request: Request, folder: string, real
     case 'custom-tool':
       // Slice 83a (B2.6, P2): Dozer' own session link tools run without a card in every mode, a chat included; any other custom tool is refused.
       // Slice 85 FIX (decision 962): so does the image generation tool, which Dozer switches on itself (decision 918); managed approval still makes it a card.
-      return (LINK_TOOL_NAMES as readonly string[]).includes(str(request['toolName'])) || str(request['toolName']) === IMAGE_TOOL ? 'allow' : { deny: unhandledText(kind) }
+      return (LINK_TOOL_NAMES as readonly string[]).includes(str(request['toolName'])) || (SCHEDULE_TOOL_NAMES as readonly string[]).includes(str(request['toolName'])) || str(request['toolName']) === IMAGE_TOOL ? 'allow' : { deny: unhandledText(kind) }
     default:
       return { deny: unhandledText(kind) }
   }

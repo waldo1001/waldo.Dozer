@@ -20,6 +20,7 @@ import { migration018 } from './018_session_assistant'
 import { migration019 } from './019_session_states'
 import { migration020 } from './020_session_linked_from'
 import { migration021 } from './021_dozer'
+import { migration022 } from './022_schedule_provider_mode'
 
 /** Strictly increasing by version. Slice 10 added `002_archive_fts.ts` here. */
 export const ALL_MIGRATIONS: readonly Migration[] = [
@@ -43,5 +44,6 @@ export const ALL_MIGRATIONS: readonly Migration[] = [
   migration018,
   migration019,
   migration020,
-  migration021
+  migration021,
+  migration022
 ]

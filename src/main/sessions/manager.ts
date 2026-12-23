@@ -100,7 +100,8 @@ import { redact } from '../archive/index/redact'
 import { formatSlot } from '../schedules/format'
 import { runHeader } from '../schedules/runHeader'
 import type { ScheduleRecord } from '../schedules/store'
-import { scheduleToolNames, type ScheduleFlags } from '../schedules/tools'
+import { scheduleToolNames, type ScheduleFlags, type ScheduleHandlers } from '../schedules/tools'
+import { CODEX_RUN_MODES, COPILOT_RUN_MODES } from '../schedules/providerTools'
 import { outcomeOf, renderNotSent, renderNotice, renderRunNotSent, splitNotice } from '../nested/notice'
 import { waitingOn, type LinkSubject } from '../sessionLinks/view'
 import type { LinkService } from '../sessionLinks/service'
@@ -165,6 +166,8 @@ export interface SessionLinksPort {
   serverFor(readerId: string, opts?: { nest: boolean; message?: boolean; readAsk?: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote }): McpSdkServerConfigWithInstance
   /** Slice 88b (B4.2): true when the schedule tools are wired, so a launch may offer them. */
   schedule?: boolean
+  /** Slice 213a (B3.3): the schedule tools' logic for a Codex or Copilot session's tool calls; absent (or undefined) where it is not wired. */
+  readonly scheduleHandlers?: ScheduleHandlers | undefined
   /** Slice 62 (B9, P9): the parent may read the nested session it started. */
   grantChild(parentId: string, childId: string): void
   /** Slice 121 (B5.10): the sender may read the receiver after an allowed send. True when the grant is new. */
@@ -597,17 +600,35 @@ export class SessionManager {
    */
   async startScheduledRun(schedule: ScheduleRecord, previousRunId: SessionId | null, slotAt: Date): Promise<SessionSummary> {
     const header = runHeader({ name: schedule.name, cron: schedule.cron, slotAt, previousRunId })
+    // Slice 213a (B2.4): the provider mode of a Codex or Copilot schedule, only when it is a run mode of the provider (else the profile's default holds).
+    const providerMode = this.scheduleProviderMode(schedule)
     return this.startSession(
       {
         profileId: schedule.profileId,
         projectPath: schedule.projectPath,
         permissionMode: schedule.permissionMode,
+        ...providerMode,
         ...(schedule.model !== null ? { model: schedule.model } : {}),
         firstMessage: `${header}\n\n${schedule.prompt}`
       },
       undefined,
       { scheduleId: schedule.id, title: `${schedule.name} · ${formatSlot(slotAt)}` }
     )
+  }
+
+  /** Slice 213a (B2.4): `{ codexMode }` or `{ copilotMode }` for a schedule whose profile is on that provider and whose provider mode is one of its run modes. */
+  private scheduleProviderMode(schedule: ScheduleRecord): { codexMode?: CodexMode; copilotMode?: CopilotMode } {
+    const wanted = schedule.providerMode
+    if (!wanted) return {}
+    try {
+      const profile = this.deps.getProfile(schedule.profileId)
+      const account = this.accountFor(profile.accountId ?? null, profile.name)
+      if (isCodexAccount(account) && (CODEX_RUN_MODES as readonly string[]).includes(wanted)) return { codexMode: wanted as CodexMode }
+      if (isCopilotAccount(account) && (COPILOT_RUN_MODES as readonly string[]).includes(wanted)) return { copilotMode: wanted as CopilotMode }
+    } catch {
+      // the run itself reports a missing profile or account
+    }
+    return {}
   }
 
   /** Slice 88b (B4.4): a permission card raised by a schedule tool's own handler, as `startNested` does for its tool. */
@@ -3481,18 +3502,31 @@ export class SessionManager {
    * Slice 78a (B2.1, B2.2): the link tools of a Codex session. A chat gets read and wait only (decision 587), a nested session too (decision 583); the
    * reader of every call is this session, fixed here as it is in the Claude server, so no tool input can change it.
    */
-  private codexLinks(live: LiveSession): CodexLinks | undefined {
+  private codexLinks(live: LiveSession, provider: 'codex' | 'copilot' = 'codex'): CodexLinks | undefined {
     const service = this.deps.sessionLinks?.service
     if (!service) return undefined
     const readerId = live.summary.id
     const nest = !this.isChat(live.summary) // slice 175b (B8, P1): every session in a folder, a nested one and a run included, as the Claude launch decides it
     const message = !this.isChat(live.summary) // slice 175b (B8, P4): a run too (slice 121b B2 had excluded it)
+    // Slice 213a (B3.3, P2): the same rule as the Claude launch (`scheduleFlags`): create outside chats and runs, update outside chats, report in a run.
+    const handlers = this.deps.sessionLinks?.schedule ? this.deps.sessionLinks.scheduleHandlers : undefined
+    const scheduled = Boolean(live.summary.scheduleId)
+    const chat = this.isChat(live.summary)
+    const schedule: ScheduleFlags | undefined = handlers ? { create: !chat && !scheduled, update: !chat, report: scheduled } : undefined
     return {
       nest,
       message,
+      provider,
+      ...(schedule ? { schedule } : {}),
       call: (tool, args, signal) => {
         const a = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>
         switch (tool) {
+          case 'schedule_prompt':
+            return handlers ? handlers.schedule(readerId, a, signal) : Promise.resolve({ text: `Dozer has no tool ${tool}.`, isError: true })
+          case 'update_schedule':
+            return handlers ? handlers.update(readerId, a, signal) : Promise.resolve({ text: `Dozer has no tool ${tool}.`, isError: true })
+          case 'report_run':
+            return handlers ? handlers.report(readerId, a) : Promise.resolve({ text: `Dozer has no tool ${tool}.`, isError: true })
           case 'read_session':
             return service.read(readerId, { link: String(a['link']), before: a['before'] as number | undefined, after: a['after'] as number | undefined, entry: a['entry'] as number | undefined })
           case 'wait_for_session':
@@ -3602,7 +3636,7 @@ export class SessionManager {
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 81a (B4.1)
       onTokenDelta: (delta) => this.addTokens(live, this.counterOf(live).add(delta)), // slice 97 (B1.3)
       picturesRoot: paths.copilotPictures(accountId), // slice 85a (B4.3): where Dozer writes the pictures Copilot makes
-      links: this.codexLinks(live) // slice 83a (B2.1): the link tools; nothing in the builder is Codex specific
+      links: this.codexLinks(live, 'copilot') // slice 83a (B2.1): the link tools; nothing in the builder is Codex specific
     })
     return live.copilot
   }

@@ -400,7 +400,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     if (links) {
       linksOn = true
       try {
-        return await p.request('thread/start', { ...common, ...setupParams(linkInstruction({ nest: links.nest, message: links.message })), dynamicTools: linkToolSpecs({ nest: links.nest, message: links.message }), ...withModel })
+        return await p.request('thread/start', { ...common, ...setupParams(linkInstruction(links)), dynamicTools: linkToolSpecs(links), ...withModel })
       } catch (error) {
         if (!(error instanceof RpcError)) throw error
         log('warn', 'codex', 'thread/start with dynamic tools refused', { error: messageOf(error) })

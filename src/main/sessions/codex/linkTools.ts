@@ -1,4 +1,6 @@
 import type { CodexMode } from '../../../shared/contracts'
+import { SCHEDULE_TOOL_NAMES, scheduleInstruction, scheduleToolSpecs } from '../../schedules/providerTools'
+import type { ScheduleFlags } from '../../schedules/tools'
 
 /**
  * Slice 78a, B2 (decisions 640, 821; P4): Dozer' session link tools for a Codex session, as dynamic tools of `thread/start` (generated types of
@@ -32,6 +34,8 @@ export interface LinkToolDeps {
   send(link: string, message: string): Promise<LinkToolResult>
   /** Slice 121b (B11.2): `list_sessions`. */
   list(): Promise<LinkToolResult>
+  /** Slice 213a (B3.2): `schedule_prompt`, `update_schedule` and `report_run`. */
+  schedule?(tool: string, args: Record<string, unknown>): Promise<LinkToolResult>
 }
 
 /** What a Codex runner gets to answer the link tools of its session (`CodexRunnerDeps.links`). `signal` ends with Stop and with the process. */
@@ -40,6 +44,10 @@ export interface CodexLinks {
   nest: boolean
   /** Slice 121b (B2, B11.2): whether this session may send messages and list sessions (a folder session, not a chat; slice 175b, B8: a scheduled run too). */
   message: boolean
+  /** Slice 213a (B3.2): which of the schedule tools this session gets; absent where the schedule handlers are not wired. */
+  schedule?: ScheduleFlags
+  /** Slice 213a (B3.1): whose tools these are (the mode sentence of `schedule_prompt` names the provider's modes); absent counts as Codex. */
+  provider?: 'codex' | 'copilot'
   call(tool: string, args: unknown, signal?: AbortSignal): Promise<LinkToolResult>
 }
 
@@ -69,7 +77,7 @@ const MESSAGE_INSTRUCTION = ' Use list_sessions to find open sessions and send_t
 
 const cursor = { type: 'integer', minimum: 0 }
 
-export function linkToolSpecs(opts: { nest: boolean; message?: boolean }): DynamicToolSpec[] {
+export function linkToolSpecs(opts: { nest: boolean; message?: boolean; schedule?: ScheduleFlags | undefined; provider?: 'codex' | 'copilot' | undefined }): DynamicToolSpec[] {
   const specs: DynamicToolSpec[] = [
     { type: 'function', name: 'read_session', description: READ_DESCRIPTION, inputSchema: { type: 'object', properties: { link: { type: 'string' }, before: cursor, after: cursor, entry: cursor }, required: ['link'], additionalProperties: false } },
     { type: 'function', name: 'wait_for_session', description: WAIT_DESCRIPTION, inputSchema: { type: 'object', properties: { link: { type: 'string' } }, required: ['link'], additionalProperties: false } }
@@ -83,12 +91,13 @@ export function linkToolSpecs(opts: { nest: boolean; message?: boolean }): Dynam
     specs.push({ type: 'function', name: 'send_to_session', description: SEND_DESCRIPTION, inputSchema: { type: 'object', properties: { link: { type: 'string' }, message: { type: 'string' } }, required: ['link', 'message'], additionalProperties: false } })
     specs.push({ type: 'function', name: 'list_sessions', description: LIST_DESCRIPTION, inputSchema: { type: 'object', properties: {}, additionalProperties: false } })
   }
+  specs.push(...scheduleToolSpecs(opts.schedule, opts.provider ?? 'codex')) // slice 213a (B3.2)
   return specs
 }
 
 /** The sentence added to the developer instructions of a thread that got the tools. */
-export function linkInstruction(opts: { nest: boolean; message?: boolean }): string {
-  return INSTRUCTION + (opts.nest ? NEST_INSTRUCTION : '') + (opts.message ? MESSAGE_INSTRUCTION : '')
+export function linkInstruction(opts: { nest: boolean; message?: boolean; schedule?: ScheduleFlags | undefined }): string {
+  return INSTRUCTION + (opts.nest ? NEST_INSTRUCTION : '') + (opts.message ? MESSAGE_INSTRUCTION : '') + scheduleInstruction(opts.schedule)
 }
 
 /** The words of a Codex mode in the start card (the labels of the mode menu; the main process cannot import the renderer's). */
@@ -139,6 +148,11 @@ export async function answerToolCall(params: unknown, deps: LinkToolDeps): Promi
         return fromResult(await deps.send(args['link'], args['message']))
       case 'list_sessions':
         return fromResult(await deps.list())
+      case 'schedule_prompt':
+      case 'update_schedule':
+      case 'report_run':
+        // Slice 213a (B3.2): `answerLinkCall` has checked the flag; a caller of `answerToolCall` without `schedule` knows none of the three.
+        return deps.schedule ? fromResult(await deps.schedule(tool, args)) : answer(`Dozer has no tool ${tool}.`, false)
       default:
         return answer(`Dozer has no tool ${tool}.`, false)
     }
@@ -150,7 +164,10 @@ export async function answerToolCall(params: unknown, deps: LinkToolDeps): Promi
 /** B2.2: the answer of the runner to `item/tool/call`; a session without the tools (the route failed, or none wired) knows none. */
 export function answerLinkCall(params: unknown, links: CodexLinks | undefined, signal?: AbortSignal): Promise<DynamicToolAnswer> {
   const call = (tool: string, args: unknown): Promise<LinkToolResult> => {
-    if (!links || ((tool === 'start_session' || tool === 'list_spaces' || tool === 'list_profiles') && !links.nest) || ((tool === 'send_to_session' || tool === 'list_sessions') && !links.message)) return Promise.resolve({ text: `Dozer has no tool ${tool}.`, isError: true })
+    const scheduleTool = (SCHEDULE_TOOL_NAMES as readonly string[]).includes(tool)
+    // Slice 213a (B3.2): a schedule tool only where its flag is set.
+    const scheduleOff = scheduleTool && !(tool === 'schedule_prompt' ? links?.schedule?.create : tool === 'update_schedule' ? links?.schedule?.update : links?.schedule?.report)
+    if (!links || scheduleOff || ((tool === 'start_session' || tool === 'list_spaces' || tool === 'list_profiles') && !links.nest) || ((tool === 'send_to_session' || tool === 'list_sessions') && !links.message)) return Promise.resolve({ text: `Dozer has no tool ${tool}.`, isError: true })
     return links.call(tool, args, signal)
   }
   return answerToolCall(params, {
@@ -160,6 +177,7 @@ export function answerLinkCall(params: unknown, links: CodexLinks | undefined, s
     listSpaces: () => call('list_spaces', {}),
     listProfiles: () => call('list_profiles', {}),
     send: (link, message) => call('send_to_session', { link, message }),
-    list: () => call('list_sessions', {})
+    list: () => call('list_sessions', {}),
+    schedule: (tool, args) => call(tool, args)
   })
 }

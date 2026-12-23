@@ -120,7 +120,7 @@ const STEP_MS = 700
  * The scripted session of the dev fake (slice 74a, B13.2): replies `Fake Copilot reply to: <first 60 characters>`, and a message with a
  * keyword asks the handlers of the session config: `approve-command` a shell request for `echo fake`, `write-file` a write for
  * `<folder>/fake.txt`, `ask-question` a question with two choices, `plan-please` an exit-plan request, `count-live` streams three lines of
- * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b), `list-tools` names the tools of the config, `call-read <link>` and `call-start` call `read_session` and `start_session` through them (slice 83a), `call-start-linked <space>` and `call-list-spaces` call `start_session` with a space and `list_spaces` (slice 175b), `call-send <link> <text>` and `call-list` call `send_to_session` and `list_sessions` (slice 121b), `make-picture` an image generation call with the PNG inline and `echo-attachment` the asset of an attached picture (slice 85a). Nothing runs and no file is written but its own memory. Its events are kept in `<DOZER_HOME>/fake-copilot/<account id>.json` for resume.
+ * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b), `list-tools` names the tools of the config, `call-read <link>` and `call-start` call `read_session` and `start_session` through them (slice 83a), `call-start-linked <space>` and `call-list-spaces` call `start_session` with a space and `list_spaces` (slice 175b), `call-send <link> <text>` and `call-list` call `send_to_session` and `list_sessions` (slice 121b), `call-schedule <name>|<cron>|<prompt>` and `call-report <true|false>|<summary>` call `schedule_prompt` and `report_run` (slice 213a), `make-picture` an image generation call with the PNG inline and `echo-attachment` the asset of an attached picture (slice 85a). Nothing runs and no file is written but its own memory. Its events are kept in `<DOZER_HOME>/fake-copilot/<account id>.json` for resume.
  */
 function createFakeSession(account: Account, config: Record<string, unknown>, env: NodeJS.ProcessEnv | undefined, resumeId?: string): unknown {
   const memoryFile = join(dozerHome(env), 'fake-copilot', `${account.id}.json`)
@@ -251,6 +251,11 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
     const sendAt = /call-send (\S+) ?([^\n]*)/.exec(prompt)
     if (sendAt && !aborted) tool = await callLinkTool('send_to_session', { link: sendAt[1] ?? '', message: sendAt[2] ?? '' }, id)
     if (/call-list(?!-)/.test(prompt) && !aborted) tool = await callLinkTool('list_sessions', {}, id)
+    // Slice 213a (B3.7): `call-schedule <name>|<cron>|<prompt>` calls `schedule_prompt`, `call-report <true|false>|<summary>` calls `report_run`.
+    const scheduleAt = /call-schedule ([^|\n]*)\|([^|\n]*)\|([^\n]*)/.exec(prompt)
+    if (scheduleAt && !aborted) tool = await callLinkTool('schedule_prompt', { name: scheduleAt[1] ?? '', cron: scheduleAt[2] ?? '', prompt: scheduleAt[3] ?? '' }, id)
+    const reportAt = /call-report (true|false)\|([^\n]*)/.exec(prompt)
+    if (reportAt && !aborted) tool = await callLinkTool('report_run', { news: reportAt[1] === 'true', ...((reportAt[2] ?? '').trim() !== '' ? { summary: (reportAt[2] ?? '').trim() } : {}) }, id)
     if (aborted) return
     const reply = `${refused === null ? text : `${text} (refused: ${refused})`}${tool !== null ? ` (tool: ${tool.slice(0, 200)})` : ''}`
     emit('assistant.message_delta', { messageId: id, deltaContent: reply })

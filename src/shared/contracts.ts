@@ -408,6 +408,8 @@ export interface ScheduleView {
   timing: string
   permissionMode: ScheduleRunMode
   model: string | null
+  /** Slice 213a (B2.1): the run mode of a Codex or Copilot schedule (`workspace`, `readOnly`; `ask`, `acceptEdits`, `autopilot`); null for any other. */
+  providerMode?: string | null
   profileId: ProfileId
   projectPath: string
   sourceSessionId: SessionId | null
@@ -444,6 +446,8 @@ export interface SchedulePatch {
   cron?: string
   permissionMode?: ScheduleRunMode
   model?: string | null
+  /** Slice 213a (B2.5): only for a schedule whose profile is Codex or Copilot. */
+  providerMode?: string
 }
 
 /** Decision 90: a profile on another logged-in account that can take a session over. */

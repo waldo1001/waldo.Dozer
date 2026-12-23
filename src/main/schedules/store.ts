@@ -9,6 +9,8 @@ export interface ScheduleRecord {
   cron: string
   permissionMode: ScheduleRunMode
   model: string | null
+  /** Slice 213a (B2.1): the run mode of a Codex or Copilot schedule; null (or absent) for any other. */
+  providerMode?: string | null
   profileId: string
   projectPath: string
   sourceSessionId: string | null
@@ -56,6 +58,7 @@ interface Row {
   cron: string
   permission_mode: ScheduleRunMode
   model: string | null
+  provider_mode: string | null
   profile_id: string
   project_path: string
   source_session_id: string | null
@@ -68,7 +71,7 @@ interface Row {
 }
 
 const COLUMNS =
-  'id, name, prompt, cron, permission_mode, model, profile_id, project_path, source_session_id, paused, deleted_at, last_slot_at, attention, created_at, updated_at'
+  'id, name, prompt, cron, permission_mode, model, provider_mode, profile_id, project_path, source_session_id, paused, deleted_at, last_slot_at, attention, created_at, updated_at'
 
 /** Record key -> column, for `patch`. */
 const PATCHABLE: Record<string, string> = {
@@ -77,6 +80,7 @@ const PATCHABLE: Record<string, string> = {
   cron: 'cron',
   permissionMode: 'permission_mode',
   model: 'model',
+  providerMode: 'provider_mode',
   profileId: 'profile_id',
   projectPath: 'project_path',
   sourceSessionId: 'source_session_id',
@@ -95,6 +99,7 @@ function toRecord(r: Row): ScheduleRecord {
     cron: r.cron,
     permissionMode: r.permission_mode,
     model: r.model,
+    providerMode: r.provider_mode,
     profileId: r.profile_id,
     projectPath: r.project_path,
     sourceSessionId: r.source_session_id,
@@ -117,7 +122,7 @@ export function createScheduleStore(db: Database.Database): ScheduleStore {
     get,
     insert(r) {
       db.prepare(
-        `INSERT INTO schedules (${COLUMNS}) VALUES (@id, @name, @prompt, @cron, @permission_mode, @model, @profile_id, @project_path,
+        `INSERT INTO schedules (${COLUMNS}) VALUES (@id, @name, @prompt, @cron, @permission_mode, @model, @provider_mode, @profile_id, @project_path,
            @source_session_id, @paused, @deleted_at, @last_slot_at, @attention, @created_at, @updated_at)`
       ).run({
         id: r.id,
@@ -126,6 +131,7 @@ export function createScheduleStore(db: Database.Database): ScheduleStore {
         cron: r.cron,
         permission_mode: r.permissionMode,
         model: r.model,
+        provider_mode: r.providerMode ?? null,
         profile_id: r.profileId,
         project_path: r.projectPath,
         source_session_id: r.sourceSessionId,
