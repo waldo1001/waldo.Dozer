@@ -4,7 +4,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, posix, relative, sep } from 'node:path'
 
@@ -12,6 +12,8 @@ export const GENERATE_MS = 120_000
 export const DIFF_LINES = 400
 /** Where the method names in use are read from: the account code and the session code (2615 as amended by waldo, 2026-12-23). */
 export const SOURCE_DIRS = ['src/main/codex', 'src/main/sessions/codex']
+/** Single files outside those folders that call the protocol: the archive replay reads `thread/read` (waldo, 2026-12-23). */
+export const SOURCE_FILES = ['src/main/archive/codexReplay.ts']
 export const USAGE = 'usage: node scripts/codex-protocol.mjs generate --out <dir> | pin | check'
 
 /** The four unions of the generated tree: which types a method name stands for. Requests also have a response. */
@@ -42,6 +44,12 @@ export function literalsOf(texts) {
   return texts.flatMap((text) => [...text.matchAll(/(['"`])([A-Za-z][\w/]*)\1/g)].map((m) => m[2]))
 }
 
+/** The file `from` imports the type from, or undefined. */
+function importPath(text, from, type) {
+  const found = new RegExp(`import type \\{ ${type} \\} from "(\\.[^"]+)"`).exec(text)
+  return found ? `${posix.join(posix.dirname(from), found[1])}.ts` : undefined
+}
+
 /** `files`: relative path (with `/`) to text. `names`: candidate method names. */
 export function scopeOf(files, names) {
   const byName = new Map(Object.keys(files).map((path) => [posix.basename(path, '.ts'), path]))
@@ -54,9 +62,13 @@ export function scopeOf(files, names) {
       if (!used.has(method)) continue
       found.add(method)
       const type = params && params !== 'undefined' ? params : undefined
-      if (type && byName.has(type)) queue.push(byName.get(type))
+      // The union's own import says which file: some names exist both at top level and under v2/. The response lies beside it.
+      const at = type && (importPath(files[union], union, type) ?? byName.get(type))
+      if (at) queue.push(at)
       if (!request) continue
-      const response = byName.get(type ? type.endsWith('Params') && type.replace(/Params$/, 'Response') : RESPONSE_WITHOUT_PARAMS[method])
+      const name = type ? type.endsWith('Params') && type.replace(/Params$/, 'Response') : RESPONSE_WITHOUT_PARAMS[method]
+      const beside = at && name && posix.join(posix.dirname(at), `${name}.ts`)
+      const response = beside && beside in files ? beside : byName.get(name)
       if (!response) throw new Error(`no response type for ${method}`)
       queue.push(response)
     }
@@ -97,14 +109,18 @@ export function generate({ binary, out, buildEnv }) {
   }
 }
 
-function sourceLiterals(dirs) {
-  return literalsOf(dirs.flatMap((dir) => filesUnder(dir).filter((p) => p.endsWith('.ts') && posix.basename(p) !== 'devFakeCodex.ts').map((p) => readFileSync(join(dir, p), 'utf8'))))
+/** `paths`: folders (every .ts under them but the fake) and single files. A missing one throws. */
+function sourceLiterals(paths) {
+  const files = paths.flatMap((path) =>
+    statSync(path).isDirectory() ? filesUnder(path).filter((p) => p.endsWith('.ts') && posix.basename(p) !== 'devFakeCodex.ts').map((p) => join(path, p)) : [path]
+  )
+  return literalsOf(files.map((file) => readFileSync(file, 'utf8')))
 }
 
 function generated(deps, out) {
   generate({ binary: deps.binary, out, buildEnv: deps.buildEnv })
   const tree = readTree(out)
-  return { tree, hashes: hashTree(tree), scope: scopeOf(tree, sourceLiterals(deps.sourceDirs)) }
+  return { tree, hashes: hashTree(tree), scope: scopeOf(tree, sourceLiterals(deps.sourcePaths)) }
 }
 
 const readScope = (pinDir) => JSON.parse(readFileSync(join(pinDir, 'scope.json'), 'utf8'))
@@ -157,7 +173,7 @@ function check(deps, scratch) {
   return 1
 }
 
-/** `deps`: binary, pinDir, sourceDirs, version, buildEnv, log, env. Exit 0 ok, 1 the protocol changed (`check`), 2 could not generate. */
+/** `deps`: binary, pinDir, sourcePaths, version, buildEnv, log, env. Exit 0 ok, 1 the protocol changed (`check`), 2 could not generate. */
 export function runCli(argv, deps) {
   const [command, flag, out] = argv
   if (!(command === 'generate' && flag === '--out' && out) && command !== 'pin' && command !== 'check') {

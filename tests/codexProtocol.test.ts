@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { SOURCE_DIRS, compareTrees, generate, hashLines, literalsOf, runCli, scopeOf } from '../scripts/lib/codexProtocol.mjs'
+import { SOURCE_DIRS, SOURCE_FILES, compareTrees, generate, hashLines, literalsOf, runCli, scopeOf } from '../scripts/lib/codexProtocol.mjs'
 import { buildCodexEnv } from '../src/main/codex/env'
 
 // Slice 227 (decisions 2605, 2615): the Codex protocol pin. Only temp dirs and a fake binary; the real codex never runs here.
@@ -44,12 +44,19 @@ function deps(files: Record<string, string>, pinDir: string, version: string): P
   const sources = tmp()
   writeFileSync(join(sources, 'runner.ts'), "peer.request('thread/start', {})\n")
   writeFileSync(join(sources, 'devFakeCodex.ts'), "'thread/unused'\n")
-  return { binary: fakeBinary(files).binary, pinDir, sourceDirs: [sources], version, buildEnv: buildCodexEnv, log: (line: string) => out.push(line), out, env: {} }
+  return { binary: fakeBinary(files).binary, pinDir, sourcePaths: [sources], version, buildEnv: buildCodexEnv, log: (line: string) => out.push(line), out, env: {} }
 }
 
 describe('codex protocol pin: the repo pin (decision 2615 as amended by waldo, 2026-12-23)', () => {
   it('takes its method names from the account code and from the session code', () => {
     expect(SOURCE_DIRS).toEqual(['src/main/codex', 'src/main/sessions/codex'])
+  })
+
+  it('takes thread/read from the archive replay, that file only, and compares its types', () => {
+    expect(SOURCE_FILES).toEqual(['src/main/archive/codexReplay.ts'])
+    const scope = JSON.parse(readFileSync(join(__dirname, '../docs/codex-protocol/scope.json'), 'utf8')) as { names: string[]; files: string[] }
+    expect(scope.names).toContain('thread/read')
+    expect(scope.files).toEqual(expect.arrayContaining(['v2/ThreadReadParams.ts', 'v2/ThreadReadResponse.ts']))
   })
 
   it('compares the types of the session protocol: threads, turns, items and approvals', () => {
@@ -102,6 +109,28 @@ describe('codex protocol pin: the scope', () => {
       ['account/logout']
     )
     expect(scope.files).toEqual(['v2/LogoutAccountResponse.ts'])
+  })
+
+  it('follows the import of the union when a type name exists at top level and under v2', () => {
+    const scope = scopeOf(
+      {
+        'ClientRequest.ts': 'import type { XParams } from "./v2/XParams";\nexport type ClientRequest = { "method": "x/go", id: RequestId, params: XParams, };\n',
+        'v2/XParams.ts': 'export type XParams = {};\n',
+        'v2/XResponse.ts': 'export type XResponse = {};\n',
+        'XParams.ts': 'export type XParams = 1;\n',
+        'XResponse.ts': 'export type XResponse = 1;\n'
+      },
+      ['x/go']
+    )
+    expect(scope.files).toEqual(['v2/XParams.ts', 'v2/XResponse.ts'])
+  })
+
+  it('reads the method names of a single source file beside the folders', () => {
+    const pinDir = tmp()
+    const file = join(tmp(), 'replay.ts')
+    writeFileSync(file, "peer.request('thread/start', {})\n")
+    expect(runCli(['pin'], { ...deps(tree(), pinDir, '1.0.0'), sourcePaths: [file] })).toBe(0)
+    expect(JSON.parse(readFileSync(join(pinDir, 'scope.json'), 'utf8')).names).toEqual(['thread/start'])
   })
 
   it('refuses a request whose response type it cannot find', () => {

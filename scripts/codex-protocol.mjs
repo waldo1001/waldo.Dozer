@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SOURCE_DIRS, runCli } from './lib/codexProtocol.mjs'
+import { SOURCE_DIRS, SOURCE_FILES, runCli } from './lib/codexProtocol.mjs'
 
 // Node strips the types of src/ but wants the extension, which the app's sources leave out.
 registerHooks({
@@ -46,7 +46,7 @@ try {
   process.exitCode = runCli(process.argv.slice(2), {
     binary: codexBinary(version),
     pinDir: join(root, 'docs/codex-protocol'),
-    sourceDirs: SOURCE_DIRS.map((dir) => join(root, dir)),
+    sourcePaths: [...SOURCE_DIRS, ...SOURCE_FILES].map((path) => join(root, path)),
     version,
     buildEnv: buildCodexEnv,
     log: (line) => console.log(line),

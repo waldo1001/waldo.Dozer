@@ -1,7 +1,7 @@
 export interface CodexProtocolDeps {
   binary: string
   pinDir: string
-  sourceDirs: string[]
+  sourcePaths: string[]
   version: string
   buildEnv: (input: { base: NodeJS.ProcessEnv; codexHome: string }) => Record<string, string>
   log: (line: string) => void
@@ -11,6 +11,7 @@ export interface CodexProtocolDeps {
 export const GENERATE_MS: number
 export const DIFF_LINES: number
 export const SOURCE_DIRS: string[]
+export const SOURCE_FILES: string[]
 export const USAGE: string
 
 export function compareTrees(
