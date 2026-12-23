@@ -30,6 +30,20 @@ describe('bump-gates.yml', () => {
     for (const use of code.match(/uses: .*/g) ?? []) expect(use).toMatch(/uses: actions\/[\w-]+@[0-9a-f]{40}/)
   })
 
+  it('has the job bump-mock-turn for the same branches, on the hosted macos-26', () => {
+    const job = code.slice(code.indexOf('\n  bump-mock-turn:\n') + 1)
+    expect(code).toMatch(/\n {2}bump-mock-turn:\n/)
+    expect(job).toContain("if: startsWith(github.head_ref, 'agents/claude-') && github.event.pull_request.head.repo.full_name == github.repository")
+    expect(job).toContain('runs-on: macos-26\n')
+    expect(job).toContain('timeout-minutes: 45')
+    expect(job).toContain('ref: ${{ github.event.pull_request.head.sha }}')
+    expect(job).toContain('persist-credentials: false')
+    expect(job).toContain('- run: npm ci\n')
+    expect(job).toContain('scripts/build-app-copy.sh --adhoc')
+    expect(job).toContain('node scripts/mock-turn.mjs --app "$(ls -d builds/*/mac*/Dozer.app | head -1)"')
+    for (const use of job.match(/uses: .*/g) ?? []) expect(use).toMatch(/uses: actions\/[\w-]+@[0-9a-f]{40}/)
+  })
+
   it('uses no secret and no token', () => {
     expect(code).toContain('bump-probes')
     expect(text).not.toContain('secrets.')
