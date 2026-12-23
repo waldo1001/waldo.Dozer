@@ -54,6 +54,8 @@ export function useSpaces(): {
     load()
     const offSummary = api.on('session:summary', () => schedule(400, true))
     const offProgress = api.on('archive:progress', () => schedule(4000, false))
+    // Slice 210b (B5.6): an operator gained or lost its folder, so the spaces change with no session event.
+    const offOperators = api.on('operators:changed', () => schedule(400, true))
     // Slice 56: a checkout made outside the app shows when the window gets focus again.
     const onFocus = (): void => schedule(400, true)
     window.addEventListener('focus', onFocus)
@@ -61,6 +63,7 @@ export function useSpaces(): {
       window.removeEventListener('focus', onFocus)
       offSummary()
       offProgress()
+      offOperators()
       if (timer.current !== null) clearTimeout(timer.current)
     }
   }, [load, schedule])

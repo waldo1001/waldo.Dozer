@@ -39,3 +39,16 @@ describe('panelTabsFor with schedules (slice 209)', () => {
   })
 })
 
+
+describe('panelTabsFor with an operator (slice 210b)', () => {
+  const base = { chat: false, claude: true, terminal: true, browserEnabled: true, schedules: true }
+  it('showFiles false leaves out files and terminal', () => {
+    expect(panelTabsFor({ ...base, operator: { showFiles: false } })).toEqual(['overview', 'browser', 'schedules'])
+  })
+  it('showFiles true keeps all five', () => {
+    expect(panelTabsFor({ ...base, operator: { showFiles: true } })).toEqual(['overview', 'files', 'terminal', 'browser', 'schedules'])
+  })
+  it('without the input nothing changes', () => {
+    expect(panelTabsFor(base)).toEqual(['overview', 'files', 'terminal', 'browser', 'schedules'])
+  })
+})

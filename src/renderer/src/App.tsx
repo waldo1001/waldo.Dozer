@@ -11,6 +11,7 @@ import { NeedsMeSlot, TreeSlot } from './overview/Slots'
 import { HistoryRoute } from './spaces/HistoryRoute'
 import { AccountScreen } from './accounts/AccountScreen'
 import { AddAccountSheet, LoginHost } from './accounts/AccountSheets'
+import { OperatorScreen } from './operators/OperatorScreen'
 import { NewProfileSheet, ProfileScreen } from './profiles/ProfileScreen'
 import { ScheduleScreen } from './schedules/ScheduleScreen'
 import { SessionLinkProvider } from './sessionLinks/SessionLinkProvider'
@@ -32,6 +33,7 @@ function Detail(): React.JSX.Element {
   if (route.kind === 'archive') return <ArchiveBrowser />
   if (route.kind === 'brain') return <BrainScreen />
   if (route.kind === 'history') return <HistoryRoute key={String(route['sessionId'])} sessionId={String(route['sessionId'])} />
+  if (route.kind === 'operator') return <OperatorScreen key={String(route['operatorId'])} operatorId={String(route['operatorId'])} />
   if (route.kind === 'schedule') return <ScheduleScreen key={String(route['scheduleId'])} scheduleId={String(route['scheduleId'])} />
   if (route.kind === 'session' || route.kind === 'space') return <WorkspaceRoute route={route} />
   // Slice 128b (decision 1503): a session of another Mac opens as a single view; never a tab, a pane or a judged-missing session.

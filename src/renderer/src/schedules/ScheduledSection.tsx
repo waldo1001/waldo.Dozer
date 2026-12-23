@@ -11,6 +11,8 @@ import { openRunCount, scheduledOf, scheduleRoute, type ScheduledEntry } from '.
 import { SCHEDULED_OPEN_KEY, groupLabelText, groupOfSelection, parseOpenGroups, scheduledGroups, serializeOpenGroups } from './groups'
 import { BUSY_LABEL, canMarkDone, createDoneRunner, failureNote, finishedRunIds, markAllLabel } from './doneChecks'
 import { useSchedules } from './useSchedules'
+import { operatorOfPath } from '../../../shared/operators'
+import { useOperators } from '../operators/useOperators'
 import './schedules.css'
 
 export interface ScheduledSectionViewProps {
@@ -39,16 +41,18 @@ export interface ScheduledSectionViewProps {
   /** Slice 166: the keys of the expanded space groups; undefined = all expanded (fixtures only; the container always passes a set). */
   openGroups?: ReadonlySet<string>
   onToggleGroup?(key: string): void
+  /** Slice 210b (B5.7): the name an operator gives the group of its folder (`null` = the folder name). */
+  nameOf?(key: string): string | null
 }
 
 const NOT_DONE_REASON = 'Only a session that is not working can be marked done'
 
 /** B9.1, B9.2: nothing while no schedule is visible (P29). */
-export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOpenSchedule, onSelectRun, onRunMenu, doneOpen, onToggleDone, onSelectDone, onMarkDone, onMarkAllDone, notes, busy, openGroups, onToggleGroup }: ScheduledSectionViewProps): React.JSX.Element | null {
+export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOpenSchedule, onSelectRun, onRunMenu, doneOpen, onToggleDone, onSelectDone, onMarkDone, onMarkAllDone, notes, busy, openGroups, onToggleGroup, nameOf }: ScheduledSectionViewProps): React.JSX.Element | null {
   const { collapsedSections } = useShell()
   if (entries.length === 0) return null
   // Some tests call the view as a plain function (no hooks here): the grouping is cheap.
-  const groups = scheduledGroups(entries)
+  const groups = scheduledGroups(entries, nameOf)
   const renderEntry = ({ schedule, label, openRuns, children, doneRuns, doneCount }: ScheduledEntry): React.JSX.Element => {
     const open = (doneOpen?.has(schedule.id) ?? false) || doneRuns.some((s) => s.id === activeId)
     // Slice 167 (B7.3): a dimmed closed run is not finished.
@@ -182,6 +186,8 @@ export function ScheduledSection(): React.JSX.Element | null {
   const { summaries, selectedId, selectSession } = useOverview()
   const { state, select } = useShell()
   const { schedules } = useSchedules()
+  const { operators } = useOperators()
+  const nameOf = useCallback((key: string): string | null => operatorOfPath(operators, key)?.name ?? null, [operators])
   const entries = useMemo(() => scheduledOf(schedules, summaries), [schedules, summaries])
   const route = state.route
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
@@ -217,7 +223,7 @@ export function ScheduledSection(): React.JSX.Element | null {
       }),
     [changeGroups]
   )
-  const groups = useMemo(() => scheduledGroups(entries), [entries])
+  const groups = useMemo(() => scheduledGroups(entries, nameOf), [entries, nameOf])
   const activeScheduleId = route.kind === 'schedule' ? String(route['scheduleId']) : null
   // B8 (P9): selecting a run or a schedule screen of a folded group unfolds it; it stays open until the user folds it.
   // Keyed on the selected group, not on `groups`: the summaries are replaced on every session event, which must not re-open a group the user folded.
@@ -273,6 +279,7 @@ export function ScheduledSection(): React.JSX.Element | null {
         busy={busy}
         openGroups={openGroups}
         onToggleGroup={toggleGroup}
+        nameOf={nameOf}
       />
       {rowMenu.element}
     </>

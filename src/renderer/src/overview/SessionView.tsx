@@ -25,6 +25,8 @@ import { BrowserTab } from '../browser/BrowserTab'
 import { useBrowserActivity } from '../browser/useBrowser'
 import { RightPanel, usePanel } from '../panel/RightPanel'
 import { draftStore } from '../chat/drafts'
+import { operatorOfPath } from '../../../shared/operators'
+import { useOperators } from '../operators/useOperators'
 import { scheduledOf } from '../schedules/model'
 import { needsAttention, prefillDraft, scheduleCount, spaceEntries } from '../schedules/panelModel'
 import { SchedulesTab } from '../schedules/SchedulesTab'
@@ -93,12 +95,15 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   // Slice 186c: a local model account runs only its one model: no Default entry in the menu, and the row of another Mac's session carries the tag Local.
   const localModel = inline ? summary.provider === 'local' : isLocalAccount(account)
   const inlineTag = inline ? inlineProviderTag(summary) : null
+  // Slice 210b (B8): a session in an operator's folder is a conversation of that operator; the Files and Terminal bodies follow its `showFiles` (P7).
+  const { operators } = useOperators()
+  const operator = inline === undefined && !isChat ? operatorOfPath(operators, summary.projectPath) : undefined
   // Decisions 93, 94: only a live Dozer session has a shell (main refuses the others, B2.2). A chat has none (P24).
-  const hasTerminal = summary.origin === 'dozer' && summary.status !== 'done' && !isChat
+  const hasTerminal = summary.origin === 'dozer' && summary.status !== 'done' && !isChat && (operator === undefined || operator.showFiles)
   const hasPanel = summary.origin === 'dozer' && summary.status !== 'done'
   const panel = usePanel(viewRef, hasPanel, shortcutsActive)
   // Slice 112b (B7.1, B7.8): the Browser tab is offered to Claude sessions whose profile has it on and to Claude chats; its dot and the auto-open follow `browser:activity`.
-  const tabs = panelTabsFor({ chat: isChat, claude: !codex && !copilot, terminal: hasTerminal, browserEnabled: inline === undefined && profile?.browserMode !== 'no', schedules: !isChat && inline === undefined })
+  const tabs = panelTabsFor({ chat: isChat, claude: !codex && !copilot, terminal: hasTerminal, browserEnabled: inline === undefined && profile?.browserMode !== 'no', schedules: !isChat && inline === undefined, operator: operator === undefined ? undefined : { showFiles: operator.showFiles } })
   // Slice 209 (B5.5, B6): the Schedules tab: the entries of this session's space feed the tab label and dot; `New schedule` writes the prefix into the message box.
   const { schedules: allSchedules } = useSchedules()
   const scheduleEntries = spaceEntries(scheduledOf(allSchedules, summaries), summary.projectPath)
@@ -234,7 +239,15 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
                 <span className="sv-chip" title="Profile">
                   {profile?.name ?? 'Unknown profile'}
                 </span>{' '}
-                · <span title="Account">{account?.label ?? 'Unknown account'}</span> · <span title={summary.projectPath}>{projectName(summary.projectPath)}</span>
+                {operator !== undefined ? (
+                  <>
+                    · <span title="Operator">{operator.name}</span>
+                  </>
+                ) : (
+                  <>
+                    · <span title="Account">{account?.label ?? 'Unknown account'}</span> · <span title={summary.projectPath}>{projectName(summary.projectPath)}</span>
+                  </>
+                )}
               </>
             )}
             {summary.continuedFromId && (
@@ -329,7 +342,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             key={id}
             draftKey={id}
             events={events}
-            composerPlaceholder={assistant ? ASSISTANT_PLACEHOLDER : emptySession ? (isChat ? `Message ${providerName}` : `What should ${providerName} do?`) : undefined}
+            composerPlaceholder={assistant ? ASSISTANT_PLACEHOLDER : operator !== undefined && emptySession ? `Message ${operator.name}` : emptySession ? (isChat ? `Message ${providerName}` : `What should ${providerName} do?`) : undefined}
             slashMenu={!isChat}
             offlineReason={offline ?? (assistantReadOnly ? ASSISTANT_READ_ONLY : null)}
             codex={codex}

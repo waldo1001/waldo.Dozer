@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { ChatsSection } from '../chats/ChatsSection'
 import { NeedsMe } from './NeedsMe'
+import { OperatorsSection } from '../operators/OperatorsSection'
 import { ScheduledSection } from '../schedules/ScheduledSection'
 import { useSchedules } from '../schedules/useSchedules'
 import { attentionOf } from '../schedules/model'
@@ -32,14 +33,15 @@ export function NeedsMeSlot(): React.JSX.Element {
   )
 }
 
-/** Layout slot `tree`: the Chats section (slice 45b), then Scheduled (slice 88c; decision 1028), then Remote (slice 127c), then the Spaces section (decisions 77, 78). */
+/** Layout slot `tree` (slice 210b, P16): Operators, Spaces (decisions 77, 78), Chats (slice 45b), Scheduled (slice 88c), Remote (slice 127c). */
 export function TreeSlot(): React.JSX.Element {
   return (
     <>
+      <OperatorsSection />
+      <SpacesSection />
       <ChatsSection />
       <ScheduledSection />
       <RemoteSection />
-      <SpacesSection />
     </>
   )
 }

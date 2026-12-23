@@ -56,14 +56,15 @@ describe('Remote section visibility and placement (127c)', () => {
     expect(remoteSectionVisible([group()])).toBe(true)
   })
 
-  it('Slots.tsx renders it between Scheduled and Spaces', () => {
+  it('Slots.tsx renders it after Scheduled, the last section (slice 210b, P16: Operators, Spaces, Chats, Scheduled, Remote)', () => {
     const slots = src('overview/Slots.tsx')
     const scheduled = slots.indexOf('<ScheduledSection />')
     const remote = slots.indexOf('<RemoteSection />')
     const spaces = slots.indexOf('<SpacesSection />')
     expect(scheduled).toBeGreaterThan(-1)
     expect(remote).toBeGreaterThan(scheduled)
-    expect(spaces).toBeGreaterThan(remote)
+    expect(spaces).toBeGreaterThan(-1)
+    expect(spaces).toBeLessThan(scheduled)
   })
 
   it('the component renders nothing without groups and Retry calls retryWatch', () => {

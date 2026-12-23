@@ -1,0 +1,54 @@
+/* Slice 210b: the Operators section reuses the .sp-* classes of the Spaces section; only what differs lives here. */
+.operators-section {
+  padding-bottom: 2px;
+}
+.operators-section .sp-head .profile-icon {
+  flex: none;
+  margin: 0 4px 0 2px;
+}
+.operators-section .op-name {
+  cursor: pointer;
+}
+.operators-section .sp-head .section-count,
+.operators-section .sp-head .panel-tab-dot {
+  flex: none;
+}
+.operators-section .sp-head .sch-warn {
+  margin-left: 4px;
+}
+.operators-section .sp-session {
+  padding-left: 26px;
+}
+.operators-section .sp-session.done {
+  padding-left: 38px;
+}
+.operators-section .sp-link,
+.operators-section .sp-done-toggle {
+  padding-left: 26px;
+}
+.operators-section .sp-act:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.op-screen .op-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.op-removed-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.op-removed-row .button {
+  margin-left: auto;
+}
+.new-operator .swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.new-operator textarea {
+  resize: vertical;
+}

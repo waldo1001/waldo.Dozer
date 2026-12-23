@@ -36,8 +36,11 @@ function parentName(key: string): string | null {
   return folderName(parent)
 }
 
-/** B2 (P1, P3): one group per space, labelled by folder name (`parent/name` on a clash), sorted by label then key. */
-export function scheduledGroups(entries: readonly ScheduledEntry[]): ScheduledGroup[] {
+/**
+ * B2 (P1, P3): one group per space, labelled by folder name (`parent/name` on a clash), sorted by label then key. Slice 210b (B5.7): a group whose
+ * `nameOf(key)` is a string (the folder of an operator) is labelled by it.
+ */
+export function scheduledGroups(entries: readonly ScheduledEntry[], nameOf?: (key: string) => string | null): ScheduledGroup[] {
   const byKey = new Map<string, ScheduledEntry[]>()
   for (const entry of entries) {
     const key = spaceKeyOf(entry.schedule.projectPath)
@@ -52,7 +55,7 @@ export function scheduledGroups(entries: readonly ScheduledEntry[]): ScheduledGr
     const parent = (names.get(name) ?? 0) > 1 ? parentName(key) : null
     return {
       key,
-      label: parent === null ? name : `${parent}/${name}`,
+      label: nameOf?.(key) ?? (parent === null ? name : `${parent}/${name}`),
       entries: list,
       openRuns: list.reduce((sum, e) => sum + e.openRuns.length, 0),
       warnings: list.filter((e) => e.schedule.attention !== null && e.schedule.attention !== '').map((e) => `${e.label}: ${e.schedule.attention}`)
