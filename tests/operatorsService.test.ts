@@ -295,6 +295,14 @@ describe('the calls of the Memory tab', () => {
     expect(memoryEvents).toEqual([])
   })
 
+  it('T17 (slice 219b): createOnly must be a boolean, and refuses an existing title', async () => {
+    const { api, operator } = await made()
+    await expect(api.noteSave(operator.id, { title: 'A', text: 'x', createOnly: 'yes' } as never)).rejects.toThrow('Invalid note')
+    expect(await api.noteSave(operator.id, { title: 'A', text: 'x', createOnly: true })).toMatchObject({ ok: true, file: 'a.md' })
+    expect(await api.noteSave(operator.id, { title: 'A', text: 'y', createOnly: true })).toEqual({ ok: false, error: 'Another note is already called A.' })
+    expect(await api.noteRead(operator.id, 'a.md')).toMatchObject({ ok: true, text: 'x' })
+  })
+
   it('checks the shape of every argument', async () => {
     const { api, operator } = await made()
     await expect(api.noteSave(operator.id, { title: 5, text: 'x' } as never)).rejects.toThrow()

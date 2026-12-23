@@ -7,7 +7,7 @@ import { UiIcon } from '../../icons/UiIcon'
 import { api } from '../../lib/api'
 import { friendlyError } from '../../shell/errors'
 import { NoteEditorView } from './NoteEditor'
-import { NOTES_VIRTUAL_DIR, counterText, isNotLoaded, noteFileOfRef, notesNewestFirst, problemWithNewTitle, problemWithNoteText, resultError, whenText } from './model'
+import { NOTES_VIRTUAL_DIR, afterRenameResult, counterText, isNotLoaded, newNoteRequest, noteFileOfRef, notesNewestFirst, problemWithNewTitle, problemWithNoteText, resultError, whenText } from './model'
 
 interface Detail {
   file: string
@@ -118,7 +118,7 @@ export function NotesPart({ operatorId, memory, initialFile = null }: { operator
     setEdit({ ...sent, saving: true, error: null })
     const request =
       sent.file === null || sent.version === null
-        ? { title: sent.title, text: sent.draft }
+        ? newNoteRequest(sent.title, sent.draft)
         : {
             file: sent.file,
             title: sent.title,
@@ -214,11 +214,24 @@ export function NotesPart({ operatorId, memory, initialFile = null }: { operator
               saving: false,
               error: resultError(result)
             })
-            if ('reason' in result) setDetail(null)
+            if (afterRenameResult(result) === 'reread') reread(shown.file)
           }
         },
         (e: unknown) => setTitleForm({ ...form, saving: false, error: friendlyError(e) })
       )
+  }
+
+  // Slice 219b (B5): after a Rename met a changed note, show the new text at once, with the version the next Rename needs.
+  const reread = (file: string): void => {
+    api.operators.noteRead(operatorId, file).then(
+      (result) => {
+        if (result.ok) {
+          setDetail({ file, title: result.title, text: result.text, version: result.version })
+          setDetailError(null)
+        } else setDetailError(resultError(result))
+      },
+      (e: unknown) => setDetailError(friendlyError(e))
+    )
   }
 
   const remove = (): void => {
