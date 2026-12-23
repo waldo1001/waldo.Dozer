@@ -58,8 +58,16 @@ node scripts/codex-protocol.mjs check                     # exit 0 no change, 1 
 
 Followed: 624, 969, 2605, 2614, 2615.
 
+P1: `scripts/lib/codexProtocol.d.mts` is added beside the owned library: typecheck needs it, as for the other `scripts/lib` files.
+P2: the pinned files lie directly under `docs/codex-protocol/`, mirroring the generated tree.
+P3: a response type is found by name (`XParams` -> `XResponse`, beside the params file); `account/logout` and `config/mcpServer/reload` have no params and are listed
+by hand. A request without a findable response makes `check` and `pin` exit 2.
+P4: `check` also fails when a pinned method name is gone from the new protocol (`methods gone`).
+P5: the script loads the real `buildCodexEnv()` from `src/` through a Node resolve hook, without a build step.
+P6: `generate` exits 2 when the installed Codex package is not `PINNED_CODEX_VERSION`.
 P7: scope widened to src/main/sessions/codex (waldo, 2026-12-23, amends 2615). `src/main/codex/**` holds only the account and initialize calls; the
 thread, turn, item and approval protocol is used in `src/main/sessions/codex/**`. `--experimental` is not added, so `thread/backgroundTerminals/*` stays uncovered.
+Also in scope: src/main/archive/codexReplay.ts (thread/read), that file only (waldo, 2026-12-23).
 
 ## Tests (Red first)
 
