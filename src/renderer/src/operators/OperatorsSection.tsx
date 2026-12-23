@@ -7,7 +7,7 @@ import { useRemote } from '../remote/useRemote'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { useShell } from '../shell/ShellProvider'
 import { ProfileIcon, SectionToggle } from '../shell/Sidebar'
-import { archiveRouteOf } from '../spaces/model'
+import { archiveRouteOf, historyMarker } from '../spaces/model'
 import { NewOperatorDialog } from './NewOperatorDialog'
 import { OPERATOR_DONE_LIMIT, foldedKey, operatorEntries, parseFolded, serializeFolded, type OperatorEntry } from './model'
 import { useOperators } from './useOperators'
@@ -139,6 +139,11 @@ export function OperatorsSectionView({ entries, showsHost, activeId, activeOpera
                           entry.done.map((s) => (
                             <button key={s.id} className={`sp-session done${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectDone(s.id)} onContextMenu={(e) => onRowMenu?.(e, s)} title={tooltip(s)}>
                               <span className="sp-session-title">{s.title || 'Untitled'}</span>
+                              {historyMarker(s) && (
+                                <span className="sp-marker" title="From before Dozer or from outside it: opens read-only">
+                                  history
+                                </span>
+                              )}
                               <span className="sp-date">{shortDate(s.endedAt ?? s.startedAt)}</span>
                             </button>
                           ))}

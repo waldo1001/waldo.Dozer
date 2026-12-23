@@ -57,6 +57,11 @@ describe('NewOperatorDialogView (B6)', () => {
   it('with no fitting profile Create is disabled and the line shows', () => {
     const out = render({}, [profiles[2]!])
     expect(out).toContain('Operators run on a Claude or Local model profile.')
+    expect(out).not.toContain('Pick a profile.')
+    // Even with a name typed, only the one line shows.
+    const named = render({ values: { name: 'Tank', profileId: '', icon: '', color: null, instructions: '', useExisting: false, folder: '' } }, [profiles[2]!])
+    expect(named).toContain('Operators run on a Claude or Local model profile.')
+    expect(named).not.toContain('Pick a profile.')
     expect(out).toMatch(/<button[^>]*type="submit"[^>]*disabled=""|<button[^>]*disabled=""[^>]*type="submit"/)
     expect(render()).not.toContain('Operators run on a Claude or Local model profile.')
   })
