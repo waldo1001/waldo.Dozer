@@ -28,5 +28,16 @@ export function isInside(folder: string, path: string): boolean {
  */
 export function isOperatorHomePath(operators: readonly Pick<Operator, 'homePath' | 'removedAt'>[], path: string, operatorsDir: string): boolean {
   if (operatorOfPath(operators, path) !== undefined) return true
-  return isInside(operatorsDir, homeKeyOf(path))
+  // `makeHome` stores the real path, so the operators folder is compared as a real path too (DOZER_HOME may be reached through a link); the raw
+  // path stays a candidate, and stands alone when the folder does not exist yet.
+  const key = homeKeyOf(path)
+  return isInside(operatorsDir, key) || isInside(realOrRaw(operatorsDir), key)
+}
+
+function realOrRaw(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    return path
+  }
 }
