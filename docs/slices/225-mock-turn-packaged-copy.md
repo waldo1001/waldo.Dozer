@@ -1,0 +1,104 @@
+---
+slice: 225
+title: Mock turn on a packaged test copy
+parts: 225
+depends: 224
+owns.225: scripts/mock-local-model.mjs, scripts/mock-turn.mjs, scripts/lib/mockTurn.mjs, tests/mockLocalModel.test.ts, tests/mockTurnSteps.test.ts
+edits.225: .github/workflows/bump-gates.yml, tests/bumpGatesWorkflow.test.ts, docs/SDK-FACTS.md
+---
+
+# Slice 225: Mock turn on a packaged test copy
+
+`queued`. Depends on: 224 (owns `bump-gates.yml`). Decisions: 80, 186's 2085-2108, 2156, 2600-2613 (2602, 2604). Owns: see the frontmatter.
+
+## Goal
+
+A check `bump-mock-turn` packages an ad-hoc test copy from the PR head and drives one real Claude turn through the real SDK and its bundled CLI, on a
+Local model account whose address is a mock on 127.0.0.1: the turn, an approval card, Stop, a resume after a restart, the `/` menu and the usage meter.
+The same driver runs later on a released asset (229). No login, no secret, no network beyond 127.0.0.1.
+Out of scope: Codex and Copilot turns, the model picker.
+
+## Verified against the code (2026-12-23, origin/main ce35919)
+
+| Fact | Where (file:line, command) | Consequence for this slice |
+|---|---|---|
+| `probe-model-mock.ts` answers `POST /v1/messages` (a `Bash` tool call first, then `done`), `count_tokens`, 404 else; binds 127.0.0.1 only | `scripts/probe-model-mock.ts:1-22` | Its message logic is reused; a TS module, so the new plain-Node mock copies the answer shapes instead of importing it |
+| `fake-ollama.mjs` serves `GET /api/tags` and `POST /api/show`, 127.0.0.1 only | `scripts/fake-ollama.mjs:1-9` | Same endpoints in the combined mock |
+| A Local model account sends turns to its stored address through `ANTHROPIC_BASE_URL` with the token in `ANTHROPIC_AUTH_TOKEN` | `src/main/local/env.ts:7,48` | One mock on one port must serve both the Ollama and the Messages endpoints |
+| `scripts/smoke.sh` launches a test copy with a debug port, scratch `--user-data-dir`, `DOZER_TEST_COPY=1`; `SMOKE_KEEP=1` leaves it running; `SMOKE_RESTART=<pid>` restarts it on the same home | `scripts/smoke.sh:1-12` | The driver uses smoke.sh for every launch and restart; it never kills another pid |
+| The CI smoke builds the ad-hoc app and greps the test copy banner text (line 97) | `.github/actions/ci-checks/action.yml:96-98` | Same build command (`scripts/build-app-copy.sh --adhoc`) |
+
+To verify first (step 1 of the part, recorded in this table before any code): the window strings and controls the driver needs (Add account >
+Local model, the address field, the approval card's Allow button, the Stop button, the `/` menu, the usage meter text) with their file:line, and
+whether `window.api` exposes the account creation so the driver can create the account without clicking. A missing control is a stop, not a guess.
+
+## Behaviour
+
+1. `scripts/mock-local-model.mjs --port <n> [--slow-ms <ms>]`: plain Node, no dependency, binds 127.0.0.1 only (another `--host` exits 2). Serves
+   `GET /api/tags` (one model `mock-tools:1b` with `capabilities: ['completion','tools']`), `POST /api/show`, `POST /v1/messages` and
+   `POST /v1/messages/count_tokens`. Main turn 1: a `Bash` call `echo dozer-mock-turn`; after its tool result: text `done`. A prompt containing
+   `slow` streams one token per second for `--slow-ms` (default 60000) so Stop can be pressed. Every answer carries `usage` `{ input_tokens: 1200, output_tokens: 34 }`.
+   `GET /__state` returns `{ requests, toolResults, prompts }` for the driver. It prints `mock local model on http://127.0.0.1:<port>`.
+2. `scripts/mock-turn.mjs --app <Dozer.app> [--port 9340]`: starts the mock, launches the copy through `scripts/smoke.sh` with a scratch `DOZER_HOME`
+   and `SMOKE_KEEP=1`, connects to the debugging port with Node's built-in `WebSocket`, and runs the steps of `scripts/lib/mockTurn.mjs` in order,
+   each with a 60 s limit: `account` (a Local model account `Test-Mock` on the mock's address), `turn` (prompt `hello`, the approval card appears, Allow, the
+   reply `done` appears, the mock saw the tool result `dozer-mock-turn`), `stop` (prompt `slow`, Stop, the session shows stopped), `menu` (typing `/`
+   opens the menu with at least one entry), `meter` (the usage meter shows a non-empty value), `restart` (`SMOKE_RESTART=<pid>`, open the session,
+   prompt `again`, the mock's request holds the earlier `hello`), then quits only its own pid. Prints `STEP <name> PASS|FAIL <detail>` per step and
+   `RESULT mock-turn=pass|fail`; exit 0 only when all pass.
+3. `bump-gates.yml` job `bump-mock-turn`: `if: startsWith(github.head_ref, 'agents/claude-')` and same repo, `runs-on: macos-26`, `timeout-minutes: 45`,
+   `npm ci`, `scripts/build-app-copy.sh --adhoc`, `node scripts/mock-turn.mjs --app "$(ls -d builds/*/mac*/Dozer.app | head -1)"`.
+4. One line in `docs/SDK-FACTS.md`: the mock turn, what it proves and that it needs no login.
+
+## Interfaces
+
+```
+node scripts/mock-local-model.mjs --port <n> [--slow-ms <ms>]
+node scripts/mock-turn.mjs --app <path to Dozer.app> [--port <debug port>]    # exit 0 pass, 1 a step failed, 2 bad arguments
+```
+```ts
+// scripts/lib/mockTurn.mjs
+export const STEPS: readonly ['account', 'turn', 'stop', 'menu', 'meter', 'restart']
+export function stepLine(name: string, ok: boolean, detail: string): string
+export function resultLine(results: { name: string; ok: boolean }[]): string
+```
+
+## Decisions
+
+Followed: 80, 2156, 2602, 2604. waldo's answers of 2026-12-23 (decision 2624): P1 (decision 2624) the driver uses Node's built-in `WebSocket` and the debugging protocol, no new dependency.
+
+## Tests (Red first)
+
+- `tests/mockLocalModel.test.ts`: start the mock on port 0; `GET /api/tags` lists `mock-tools:1b`; first `/v1/messages` with `tools` holding `Bash` answers a `tool_use` `echo dozer-mock-turn`; with a tool result answers `done`; `usage.input_tokens` is 1200.
+- same file: `--host 0.0.0.0` exits 2.
+- `tests/mockTurnSteps.test.ts`: `STEPS` order is exactly the six names; `resultLine` with one fail prints `RESULT mock-turn=fail`.
+- `tests/bumpGatesWorkflow.test.ts` (extended): job `bump-mock-turn` exists with the Claude condition and `runs-on: macos-26`.
+- **Mutation:** the mock answers `done` on the first turn instead of the `Bash` call: the first mock test fails. Restore.
+
+## Smoke
+
+`scripts/build-app-copy.sh --adhoc`, then `node scripts/mock-turn.mjs --app builds/<stamp>/mac-arm64/Dozer.app`: six `PASS` lines and `RESULT mock-turn=pass`;
+the copy shows the yellow test copy banner. Scratch `DOZER_HOME` only, never `/Applications` or the running app.
+
+## User guide and changelog
+
+Nothing visible to the user.
+
+## Files
+
+Owned: see the frontmatter. Edits: the job in `bump-gates.yml`, its test, one line of SDK-FACTS.
+
+## Done when
+
+README rules, `STATUS.md` row, the review by `dozer-reviewer`, then land.
+
+## Sonnet-codeable checklist (the spec session ticks every box before handing over)
+
+- [x] Every file to create or edit is named with its path; every function with its signature.
+- [ ] Every behaviour has the literal strings, numbers and exit codes it needs. The window controls are step 1 (to verify first).
+- [x] The spec names the guide page and the changelog line, or says "Nothing visible to the user."
+- [ ] Every claim about existing code has a file:line or command in the verification table. See "To verify first".
+- [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
+- [x] Every choice is a `P<n>` with waldo's answer, or already a numbered decision.
+- [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record.
+- [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
