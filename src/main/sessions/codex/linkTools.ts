@@ -48,6 +48,15 @@ export interface CodexLinks {
   schedule?: ScheduleFlags
   /** Slice 213a (B3.1): whose tools these are (the mode sentence of `schedule_prompt` names the provider's modes); absent counts as Codex. */
   provider?: 'codex' | 'copilot'
+  /** Slice 214a (B4.3): the tools of an operator (memory and reach) beside the link tools: their specs, their names and what answers their calls. */
+  extra?: ExtraTools
+  call(tool: string, args: unknown, signal?: AbortSignal): Promise<LinkToolResult>
+}
+
+/** Slice 214a (B4.3): tools of another source that ride the same path as the link tools. */
+export interface ExtraTools {
+  specs: DynamicToolSpec[]
+  names: readonly string[]
   call(tool: string, args: unknown, signal?: AbortSignal): Promise<LinkToolResult>
 }
 
@@ -77,7 +86,7 @@ const MESSAGE_INSTRUCTION = ' Use list_sessions to find open sessions and send_t
 
 const cursor = { type: 'integer', minimum: 0 }
 
-export function linkToolSpecs(opts: { nest: boolean; message?: boolean; schedule?: ScheduleFlags | undefined; provider?: 'codex' | 'copilot' | undefined }): DynamicToolSpec[] {
+export function linkToolSpecs(opts: { nest: boolean; message?: boolean; schedule?: ScheduleFlags | undefined; provider?: 'codex' | 'copilot' | undefined; extra?: Pick<ExtraTools, 'specs'> | undefined }): DynamicToolSpec[] {
   const specs: DynamicToolSpec[] = [
     { type: 'function', name: 'read_session', description: READ_DESCRIPTION, inputSchema: { type: 'object', properties: { link: { type: 'string' }, before: cursor, after: cursor, entry: cursor }, required: ['link'], additionalProperties: false } },
     { type: 'function', name: 'wait_for_session', description: WAIT_DESCRIPTION, inputSchema: { type: 'object', properties: { link: { type: 'string' } }, required: ['link'], additionalProperties: false } }
@@ -92,6 +101,7 @@ export function linkToolSpecs(opts: { nest: boolean; message?: boolean; schedule
     specs.push({ type: 'function', name: 'list_sessions', description: LIST_DESCRIPTION, inputSchema: { type: 'object', properties: {}, additionalProperties: false } })
   }
   specs.push(...scheduleToolSpecs(opts.schedule, opts.provider ?? 'codex')) // slice 213a (B3.2)
+  if (opts.extra) specs.push(...opts.extra.specs) // slice 214a (B4.3)
   return specs
 }
 
@@ -162,7 +172,17 @@ export async function answerToolCall(params: unknown, deps: LinkToolDeps): Promi
 }
 
 /** B2.2: the answer of the runner to `item/tool/call`; a session without the tools (the route failed, or none wired) knows none. */
-export function answerLinkCall(params: unknown, links: CodexLinks | undefined, signal?: AbortSignal): Promise<DynamicToolAnswer> {
+export async function answerLinkCall(params: unknown, links: CodexLinks | undefined, signal?: AbortSignal): Promise<DynamicToolAnswer> {
+  // Slice 214a (B4.3): a tool of the operator goes to its own call; it never reaches the link tools, so a name that both have is the operator's.
+  const extra = links?.extra
+  const wanted = isObject(params) && typeof params['tool'] === 'string' ? params['tool'] : ''
+  if (extra && extra.names.includes(wanted)) {
+    try {
+      return fromResult(await extra.call(wanted, isObject(params) && isObject(params['arguments']) ? params['arguments'] : {}, signal))
+    } catch (error) {
+      return answer(error instanceof Error ? error.message : String(error), false)
+    }
+  }
   const call = (tool: string, args: unknown): Promise<LinkToolResult> => {
     const scheduleTool = (SCHEDULE_TOOL_NAMES as readonly string[]).includes(tool)
     // Slice 213a (B3.2): a schedule tool only where its flag is set.

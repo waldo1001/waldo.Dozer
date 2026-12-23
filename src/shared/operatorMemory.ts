@@ -1,6 +1,8 @@
 /** Slice 211 (B1 to B3, P1 to P10): what every side shares about the memory of an operator. Pure. */
 export const MEMORY_SERVER = 'dozer-memory'
 export const NOTES_CAP = 40_000
+/** Slice 214a (B2.3, P4): the notes loaded at the start of a conversation on a Codex or a Copilot profile. */
+export const NOTES_CAP_SMALL = 20_000
 export const NOTE_MAX = 20_000
 export const NOTE_TITLE_MAX = 60
 export const LOG_LOADED = 30

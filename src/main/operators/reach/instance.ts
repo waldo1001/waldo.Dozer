@@ -42,7 +42,8 @@ function announceSchedules(): void {
 
 let actions: ReachActions | undefined
 
-function reachActions(): ReachActions {
+/** Slice 214a (B4.2): the same actions, for the tools of a Codex or Copilot conversation. */
+export function reachActions(): ReachActions {
   actions ??= createReachActions({
     operators: {
       ofSession: (sessionId) => {

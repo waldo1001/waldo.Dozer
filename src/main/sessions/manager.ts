@@ -38,6 +38,7 @@ import { isChatPath } from '../../shared/chat'
 import { operatorAppend, operatorOfPath } from '../../shared/operators'
 import { MEMORY_SERVER, MEMORY_TOOLS } from '../../shared/operatorMemory'
 import type { OperatorMemoryPort } from '../operators/memory/port'
+import type { OperatorProvidersPort } from '../operators/providers/port'
 import type { OperatorReachPort } from '../operators/reach/port'
 import { OPERATOR_SERVER, OPERATOR_TOOLS, pathKey, spaceNameOf, spacesOf } from '../../shared/operatorReach'
 import { isCodexAccount, isCopilotAccount, isLocalAccount, providerOf, withProvider } from '../../shared/provider'
@@ -260,6 +261,11 @@ export interface SessionManagerDeps {
    * the memory, the schedule tools of `dozer-links` and the linked start switched off, and the limits of `startFromOperator`. Not for a chat.
    */
   operatorReach?: OperatorReachPort
+  /**
+   * Slice 214a (B2, B4): the operator on a Codex or Copilot profile: its text joins the developer instructions or the system message, its memory and
+   * reach tools ride beside the link tools, the memory folder is readable on Copilot, and a reopened Codex conversation says its tools are off. Not for a chat.
+   */
+  operatorProviders?: OperatorProvidersPort
 }
 
 /** Slice 152d: what the manager needs from the Assistant's actions. Real implementation: `src/main/assistant/instance.ts`. */
@@ -3664,9 +3670,16 @@ export class SessionManager {
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 76a (B1.4)
       onTokens: (cumulative) => this.addTokens(live, this.counterOf(live).cumulative(cumulative)), // slice 97 (B1.3)
       configuredServers: () => this.codexConfiguredServers(live, account),
-      links: this.codexLinks(live) // slice 78a (B2)
+      links: this.codexLinks(live), // slice 78a (B2)
+      ...this.operatorResumeNotice(live)
     })
     return live.codex
+  }
+
+  /** Slice 214a (B4.4, P6): a Codex thread that is resumed has none of Dozer's tools; in an operator's folder the session says so. */
+  private operatorResumeNotice(live: LiveSession): { resumeNotice?: string } {
+    const name = this.isChat(live.summary) ? undefined : this.deps.operatorProviders?.nameOf(live.summary.projectPath)
+    return name === undefined ? {} : { resumeNotice: `${name}'s tools are off in a reopened Codex conversation. Start a new conversation to use them.` }
   }
 
   /**
@@ -3683,12 +3696,15 @@ export class SessionManager {
     const handlers = this.deps.sessionLinks?.schedule ? this.deps.sessionLinks.scheduleHandlers : undefined
     const scheduled = Boolean(live.summary.scheduleId)
     const chat = this.isChat(live.summary)
-    const schedule: ScheduleFlags | undefined = handlers ? { create: !chat && !scheduled, update: !chat, report: scheduled } : undefined
+    // Slice 214a (B4.3): in an operator's folder the operator's own schedule tools replace the two of the links, as on Claude (212 B2.6); `report_run` stays.
+    const calls = chat ? undefined : this.deps.operatorProviders?.callsFor(readerId, live.summary.projectPath, provider)
+    const schedule: ScheduleFlags | undefined = handlers ? { create: !chat && !scheduled && !calls, update: !chat && !calls, report: scheduled } : undefined
     return {
       nest,
       message,
       provider,
       ...(schedule ? { schedule } : {}),
+      ...(calls ? { extra: { specs: calls.specs, names: calls.names, call: (tool: string, args: unknown, signal?: AbortSignal) => calls.call(tool, args, signal) } } : {}),
       call: (tool, args, signal) => {
         const a = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>
         switch (tool) {
@@ -3759,16 +3775,34 @@ export class SessionManager {
       } catch (error) {
         // Decision 789: a deleted profile means the account alone: nothing of the setup, and the notice of the Claude path.
         log('info', 'sessions', 'codex setup without its profile', { sessionId: summary.id, error: String(error) })
-        return { config: {}, developerInstructions: null, skillRoots: [], notices: [{ level: 'info', text: PROFILE_DELETED_NOTICE }] }
+        return this.withOperatorText({ config: {}, developerInstructions: null, skillRoots: [], notices: [{ level: 'info', text: PROFILE_DELETED_NOTICE }] }, summary, 'codex')
       }
     }
-    return codexSetup({
-      profile,
-      chat,
-      sourceDir: this.deps.setup.sourceDir,
-      readMcpServerConfigs: (names) => this.deps.readMcpServerConfigs([...names]),
-      readAccountServers: () => this.deps.readAccountMcpServers?.(account.id) ?? {}
-    })
+    return this.withOperatorText(
+      codexSetup({
+        profile,
+        chat,
+        sourceDir: this.deps.setup.sourceDir,
+        readMcpServerConfigs: (names) => this.deps.readMcpServerConfigs([...names]),
+        readAccountServers: () => this.deps.readAccountMcpServers?.(account.id) ?? {}
+      }),
+      summary,
+      'codex'
+    )
+  }
+
+  /**
+   * Slice 214a (B2.2, P2): in an operator's folder (never a chat) the operator's text follows the setup's own developer instructions, after a blank
+   * line. `thread/resume` sends the setup's instructions too, so a reopened conversation gets the current text.
+   */
+  private withOperatorText(setup: CodexSetup, summary: SessionSummary, provider: 'codex'): CodexSetup
+  private withOperatorText(setup: CopilotSetup, summary: SessionSummary, provider: 'copilot'): CopilotSetup
+  private withOperatorText(setup: CodexSetup | CopilotSetup, summary: SessionSummary, provider: 'codex' | 'copilot'): CodexSetup | CopilotSetup {
+    const text = this.isChat(summary) ? undefined : this.deps.operatorProviders?.textFor(summary.projectPath, provider)
+    if (text === undefined) return setup
+    const join = (base: string | null | undefined): string => (base ? `${base}\n\n${text}` : text)
+    if ('developerInstructions' in setup) return { ...setup, developerInstructions: join(setup.developerInstructions) }
+    return { ...setup, session: { ...setup.session, systemMessage: { mode: 'append', content: join(setup.session.systemMessage?.content) } } }
   }
 
   /** The turn is already begun (`beginTurn`); the runner starts or resumes the thread and sends it. A failure ends the turn, never throws. */
@@ -3807,7 +3841,12 @@ export class SessionManager {
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 81a (B4.1)
       onTokenDelta: (delta) => this.addTokens(live, this.counterOf(live).add(delta)), // slice 97 (B1.3)
       picturesRoot: paths.copilotPictures(accountId), // slice 85a (B4.3): where Dozer writes the pictures Copilot makes
-      links: this.codexLinks(live, 'copilot') // slice 83a (B2.1): the link tools; nothing in the builder is Codex specific
+      links: this.codexLinks(live, 'copilot'), // slice 83a (B2.1): the link tools; nothing in the builder is Codex specific
+      // Slice 214a (B4.5, P7): the memory folder of an operator is read without a card.
+      extraReadRoots: () => {
+        const dir = chat ? undefined : this.deps.operatorProviders?.memoryDir(live.summary.projectPath)
+        return dir === undefined ? [] : [dir]
+      }
     })
     return live.copilot
   }
@@ -3826,16 +3865,20 @@ export class SessionManager {
         profile = this.deps.getProfile(summary.profileId)
       } catch (error) {
         log('info', 'sessions', 'copilot setup without its profile', { sessionId: summary.id, error: String(error) })
-        return { session: { mcpOAuthTokenStorage: 'in-memory', enableConfigDiscovery: false }, skillRoots: [], notices: [{ level: 'info', text: PROFILE_DELETED_NOTICE }] }
+        return this.withOperatorText({ session: { mcpOAuthTokenStorage: 'in-memory', enableConfigDiscovery: false }, skillRoots: [], notices: [{ level: 'info', text: PROFILE_DELETED_NOTICE }] }, summary, 'copilot')
       }
     }
-    return copilotSetup({
-      profile,
-      chat,
-      sourceDir: this.deps.setup.sourceDir,
-      readMcpServerConfigs: (names) => this.deps.readMcpServerConfigs([...names]),
-      readAccountServers: () => this.deps.readAccountMcpServers?.(account.id) ?? {}
-    })
+    return this.withOperatorText(
+      copilotSetup({
+        profile,
+        chat,
+        sourceDir: this.deps.setup.sourceDir,
+        readMcpServerConfigs: (names) => this.deps.readMcpServerConfigs([...names]),
+        readAccountServers: () => this.deps.readAccountMcpServers?.(account.id) ?? {}
+      }),
+      summary,
+      'copilot'
+    )
   }
 
   /** The turn is already begun (`beginTurn`); the runner starts or resumes the session and sends it. A failure ends the turn, never throws. */

@@ -52,6 +52,8 @@ export interface CopilotRunnerDeps {
    * (tests) shows a picture as `it could not be saved`.
    */
   picturesRoot?: string
+  /** Slice 214a (B4.5): folders a read is allowed in without a card besides the skill roots: the memory folder of an operator. */
+  extraReadRoots?: () => string[]
 }
 
 export interface CopilotRunner {
@@ -337,7 +339,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
 
   async function onPermission(request: Request): Promise<Record<string, unknown>> {
     const kind = str(request['kind'])
-    const policy = copilotPolicy(deps.run(), request, deps.folder, undefined, current?.skillRoots ?? [])
+    const policy = copilotPolicy(deps.run(), request, deps.folder, undefined, [...(current?.skillRoots ?? []), ...(deps.extraReadRoots?.() ?? [])], deps.links?.extra?.names ?? [])
     if (policy === 'allow') return { kind: 'approve-once' }
     if (typeof policy === 'object') {
       if (policy.deny === unhandledText(kind)) host.notice('info', policy.deny)
@@ -619,7 +621,7 @@ export function createCopilotRunner(deps: CopilotRunnerDeps): CopilotRunner {
       case 'tool.execution_partial_result':
         return // deprecated by the SDK: a merged snapshot of what `tool.shell_output` already sent piece by piece (P1)
       default:
-        for (const chat of translateCopilotEvent(event, { model: host.summary().model ?? null, now })) emit(cutLinkResult(chat))
+        for (const chat of translateCopilotEvent(event, { model: host.summary().model ?? null, now, ...(deps.links?.extra ? { extraNames: deps.links.extra.names } : {}) })) emit(cutLinkResult(chat))
     }
   }
 
