@@ -69,7 +69,7 @@ export function ChatsSection(): React.JSX.Element {
               {doneOpen &&
                 done.map((s) => (
                   <button key={s.id} className={`sp-session done${s.id === activeId ? ' selected' : ''}`} onClick={() => select({ kind: 'history', sessionId: s.id })} onContextMenu={(e) => rowMenu.open(e, s)} title={tooltip(s)}>
-                          <span className="sp-session-title">{chatRowTitle(s)}</span>
+                    <span className="sp-session-title">{chatRowTitle(s)}</span>
                     {historyMarker(s) && <span className="sp-marker" title="From before Dozer or from outside it: opens read-only">history</span>}
                     <span className="sp-date">{shortDate(s.endedAt ?? s.startedAt)}</span>
                   </button>
