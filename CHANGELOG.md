@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.2.0 (2026-12-23)
+
 - Operators now run on Codex and Copilot profiles too, with the same instructions, memory and tools.
 - Operators on another Mac: operators that live on a Mac under Remote hosts show in your Operators list. Open their conversations and start new ones from here; switch to that Mac to change them.
 - Operators reach into spaces: they start sessions and schedules there behind a card ("Always allow for this space"). Ask one in chat to change its name, instructions, spaces or schedules.
