@@ -30,6 +30,7 @@ const record = (id: string, over: Partial<ScheduleRecord> = {}): ScheduleRecord 
   cron: '0 8 * * *',
   permissionMode: 'default',
   model: null,
+  providerMode: null,
   profileId: 'p1',
   projectPath: '/work/a',
   sourceSessionId: 's1',

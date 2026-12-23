@@ -28,7 +28,7 @@ import type { CodexConnection } from './connection'
  * (decisions 62, 63, 69: Dozer writes nothing into a config dir); the file is not under `run/`, which is cleared at app start.
  *
  * Slice 78a: a message with `call-read <link>` asks the client for the dynamic tool `read_session` of that link (`item/tool/call`, [not verified live]) and
- * says what came back (`Fake Codex got: <first 1,500 characters>`); `call-start` asks `start_session` (title `Fake nested`), `call-start-linked <space>` asks it with that space (title `Fake linked`, slice 175b) and `call-list-spaces` asks `list_spaces` and says the answer the same way. Slice 121b: `call-send <link> <text to the end of the line>` asks `send_to_session` and `call-list` asks `list_sessions`, answered the same way. The
+ * says what came back (`Fake Codex got: <first 1,500 characters>`); `call-start` asks `start_session` (title `Fake nested`), `call-start-linked <space>` asks it with that space (title `Fake linked`, slice 175b) and `call-list-spaces` asks `list_spaces` and says the answer the same way. Slice 121b: `call-send <link> <text to the end of the line>` asks `send_to_session` and `call-list` asks `list_sessions`, answered the same way. Slice 213a: `call-schedule <name>|<cron>|<prompt>` asks `schedule_prompt` and `call-report <true|false>|<summary>` asks `report_run`. The
  * names of the `dynamicTools` a thread started with are recorded in `setup-<account id>.json` for the smoke.
  *
  * Slice 77b: `thread/read { threadId, includeTurns: true }` answers the same turns (every item); an unknown thread is an error, so the archive shows its copy of the rollout.
@@ -318,19 +318,26 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       // Slice 175b (B8): `call-start-linked <space>` asks `start_session` with that space, `call-list-spaces` asks `list_spaces`.
       const callLinked = /call-start-linked (\S+)/.exec(text)
       const callSpaces = text.includes('call-list-spaces')
-      const called = callRead !== null || callSend !== null || callList || callLinked !== null || callSpaces || text.includes('call-start')
+      // Slice 213a (B3.7): `call-schedule <name>|<cron>|<prompt>` asks `schedule_prompt`, `call-report <true|false>|<summary>` asks `report_run`.
+      const callSchedule = /call-schedule ([^|\n]*)\|([^|\n]*)\|([^\n]*)/.exec(text)
+      const callReport = /call-report (true|false)\|([^\n]*)/.exec(text)
+      const called = callRead !== null || callSend !== null || callList || callLinked !== null || callSpaces || callSchedule !== null || callReport !== null || text.includes('call-start')
       if (called) {
         // Slice 78a (B2): a dynamic tool call of Dozer' link tools; the answer comes back as the text of the reply.
-        const tool = callRead ? 'read_session' : callSend ? 'send_to_session' : callList ? 'list_sessions' : callSpaces ? 'list_spaces' : 'start_session'
+        const tool = callRead ? 'read_session' : callSend ? 'send_to_session' : callList ? 'list_sessions' : callSpaces ? 'list_spaces' : callSchedule ? 'schedule_prompt' : callReport ? 'report_run' : 'start_session'
         const args = callRead
           ? { link: callRead[1] }
-          : callSend
-            ? { link: callSend[1], message: callSend[2] }
-            : callList || callSpaces
-              ? {}
-              : callLinked
-                ? { title: 'Fake linked', prompt: 'Fake linked task', space: callLinked[1] }
-                : { title: 'Fake nested', prompt: 'Fake nested task' }
+          : callSchedule
+            ? { name: callSchedule[1], cron: callSchedule[2], prompt: callSchedule[3] }
+            : callReport
+              ? { news: callReport[1] === 'true', ...((callReport[2] ?? '').trim() !== '' ? { summary: (callReport[2] ?? '').trim() } : {}) }
+              : callSend
+                ? { link: callSend[1], message: callSend[2] }
+                : callList || callSpaces
+                  ? {}
+                  : callLinked
+                    ? { title: 'Fake linked', prompt: 'Fake linked task', space: callLinked[1] }
+                    : { title: 'Fake nested', prompt: 'Fake nested task' }
         const item = { type: 'dynamicToolCall', id: `${turn.id}-dyn`, namespace: null, tool, arguments: args, status: 'inProgress', contentItems: null, success: null, durationMs: null }
         emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item } })
         const result = (await askClient(turn, 'item/tool/call', { callId: `${turn.id}-call`, namespace: null, tool, arguments: args })) as { contentItems?: Array<{ text?: string }>; success?: boolean } | null

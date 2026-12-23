@@ -1,4 +1,5 @@
 import type { ChatEvent } from '../../../shared/contracts'
+import { SCHEDULE_TOOL_NAMES } from '../../schedules/providerTools'
 import { LINK_TOOL_NAMES } from '../codex/linkTools'
 
 /**
@@ -53,6 +54,15 @@ export function translateCopilotEvent(event: CopilotEvent, ctx: { model: string 
       } else if (typeof data['mcpServerName'] === 'string') {
         name = 'CopilotMcpCall'
         input = { server: str(data['mcpServerName']), tool: str(data['mcpToolName']) }
+      } else if ((SCHEDULE_TOOL_NAMES as readonly string[]).includes(toolName)) {
+        // Slice 213a (B3.4): a call of a schedule tool shows its name or id, never the prompt (the schedule card shows that).
+        name = LINK_TOOL_USE
+        input =
+          toolName === 'schedule_prompt'
+            ? { tool: toolName, name: str(args['name']).slice(0, 300) }
+            : toolName === 'update_schedule'
+              ? { tool: toolName, id: str(args['id']).slice(0, 300) }
+              : { tool: toolName, news: args['news'] === true }
       } else if ((LINK_TOOL_NAMES as readonly string[]).includes(toolName)) {
         // Slice 83a (B2.7, P8): a call of Dozer' own link tools; a start shows its title, never the prompt (the start card shows that).
         name = LINK_TOOL_USE

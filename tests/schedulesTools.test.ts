@@ -236,3 +236,12 @@ describe('report_run (B5c)', () => {
     expect(await handlers.report('run1', { news: false })).toEqual({ text: 'report_run only counts in the scheduled turn of a run.', isError: true })
   })
 })
+
+describe('schedule_prompt on a Claude reader (slice 213a, B2.3)', () => {
+  it('still stores its own mode and no provider mode', async () => {
+    const { handlers } = setup()
+    const out = await handlers.schedule('src', { name: 'Daily', prompt: 'Say hi', cron: '0 9 * * *' })
+    expect(out.isError).toBe(false)
+    expect(store.get('sched-1')).toMatchObject({ permissionMode: 'acceptEdits', providerMode: null })
+  })
+})

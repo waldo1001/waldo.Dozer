@@ -6,6 +6,7 @@ import type { LinkResult } from '../sessionLinks/service'
 import { describeCron, nextAfter, parseCron } from './cron'
 import { formatSlot } from './format'
 import type { ScheduleRecord, ScheduleStore } from './store'
+import { providerModeOf } from './providerTools'
 import { validateSchedule } from './validate'
 
 /** Slice 88b (B4, B5, B5b, B5c, decisions 993-1027): the three schedule tools of the `dozer-links` server and the logic behind them. */
@@ -31,11 +32,11 @@ export function scheduleToolNames(flags: ScheduleFlags): string[] {
   return [...(flags.create ? [SCHEDULE_TOOL] : []), ...(flags.update ? [UPDATE_SCHEDULE_TOOL] : []), ...(flags.report ? [REPORT_RUN_TOOL] : [])]
 }
 
-const SCHEDULE_DESCRIPTION =
+export const SCHEDULE_DESCRIPTION =
   "Create a schedule: while Dozer runs, each slot of the cron timing (5 fields, local time, at most every 30 minutes) starts a new session on this profile, in this folder, with the prompt. Mode (default, acceptEdits, auto, dontAsk) and model default to this session's. The user approves it first."
-const UPDATE_DESCRIPTION =
+export const UPDATE_DESCRIPTION =
   'Change a schedule this session created, or the schedule of this run: name, prompt, cron or paused. id is optional in a run. The user approves it first.'
-const REPORT_DESCRIPTION =
+export const REPORT_DESCRIPTION =
   'Report the outcome of this scheduled run: news false when nothing changed since the previous run (the run then closes by itself), otherwise news true with a one-line summary.'
 
 const asContent = (result: LinkResult) => ({ content: [{ type: 'text' as const, text: result.text }], ...(result.isError ? { isError: true } : {}) })
@@ -88,6 +89,8 @@ export interface ScheduleToolDeps {
   setRunReport(sessionId: string, news: boolean, summary: string | null): boolean
   onChanged(): void
   newId?(): string
+  /** Slice 213a (B2.3): the provider of a session's account; absent counts as `claude`. */
+  providerOf?(sessionId: string): 'claude' | 'codex' | 'copilot' | 'local'
 }
 
 const refuse = (text: string): LinkResult => ({ text, isError: true })
@@ -188,9 +191,19 @@ export function createScheduleHandlers(deps: ScheduleToolDeps): ScheduleHandlers
       const input = (typeof rawInput === 'object' && rawInput !== null ? rawInput : {}) as Record<string, unknown>
       const text = (key: string): string => (typeof input[key] === 'string' ? (input[key] as string) : '')
       // B5.1: the source session's mode (`default` for plan and bypass) and model are the defaults.
+      const provider = deps.providerOf?.(readerId) ?? 'claude'
+      const providerRun = provider === 'codex' || provider === 'copilot' ? provider : null
+      // Slice 213a (B2.3): a Codex or Copilot reader stores `default` as its Claude mode and its own mode of the provider beside it.
+      let providerMode: string | null = null
+      if (providerRun) {
+        const picked = providerModeOf(providerRun, text('mode'), providerRun === 'codex' ? reader.codexMode : reader.copilotMode)
+        if (!picked.ok) return refuse(picked.error)
+        providerMode = picked.mode
+      }
       const sourceMode: ScheduleRunMode = MODES.includes(reader.permissionMode) ? (reader.permissionMode as ScheduleRunMode) : 'default'
-      const mode = text('mode') !== '' ? text('mode') : sourceMode
+      const mode = providerRun ? 'default' : text('mode') !== '' ? text('mode') : sourceMode
       const model = text('model') !== '' ? text('model') : (reader.model ?? null)
+      const modeWords = providerMode ?? undefined
       const check = (): ReturnType<typeof validateSchedule> =>
         validateSchedule({ name: text('name'), prompt: text('prompt'), cron: text('cron'), permissionMode: mode, model }, { activeCount: store.activeCount(), isUpdate: false, now: deps.now() })
       const first = check()
@@ -200,10 +213,10 @@ export function createScheduleHandlers(deps: ScheduleToolDeps): ScheduleHandlers
       const answer = await deps.ask(
         readerId,
         SCHEDULE_TOOL,
-        { name: v.name, cron: v.cron, prompt: v.prompt, mode: v.permissionMode, model: v.model },
+        { name: v.name, cron: v.cron, prompt: v.prompt, mode: modeWords ?? v.permissionMode, model: v.model },
         {
           signal,
-          decisionReason: `Creates the schedule "${v.name}": ${describeCron(v.cron)} (next run ${when(next)}), in ${v.permissionMode} mode on ${v.model ?? 'the default model'}. Each run is a new session on this profile, in this folder, while Dozer is running.`
+          decisionReason: `Creates the schedule "${v.name}": ${describeCron(v.cron)} (next run ${when(next)}), in ${modeWords ?? v.permissionMode} mode on ${v.model ?? 'the default model'}. Each run is a new session on this profile, in this folder, while Dozer is running.`
         }
       )
       if (answer.behavior !== 'allow') return refuse(`The user did not allow this schedule.${noteOf(answer.message)}`)
@@ -218,6 +231,7 @@ export function createScheduleHandlers(deps: ScheduleToolDeps): ScheduleHandlers
         cron: again.value.cron,
         permissionMode: again.value.permissionMode as ScheduleRunMode,
         model: again.value.model,
+        providerMode,
         profileId: reader.profileId,
         projectPath: reader.projectPath,
         sourceSessionId: readerId,

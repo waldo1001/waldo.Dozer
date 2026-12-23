@@ -1,13 +1,15 @@
 import { statSync } from 'node:fs'
 import { BrowserWindow, powerMonitor } from 'electron'
-import type { AccountStatus, DozerApi, Profile, ScheduleDetail, ScheduleRunMode, ScheduleRunRow, ScheduleView, SessionSummary } from '../../shared/contracts'
+import type { AccountProvider, AccountStatus, DozerApi, Profile, ScheduleDetail, ScheduleRunMode, ScheduleRunRow, ScheduleView, SessionSummary } from '../../shared/contracts'
 import { getDb, sessionsRepo } from '../db'
 import { getAuthService } from '../ipc/auth'
 import { emitEvent } from '../ipc/registry'
 import { log } from '../platform/log'
 import { getProfileStore } from '../profiles/instance'
 import { sessionManager } from '../sessions/singleton'
+import { providerOf as providerOfAccount } from '../../shared/provider'
 import { describeCron, nextAfter, parseCron } from './cron'
+import { providerModeOf } from './providerTools'
 import { createScheduler, type Scheduler } from './scheduler'
 import { createScheduleStore, type ScheduleRecord, type ScheduleStore } from './store'
 import { createScheduleHandlers, type ScheduleHandlers } from './tools'
@@ -44,6 +46,8 @@ export interface ScheduleApiDeps {
   runNow(id: string): Promise<{ ok: true; sessionId: string } | { ok: false; reason: string }>
   reopen(sessionId: string): Promise<void>
   onChanged(): void
+  /** Slice 213a (B2.5): the provider of a profile's account; absent counts as `claude`. */
+  providerOfProfile?(profileId: string): AccountProvider
 }
 
 const RUNS_SHOWN = 20
@@ -69,6 +73,7 @@ export function createScheduleApi(deps: ScheduleApiDeps): { api: DozerApi['sched
       timing: describeCron(r.cron),
       permissionMode: r.permissionMode,
       model: r.model,
+      providerMode: r.providerMode ?? null,
       profileId: r.profileId,
       projectPath: r.projectPath,
       sourceSessionId: r.sourceSessionId,
@@ -118,6 +123,16 @@ export function createScheduleApi(deps: ScheduleApiDeps): { api: DozerApi['sched
       const stored = store.get(parseId(id))
       if (!stored || stored.deletedAt !== null) return { ok: false, error: NOT_FOUND }
       const patch = (typeof rawPatch === 'object' && rawPatch !== null ? rawPatch : {}) as Record<string, unknown>
+      // Slice 213a (B2.5): `providerMode` only for a schedule whose profile is Codex or Copilot, by the lists of `providerTools.ts`.
+      let providerMode: string | undefined
+      if (patch['providerMode'] !== undefined) {
+        const provider = deps.providerOfProfile?.(stored.profileId) ?? 'claude'
+        if (provider !== 'codex' && provider !== 'copilot') return { ok: false, error: 'This schedule has no provider mode.' }
+        const wanted = typeof patch['providerMode'] === 'string' ? patch['providerMode'] : ''
+        const picked = providerModeOf(provider, wanted === '' ? 'none' : wanted, null) // an empty or non-text value is not a mode of the list either
+        if (!picked.ok) return { ok: false, error: picked.error }
+        providerMode = picked.mode
+      }
       const checked = validateSchedule(
         {
           name: (patch['name'] ?? stored.name) as string,
@@ -136,6 +151,7 @@ export function createScheduleApi(deps: ScheduleApiDeps): { api: DozerApi['sched
         cron: v.cron,
         permissionMode: v.permissionMode as ScheduleRunMode,
         model: v.model,
+        ...(providerMode !== undefined ? { providerMode } : {}),
         // As for update_schedule (B5b.6): a new timing does not catch up on the slots it would have had.
         ...(v.cron !== stored.cron ? { lastSlotAt: deps.now().toISOString() } : {})
       })
@@ -228,7 +244,11 @@ export function scheduleRuntime(): ScheduleRuntime {
     startRun: async (s, previousRunId, slotAt) => (await sessionManager().startScheduledRun(s, previousRunId, slotAt)).id,
     onChanged: () => onChanged()
   })
-  const built = createScheduleApi({ store, now, summaryOf, runNow: (id) => scheduler.runNow(id), reopen: (id) => sessionManager().reopenRun(id), onChanged })
+  const providerOfProfile = (profileId: string): AccountProvider => {
+    const profile = getProfileStore().get(profileId)
+    return providerOfAccount(profile?.accountId ? getProfileStore().getAccount(profile.accountId) : undefined)
+  }
+  const built = createScheduleApi({ store, now, summaryOf, providerOfProfile, runNow: (id) => scheduler.runNow(id), reopen: (id) => sessionManager().reopenRun(id), onChanged })
   views = built.views
   const handlers = createScheduleHandlers({
     store,
@@ -236,6 +256,11 @@ export function scheduleRuntime(): ScheduleRuntime {
     summaryOf,
     ask: (sessionId, toolName, input, opts) => sessionManager().askCard(sessionId, toolName, input, opts),
     setRunReport: (id, news, text) => sessionManager().setRunReport(id, news, text),
+    // Slice 213a (B2.3): a Codex or Copilot reader stores a provider mode.
+    providerOf: (id) => {
+      const accountId = summaryOf(id)?.accountId
+      return providerOfAccount(accountId ? getProfileStore().getAccount(accountId) : undefined)
+    },
     onChanged
   })
   runtime = { store, scheduler, handlers, api: built.api, get suspended() { return state.suspended }, set suspended(v: boolean) { state.suspended = v } }
