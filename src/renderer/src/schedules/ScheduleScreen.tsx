@@ -11,7 +11,7 @@ import { openSchedule, pauseAction, removeAction, runNowAction, saveAction } fro
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { runLabel } from './model'
 import { providerOf } from '../../../shared/provider'
-import { deleteQuestion, initialScreen, isDirty, runModesFor, screenReducer, type Draft, type ScreenAction, type ScreenState } from './screenState'
+import { deleteQuestion, initialScreen, isDirty, knownModeLabel, runModesFor, screenReducer, type Draft, type ScreenAction, type ScreenState } from './screenState'
 import './schedules.css'
 
 export interface ScreenHandlers {
@@ -74,6 +74,7 @@ export function ScheduleScreenView({ state, profileName, sourceTitle, models, ha
   const dirty = isDirty(state)
   const set = <K extends keyof Draft>(key: K, value: Draft[K]): void => handlers.onDraft({ ...draft, [key]: value })
   const modelKnown = draft.model === null || models.some((m) => m.value === draft.model)
+  // B4.3 (213b P6): the screen has no separate facts line for the mode, so the labels of the picker are where the provider mode's label shows.
   // B4.2: a Codex or Copilot schedule picks its provider mode; a schedule of a deleted profile that has one shows it, disabled (its list is not known).
   const modes = provider === 'codex' || provider === 'copilot' ? runModesFor(provider) : null
   const modePicker =
@@ -89,7 +90,7 @@ export function ScheduleScreenView({ state, profileName, sourceTitle, models, ha
       </select>
     ) : provider === null && draft.providerMode !== null ? (
       <select value={draft.providerMode} disabled>
-        <option value={draft.providerMode}>{draft.providerMode}</option>
+        <option value={draft.providerMode}>{knownModeLabel(draft.providerMode)}</option>
       </select>
     ) : (
       <select value={draft.permissionMode} disabled={readOnly} onChange={(e) => set('permissionMode', e.target.value as ScheduleRunMode)}>

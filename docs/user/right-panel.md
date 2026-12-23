@@ -27,7 +27,7 @@ The panel belongs to the session in view. Its tabs are **Overview**, **Files**, 
 ## Limits
 
 - The panel hides itself when the window is too narrow for chat plus panel.
-- **New schedule** is off in a Codex or Copilot session and in a scheduled run. A session of another Mac shown in your window has no Schedules tab.
+- **New schedule** is off in a scheduled run. A session of another Mac shown in your window has no Schedules tab.
 - **Run** is refused while a command still runs in the shell, and is disabled while a message streams and for blocks with control or invisible characters. It does not exist in the Archive or for Done sessions.
 - Only text files of the project, up to 1 MB and in UTF-8, can be edited. Files outside the project, images, binary files and files on another Mac (Remote hosts) stay read-only. Line endings and a leading BOM are kept as they were.
 - Leaving an edited file with Back, or opening another file from the chat, asks first; closing the panel does not.
