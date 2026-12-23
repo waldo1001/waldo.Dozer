@@ -54,6 +54,11 @@ export interface SetupContentInput {
    * `disableClaudeAiConnectors: true`, so the claude.ai login connectors never reach its tool list. Settings run file only (decision 80).
    */
   assistant?: boolean
+  /**
+   * Slice 211 (B6.2): settings merged last over the others (a deep merge), for a `session` and a `bare` run. The manager passes
+   * `{ autoMemoryEnabled: false }` for a session in the folder of an operator that keeps memory (probe A1 OFF, docs/SDK-FACTS.md).
+   */
+  settingsExtra?: Record<string, unknown>
 }
 
 /** What `sessionSetupOptions` needs on top of the content: the run the files belong to and where they are written (decision 80). */
@@ -224,10 +229,11 @@ export function sessionSetupContent(input: SetupContentInput): Partial<Options> 
   const override = sessionSettingsOverride(profile)
 
   if (input.purpose === 'title' || input.purpose === 'bare') {
+    const bareSettings = input.purpose === 'bare' && input.settingsExtra ? deepMerge(override ?? {}, input.settingsExtra) : override
     return {
       env: buildSessionEnv({ base: input.base ?? process.env, configDir: account.configDir, loginShellPath: input.loginShellPath, ...localOf(account) }),
       settingSources: input.purpose === 'title' ? [] : ['project', 'local'],
-      ...(override ? { settings: override as Options['settings'] } : {})
+      ...(bareSettings ? { settings: bareSettings as Options['settings'] } : {})
     }
   }
 
@@ -281,6 +287,7 @@ export function sessionSetupContent(input: SetupContentInput): Partial<Options> 
     }
   }
   if (Object.keys(own.pluginConfigs).length > 0) settings = deepMerge(settings, { pluginConfigs: own.pluginConfigs })
+  if (input.settingsExtra) settings = deepMerge(settings, input.settingsExtra) // slice 211 (B6.2): last, so nothing of the profile can switch it back on
 
   const names = profile.mcpServerNames ?? []
   const mcpServers = names.length > 0 ? input.mcpConfigs(names) : {}

@@ -36,7 +36,7 @@ const FORWARDED: readonly string[] = [
 
 export const CHANNEL_LISTS = { local: LOCAL, off: OFF, variant: VARIANT, forwarded: FORWARDED } as const
 
-const EVENT_LOCAL: readonly string[] = ['settings:changed', 'updates:status', 'app:quit-requested', 'app:select-session', 'overview:waiting-count', 'remote:serving', 'remote:status', 'remote:open', 'remote:open-session', 'remote:inline', 'remote:inline-summary', 'operators:changed']
+const EVENT_LOCAL: readonly string[] = ['settings:changed', 'updates:status', 'app:quit-requested', 'app:select-session', 'overview:waiting-count', 'remote:serving', 'remote:status', 'remote:open', 'remote:open-session', 'remote:inline', 'remote:inline-summary', 'operators:changed', 'operators:memory-changed']
 const EVENT_OFF: readonly string[] = ['browser:state', 'browser:activity']
 const EVENT_FORWARDED: readonly string[] = [
   'session:event', 'session:summary', 'account:auth', 'account:auth-output', 'archive:progress', 'usage:changed', 'usage:status',

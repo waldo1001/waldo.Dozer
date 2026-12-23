@@ -53,6 +53,8 @@ import { log } from '../platform/log'
 import { sessionLinkOf } from '../../shared/sessionLinks'
 import { BROWSER_SERVER, browserToolName } from '../../shared/browser'
 import { browserHandlersOf } from '../browser/server'
+import { memoryHandlersOf } from '../operators/memory/tools'
+import { MEMORY_SERVER } from '../../shared/operatorMemory'
 import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS, linkHandlersOf } from '../sessionLinks/server'
 import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
 import { helpHandlersOf } from '../help/server'
@@ -420,6 +422,31 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       return
     }
 
+    // Slice 211 (B5.6): `memory note <title>|<text>`, `memory log <text>` and `memory file <name>` call the memory tools of this run; the reply is the tool's answer. First match wins.
+    const memoryCalls: Array<{ pattern: RegExp; tool: string; input: (m: RegExpExecArray) => Record<string, unknown> }> = [
+      { pattern: /(?:^|\n)[ \t]*memory note ([^|\n]+)\|([^\n]+)/i, tool: 'save_note', input: (m) => ({ title: (m[1] as string).trim(), text: (m[2] as string).trim() }) },
+      { pattern: /(?:^|\n)[ \t]*memory log ([^\n]+)/i, tool: 'add_log', input: (m) => ({ text: (m[1] as string).trim() }) },
+      { pattern: /(?:^|\n)[ \t]*memory file ([^\n]+)/i, tool: 'file_inbox_item', input: (m) => ({ name: (m[1] as string).trim() }) }
+    ]
+    for (const call of memoryCalls) {
+      const match = call.pattern.exec(text)
+      if (!match) continue
+      const handler = memoryHandlersOf(options.mcpServers?.[MEMORY_SERVER])?.[call.tool]
+      if (!handler) {
+        yield* streamed('No memory tools in this session (fake).', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const input = call.input(match)
+      const toolUseId = `toolu_fake_${nextId()}`
+      yield assistantToolUse(sessionId, toolUseId, `mcp__${MEMORY_SERVER}__${call.tool}`, input, model)
+      const out = await handler(input)
+      yield toolResult(sessionId, toolUseId, out.text, out.isError)
+      if (signal.aborted) return yield* interrupted()
+      yield* streamed(out.text, signal)
+      yield resultSuccess(sessionId)
+      return
+    }
     // Slice 152d (D10): the Assistant's tools, one per turn, first match in this order. Before every other word, so `assistant schedule <path>|...|<prompt>` is not read as the link tools' `schedule` or `report`.
     const assistantCalls: Array<{ pattern: RegExp; tool: number; run: (h: NonNullable<ReturnType<typeof assistantHandlersOf>>, m: RegExpExecArray, signal: AbortSignal) => Promise<{ text: string; isError: boolean }>; input: (m: RegExpExecArray) => Record<string, unknown> }> = [
       { pattern: /\bassistant spaces\b/i, tool: 0, input: () => ({}), run: (h) => h.listSpaces() },

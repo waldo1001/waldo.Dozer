@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import type { Account, DozerApi, NewOperator, NewSessionRequest, Operator, OperatorChanges, OperatorId, OperatorResult, Profile, SessionSummary } from '../../shared/contracts'
-import { operatorOfPath } from '../../shared/operators'
+import type { Account, DozerApi, MemoryResult, NewOperator, NewSessionRequest, Operator, OperatorChanges, OperatorId, OperatorResult, Profile, SessionSummary } from '../../shared/contracts'
+import { keepsMemory, operatorOfPath } from '../../shared/operators'
+import { paths } from '../platform/paths'
+import { createMemoryStore, type MemoryStore } from './memory/store'
 import type { OperatorStore } from './store'
 import { checkExistingFolder, validateColor, validateIcon, validateInstructions, validateName, validateProfile, type Checked } from './validate'
 
@@ -20,9 +22,15 @@ export interface OperatorServiceDeps {
   emit(operators: Operator[]): void
   now?(): Date
   newId?(): string
+  /** Slice 211 (B1.2): the memory folder of an operator; default `paths.operatorMemoryDir`. */
+  memoryDir?(id: OperatorId): string
+  /** Slice 211 (B2.10): `operators:memory-changed` for this operator; default nothing. */
+  emitMemory?(id: OperatorId): void
 }
 
 const REMOVED = 'This operator was removed.'
+const NO_MEMORY = 'This operator keeps no memory.'
+const MEMORY_STAYS_ON = "This operator's memory cannot be switched off."
 
 function parseId(value: unknown): string {
   if (typeof value !== 'string' || value === '' || value.length > 200) throw new Error('Invalid operator id')
@@ -54,6 +62,22 @@ export function createOperatorService(deps: OperatorServiceDeps): DozerApi['oper
       deps.store.list().filter((o) => o.id !== selfId),
       homePath
     )
+  }
+
+  /** B4: the store of an operator that exists, is not removed and keeps memory; else the answer of B4. */
+  function memoryOf(id: unknown): { store: MemoryStore; id: OperatorId } | { ok: false; error: string } {
+    const operator = typeof id === 'string' && id !== '' && id.length <= 200 ? deps.store.get(id) : undefined
+    if (operator === undefined || operator.removedAt !== null || !keepsMemory(operator)) return { ok: false, error: NO_MEMORY }
+    return { store: createMemoryStore((deps.memoryDir ?? ((i: OperatorId) => paths.operatorMemoryDir(i)))(operator.id), now), id: operator.id }
+  }
+
+  /** Runs one memory call; a change (an `ok` answer of a call that writes) is announced. */
+  function memoryCall<T>(id: unknown, writes: boolean, run: (store: MemoryStore) => MemoryResult<T>): MemoryResult<T> {
+    const found = memoryOf(id)
+    if (!('store' in found)) return found
+    const result = run(found.store)
+    if (writes && result.ok) deps.emitMemory?.(found.id)
+    return result
   }
 
   return {
@@ -96,6 +120,7 @@ export function createOperatorService(deps: OperatorServiceDeps): DozerApi['oper
         homeKind,
         instructions: instructions.value,
         showFiles: homeKind === 'existing', // B2.6 (P7)
+        keepMemory: homeKind === 'dozer', // slice 211 B1.1: fixed on for a folder Dozer keeps, off to start for an existing one (P11)
         createdAt: now().toISOString(),
         removedAt: null
       }
@@ -124,6 +149,11 @@ export function createOperatorService(deps: OperatorServiceDeps): DozerApi['oper
       if (changes.showFiles !== undefined) {
         if (typeof changes.showFiles !== 'boolean') throw new Error('showFiles must be true or false')
         patch.showFiles = changes.showFiles
+      }
+      if (changes.keepMemory !== undefined) {
+        if (typeof changes.keepMemory !== 'boolean') throw new Error('keepMemory must be true or false')
+        if (!changes.keepMemory && operator.homeKind === 'dozer') return err(MEMORY_STAYS_ON)
+        patch.keepMemory = changes.keepMemory
       }
       for (const step of steps) {
         const error = step()
@@ -168,6 +198,50 @@ export function createOperatorService(deps: OperatorServiceDeps): DozerApi['oper
       if (profile === undefined || profile.deletedAt !== null) throw new Error('Profile not found.')
       if (operator.homeKind === 'dozer' && !existsSync(operator.homePath)) deps.makeHome(operator.id)
       return deps.sessions.start({ profileId: operator.profileId, projectPath: operator.homePath, firstMessage })
+    },
+
+    // Slice 211 (B4): the calls of the Memory tab. A file travels by value; no path is passed or granted.
+    async memory(id: OperatorId) {
+      return memoryCall(id, false, (store) => ({ ok: true as const, memory: store.memory() }))
+    },
+
+    async noteRead(id: OperatorId, file: string) {
+      if (typeof file !== 'string') throw new Error('Invalid note file')
+      return memoryCall(id, false, (store) => store.readNote(file))
+    },
+
+    async noteSave(id: OperatorId, input) {
+      if (!isObject(input) || typeof input.title !== 'string' || typeof input.text !== 'string') throw new Error('Invalid note')
+      if (input.file !== undefined && typeof input.file !== 'string') throw new Error('Invalid note file')
+      const base = input.base
+      if (base !== undefined && (!isObject(base) || typeof base.version !== 'string' || (base.overwrite !== undefined && typeof base.overwrite !== 'boolean'))) throw new Error('Invalid base version')
+      return memoryCall(id, true, (store) => store.saveNote({ title: input.title, text: input.text, ...(input.file !== undefined ? { file: input.file } : {}), ...(base !== undefined ? { base } : {}) }))
+    },
+
+    async noteRemove(id: OperatorId, file: string) {
+      if (typeof file !== 'string') throw new Error('Invalid note file')
+      return memoryCall(id, true, (store) => store.removeNote(file))
+    },
+
+    async noteRestore(id: OperatorId, removedFile: string) {
+      if (typeof removedFile !== 'string') throw new Error('Invalid note file')
+      return memoryCall(id, true, (store) => store.restoreNote(removedFile))
+    },
+
+    async inboxAddText(id: OperatorId, text: string) {
+      if (typeof text !== 'string') throw new Error('Invalid text')
+      return memoryCall(id, true, (store) => store.addInboxText(text))
+    },
+
+    async inboxAddFile(id: OperatorId, file) {
+      if (!isObject(file) || typeof file.name !== 'string' || !ArrayBuffer.isView(file.data)) throw new Error('Invalid file')
+      const data = file.data as Uint8Array
+      return memoryCall(id, true, (store) => store.addInboxFile(file.name, data))
+    },
+
+    async inboxRead(id: OperatorId, name: string, done: boolean) {
+      if (typeof name !== 'string' || typeof done !== 'boolean') throw new Error('Invalid inbox item')
+      return memoryCall(id, false, (store) => store.readInbox(name, done))
     }
   }
 }

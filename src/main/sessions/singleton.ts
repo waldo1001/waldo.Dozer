@@ -10,6 +10,7 @@ import { TitleService } from '../overview/titles'
 import { bundledClaudePath } from '../platform/cli'
 import { log } from '../platform/log'
 import { operatorStore } from '../operators/instance'
+import { operatorMemoryPort } from '../operators/memory/instance'
 import { paths } from '../platform/paths'
 import type { CodexConnection } from '../codex/connection'
 import type { CopilotAccountClient } from '../copilot/connection'
@@ -190,6 +191,8 @@ export function sessionManager(): SessionManager {
       assistant: assistantPort(),
       // Slice 210 (B3.4): the operator of a session's folder, whose name and instructions join the system prompt.
       operatorOf: (path) => operatorOfPath(operatorStore().list(), path),
+      // Slice 211 (B5.5): the memory of that operator, when it keeps memory.
+      operatorMemory: operatorMemoryPort(),
       // Slice 88b (B6.6, P35): a handover moves the schedules its source made.
       schedules: { repointSource: (fromId, toId) => scheduleRuntime().store.repointSource(fromId, toId) },
       // Decision 90: continue a session on another account.

@@ -10,7 +10,15 @@ export function operatorsHandlers(api: () => DozerApi['operators']): DozerApi['o
     update: (id, changes) => api().update(id, changes),
     remove: (id) => api().remove(id),
     restore: (id) => api().restore(id),
-    startConversation: (id, request) => api().startConversation(id, request)
+    startConversation: (id, request) => api().startConversation(id, request),
+    memory: (id) => api().memory(id),
+    noteRead: (id, file) => api().noteRead(id, file),
+    noteSave: (id, input) => api().noteSave(id, input),
+    noteRemove: (id, file) => api().noteRemove(id, file),
+    noteRestore: (id, removedFile) => api().noteRestore(id, removedFile),
+    inboxAddText: (id, text) => api().inboxAddText(id, text),
+    inboxAddFile: (id, file) => api().inboxAddFile(id, file),
+    inboxRead: (id, name, done) => api().inboxRead(id, name, done)
   }
 }
 

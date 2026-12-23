@@ -35,6 +35,8 @@ import {
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
 import { operatorAppend } from '../../shared/operators'
+import { MEMORY_SERVER, MEMORY_TOOLS } from '../../shared/operatorMemory'
+import type { OperatorMemoryPort } from '../operators/memory/port'
 import { isCodexAccount, isCopilotAccount, isLocalAccount, providerOf, withProvider } from '../../shared/provider'
 import { LIST_MAX, MESSAGE_CARDLESS_MAX, MESSAGE_MAX, NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedDirection, type NestedFrom } from '../../shared/nestedSessions'
 import { parseSessionLink, sessionLinkOf } from '../../shared/sessionLinks'
@@ -245,6 +247,11 @@ export interface SessionManagerDeps {
    * session in that folder that is not a chat: a conversation, a nested session and a scheduled run. Without it a launch is unchanged.
    */
   operatorOf?: (projectPath: string) => Pick<Operator, 'name' | 'instructions'> | undefined
+  /**
+   * Slice 211 (B5.1): the memory of the operator whose folder a session runs in, when it keeps memory: a `dozer-memory` server per launch, the memory
+   * text appended after the operator's own, and the one tool of Claude Code (`Read`) let through inside the memory folder. Not for a chat.
+   */
+  operatorMemory?: OperatorMemoryPort
 }
 
 /** Slice 152d: what the manager needs from the Assistant's actions. Real implementation: `src/main/assistant/instance.ts`. */
@@ -256,6 +263,9 @@ export interface AssistantPort {
 }
 
 /** The two cards the Assistant's actions raise from the manager (D3.6, D8). */
+/** Slice 211 (B5.2, B6.2): the tool names of the memory server, and the setting that switches Claude Code's own memory off for those sessions (probe A1 OFF, docs/SDK-FACTS.md). */
+const MEMORY_TOOL_NAMES: readonly string[] = MEMORY_TOOLS.map((name) => `mcp__${MEMORY_SERVER}__${name}`)
+const MEMORY_SETTINGS = { autoMemoryEnabled: false }
 const START_SESSION_TOOL = 'mcp__dozer-assistant__start_session'
 const READ_SESSION_TOOL = 'mcp__dozer-links__read_session'
 
@@ -2546,7 +2556,10 @@ export class SessionManager {
         this.notice(live, 'warning', `The MCP servers added to this account were left out of this session. ${reason}`)
       }
     }
-    const fullSetup = chat ? this.chatSetupOptions(summary.id, account, loginShellPath, accountServers, assistant) : this.setupOptions(summary.id, profile, account, loginShellPath, accountServers)
+    // Slice 211 (B5.1, B6.2): a session in the folder of an operator with `keepMemory` (never a chat) gets the memory server, and Claude Code's own memory is switched off for it.
+    const memoryPort = chat ? undefined : this.deps.operatorMemory
+    const memoryServer = memoryPort?.serverFor(summary.projectPath)
+    const fullSetup = chat ? this.chatSetupOptions(summary.id, account, loginShellPath, accountServers, assistant) : this.setupOptions(summary.id, profile, account, loginShellPath, accountServers, memoryServer ? MEMORY_SETTINGS : undefined)
     // Slice 152c (P15): the Assistant loads no plugin of the account (a plugin brings tools and servers).
     const { plugins: _accountPlugins, pluginDelivery: _pluginDelivery, ...setupWithoutPlugins } = fullSetup
     const setup: Partial<Options> = assistant ? setupWithoutPlugins : fullSetup
@@ -2588,12 +2601,15 @@ export class SessionManager {
     const sdkServers: NonNullable<Options['mcpServers']> = {
       ...(helpServer ? { [HELP_SERVER]: helpServer } : {}),
       ...(assistantServer ? { [ASSISTANT_SERVER]: assistantServer } : {}),
+      ...(memoryServer ? { [MEMORY_SERVER]: memoryServer } : {}),
       ...(links ? { [LINK_SERVER]: links.serverFor(summary.id, { nest, message, ...(assistant ? { readAsk: true } : {}), ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) } : {}),
       ...(browserOn ? { [BROWSER_SERVER]: browser.serverFor(summary.id, { chat, chrome: chrome === 'on' }) } : {})
     }
-    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL, ...SPACE_TOOLS] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : []), ...(assistantServer ? ASSISTANT_ACTION_TOOLS : [])]
+    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL, ...SPACE_TOOLS] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : []), ...(assistantServer ? ASSISTANT_ACTION_TOOLS : []), ...(memoryServer ? MEMORY_TOOL_NAMES : [])]
     // Slice 210 (B3.3, P19): the preset keeps Claude Code's own prompt and tools (docs/SDK-FACTS.md, R1 and R2); the name line and the instructions are appended.
     const operator = chat ? undefined : this.deps.operatorOf?.(summary.projectPath)
+    // Slice 211 (B3.5): the operator's own text, a blank line, then the memory read from disk now; an open conversation keeps what it started with (P17).
+    const memoryText = operator && memoryServer ? memoryPort?.append(summary.projectPath) : undefined
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
@@ -2609,7 +2625,7 @@ export class SessionManager {
       permissionMode: chat ? 'default' : summary.permissionMode, // P14
       model: localModelOf(account) ?? summary.model ?? undefined, // slice 186b (B7.1): the account's model, whatever a handed-over summary carries
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
-      ...(assistant ? { tools: [...ASSISTANT_TOOLS], systemPrompt: assistantSystemPrompt(assistantServer !== undefined) } : chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : operator ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: operatorAppend(operator) } } : {}),
+      ...(assistant ? { tools: [...ASSISTANT_TOOLS], systemPrompt: assistantSystemPrompt(assistantServer !== undefined) } : chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : operator ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: memoryText !== undefined ? `${operatorAppend(operator)}\n\n${memoryText}` : operatorAppend(operator) } } : {}),
       // Slice 48 (B15): the two read-only link tools and slice 112 (B5.1): the browser server with its three read tools, each one new in-process server per launch.
       // `sdk` servers never reach argv (decision 80). A key is set only when it has something in it.
       ...(Object.keys(sdkServers).length > 0 ? { mcpServers: sdkServers } : {}),
@@ -2617,6 +2633,9 @@ export class SessionManager {
       canUseTool: (toolName, input, canUseOptions) => {
         // Slice 152b (B9): the guide tools are read-only and ask nothing, before every other rule.
         if (helpServer && (HELP_TOOLS as readonly string[]).includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+        // Slice 211 (B5.2, P4): the memory tools never ask; and (B5.4) a `Read` inside the memory folder, resolved with realpath, needs no card either. Nothing else changes.
+        if (memoryServer && MEMORY_TOOL_NAMES.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+        if (memoryPort && memoryServer && toolName === 'Read' && memoryPort.allowsRead(summary.projectPath, String((input as { file_path?: unknown }).file_path ?? ''))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && (toolName === NEST_TOOL || (SPACE_TOOLS as readonly string[]).includes(toolName))) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 152d (D1): the six tools of the Assistant's own server, by name; each handler raises its own card. Nothing else is let through.
         if (assistantServer && ASSISTANT_ACTION_TOOLS.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
@@ -2683,8 +2702,8 @@ export class SessionManager {
   }
 
   /** Decision 63: the account's config dir plus the profile's setup. Without a profile, the account alone (telemetry off). */
-  private setupOptions(sessionId: SessionId, profile: Profile | undefined, account: Account, loginShellPath: string | undefined, accountServers: Record<string, unknown> = {}): Partial<Options> {
-    const common = { account, sourceDir: this.deps.setup.sourceDir, base: process.env, loginShellPath, sessionId, runFiles: this.runFiles }
+  private setupOptions(sessionId: SessionId, profile: Profile | undefined, account: Account, loginShellPath: string | undefined, accountServers: Record<string, unknown> = {}, settingsExtra?: Record<string, unknown>): Partial<Options> {
+    const common = { account, sourceDir: this.deps.setup.sourceDir, base: process.env, loginShellPath, sessionId, runFiles: this.runFiles, ...(settingsExtra ? { settingsExtra } : {}) }
     if (!profile) {
       return sessionSetupOptions({
         ...common,
