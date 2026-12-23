@@ -354,6 +354,15 @@ export type ScheduleRunMode = 'default' | 'acceptEdits' | 'auto' | 'dontAsk'
 export type ScheduleRunKind = 'scheduled' | 'catch_up' | 'manual'
 export type ScheduleRunOutcome = 'started' | 'skipped_busy' | 'failed'
 
+/** Slice 209: the newest run row of a schedule, as stored (the session's news is joined in the renderer). */
+export interface ScheduleLastRun {
+  slotAt: IsoDate
+  kind: ScheduleRunKind
+  outcome: ScheduleRunOutcome
+  reason: string | null
+  sessionId: SessionId | null
+}
+
 export interface ScheduleView {
   id: ScheduleId
   name: string
@@ -372,6 +381,8 @@ export interface ScheduleView {
   attention: string | null
   createdAt: IsoDate
   updatedAt: IsoDate
+  /** Slice 209: null when the schedule never had a run row. */
+  lastRun?: ScheduleLastRun | null
 }
 
 export interface ScheduleRunRow {

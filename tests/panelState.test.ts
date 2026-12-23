@@ -25,6 +25,9 @@ describe('parsePanelState (T29)', () => {
   it('T38 (slice 112b): the browser tab is a valid stored tab', () => {
     expect(parsePanelState('{"open":true,"width":340,"tab":"browser"}').tab).toBe('browser')
   })
+  it('slice 209: the schedules tab is a valid stored tab', () => {
+    expect(parsePanelState('{"open":true,"width":340,"tab":"schedules"}').tab).toBe('schedules')
+  })
   it('wrong types fall back per field', () => {
     expect(parsePanelState('{"open":"yes","width":"wide"}')).toEqual(DEFAULT)
   })

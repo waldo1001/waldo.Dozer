@@ -24,6 +24,11 @@ import { panelTabsFor } from '../browser/browserModel'
 import { BrowserTab } from '../browser/BrowserTab'
 import { useBrowserActivity } from '../browser/useBrowser'
 import { RightPanel, usePanel } from '../panel/RightPanel'
+import { draftStore } from '../chat/drafts'
+import { scheduledOf } from '../schedules/model'
+import { needsAttention, prefillDraft, scheduleCount, spaceEntries } from '../schedules/panelModel'
+import { SchedulesTab } from '../schedules/SchedulesTab'
+import { useSchedules } from '../schedules/useSchedules'
 import { narrowNoticeText, noticeText } from '../terminal/notice'
 import { RUN_READY_NOTICE } from '../terminal/runOutputDraft'
 import { TerminalView } from '../terminal/TerminalView'
@@ -93,7 +98,15 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const hasPanel = summary.origin === 'dozer' && summary.status !== 'done'
   const panel = usePanel(viewRef, hasPanel, shortcutsActive)
   // Slice 112b (B7.1, B7.8): the Browser tab is offered to Claude sessions whose profile has it on and to Claude chats; its dot and the auto-open follow `browser:activity`.
-  const tabs = panelTabsFor({ chat: isChat, claude: !codex && !copilot, terminal: hasTerminal, browserEnabled: inline === undefined && profile?.browserMode !== 'no' })
+  const tabs = panelTabsFor({ chat: isChat, claude: !codex && !copilot, terminal: hasTerminal, browserEnabled: inline === undefined && profile?.browserMode !== 'no', schedules: !isChat && inline === undefined })
+  // Slice 209 (B5.5, B6): the Schedules tab: the entries of this session's space feed the tab label and dot; `New schedule` writes the prefix into the message box.
+  const { schedules: allSchedules } = useSchedules()
+  const scheduleEntries = spaceEntries(scheduledOf(allSchedules, summaries), summary.projectPath)
+  const [focusSignal, setFocusSignal] = useState(0)
+  const newSchedule = (): void => {
+    draftStore.setText(id, prefillDraft(draftStore.get(id).text))
+    setFocusSignal((n) => n + 1)
+  }
   const browserShown = tabs.includes('browser') && panel.state.tab === 'browser'
   const browserDot = useBrowserActivity(id, browserShown && panel.visible, panel.openBrowser)
   // Slice 12: the SDK's own model list shows up after the first turn, so reload it when the turn count changes. A chat asks for its account's list (P13).
@@ -321,6 +334,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             offlineReason={offline ?? (assistantReadOnly ? ASSISTANT_READ_ONLY : null)}
             codex={codex}
             autoFocusComposer={emptySession && shortcutsActive}
+            composerFocusSignal={focusSignal}
             shortcutsActive={shortcutsActive}
             onSend={(text, attachments) => api.sessions.send(id, text, attachments)}
             onAnswer={(requestId, answer: PermissionAnswer) => void api.sessions.answer(id, requestId, answer).catch(report)}
@@ -336,6 +350,9 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             tabs={tabs}
             browser={tabs.includes('browser') ? <BrowserTab key={id} sessionId={id} active={browserShown} panelVisible={panel.visible} /> : undefined}
             browserDot={browserDot}
+            schedules={tabs.includes('schedules') ? <SchedulesTab projectPath={summary.projectPath} codex={codex} copilot={copilot} scheduledRun={Boolean(summary.scheduleId)} onNewSchedule={newSchedule} /> : undefined}
+            schedulesCount={scheduleCount(scheduleEntries)}
+            schedulesDot={needsAttention(scheduleEntries)}
             tasks={isChat || codex || copilot ? undefined : <TasksSection sessionId={id} onJumpToTool={jumpToTool} />}
             usage={<UsageSection usage={usage} accountLabel={account?.label ?? 'Unknown account'} />}
             overview={

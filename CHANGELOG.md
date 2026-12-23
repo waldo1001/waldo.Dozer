@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The right panel of a session has a Schedules tab: it lists the schedules of the session's space with their next and last run, and you can pause, resume or run one from there.
+
 ## 1.1.0 (2026-12-22)
 
 - The model menu shows each model family as "latest", for example Opus (latest, now 5.6): pick it and Dozer follows new versions. A version you pick by its number is marked (fixed) and stays.

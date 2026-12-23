@@ -175,3 +175,35 @@
 .sch-group-body {
   padding-left: 14px;
 }
+
+/* Slice 209: the Schedules tab of the right panel. */
+.schp-top {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding-bottom: 8px;
+}
+.schp-block {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.schp-line {
+  font-size: 12px;
+  color: var(--muted);
+}
+.schp-warn {
+  font-size: 12px;
+  color: var(--failed);
+}
+.schp-empty,
+.schp-note {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.schp-buttons {
+  display: flex;
+  gap: 6px;
+  padding: 4px 0;
+}

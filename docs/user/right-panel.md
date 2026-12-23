@@ -4,11 +4,12 @@ The right panel sits beside a session and shows its folder, files, terminal, bro
 
 ## What it is
 
-The panel belongs to the session in view. Its tabs are **Overview**, **Files**, **Terminal** and (when the session has the built-in browser) **Browser**. The **Tasks** and **Usage** blocks sit below the tabs and show on every tab. A plain chat has a smaller panel: **Overview** (with **Context** and **Connectors**), a **Browser** tab (not on a Codex or GitHub Copilot account) and the **Usage** block.
+The panel belongs to the session in view. Its tabs are **Overview**, **Files**, **Terminal**, (when the session has the built-in browser) **Browser**, and **Schedules**. The **Tasks** and **Usage** blocks sit below the tabs and show on every tab. A plain chat has a smaller panel: **Overview** (with **Context** and **Connectors**), a **Browser** tab (not on a Codex or GitHub Copilot account) and the **Usage** block.
 
 - **Overview** has **Environment** (folder, branch, profile and account), **Context** (how full the window is, as a bar by category, with the tokens left before auto-compact) and **Connectors** (the MCP servers of the session; see the page on connectors).
 - **Files** shows the project tree with a preview of text, images (up to 10 MB) and markdown. Other files, PDFs included, show no preview. It refreshes on changes, offers **Open** in the file's own app, and lets you edit a text file of the project.
 - **Terminal** is a real shell in the session's folder (zsh or bash on a Mac, PowerShell on Windows).
+- **Schedules** lists the schedules of the session's space: when each runs next, how its last run ended, and its open runs. **Pause**, **Resume** and **Run now** work from here; click a name for the schedule's screen, or a run to open it. **New schedule** puts "Run this on a schedule: " in your message box so you can finish the sentence. The tab shows a dot while a schedule could not start or a run waits for you. A chat has no Schedules tab.
 - **Tasks** shows the subagents and background shells of the turn, with usage and a **Stop** on each running one.
 - **Usage** shows the plan limits of the session's account (see the page on usage).
 
@@ -26,6 +27,7 @@ The panel belongs to the session in view. Its tabs are **Overview**, **Files**, 
 ## Limits
 
 - The panel hides itself when the window is too narrow for chat plus panel.
+- **New schedule** is off in a Codex or Copilot session and in a scheduled run. A session of another Mac shown in your window has no Schedules tab.
 - **Run** is refused while a command still runs in the shell, and is disabled while a message streams and for blocks with control or invisible characters. It does not exist in the Archive or for Done sessions.
 - Only text files of the project, up to 1 MB and in UTF-8, can be edited. Files outside the project, images, binary files and files on another Mac (Remote hosts) stay read-only. Line endings and a leading BOM are kept as they were.
 - Leaving an edited file with Back, or opening another file from the chat, asks first; closing the panel does not.

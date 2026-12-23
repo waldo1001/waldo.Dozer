@@ -10,6 +10,8 @@ A run ends in one of two ways. The run calls `report_run`: with no news it close
 
 The **Scheduled** section of the sidebar sits between **Chats** and **Spaces** and is hidden while there is nothing to show. It lists each schedule with a **Paused** pill or a `!` warning and, under it, its open runs. Schedules are grouped under the space (folder) they run in; a Claude worktree counts as its repo. A group starts folded and Dozer remembers the fold. Folded, it shows the number of open runs and a ! when one of its schedules has a warning. Selecting one of its runs elsewhere unfolds it. The caret left of a schedule's name also shows its closed runs. Runs never show in **Spaces** or in the tab strip.
 
+The **Schedules** tab of the right panel shows the schedules of the space you are working in (see the page on the right panel).
+
 Hover a run to see a check mark at its right: click it to mark that run **Done**. Hover the schedule's name to mark all its finished runs **Done** at once with the check mark there. A run that is still working cannot be marked done. A Done run goes to the closed runs under the caret; **Reopen** brings it back.
 
 ## How to use it
