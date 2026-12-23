@@ -27,6 +27,7 @@ import { RightPanel, usePanel } from '../panel/RightPanel'
 import { draftStore } from '../chat/drafts'
 import { operatorOfPath } from '../../../shared/operators'
 import { useOperators } from '../operators/useOperators'
+import { operatorScheduleEntries } from '../operators/reach/model'
 import { scheduledOf } from '../schedules/model'
 import { needsAttention, prefillDraft, scheduleCount, spaceEntries } from '../schedules/panelModel'
 import { SchedulesTab } from '../schedules/SchedulesTab'
@@ -106,7 +107,8 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
   const tabs = panelTabsFor({ chat: isChat, claude: !codex && !copilot, terminal: hasTerminal, browserEnabled: inline === undefined && profile?.browserMode !== 'no', schedules: !isChat && inline === undefined, operator: operator === undefined ? undefined : { showFiles: operator.showFiles } })
   // Slice 209 (B5.5, B6): the Schedules tab: the entries of this session's space feed the tab label and dot; `New schedule` writes the prefix into the message box.
   const { schedules: allSchedules } = useSchedules()
-  const scheduleEntries = spaceEntries(scheduledOf(allSchedules, summaries), summary.projectPath)
+  // Slice 212b (B9.3): in a conversation of an operator the tab shows the operator's schedules across its spaces.
+  const scheduleEntries = operator !== undefined ? operatorScheduleEntries(scheduledOf(allSchedules, summaries), operator, operators) : spaceEntries(scheduledOf(allSchedules, summaries), summary.projectPath)
   const [focusSignal, setFocusSignal] = useState(0)
   const newSchedule = (): void => {
     draftStore.setText(id, prefillDraft(draftStore.get(id).text))
@@ -363,7 +365,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             tabs={tabs}
             browser={tabs.includes('browser') ? <BrowserTab key={id} sessionId={id} active={browserShown} panelVisible={panel.visible} /> : undefined}
             browserDot={browserDot}
-            schedules={tabs.includes('schedules') ? <SchedulesTab projectPath={summary.projectPath} codex={codex} copilot={copilot} scheduledRun={Boolean(summary.scheduleId)} onNewSchedule={newSchedule} /> : undefined}
+            schedules={tabs.includes('schedules') ? <SchedulesTab projectPath={summary.projectPath} codex={codex} copilot={copilot} scheduledRun={Boolean(summary.scheduleId)} onNewSchedule={newSchedule} operator={operator} /> : undefined}
             schedulesCount={scheduleCount(scheduleEntries)}
             schedulesDot={needsAttention(scheduleEntries)}
             tasks={isChat || codex || copilot ? undefined : <TasksSection sessionId={id} onJumpToTool={jumpToTool} />}

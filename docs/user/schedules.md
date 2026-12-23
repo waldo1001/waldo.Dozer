@@ -12,6 +12,8 @@ The **Scheduled** section of the sidebar sits between **Chats** and **Spaces** a
 
 The **Schedules** tab of the right panel shows the schedules of the space you are working in (see the page on the right panel).
 
+A schedule can belong to an operator: ask the operator in a conversation to make it, and you allow it on a card. It then shows `By <operator>` on the **Schedules** tab of its space, a pill **by <operator>** in **Scheduled** and the line **Operator** on its screen, and on the operator's own screen under **Schedules**. See the page on operators.
+
 Hover a run to see a check mark at its right: click it to mark that run **Done**. Hover the schedule's name to mark all its finished runs **Done** at once with the check mark there. A run that is still working cannot be marked done. A Done run goes to the closed runs under the caret; **Reopen** brings it back.
 
 ## How to use it

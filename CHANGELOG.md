@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Operators reach into spaces: give an operator spaces and it starts sessions and schedules there, each behind a card ("Always allow for this space"). Ask it in chat to change its spaces or schedules.
 - Operators remember: each keeps notes, a log and an inbox that it reads at the start of every conversation. See and edit them on the Memory tab of the operator, with a map of how the notes link.
 - Schedules now work in Codex and Copilot sessions too: ask a session to run something on a schedule, and each run is a new session of that kind.
 - New: Operators, your own assistants with a name, a profile, instructions and conversations of their own. The Dozer Assistant is now the operator "Dozer", and the sidebar starts with Operators.

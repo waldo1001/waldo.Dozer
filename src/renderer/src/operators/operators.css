@@ -74,3 +74,26 @@
   color: var(--text);
   border-bottom-color: var(--accent);
 }
+.op-spaces {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.op-space-row,
+.op-space-add {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.op-space-name {
+  font-weight: 500;
+}
+.op-space-allow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.op-space-row .button {
+  flex: none;
+}

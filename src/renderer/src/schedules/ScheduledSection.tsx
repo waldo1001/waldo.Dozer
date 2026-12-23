@@ -43,12 +43,14 @@ export interface ScheduledSectionViewProps {
   onToggleGroup?(key: string): void
   /** Slice 210b (B5.7): the name an operator gives the group of its folder (`null` = the folder name). */
   nameOf?(key: string): string | null
+  /** Slice 212b (B9.4): the name of the operator (not removed) an `operatorId` names; a schedule of one gets the pill `by <name>`. */
+  operatorNameOf?(operatorId: string | null | undefined): string | null
 }
 
 const NOT_DONE_REASON = 'Only a session that is not working can be marked done'
 
 /** B9.1, B9.2: nothing while no schedule is visible (P29). */
-export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOpenSchedule, onSelectRun, onRunMenu, doneOpen, onToggleDone, onSelectDone, onMarkDone, onMarkAllDone, notes, busy, openGroups, onToggleGroup, nameOf }: ScheduledSectionViewProps): React.JSX.Element | null {
+export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOpenSchedule, onSelectRun, onRunMenu, doneOpen, onToggleDone, onSelectDone, onMarkDone, onMarkAllDone, notes, busy, openGroups, onToggleGroup, nameOf, operatorNameOf }: ScheduledSectionViewProps): React.JSX.Element | null {
   const { collapsedSections } = useShell()
   if (entries.length === 0) return null
   // Some tests call the view as a plain function (no hooks here): the grouping is cheap.
@@ -59,6 +61,7 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
     const finished = finishedRunIds(openRuns)
     const note = notes?.get(schedule.id)
     const isBusy = busy?.has(schedule.id) ?? false
+    const operatorBy = operatorNameOf?.(schedule.operatorId) ?? null
     // One row of a run or of a run's child (slice 167, B7.2, B7.3): the button and, for a session that can still be marked done, its check.
     const runRow = (s: SessionSummary, isChild: boolean, closed: boolean): React.JSX.Element => {
       const finishedRun = canMarkDone(s.status)
@@ -101,6 +104,7 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
             <span className={`sp-title${schedule.deleted ? ' sch-deleted' : ''}`}>{label}</span>
           </button>
           {schedule.paused && <span className="sch-pill">Paused</span>}
+          {operatorBy !== null && <span className="sch-pill">{`by ${operatorBy}`}</span>}
           {schedule.attention !== null && schedule.attention !== '' && (
             <span className="sch-warn" title={schedule.attention}>
               !
@@ -188,6 +192,7 @@ export function ScheduledSection(): React.JSX.Element | null {
   const { schedules } = useSchedules()
   const { operators } = useOperators()
   const nameOf = useCallback((key: string): string | null => operatorOfPath(operators, key)?.name ?? null, [operators])
+  const operatorNameOf = useCallback((id: string | null | undefined): string | null => (id ? (operators.find((o) => o.removedAt === null && o.id === id)?.name ?? null) : null), [operators])
   const entries = useMemo(() => scheduledOf(schedules, summaries), [schedules, summaries])
   const route = state.route
   const activeId = route.kind === 'history' ? String(route['sessionId']) : selectedId
@@ -280,6 +285,7 @@ export function ScheduledSection(): React.JSX.Element | null {
         openGroups={openGroups}
         onToggleGroup={toggleGroup}
         nameOf={nameOf}
+        operatorNameOf={operatorNameOf}
       />
       {rowMenu.element}
     </>

@@ -23,6 +23,18 @@ The operator writes its memory itself, without asking. Tell it "remember that ..
 
 The switch **Keep memory** on the **Settings** tab is always on for an operator whose files Dozer keeps. For an operator on your own folder it is off until you turn it on, and then the memory still lives with Dozer, not in your folder.
 
+### Spaces and schedules
+
+An operator works in its own folder. To get work done in one of your spaces, give it a list of **Spaces**: open the operator's screen and, under **Instructions**, pick a space in **Add a space** and press **Add**. Each row shows the space, a pill **not available** when the space is hidden or gone, the box **Always allow** and **Remove**. These controls act at once; they are not part of **Save**.
+
+In a space on its list the operator can start a session, on that space's own profile and in default mode, and it may read that session afterwards. It asks first: a card shows the title, the space, the profile and account it would use, and the prompt. **Allow once** starts it just this time. **Always allow for this space** starts it and remembers that choice, so the next session there starts without a card and its line reads **Allowed for this space**; this holds even when that space's profile is on another account. To take it back, clear **Always allow** on the operator's screen, or ask the operator to switch it off. Denying a card starts nothing.
+
+An operator can also make schedules, in its own folder or in one of its spaces. A new schedule always shows a card, also for a space that is always allowed. The schedule belongs to the operator and to the space: it shows on the operator's **Schedules** tab (each with **In its own folder** or **In <space>**), in the **Scheduled** section with the pill **by <operator>**, and on the **Schedules** tab of a session in that space as **By <operator>**. A run in a space is a plain session of that space; a run in the operator's own folder is a conversation-like session of the operator.
+
+You change an operator by chatting with it. Ask it to change its name, its instructions, its spaces or its schedules. What gives it more reach shows a card: replacing the instructions, adding a space, switching **Always allow** on, making a schedule and starting a session. What takes reach away happens at once: removing a space, switching **Always allow** off and pausing a schedule. A new name needs no card. The profile, icon, colour, **Keep memory** and **Show Files and Terminal** are changed on the screen only.
+
+An operator is told not to change files in your spaces itself, but Dozer does not lock it out: the usual permission cards of the session's mode still decide. Removing a space leaves the operator's schedules there in place. Removing an operator pauses all its schedules, and restoring it does not resume them.
+
 ## How to use it
 
 1. Press the **New operator** button in the **Operators** header.
@@ -30,7 +42,7 @@ The switch **Keep memory** on the **Settings** tab is always on for an operator 
 3. On the operator's row, press the first button (**New conversation with <name>**) for another conversation, or the second one (**Settings of <name>**) to open its screen. Click the name, or the caret, to fold or unfold its conversations.
 4. On the screen you can change the **Name**, the **Profile**, the **Icon**, the **Colour** and the **Instructions**, and switch **Show Files and Terminal** on or off. Press **Save**. The line **Folder** reads **Files kept by Dozer**, or the path of the folder you gave it.
 5. To let an operator work in a folder you already have, open **Advanced** in the **New operator** dialog, tick **Use an existing folder** and pick the folder with **Browse…**. Leave it off and Dozer keeps the operator's files itself. All sessions in that folder then show under the operator, whatever their profile.
-6. To stop using an operator, press **Remove** on its screen and confirm. Its conversations and files stay. It is refused while conversations are open: mark them **Done** first. **Settings** has a **Removed operators** card with a **Restore** button for each.
+6. To stop using an operator, press **Remove** on its screen and confirm. Its conversations and files stay and its schedules are paused. It is refused while conversations are open: mark them **Done** first. **Settings** has a **Removed operators** card with a **Restore** button for each.
 
 ## Limits
 
@@ -41,6 +53,8 @@ The switch **Keep memory** on the **Settings** tab is always on for an operator 
 - The right panel of a conversation has no **Files** and no **Terminal** unless **Show Files and Terminal** is on (it starts on for an existing folder).
 - The **Operators** section is hidden while the window shows another Mac.
 - An operator cannot be moved to another folder.
+- An operator has at most 20 spaces, and by default at most 5 open sessions it started and 20 schedules; **Settings** has an **Operators** card for the last two. Mark a session it started **Done** to make room. A schedule made by an operator does not count towards the 20 schedules of the app.
+- An operator works on Claude and Local model profiles, so a space whose profile runs Codex or GitHub Copilot cannot be used for a session or a schedule yet.
 - A note is at most 20,000 characters and a title 60. Do not put passwords, keys or tokens in memory. **Dozer**, the built-in operator, has no memory.
 
 ## Tips

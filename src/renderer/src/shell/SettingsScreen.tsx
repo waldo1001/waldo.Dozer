@@ -4,6 +4,7 @@ import type { CheckResult, Diagnostics } from '../../../shared/diagnostics'
 import { api } from '../lib/api'
 import { isWindowsRenderer } from '../lib/platformKeys'
 import { AssistantCard } from '../assistant/AssistantCard'
+import { OperatorLimitsCard } from '../operators/reach/OperatorLimitsCard'
 import { RemovedOperatorsCard } from '../operators/RemovedOperatorsCard'
 import { RemoteAccessCard } from '../remote/RemoteAccessCard'
 import { RemoteHostsCard } from '../remote/RemoteHostsCard'
@@ -182,6 +183,7 @@ export function SettingsScreen(): React.JSX.Element {
       <KeepAwakeCard />
       <MessageSuggestionsCard />
       <AssistantCard />
+      <OperatorLimitsCard />
       <RemovedOperatorsCard />
       <RemoteAccessCard />
       <RemoteHostsCard />

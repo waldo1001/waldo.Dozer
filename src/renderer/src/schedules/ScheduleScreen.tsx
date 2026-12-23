@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
+import { useOperators } from '../operators/useOperators'
 import { sessionLinkTarget } from '../sessionLinks/openSessionLink'
 import { openSchedule, pauseAction, removeAction, runNowAction, saveAction } from './actions'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
@@ -37,6 +38,8 @@ export interface ScheduleScreenViewProps {
   handlers: ScreenHandlers
   /** Slice 213b (B4.2): the provider of the schedule's profile's account; default Claude; null = the profile is gone. */
   provider?: SchedulePickerProvider | null
+  /** Slice 212b (B9.4): the name of the operator the schedule belongs to (one that is not removed); a facts line `Operator` shows when set. */
+  operatorName?: string | null
 }
 
 export type SchedulePickerProvider = 'claude' | 'local' | 'codex' | 'copilot'
@@ -66,7 +69,7 @@ function RunList({ runs, onOpenRun, onRunMenu }: { runs: ScheduleRunRow[]; onOpe
 }
 
 /** B9.3 to B9.5: the schedule screen. Pure: every value and every action comes in through the props. */
-export function ScheduleScreenView({ state, profileName, sourceTitle, models, handlers, provider = 'claude' }: ScheduleScreenViewProps): React.JSX.Element {
+export function ScheduleScreenView({ state, profileName, sourceTitle, models, handlers, provider = 'claude', operatorName = null }: ScheduleScreenViewProps): React.JSX.Element {
   const { detail, draft } = state
   if (!detail || !draft) return <div className="screen sch-screen">{state.failed ? <p className="form-error">{state.failed}</p> : <p className="muted">Loading…</p>}</div>
   const { schedule, runs } = detail
@@ -149,6 +152,12 @@ export function ScheduleScreenView({ state, profileName, sourceTitle, models, ha
             <dd>
               {profileName} · {schedule.projectPath}
             </dd>
+            {operatorName !== null && (
+              <>
+                <dt>Operator</dt>
+                <dd>{operatorName}</dd>
+              </>
+            )}
             {schedule.sourceSessionId !== null && (
               <>
                 <dt>Created from</dt>
@@ -208,6 +217,7 @@ export function ScheduleScreenView({ state, profileName, sourceTitle, models, ha
 export function ScheduleScreen({ scheduleId }: { scheduleId: string }): React.JSX.Element {
   const { state: shell, select, accountById: shellAccountById } = useShell()
   const { summaries } = useOverview()
+  const { operators } = useOperators()
   const [state, dispatch] = useReducer(screenReducer, initialScreen)
   const rowMenu = useSessionRowMenu()
   const [models, setModels] = useState<ModelChoice[]>([])
@@ -292,6 +302,7 @@ export function ScheduleScreen({ scheduleId }: { scheduleId: string }): React.JS
         models={models}
         handlers={handlers}
         provider={provider}
+        operatorName={operators.find((o) => o.removedAt === null && o.id === state.detail?.schedule.operatorId)?.name ?? null}
       />
       {rowMenu.element}
     </>
