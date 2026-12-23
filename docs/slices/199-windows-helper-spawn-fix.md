@@ -11,7 +11,7 @@ edits.199b: src/main/updates/service.ts, src/main/ipc/updates.ts, src/shared/con
 
 # Slice 199: Windows update helper spawn fix
 
-`queued`. Choices by Gunter (2026-12-20 to 2026-12-22), numbered 2279-2292 in `DECISIONS.md` (P1-P14 below), merged with PR #139; revised by waldo on 2026-12-23 after Dozer 1.2.0 shipped with the bug (P15-P23, numbered 2477-2485; P15 replaces P13). Depends on: 194 (done).
+`queued`. Choices by Gunter (2026-12-20 to 2026-12-22), numbered 2279-2292 in `DECISIONS.md` (P1-P14 below), merged with PR #139; revised by waldo on 2026-12-23 after Dozer 1.2.0 shipped with the bug (P15-P23, numbered 2495-2503; P15 replaces P13). Depends on: 194 (done).
 Nothing else edits the helper files now. Decisions: 1351 (update after quit), 1402 (CI Windows reports only; P18 makes one exception), slice 118 B10, slice 130 B10/B11, slice 174 B3/B4, slice 193 B5/P6; P1-P21 below. Owns: see the frontmatter.
 Two parts: 199a, then 199b. 199a carries the fix and the guide section for installing by hand, so it can ship alone (P15); 199b adds the in-app message and the button. Coded on the Mac by the dev-loop; the Windows proof is the CI Windows run on the 199a PR (P18) and Gunter's scratch install M1 before the release (P17).
 
@@ -258,6 +258,6 @@ The README rules hold; `npm test`, typecheck and build pass on the Mac; for 199a
 - [x] The spec names the guide page and the changelog line, or says "Nothing visible to the user."
 - [x] Every claim about existing code has a file:line or command in the verification table.
 - [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
-- [x] Every choice is a `P<n>` with Gunter's (P1-P14) or waldo's (P15-P23) answer; P1-P14 are numbered 2279-2292 in `DECISIONS.md`, P15-P23 are numbered 2477-2485. No open choices, no assumptions.
+- [x] Every choice is a `P<n>` with Gunter's (P1-P14) or waldo's (P15-P23) answer; P1-P14 are numbered 2279-2292 in `DECISIONS.md`, P15-P23 are numbered 2495-2503. No open choices, no assumptions.
 - [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1. (Survival of the two-stage helper after the app exits: M1, run on 2026-12-21 and again before the release, P17.)
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
