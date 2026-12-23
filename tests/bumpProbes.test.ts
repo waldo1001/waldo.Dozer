@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { OLD_APP_NAME } from '../src/shared/oldNames'
 import { compareResults, normalise, PROBES, resultOf } from '../scripts/lib/bumpProbes.mjs'
 
 // Slice 224: the comparison of the no-login Claude probes on the old and the new SDK, and the refusals of scripts/bump-probes.mjs.
@@ -109,9 +110,10 @@ describe('bump-probes.mjs compare', () => {
 
 describe.skipIf(process.platform === 'win32')('bump-probes.mjs run', () => {
   // Windows: HOME does not move homedir() there, and the job only runs on macOS.
-  it('refuses a scratch folder under ~/.claude, ~/.dozer, ~/.claunes or ~/.clauth with exit 2', () => {
+  it('refuses a scratch folder under ~/.claude, ~/.dozer, the old data folder or ~/.clauth with exit 2', () => {
     const home = temp()
-    for (const name of ['.claude', '.dozer', '.claunes', '.clauth']) {
+    const oldData = `.${OLD_APP_NAME.split(' ')[0]!.toLowerCase()}`
+    for (const name of ['.claude', '.dozer', oldData, '.clauth']) {
       const out = join(home, name, 'probes')
       const got = cli(['run', '--base-ref', 'HEAD', '--out', out], { HOME: home })
       expect(got.status, name).toBe(2)

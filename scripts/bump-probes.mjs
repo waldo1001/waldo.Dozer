@@ -10,7 +10,7 @@
 import { execFile, spawn } from 'node:child_process'
 import { appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { compareResults, PROBES, resultOf } from './lib/bumpProbes.mjs'
@@ -24,33 +24,17 @@ const TIMEOUT_MS = 600_000
 
 class Refusal extends Error {}
 
-/** `realpath` of the longest existing prefix of `path`, plus the rest. */
-function deep(path) {
-  const rest = []
-  let current = resolve(path)
-  for (;;) {
-    try {
-      return join(realpathSync.native(current), ...rest.reverse())
-    } catch {
-      const parent = dirname(current)
-      if (parent === current) return resolve(path)
-      rest.push(basename(current))
-      current = parent
-    }
-  }
-}
-
-/** The scratch folder must not be, lie in or contain a real data folder of the user (decision 114 and the safety rules). */
-function refuseReal(out) {
-  const candidate = deep(out).toLowerCase()
-  for (const home of new Set([homedir(), userInfo().homedir])) {
-    for (const name of ['.claude', '.dozer', '.claunes', '.clauth']) {
-      const real = deep(join(home, name)).toLowerCase()
-      if (candidate === real || candidate.startsWith(real + sep) || real.startsWith(candidate.endsWith(sep) ? candidate : candidate + sep)) {
-        throw new Refusal(`refusing ${out}: it overlaps ~/${name}`)
-      }
-    }
-  }
+/**
+ * The scratch folder must not be, lie in or contain a real data folder of the user (decision 114 and the safety rules). The guard of the
+ * app answers (`homeRefusal`: symlinks resolved, every data folder including the one of the former name); it is TypeScript, so it is
+ * bundled to a string and imported, and nothing is written before the answer.
+ */
+async function refuseReal(out) {
+  const { stdout } = await exec(join(repo, 'node_modules/.bin/rolldown'), ['src/main/platform/homeGuard.ts', '--platform', 'node', '--format', 'esm'], { cwd: repo })
+  const { homeRefusal, loginHomes } = await import(`data:text/javascript;base64,${Buffer.from(stdout).toString('base64')}`)
+  // `DOZER_HOME` is only the input name of the guard.
+  const refused = homeRefusal({ DOZER_HOME: resolve(out), DOZER_TEST_COPY: '1' }, loginHomes())
+  if (refused) throw new Refusal(`refusing ${out}: it ${refused.replace(/^DOZER_HOME /, '')}`)
 }
 
 /** The exact SDK version of the base ref, and the versions its lock holds for the SDK's peer dependencies. */
@@ -129,7 +113,7 @@ async function runProbe(out, side, probe) {
 }
 
 async function run(baseRef, outArg) {
-  refuseReal(outArg)
+  await refuseReal(outArg)
   if (existsSync(outArg) && readdirSync(outArg).length > 0) throw new Refusal(`refusing ${outArg}: it is not empty`)
   if (process.platform === 'win32') throw new Refusal('the probes run on macOS and Linux only')
   const base = await baseVersions(baseRef)
