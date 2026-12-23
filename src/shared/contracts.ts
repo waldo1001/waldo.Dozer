@@ -240,6 +240,42 @@ export interface UsageLimit {
   overageDisabledReason: string | null
 }
 
+/** Slice 210: an operator, a personal assistant with a name, a profile, instructions and a folder of its own. */
+export type OperatorId = string
+export interface Operator {
+  id: OperatorId
+  name: string
+  /** One grapheme, or null for the profile's icon. */
+  icon: string | null
+  /** `#rrggbb`, or null for the profile's colour. */
+  color: string | null
+  profileId: ProfileId
+  /** Real path of the operator's folder. */
+  homePath: string
+  homeKind: 'dozer' | 'existing'
+  instructions: string
+  showFiles: boolean
+  createdAt: IsoDate
+  removedAt: IsoDate | null
+}
+export interface NewOperator {
+  name: string
+  profileId: ProfileId
+  icon?: string | null
+  color?: string | null
+  instructions?: string
+  existingFolder?: string
+}
+export interface OperatorChanges {
+  name?: string
+  profileId?: ProfileId
+  icon?: string | null
+  color?: string | null
+  instructions?: string
+  showFiles?: boolean
+}
+export type OperatorResult = { ok: true; operator: Operator } | { ok: false; error: string }
+
 export interface SessionSummary {
   id: SessionId
   profileId: ProfileId
@@ -1109,6 +1145,16 @@ export interface DozerApi {
     /** B6.7: a closed scheduled run goes back to idle. */
     reopenRun(sessionId: SessionId): Promise<void>
   }
+  /** Slice 210: operators. Main validates every argument. */
+  operators: {
+    /** Every operator, removed ones included. */
+    list(): Promise<Operator[]>
+    create(input: NewOperator): Promise<OperatorResult>
+    update(id: OperatorId, changes: OperatorChanges): Promise<OperatorResult>
+    remove(id: OperatorId): Promise<OperatorResult>
+    restore(id: OperatorId): Promise<OperatorResult>
+    startConversation(id: OperatorId, request?: { firstMessage?: string }): Promise<SessionSummary>
+  }
   /** Slice 97: Agent Brain. */
   brain: {
     /** Slice 97: grants between open sessions, pending requests and last output of live sessions. */
@@ -1212,6 +1258,8 @@ export interface DozerEvents {
   'sessions:commands-changed': { profileId: ProfileId; projectPath: string }
   /** Slice 88b: a schedule or one of its runs changed; the payload is the whole list. */
   'schedules:changed': ScheduleView[]
+  /** Slice 210: an operator was made, changed, removed or restored; the payload is the whole list, removed ones included. */
+  'operators:changed': Operator[]
   /** Slice 97 (B2): a session read or waits on another. Memory only. */
   'brain:spark': BrainSpark
   /** Slice 97 (B3.2): a grant, a pending request or a last output changed; at most one per second. Ask `brain.snapshot()` again. */

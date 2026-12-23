@@ -49,6 +49,9 @@ const newestFirst = (a: SessionSummary, b: SessionSummary): number => {
  *
  * Slice 45 (B9, decision 337): `options.isChat` names the chat folder; a path it accepts is skipped in both loops, so it is never a space.
  *
+ * Slice 210 (B4): `options.isOperatorHome` names the folders of operators; it is applied wherever `isChat` is, and to the parent of a worktree, so
+ * an operator's folder is never a space and never returns as the parent of a worktree.
+ *
  * Decision draft of slice 30: a space is a repo root or a folder Dozer started in; Claude worktrees roll up into the parent.
  * `options.classify` decides what a folder is (absent: every path is a repo, so only grouping is tested).
  */
@@ -56,7 +59,7 @@ export function buildSpaces(
   sessions: readonly SessionSummary[],
   projects: readonly SpaceProject[],
   profiles: readonly Pick<Profile, 'id' | 'deletedAt'>[],
-  options: { historyLimit?: number; classify?: (path: string) => FolderClass; isChat?: (path: string) => boolean } = {}
+  options: { historyLimit?: number; classify?: (path: string) => FolderClass; isChat?: (path: string) => boolean; isOperatorHome?: (path: string) => boolean } = {}
 ): Space[] {
   const limit = options.historyLimit ?? HISTORY_LIMIT
   const classifyRaw = options.classify ?? ((): FolderClass => ({ kind: 'repo' }))
@@ -78,6 +81,7 @@ export function buildSpaces(
     if (s.parentSessionId && runIds.has(s.parentSessionId)) continue // slice 167a (B6.1): nor does a nested session of a run
     const key = s.projectPath.length > 1 ? s.projectPath.replace(/\/+$/, '') : s.projectPath
     if (options.isChat?.(key)) continue // slice 45, B9: the chat folder is never a space
+    if (options.isOperatorHome?.(key)) continue // slice 210, B4: nor is an operator's folder
     const list = byPath.get(key)
     if (list) list.push(s)
     else byPath.set(key, [s])
@@ -86,7 +90,7 @@ export function buildSpaces(
   for (const p of projects) {
     if (p.path === '') continue
     const key = p.path.length > 1 ? p.path.replace(/\/+$/, '') : p.path
-    if (options.isChat?.(key)) continue
+    if (options.isChat?.(key) || options.isOperatorHome?.(key)) continue
     projectByPath.set(key, p)
     if (!byPath.has(key)) byPath.set(key, [])
   }
@@ -108,6 +112,7 @@ export function buildSpaces(
   // B4: a worktree with sessions joins its parent when the parent is a space, or a real repo (which then becomes one).
   const rolled = new Map<string, string[]>()
   for (const { path, parent } of worktrees) {
+    if (options.isOperatorHome?.(parent)) continue // slice 210, B4.1: the parent of a worktree is an operator's folder: never a space
     if (!kept.has(parent) && !isRule2(parent) && classify(parent).kind !== 'repo') continue
     kept.add(parent)
     const list = rolled.get(parent)
