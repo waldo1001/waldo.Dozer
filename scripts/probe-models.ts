@@ -28,6 +28,7 @@
  *     still holds nothing of the account and is wiped as before. The real `~/.claude` is never used: CLAUDE_CONFIG_DIR points at `<dir>`, and `<dir>` may never be, lie in
  *     or contain it (next point). With CLAUDE_CONFIG_DIR set, a logged-out run of CLI 2.1.353 wrote nothing under the real home (checked with `find -newer`, the real login folders
  *     denied to it by `sandbox-exec`); anything the CLI writes besides the account dir is its own, as in a session.
+ *   - The child does NOT get CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC (slice 220b): with it the CLI hides the catalog of a signed-in account (docs/SDK-FACTS.md, "hides the catalog").
  *   - It refuses, before anything is wiped or started (message `refusing <dir>: it is or overlaps <real path>`, exit 2), a `<dir>` that is, lies inside or contains the real
  *     `~/.claude`, `~/.dozer`, the old data folder of Dozer or `~/.clauth` (the guard of the app, `homeRefusal`, symlinks resolved), or that overlaps the scratch folder
  *     (it would be wiped); also a `<dir>` that does not exist or is not a folder (`refusing <dir>: it does not exist`, exit 2). Both checks also compare device and inode of the dir and
@@ -65,6 +66,7 @@ import { fileURLToPath } from 'node:url'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { homeRefusal, loginHomes } from '../src/main/platform/homeGuard'
 import { buildSessionEnv } from '../src/main/profiles/env'
+import { modelsChildEnv } from './probe-models-env'
 import { check, checkFixtureRoot, checkStubUsed, defaultWhere, exitCode, makeFixture, neverPrompt, printStub, realResolve, scrub, type Where } from './probe-panel-common'
 
 if (process.platform === 'win32') throw new Error('probe-models starts the stub security with /bin/sh: not run on Windows')
@@ -97,8 +99,8 @@ const root = checkFixtureRoot(rootArg, where)
 const refused = homeRefusal({ DOZER_HOME: root, DOZER_TEST_COPY: '1' }, loginHomes())
 if (refused) throw new Error(`refusing ${rootArg}: ${refused}`)
 
-// Identity of a folder, whatever its spelling: device and inode (`stat` follows links). On macOS `/System/Volumes/Data/Users/<u>` is the same folder as `/Users/<u>` (a firmlink) and
-// `realpath` does not turn one into the other, so the string checks of `homeRefusal` miss it; the identity of the folder and of every ancestor does not. Case variants count too.
+// Identity of a folder, whatever its spelling: device and inode (`stat` follows links). Case variants count too.
+// Since slice 220a homeRefusal also refuses the /System/Volumes/Data spelling; this identity check stays for /.vol and other spellings, and for the scratch folder.
 const idOf = (path: string): string | undefined => {
   try {
     const st = statSync(path)
@@ -204,8 +206,8 @@ const sessionEnv =
 const sdkEntry = fileURLToPath(import.meta.resolve('@anthropic-ai/claude-agent-sdk'))
 const sdkVersion = (JSON.parse(readFileSync(join(dirname(sdkEntry), 'package.json'), 'utf8')) as { version: string }).version
 const bin = fileURLToPath(import.meta.resolve(`@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/claude`))
-// The CLI's other traffic is off, as in the other probes: nothing but what it needs to start.
-const childEnv = { ...sessionEnv, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
+// The fixture mode switches the CLI's other traffic off, as the other probes do; --config-dir runs as a session does: that variable hides the signed-in catalog (docs/SDK-FACTS.md, slice 220b).
+const childEnv = modelsChildEnv(sessionEnv, configDir !== undefined)
 const cliVersion = execFileSync(bin, ['--version'], { encoding: 'utf8', env: childEnv as NodeJS.ProcessEnv }).trim()
 console.log(`SDK ${sdkVersion}, bundled CLI ${cliVersion}`)
 
