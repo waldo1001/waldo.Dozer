@@ -43,6 +43,18 @@ To change an operator or its memory, click its name: the window switches to that
 
 Two things are off while the window shows another Mac: **Use an existing folder** in the **New operator** dialog and dropping a file into the inbox. Both read **Not available on <Mac>.** Typing text into the inbox works. The operator, its memory and its schedules never move or get copied: they stay on their Mac, so that Mac must be on for them to work.
 
+### On Codex and Copilot
+
+An operator can run on a Codex profile and on a GitHub Copilot profile too. In the **New operator** dialog and on the operator's screen the **Profile** list shows every profile, with the kind after its name: `Work · Codex`, `Team · Copilot`, `Home · Local`. A Claude profile has no tag. You can change an operator to a profile of another kind; conversations that are already open stay on the kind they started on.
+
+What is the same: the instructions, the memory (notes, log and inbox), the spaces and the schedules, and the same tools. The operator changes its own name, notes and spaces by chatting, and the same cards ask before it gets more reach.
+
+Three things differ:
+
+- Less memory is shown at the start. On Codex and Copilot an operator sees up to 20,000 characters of notes at the start of a conversation instead of 40,000, the most recently changed first. The **Memory** tab shows the number that applies to the operator's profile.
+- On Codex, a conversation that you reopen after it ended does not get the operator's tools back. The operator's screen says so under the profile, and the conversation shows a notice. Start a new conversation to use the tools.
+- A session or a schedule that an operator starts in one of your spaces still needs a Claude or Local model profile on that space.
+
 ## How to use it
 
 1. Press the **New operator** button in the **Operators** header.
@@ -54,7 +66,7 @@ Two things are off while the window shows another Mac: **Use an existing folder*
 
 ## Limits
 
-- An operator runs on a Claude or Local model profile, not on a Codex or GitHub Copilot profile.
+- An operator can run on any profile, whatever its kind: Claude, Local model, Codex or GitHub Copilot. See **On Codex and Copilot** above.
 - One operator per folder. A folder you gave to an operator is not listed under **Spaces**; it comes back there when you remove the operator.
 - Instructions reach new conversations. A conversation that is already open keeps the instructions it started with, even after you save new ones. They can be 20,000 characters long.
 - A name is 1 to 40 characters and must differ, ignoring case, from the other operators and from **Dozer**.

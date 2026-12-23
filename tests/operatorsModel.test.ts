@@ -97,7 +97,7 @@ describe('operatorEntries (B5.2)', () => {
 })
 
 describe('the dialog rules (B6)', () => {
-  it('operatorProfiles lists live profiles on a Claude or Local model account, not Codex, Copilot or deleted ones', () => {
+  it('operatorProfiles lists every profile that is not deleted, whatever its provider (slice 214b)', () => {
     const profiles = [
       makeProfile({ id: 'c', name: 'Claude', accountId: 'a1' }),
       makeProfile({ id: 'l', name: 'Local', accountId: 'a2' }),
@@ -107,13 +107,13 @@ describe('the dialog rules (B6)', () => {
       makeProfile({ id: 'n', name: 'NoAccount', accountId: null })
     ]
     const accounts = [makeAccount({ id: 'a1' }), makeAccount({ id: 'a2', provider: 'local' }), makeAccount({ id: 'a3', provider: 'codex' }), makeAccount({ id: 'a4', provider: 'copilot' })]
-    expect(operatorProfiles(profiles, accounts).map((p) => p.id)).toEqual(['c', 'l'])
+    expect(operatorProfiles(profiles).map((p) => p.id)).toEqual(['c', 'x', 'g', 'l', 'n'])
   })
 
   it('operatorProfiles sorts by name', () => {
     const accounts = [makeAccount({ id: 'a1' })]
     const profiles = [makeProfile({ id: 'b', name: 'beta', accountId: 'a1' }), makeProfile({ id: 'a', name: 'Alpha', accountId: 'a1' })]
-    expect(operatorProfiles(profiles, accounts).map((p) => p.id)).toEqual(['a', 'b'])
+    expect(operatorProfiles(profiles).map((p) => p.id)).toEqual(['a', 'b'])
   })
 
   it('the preselected profile is the default one when listed, else the first, else empty', () => {

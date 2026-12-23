@@ -1,7 +1,7 @@
 import { isChatPath } from '../../../shared/chat'
 import { INSTRUCTIONS_MAX, OPERATOR_NAME_MAX, operatorOfPath } from '../../../shared/operators'
 import type { Account, AccountId, AccountStatus, NewOperator, Operator, Profile, SessionSummary } from '../../../shared/contracts'
-import { runsClaudeCode } from '../../../shared/provider'
+import { CODEX_TAG, COPILOT_TAG, LOCAL_TAG, isCodexAccount, isCopilotAccount, isLocalAccount } from '../../../shared/provider'
 import { authStateOf } from '../shell/store'
 
 /** Slice 210b (B5.2, B6, B7): the pure rules of the Operators section, its dialog and its screen; the components only wire them. */
@@ -80,15 +80,23 @@ export function dozerChats(summaries: readonly SessionSummary[], chatFolder: str
   return { live, done: rest.slice(0, OPERATOR_DONE_LIMIT), doneCount: rest.length }
 }
 
-/** B6.1: the profiles an operator can run on: live, on a live Claude or Local model account. Sorted by name. */
-export function operatorProfiles(profiles: readonly Profile[], accounts: readonly Account[]): Profile[] {
-  return profiles
-    .filter((p) => {
-      if (p.deletedAt !== null || !p.accountId) return false
-      const account = accounts.find((a) => a.id === p.accountId && a.deletedAt === null)
-      return account !== undefined && runsClaudeCode(account)
-    })
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : 1))
+/** B1.2 of slice 214 (P1): every profile that is not deleted, whatever its provider. Sorted by name. */
+export function operatorProfiles(profiles: readonly Profile[]): Profile[] {
+  return profiles.filter((p) => p.deletedAt === null).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : 1))
+}
+
+/** B1.2: the text of a select row: the profile's name, then its provider tag as the profile lists show it (`Codex`, `Copilot`, `Local`; nothing for Claude). */
+export function operatorProfileLabel(profile: Pick<Profile, 'name' | 'accountId'>, accounts: readonly Account[]): string {
+  const account = profile.accountId ? accounts.find((a) => a.id === profile.accountId && a.deletedAt === null) : undefined
+  const tag = isCodexAccount(account) ? CODEX_TAG : isCopilotAccount(account) ? COPILOT_TAG : isLocalAccount(account) ? LOCAL_TAG : null
+  return tag === null ? profile.name : `${profile.name} · ${tag}`
+}
+
+/** B6.3: true when the profile's account is a Codex one. */
+export function isCodexProfile(profileId: string, profiles: readonly Profile[], accounts: readonly Account[]): boolean {
+  const profile = profiles.find((p) => p.id === profileId)
+  const account = profile?.accountId ? accounts.find((a) => a.id === profile.accountId && a.deletedAt === null) : undefined
+  return isCodexAccount(account)
 }
 
 /** B6.1: the default profile when it is in the list, else the first, else ''. */
