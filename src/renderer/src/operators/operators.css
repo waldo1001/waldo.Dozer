@@ -97,3 +97,18 @@
 .op-space-row .button {
   flex: none;
 }
+
+/* Slice 215b: the operators of the other Macs. */
+.operators-section .op-host {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+.operators-section .op-remote-off .sp-head,
+.operators-section .op-remote-off .sp-session {
+  opacity: 0.5;
+}
+.operators-section .op-remote .form-error {
+  margin: 2px 8px 2px 26px;
+}

@@ -144,7 +144,10 @@ describe('the Dozer block of the section (B10.4, B10.5)', () => {
     expect(render([op()])).not.toContain(note)
   })
 
-  it('renders nothing while the window shows another Mac', () => {
-    expect(render([], [assistantChat('a1')], { showsHost: true })).toBe('')
+  it('shows no Dozer row while the window shows another Mac (decision 1726, slice 215b)', () => {
+    const out = render([], [assistantChat('a1')], { showsHost: true })
+    expect(out).toContain('aria-label="Operators"')
+    expect(out).not.toContain('op-dozer')
+    expect(out).not.toContain('Dozer is your first operator')
   })
 })

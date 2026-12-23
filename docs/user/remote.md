@@ -20,6 +20,7 @@ A Mac can be a host. A Mac or a Windows PC can attach to a host; on a PC the tex
 6. In the **…** menu of a space, **New session on <Mac>…** starts a session on another Mac in the folder that matches.
 7. **From a Windows PC:** Dozer uses `%SystemRoot%\System32\OpenSSH\ssh.exe` and no other ssh, with your own key login. Set it up once in PowerShell: turn on OpenSSH Client (Settings, System, Optional features); start the agent in an administrator PowerShell with `Get-Service ssh-agent | Set-Service -StartupType Automatic; Start-Service ssh-agent`; run `ssh-keygen -t ed25519`, then `ssh-add`; put the public key on the Mac in `~/.ssh/authorized_keys`; run `ssh <target>` once, answer `yes` to the host key, and check that it logs in without a password. Then add the host in **Remote hosts**.
 8. In the New session dialog while attached, **Browse…** lists the folders of the host's disk, and **Choose this folder** fills the field.
+9. The operators of your hosts show in the **Operators** section, tagged with the Mac's name, so you can open their conversations and start new ones without attaching. Attached, the **Operators** section is the host's own. See the page on Operators, under Operators on another Mac.
 
 ## Limits
 
