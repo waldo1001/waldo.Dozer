@@ -21,7 +21,7 @@
 //   node scripts/github-watch.mjs ci rerun pr-<n> --workflow <ci.yml|ci-x64.yml>   rerun the failed jobs of a failed run once per workflow and head, when no failing test file is in the diff
 //   node scripts/github-watch.mjs merge auto   turn on auto-merge (rebase, bound to the head) of every open PR of a trusted author that waldo approved on its head
 //   node scripts/github-watch.mjs merge check pr-<n>   prints the head and the merge method (rebase, or squash for a PR GitHub cannot rebase) when the PR was judged LAND or READY on it and ci-mac succeeded; else exit 13
-//   node scripts/github-watch.mjs conflicts --run <doneAt>   merges main into every open conflicting PR of a trusted author, only in DECISIONS.md, the two slice tables and package-lock.json, never with force; carries a verdict and waldo's approval over the merge when the PR's files stay its own (slice 208b); prints {"merged","refused","waiting","skipped","cleared"}
+//   node scripts/github-watch.mjs conflicts --run <doneAt>   merges main into every open conflicting PR of a trusted author, only in DECISIONS.md, the two slice tables and package-lock.json, with main's .gitattributes and a push that carries a lease on the head it read (never overwriting a branch); carries a verdict and waldo's approval over the merge when the PR's files stay its own (slice 208b); prints {"merged","refused","waiting","skipped","cleared"}
 //   node scripts/github-watch.mjs approve check pr-<n>   prints the head when the PR was judged LAND on it (the commit an approval card is bound to); else exit 13 (slice 202b)
 //   node scripts/github-watch.mjs item archive-verdict <name> --run <doneAt>   renames an old items/<name>/verdict.md to verdict-<doneAt>.md (never overwrites, deletes nothing); prints the new name or none
 //   node scripts/github-watch.mjs fix start <pr-<n>|issue-<n>> --run <doneAt>   counts an attempt (at most 3 per item, 2 starts per run), makes the checkout, prints {"attempt","of","dir"}
@@ -998,8 +998,11 @@ class Refusal extends Error {
   }
 }
 
+/** The login the watch writes as; throws (never exits), so the callers' safe answers apply (slice 216). */
 function waldoLogin() {
-  return gh(['api', 'user', '--jq', '.login']).trim()
+  const login = ghOrThrow(['api', 'user', '--jq', '.login']).trim()
+  if (!login) throw new Error('gh api user gave no login')
+  return login
 }
 
 /** Did waldo (the login the watch writes as) approve exactly this head? A review list that cannot be read counts as approved: the safe answer is not to fix. */
@@ -1208,7 +1211,15 @@ function fixPush(args) {
     gitIn(wt, ['apply', '--index', '--binary', join(scratch, 'fix.patch')])
     gitIn(wt, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '-F', join(scratch, 'message.txt')])
     sha = gitIn(wt, ['rev-parse', 'HEAD']).trim()
-    gitIn(wt, ['push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`])
+    // A PR's branch is pushed with a lease on the head the fix was made on: a branch that moved or is gone is never overwritten or made again (slice 216).
+    const lease = kind === 'pr' ? [`--force-with-lease=refs/heads/${branch}:${fix.startHead}`] : []
+    try {
+      gitIn(wt, ['push', '--quiet', ...lease, 'origin', `HEAD:refs/heads/${branch}`])
+    } catch (e) {
+      if (kind !== 'pr' || !/rejected|stale info|non-fast-forward|fetch first/i.test(e.message)) throw e
+      cleanupPush(dir, scratch)
+      return fail(`the branch of ${name} moved or is gone since ${fix.startHead.slice(0, 7)}: nothing pushed`, 13)
+    }
   } catch (e) {
     cleanupPush(dir, scratch)
     return fail(e.message)
@@ -1337,7 +1348,7 @@ function archiveVerdict(args) {
 
 const CONFLICT_PR_FIELDS = 'number,author,baseRefName,isDraft,isCrossRepository,headRefName,headRefOid,mergeStateStatus'
 // The texts of the question needs the run sets for a PR it could not merge (SKILL.md); `conflicts` clears them when the PR is no longer DIRTY.
-const CONFLICT_NEED_PREFIXES = ['Conflicts with main in ', 'Still conflicting with main']
+const CONFLICT_NEED_PREFIXES = ['Conflicts with main in ', 'Still conflicting with main', 'Could not merge main into this PR: ']
 
 /** The commit identity of the repo itself, as the environment of a commit made with no other configuration (OWN_CONFIG_ONLY); an identity already in the environment wins. */
 function identityEnv() {
@@ -1361,7 +1372,8 @@ function isPlainFile(path) {
 }
 
 /**
- * Rule 6: merges main into the branch of one conflicting PR and pushes it (never with force); returns `{ merged }` or `{ refused }`. Only git runs (SAFE_GIT, no hook), and, for a conflict in
+ * Rule 6: merges main into the branch of one conflicting PR and pushes it (with a lease on the head it read, never overwriting a branch); returns `{ merged }` or `{ refused }`,
+ * a refusal with `retry` true when the next run can do it by itself. Only git runs (SAFE_GIT, no hook), and, for a conflict in
  * package-lock.json, `npm install --package-lock-only --ignore-scripts` inside the sandbox. The worktree, its scratch and the fetched ref go afterwards in every case.
  */
 function conflictMerge(pr, doneAt) {
@@ -1369,7 +1381,7 @@ function conflictMerge(pr, doneAt) {
   const name = `conflict-pr-${number}`
   const branch = pr.headRefName
   const from = checkedHead(pr.headRefOid)
-  const refuse = (why, files = []) => ({ refused: { pr: number, files, why } })
+  const refuse = (why, files = [], retry = false) => ({ refused: { pr: number, files, why, retry } })
   const ref = `refs/dozer-watch/${name}`
   const dropRef = () => spawnSync('git', ['update-ref', '-d', ref], { cwd: ROOT })
   let fetched
@@ -1383,13 +1395,15 @@ function conflictMerge(pr, doneAt) {
     return refuse(`could not fetch the PR and main: ${String(e.message).slice(0, 200)}`)
   }
   dropRef()
-  if (fetched !== from) return refuse('the head moved while the watch read it')
+  if (fetched !== from) return refuse('the head moved while the watch read it', [], true)
 
   const wtRoot = watchDir('wt')
   const dir = join(wtRoot, name)
   const scratch = mkdtempSync(join(tmpdir(), 'dozer-conflict-'))
   const env = { ...identityEnv(), ...process.env, ...OWN_CONFIG_ONLY }
-  const gitM = (wt, args, opts = {}) => runOrThrow('git', [...SAFE_GIT, ...args], { cwd: wt, env, ...opts })
+  // Attributes come from main, never from the PR: a `merge=union` in the PR's .gitattributes would glue a conflict past the file list (slice 216).
+  const mergeGit = [...SAFE_GIT, `--attr-source=${mainSha}`]
+  const gitM = (wt, args, opts = {}) => runOrThrow('git', [...mergeGit, ...args], { cwd: wt, env, ...opts })
   const cleanup = () => {
     try {
       if (lstatOrNull(dir)) runOrThrow('git', [...SAFE_GIT, 'worktree', 'remove', '--force', dir])
@@ -1404,16 +1418,21 @@ function conflictMerge(pr, doneAt) {
   let to
   let files
   try {
+    const base = runOrThrow('git', [...SAFE_GIT, 'merge-base', from, mainSha], { env }).trim()
+    // --no-renames: a .gitattributes moved away is a change of it too.
+    if (nameLines(runOrThrow('git', [...SAFE_GIT, 'diff', '--name-only', '--no-renames', '-z', base, from], { env })).some((f) => f === '.gitattributes' || f.endsWith('/.gitattributes'))) {
+      return refuse('the PR changes .gitattributes; the watch does not merge main into it')
+    }
     runOrThrow('git', [...SAFE_GIT, 'worktree', 'prune'])
     if (lstatOrNull(dir)) runOrThrow('git', [...SAFE_GIT, 'worktree', 'remove', '--force', dir])
     runOrThrow('git', [...SAFE_GIT, 'worktree', 'add', '--detach', '--quiet', dir, from])
     const wt = checkedDir(wtRoot, name)
-    const merge = spawnSync('git', [...SAFE_GIT, 'merge', '--no-ff', '--no-commit', '--no-edit', mainSha], { cwd: wt, encoding: 'utf8', env })
+    const merge = spawnSync('git', [...mergeGit, 'merge', '--no-ff', '--no-commit', '--no-edit', mainSha], { cwd: wt, encoding: 'utf8', env })
     if (merge.status !== 0 && merge.status !== 1) return refuse(`git merge failed: ${String(merge.stderr || merge.stdout).trim().split('\n').slice(-2).join(' | ').slice(0, 200)}`)
     const unmerged = nameLines(gitM(wt, ['diff', '--name-only', '--diff-filter=U', '-z']))
     const others = unmerged.filter((f) => !CONFLICT_RULE_FILES.includes(f))
     if (others.length > 0) return refuse('conflicts in a file the watch does not resolve', others)
-    const hasMergeHead = spawnSync('git', [...SAFE_GIT, 'rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: wt, env }).status === 0
+    const hasMergeHead = spawnSync('git', [...mergeGit, 'rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: wt, env }).status === 0
     if (!hasMergeHead) return refuse('main is already in the branch')
     // Rule 6.4: the table files, resolved by their rule; rule 6.5: the lock is main's, regenerated.
     for (const f of unmerged.filter((x) => x !== 'package-lock.json')) {
@@ -1445,11 +1464,12 @@ function conflictMerge(pr, doneAt) {
     writeFileSync(join(scratch, 'message.txt'), `Merge main into ${branch} (GitHub watch)\n\nResolved: ${files.join(', ') || 'none'}.\n`)
     gitM(wt, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '-F', join(scratch, 'message.txt')])
     to = gitM(wt, ['rev-parse', 'HEAD']).trim()
-    // A plain push: a branch that moved since the fetch makes it a non-fast-forward, which git refuses.
-    const push = spawnSync('git', [...SAFE_GIT, 'push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`], { cwd: wt, encoding: 'utf8' })
+    // The lease: a branch that moved since the fetch, or was deleted (a plain push would make it again), is refused.
+    const push = spawnSync('git', [...SAFE_GIT, 'push', '--quiet', `--force-with-lease=refs/heads/${branch}:${from}`, 'origin', `HEAD:refs/heads/${branch}`], { cwd: wt, encoding: 'utf8' })
     if (push.status !== 0) {
       const stderr = String(push.stderr ?? '')
-      return refuse(/rejected|non-fast-forward|fetch first|stale info/i.test(stderr) ? 'the branch moved; the next run tries again' : `push failed: ${stderr.trim().split('\n').slice(-2).join(' | ').slice(0, 200)}`)
+      if (/rejected|non-fast-forward|fetch first|stale info/i.test(stderr)) return refuse('the branch moved; the next run tries again', [], true)
+      return refuse(`push failed: ${stderr.trim().split('\n').slice(-2).join(' | ').slice(0, 200)}`)
     }
   } catch (e) {
     return refuse(String(e.message).slice(0, 300))
@@ -1501,7 +1521,7 @@ function carryAfterMerge(number, from, to, mainSha, files) {
   }
   // The merge is our own activity: a PR that was handled before is not judged again for it alone (a PR never handled keeps waiting for its first look).
   const seen = before.seenUpdatedAt ? readUpdatedAt('pr', number) : undefined
-  updateState((s) => applyLedger(s, name, { ...carryOver(s.items[name] ?? {}, from, to, filesOk), ...(seen ? { seenUpdatedAt: seen } : {}) }))
+  updateState((s) => applyLedger(s, name, { ...carryOver(s.items[name] ?? {}, from, to, filesOk, mainSha), ...(seen ? { seenUpdatedAt: seen } : {}) }))
   return { pr: number, from, to, files, verdict, approval }
 }
 
@@ -1509,8 +1529,16 @@ function carryAfterMerge(number, from, to, mainSha, files) {
 function conflicts(args) {
   const doneAt = isoArg(option(args, '--run') ?? fail('conflicts needs --run <doneAt>'), '--run')
   const rows = JSON.parse(gh(['pr', 'list', '--state', 'open', '--limit', String(SCAN_LIMIT), '--json', CONFLICT_PR_FIELDS]))
+  // Main as it is now says whether a PR the watch merged before is worth another merge; nothing is written before this.
+  let mainSha
+  try {
+    runOrThrow('git', [...SAFE_GIT, 'fetch', '--quiet', 'origin', 'main'])
+    mainSha = runOrThrow('git', ['rev-parse', 'origin/main']).trim()
+  } catch (e) {
+    fail(`could not fetch main: ${String(e.message).slice(0, 200)}`)
+  }
   const trust = new Map()
-  const { candidates, skipped } = conflictCandidates(rows, readState(), (login) => login === BUMP_BOT || trustedAuthor(login, trust))
+  const { candidates, skipped } = conflictCandidates(rows, readState(), (login) => login === BUMP_BOT || trustedAuthor(login, trust), mainSha)
   const merged = []
   const refused = []
   const waiting = []
