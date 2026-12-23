@@ -14,6 +14,8 @@ name: Release
 # (+ .sha256). Nothing waits for them. Re-run alone with gh run rerun <id> --failed.
 # Slice 118a: the unsigned Windows zip is built and added after publish by the windows job on GitHub's hosted Windows
 # runner (decision 2247; no secret). A failed or dropped windows job is re-run alone: gh run rerun <id> --failed.
+# Slice 223 (decision 2611): publish and sign-intel run in the protected environment release, which holds the
+# signing and notary secrets; only the admin role and the Dozer GitHub App may create, move or delete a v* tag (tag ruleset).
 
 on:
   push:
@@ -38,6 +40,7 @@ jobs:
   publish:
     # Builds, signs, notarizes, verifies and publishes the arm64 zip in one job, so the zip never leaves the Mac Mini (decision 1416).
     runs-on: [self-hosted, claunes]
+    environment: release
     timeout-minutes: 75
     permissions:
       contents: write
@@ -188,6 +191,7 @@ jobs:
     # Nothing needs this job: the arm64 release never waits for the Intel zip (decision 1501). Re-run alone: gh run rerun <id> --failed.
     needs: intel
     runs-on: [self-hosted, claunes]
+    environment: release
     timeout-minutes: 60
     permissions:
       contents: write

@@ -197,5 +197,6 @@ approval setting, not the files, protects our machines.
 
 - CI: fake SDK, scratch `DOZER_HOME`, the test copy stops only its own pid (`scripts/smoke.sh`). It never touches a Dozer app running on
   the Mac Mini or its `~/.claude`.
+- Release: the Mac Mini runner reads the signing and notary secrets only through the environment `release` (jobs `publish` and `sign-intel`, slice 223).
 - Release: the Developer ID certificate and notary key are written to `RUNNER_TEMP` and a temporary keychain, which the
   `Clean up keychain` step deletes even when a step fails. The login keychain is only on the search list, never written to.

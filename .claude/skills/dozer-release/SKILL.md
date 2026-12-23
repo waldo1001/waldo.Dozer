@@ -26,9 +26,8 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   Each line it prints is a slice to check. Stop before `bump-version.sh`, name the slices, link the section "Before release: waldo's check" of their specs, and give waldo the
   `scripts/build-app-copy.sh` step. Write `Checked by waldo <YYYY-MM-DD>` in the row only after waldo says in chat that the slice is approved; never on your own judgement.
 - Latest CI on `main` green: `gh run list -R waldo1001/waldo.Dozer -w CI -b main -L 1`.
-- Secrets present: `gh secret list -R waldo1001/waldo.Dozer` shows MACOS_CERT_P12, MACOS_CERT_PASSWORD, NOTARY_KEY_P8,
-  NOTARY_KEY_ID, NOTARY_ISSUER. Missing: stop and tell waldo to run `scripts/setup-release-secrets.sh <issuer-id> <AuthKey_KEYID.p8>`
-  (it reads the login keychain and writes GitHub secrets; never run it yourself from a session).
+- Secrets present: `gh secret list -R waldo1001/waldo.Dozer --env release` shows MACOS_CERT_P12, MACOS_CERT_PASSWORD, NOTARY_KEY_P8,
+  NOTARY_KEY_ID, NOTARY_ISSUER. Missing: stop and tell waldo (see "Tag and environment protection" below; never write a secret yourself from a session).
 
 ## 2. Version
 - Current: `cat VERSION`. Changes since the last tag: `git log --oneline $(git describe --tags --abbrev=0)..HEAD`
@@ -63,10 +62,19 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
 - Use the `dozer-deploy` skill (it runs `scripts/deploy.sh --version X.Y.Z`). Inside a session it stages the release and ends with
   the quit-and-open instruction for waldo; the session resumes in the new copy.
 
+## Tag and environment protection (slice 223)
+- Tag ruleset `v* tags: admin and the Dozer App only (decision 2611)`: only the Repository admin role (waldo) and, later, the Dozer
+  GitHub App can create, move or delete a `v*` tag.
+- Environment `release` (branch `main` and tags `v*`, no reviewers) holds the five secrets `MACOS_CERT_P12`, `MACOS_CERT_PASSWORD`,
+  `NOTARY_KEY_P8`, `NOTARY_KEY_ID`, `NOTARY_ISSUER`. Only the jobs `publish` and `sign-intel` name it.
+- `publish` fails at `Import signing certificate` with `MACOS_CERT_P12 is not set` -> the job did not get the environment or the secret was not moved.
+- waldo sets or rotates these secrets himself, in Settings > Environments > `release`. `scripts/setup-release-secrets.sh` writes
+  repository secrets, not environment secrets. The repository copies are removed after the first release with the environment passed (M3).
+
 ## When a run fails
 - `gh run view <id> -R waldo1001/waldo.Dozer --log-failed | tail -80`, then by step:
   - Check tag matches VERSION: delete the bad tag (`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`), fix, retag.
-  - Import signing certificate: certificate expired or rotated -> waldo reruns `scripts/setup-release-secrets.sh`.
+  - Import signing certificate: certificate expired or rotated -> waldo replaces the secrets of the environment `release` (see "Tag and environment protection").
   - Notarize: `xcrun notarytool log <submission-id>` with the same API key shows Apple's reasons.
   - Only the `windows` job failed or was dropped (the Mac assets are out): re-run it alone, `gh run rerun <id> -R waldo1001/waldo.Dozer --failed`. Its first `run` step (after checkout and setup-node) is `gh --version`: if that fails, `gh` is not installed machine-wide on the PC (M0 of spec 118).
   - Only `intel` or `sign-intel` failed or was dropped (the Mac assets are out): re-run alone, `gh run rerun <id> -R waldo1001/waldo.Dozer --failed`. An `-intel-unsigned` pair still in the release means `sign-intel` did not finish; the release is complete without it.
