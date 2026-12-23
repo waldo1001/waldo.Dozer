@@ -1,0 +1,290 @@
+#!/usr/bin/env node
+// Slice 226 (decisions 2606, 2607, 2625): the deterministic half of the automated re-read of a Claude SDK bump PR. The judgement is the
+// skill .claude/skills/bump-reread. This script never pushes, never merges and reads no secret.
+//
+//   node scripts/bump-reread.mjs prepare <pr>            prints the scratch folder; exit 0, 3 not a Claude bump on a clean head
+//   node scripts/bump-reread.mjs check-push <worktree>   exit 0 the changes may be pushed, 4 refused (one line per file)
+//   node scripts/bump-reread.mjs mark <pr> <sha> --verdict LAND|BLOCK|STOP [--reason <text>]   exit 0, 5 sha is not the head, 3 not a Claude bump
+//   env BUMP_REREAD_GH  the gh binary (tests: a fake; a .mjs file runs through node)
+//   exit 1 anything else that failed, 64 usage
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { PassThrough } from 'node:stream'
+import { EventEmitter } from 'node:events'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import {
+  allowedPush,
+  ARGV_FILE,
+  ARGV_SAMPLES,
+  argvChangeIsCommentOnly,
+  argvKeys,
+  cleanHeadRefusal,
+  isClaudeBump,
+  markArgs,
+  sdkDelivery,
+  tripwireStrings,
+  VERDICTS
+} from './lib/bumpReread.mjs'
+
+const self = fileURLToPath(import.meta.url)
+const repo = resolve(dirname(self), '..')
+const SDK = '@anthropic-ai/claude-agent-sdk'
+const TRIPWIRE_FILE = 'tests/argvSecrets.test.ts'
+const PROBE_CHECK = 'bump-probes'
+const USAGE = 'usage: bump-reread.mjs prepare <pr> | check-push <worktree> | mark <pr> <sha> --verdict LAND|BLOCK|STOP [--reason <text>]'
+
+class Exit extends Error {
+  constructor(code, message) {
+    super(message)
+    this.code = code
+  }
+}
+
+const MAX = 64 * 1024 * 1024
+const run = (bin, args, options = {}) => execFileSync(bin, args, { encoding: 'utf8', maxBuffer: MAX, stdio: ['ignore', 'pipe', 'pipe'], ...options })
+const gh = (args) => {
+  const bin = process.env.BUMP_REREAD_GH || 'gh'
+  return /\.m?js$/.test(bin) ? run(process.execPath, [bin, ...args], { cwd: repo }) : run(bin, args, { cwd: repo })
+}
+const git = (args, cwd = repo) => run('git', args, { cwd })
+
+function pullRequest(number, fields) {
+  if (!/^[1-9]\d*$/.test(number ?? '')) throw new Exit(64, USAGE)
+  const pr = JSON.parse(gh(['pr', 'view', number, '--json', ['author', 'headRefName', 'headRefOid', 'isCrossRepository', ...fields].join(',')]))
+  pr.author = pr.author?.login ?? ''
+  if (!isClaudeBump(pr)) throw new Exit(3, `#${number} is not a Claude bump PR (author ${pr.author}, branch ${pr.headRefName})`)
+  if (!/^[0-9a-f]{40}$/.test(pr.headRefOid)) throw new Exit(1, `#${number}: no head commit`)
+  return pr
+}
+
+// ---------------------------------------------------------------- prepare
+
+/** The exact SDK version of a commit and what to install for it (the SDK and its peers as the lock of that commit has them). */
+function versionsAt(commit) {
+  const show = (file) => JSON.parse(git(['show', `${commit}:${file}`]))
+  const version = show('package.json').dependencies?.[SDK]
+  if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version ?? '')) throw new Exit(1, `${commit}: package.json does not pin ${SDK} to an exact version`)
+  const packages = show('package-lock.json').packages ?? {}
+  const peers = Object.keys(packages[`node_modules/${SDK}`]?.peerDependencies ?? {})
+  return { version, install: [`${SDK}@${version}`, ...peers.flatMap((p) => (packages[`node_modules/${p}`] ? [`${p}@${packages[`node_modules/${p}`].version}`] : []))] }
+}
+
+/** Installs one SDK in `<scratch>/<side>`, running no install script, and returns its folder. */
+function install(scratch, side, packages) {
+  const folder = join(scratch, side)
+  mkdirSync(folder)
+  writeFileSync(join(folder, 'package.json'), '{ "private": true }\n')
+  console.error(`installing ${packages[0]} ...`)
+  run('npm', ['install', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', ...packages], { cwd: folder })
+  return join(folder, 'node_modules', SDK)
+}
+
+/** `git diff --no-index` exits 1 when the files differ. */
+function textDiff(cwd, a, b) {
+  try {
+    return git(['diff', '--no-index', '--no-ext-diff', '--no-color', a, b], cwd)
+  } catch (error) {
+    if (error.status === 1) return error.stdout
+    throw error
+  }
+}
+
+/** What each sample of each key puts on the command line with one SDK; a child of its own with a scratch HOME, so no real config is read. */
+function capture(scratch, side, sdkDir, keys) {
+  const home = join(scratch, `capture-${side}`)
+  mkdirSync(join(home, 'config'), { recursive: true })
+  const out = join(home, 'args.json')
+  const env = { HOME: home, CLAUDE_CONFIG_DIR: join(home, 'config'), TMPDIR: home, PATH: '/usr/bin:/bin' }
+  run(process.execPath, [self, '__capture', sdkDir, out, JSON.stringify(keys)], { cwd: home, env, timeout: 300_000 })
+  return JSON.parse(readFileSync(out, 'utf8'))
+}
+
+/**
+ * The child of `capture`: `spawnClaudeCodeProcess` records the arguments and starts nothing, the prompt never yields, so no `claude`
+ * runs, no model is called and no login is needed.
+ */
+async function captureArgs(sdkDir, out, keys) {
+  const { query } = await import(pathToFileURL(join(sdkDir, 'sdk.mjs')).href)
+  const argsOf = async (options) => {
+    let seen
+    const spawnClaudeCodeProcess = ({ args }) => {
+      seen = args
+      const child = new EventEmitter()
+      Object.assign(child, { stdin: new PassThrough(), stdout: new PassThrough(), killed: false, exitCode: null, kill: () => true })
+      return child
+    }
+    const prompt = { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) }
+    const canUseTool = options.canUseTool ? { canUseTool: async () => ({ behavior: 'deny', message: '' }) } : {}
+    const session = query({ prompt, options: { settingsDelivery: 'argv', ...options, ...canUseTool, env: { ...process.env }, spawnClaudeCodeProcess } })
+    for (let i = 0; i < 500 && !seen; i++) await new Promise((done) => setTimeout(done, 10))
+    session.close?.()
+    return seen ?? null
+  }
+  const result = { '': [await argsOf({})] }
+  for (const key of keys) {
+    if (!ARGV_SAMPLES[key]) continue
+    result[key] = []
+    for (const sample of ARGV_SAMPLES[key]) {
+      try {
+        result[key].push(await argsOf(sample))
+      } catch (error) {
+        result[key].push(`threw: ${String(error.message).replaceAll(sdkDir, '<sdk>')}`)
+      }
+    }
+  }
+  writeFileSync(out, JSON.stringify(result))
+  process.exit(0) // the sessions above never end by themselves
+}
+
+/** The answer of the CI check `bump-probes` (slice 224) on that head: its conclusion and its table. Read-only calls. */
+function probeCheck(head) {
+  try {
+    const runs = JSON.parse(gh(['api', `repos/{owner}/{repo}/commits/${head}/check-runs?check_name=${PROBE_CHECK}`])).check_runs ?? []
+    const newest = [...runs].sort((a, b) => b.id - a.id)[0]
+    if (!newest) return { check: 'missing', lines: [] }
+    const check = newest.status === 'completed' ? newest.conclusion : 'pending'
+    let lines = []
+    if (newest.status === 'completed') {
+      try {
+        lines = gh(['run', 'view', '--job', String(newest.id), '--log']).split('\n').filter((l) => /\| probe|bump-probes: /.test(l)).map((l) => l.split('\t').at(-1))
+      } catch {
+        console.error('the log of the check could not be read')
+      }
+    }
+    return { check, lines }
+  } catch (error) {
+    console.error(`the check ${PROBE_CHECK} could not be read: ${error.stderr || error.message}`)
+    return { check: 'unknown', lines: [] }
+  }
+}
+
+function prepare(number) {
+  const pr = pullRequest(number, ['files', 'state', 'baseRefName'])
+  const dirty = cleanHeadRefusal((pr.files ?? []).map((f) => f.path))
+  if (dirty) throw new Exit(3, `#${number}: ${dirty}`)
+  const head = pr.headRefOid
+  git(['fetch', '--quiet', 'origin', 'main', `pull/${number}/head`])
+  const base = git(['merge-base', 'origin/main', head]).trim()
+  const from = versionsAt(base)
+  const to = versionsAt(head)
+  if (from.version === to.version) throw new Exit(3, `#${number} does not change ${SDK}`)
+
+  const scratch = mkdtempSync(join(tmpdir(), 'bump-reread-'))
+  const sdk = { old: install(scratch, 'old', from.install), new: install(scratch, 'new', to.install) }
+  const cli = (side) => JSON.parse(readFileSync(join(sdk[side], 'package.json'), 'utf8')).claudeCodeVersion ?? null
+  writeFileSync(
+    join(scratch, 'versions.json'),
+    `${JSON.stringify({ pr: Number(number), state: pr.state, branch: pr.headRefName, head, base, from: from.version, to: to.version, cliFrom: cli('old'), cliTo: cli('new') }, null, 2)}\n`
+  )
+
+  const relative = (side) => join(side, 'node_modules', SDK, 'sdk.d.ts')
+  writeFileSync(join(scratch, 'sdk.d.ts.diff'), textDiff(scratch, relative('old'), relative('new')))
+
+  const code = Object.fromEntries(Object.entries(sdk).map(([side, dir]) => [side, readFileSync(join(dir, 'sdk.mjs'), 'utf8')]))
+  const strings = tripwireStrings(git(['show', `${head}:${TRIPWIRE_FILE}`]))
+  if (strings.length === 0) throw new Exit(1, `no pinned string found in ${TRIPWIRE_FILE}`)
+  writeFileSync(
+    join(scratch, 'sdk.mjs.strings.json'),
+    `${JSON.stringify(strings.map((string) => ({ string, old: code.old.includes(string), new: code.new.includes(string) })), null, 2)}\n`
+  )
+
+  const source = git(['show', `${head}:${ARGV_FILE}`])
+  const keys = argvKeys(source)
+  if (keys.length === 0) throw new Exit(1, `no ARGV_KEYS found in ${ARGV_FILE}`)
+  console.error('capturing the command line of each option on both SDKs ...')
+  const args = { old: capture(scratch, 'old', sdk.old, keys), new: capture(scratch, 'new', sdk.new, keys) }
+  const plain = (side, key) => JSON.stringify(args[side][key] ?? null)
+  const captured = (side, key) => Array.isArray(args[side][key]) && args[side][key].every(Array.isArray)
+  const report = Object.fromEntries(
+    keys.map((key) => {
+      const ok = captured('old', key) && captured('new', key)
+      return [
+        key,
+        {
+          changed: !ok ? 'unknown' : plain('old', key) === plain('new', key) ? 'no' : 'yes',
+          // false: the sample added nothing to the arguments, so "no" says nothing about this key.
+          exercised: ok && args.old[key].some((a) => JSON.stringify(a) !== JSON.stringify(args.old[''][0])),
+          old: args.old[key] ?? null,
+          new: args.new[key] ?? null
+        }
+      ]
+    })
+  )
+  const argv = {
+    baseline: { changed: plain('old', '') === plain('new', '') ? 'no' : 'yes', old: args.old[''][0], new: args.new[''][0] },
+    keys: report,
+    delivery: sdkDelivery(source),
+    probes: probeCheck(head)
+  }
+  writeFileSync(join(scratch, 'argv.json'), `${JSON.stringify(argv, null, 2)}\n`)
+  console.log(scratch)
+}
+
+// ---------------------------------------------------------------- check-push
+
+/** `git diff --raw -z --no-renames`: the path and the new mode of every changed file. */
+function changes(worktree, range) {
+  const parts = git(['diff', '--raw', '-z', '--no-renames', '--no-ext-diff', ...range], worktree).split('\0')
+  const out = []
+  for (let i = 0; i + 1 < parts.length; i += 2) out.push({ path: parts[i + 1], mode: parts[i].split(' ')[1] })
+  return out
+}
+
+function checkPush(worktree) {
+  if (!worktree) throw new Exit(64, USAGE)
+  let base
+  try {
+    base = git(['merge-base', 'HEAD', '@{upstream}'], worktree).trim()
+  } catch {
+    throw new Exit(4, `${worktree}: the branch tracks no remote branch, so what it started on is unknown`)
+  }
+  // What HEAD would push, and what the folder holds besides: one can hide the other.
+  const changed = [...changes(worktree, [base, 'HEAD']), ...changes(worktree, ['HEAD'])]
+  const untracked = git(['ls-files', '--others', '--exclude-standard', '-z'], worktree).split('\0').filter(Boolean)
+  const lines = new Map()
+  for (const file of allowedPush([...changed.map((c) => c.path), ...untracked]).refused) lines.set(file, 'the re-read may not change this file')
+  for (const { path, mode } of changed) if (!lines.has(path) && mode !== '100644') lines.set(path, 'removed or no longer a plain file')
+  const full = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--text', '-U1000000']
+  const commentOnly = [[base, 'HEAD'], [base]].every((range) => argvChangeIsCommentOnly(git([...full, ...range, '--', ARGV_FILE], worktree)))
+  if (!lines.has(ARGV_FILE) && !commentOnly) lines.set(ARGV_FILE, 'a line that is not a comment changed')
+  if (lines.size === 0) return console.log('check-push: allowed')
+  for (const [file, why] of lines) console.log(`${file}: ${why}`)
+  throw new Exit(4, '')
+}
+
+// ---------------------------------------------------------------- mark
+
+function mark(args) {
+  const [number, sha, ...rest] = args
+  const flags = {}
+  for (let i = 0; i < rest.length; i += 2) {
+    if (!['--verdict', '--reason'].includes(rest[i]) || rest[i + 1] === undefined) throw new Exit(64, USAGE)
+    flags[rest[i]] = rest[i + 1]
+  }
+  if (!sha || !VERDICTS.includes(flags['--verdict'])) throw new Exit(64, USAGE)
+  const pr = pullRequest(number, [])
+  let call
+  try {
+    call = markArgs({ sha, head: pr.headRefOid, verdict: flags['--verdict'], reason: flags['--reason'] })
+  } catch (error) {
+    throw new Exit(5, error.message)
+  }
+  gh(call)
+  console.log(`marked ${sha}: ${flags['--verdict']}`)
+}
+
+// ----------------------------------------------------------------
+
+const [command, ...rest] = process.argv.slice(2)
+try {
+  if (command === 'prepare' && rest.length === 1) prepare(rest[0])
+  else if (command === 'check-push' && rest.length === 1) checkPush(resolve(rest[0]))
+  else if (command === 'mark') mark(rest)
+  else if (command === '__capture' && rest.length === 3) await captureArgs(rest[0], rest[1], JSON.parse(rest[2]))
+  else throw new Exit(64, USAGE)
+} catch (error) {
+  if (error.message) console.error(`bump-reread: ${error instanceof Exit ? error.message : error.stderr || error.message}`)
+  process.exitCode = error instanceof Exit ? error.code : 1
+}
