@@ -15,7 +15,7 @@ import { CHAT_TOOLS } from '../src/main/sessions/chat'
 import type { SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants, type LinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
-import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS, linkHandlersOf } from '../src/main/sessionLinks/server'
+import { DONE_TOOL, LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS, linkHandlersOf } from '../src/main/sessionLinks/server'
 import { ASSISTANT_SERVER } from '../src/shared/assistant'
 import type { Account, PermissionRequest, SessionSummary, Space } from '../src/shared/contracts'
 import { assistantText, resultSuccess } from './fakes/fakeSdk'
@@ -109,12 +109,12 @@ describe('the launch (B1)', () => {
   it('a folder session, a nested child and a run have start_session and the space tools; a chat and the Assistant have none', async () => {
     const h = setup()
     const parent = await starter(h)
-    expect(runOf(h, parent.id).options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL])
+    expect(runOf(h, parent.id).options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL, ...MESSAGE_TOOLS, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL])
     const out = await h.manager.startNested(parent.id, { title: 'Nested one', prompt: 'p' })
     expect(out.isError).toBe(false)
     await settle()
     const child = childrenOf(h, parent.id)[0]!
-    expect(runOf(h, child.id).options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL])
+    expect(runOf(h, child.id).options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL, ...MESSAGE_TOOLS, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL])
     expect(linkHandlersOf(runOf(h, child.id).options.mcpServers?.[LINK_SERVER])?.listSpaces).toBeTypeOf('function')
 
     await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' })

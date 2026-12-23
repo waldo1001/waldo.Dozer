@@ -8,7 +8,7 @@ import { CHAT_TOOLS } from '../src/main/sessions/chat'
 import type { HandoverDeps, SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants, type LinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
-import { LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS } from '../src/main/sessionLinks/server'
+import { DONE_TOOL, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS } from '../src/main/sessionLinks/server'
 import type { Account, ChatEvent, PermissionRequest, SessionSummary } from '../src/shared/contracts'
 import { nestedHeader } from '../src/shared/nestedSessions'
 import { sessionLinkOf } from '../src/shared/sessionLinks'
@@ -110,9 +110,9 @@ describe('who gets the tools (B2)', () => {
   it('T8: a folder session, a nested child and a scheduled run have MESSAGE_TOOLS; a chat has none', async () => {
     const h = setup()
     const parent = await startSession(h, 'Main task')
-    expect(runOf(h, parent.id).options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS])
+    expect(runOf(h, parent.id).options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL, ...MESSAGE_TOOLS])
     const child = await startChild(h, parent.id)
-    expect(runOf(h, child.id).options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS])
+    expect(runOf(h, child.id).options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL, ...MESSAGE_TOOLS])
     // canUseTool lets the tools through without a card
     const cards = h.requests(parent.id).length
     const decision = await runOf(h, parent.id).requestPermission(SEND, { link: 'x', message: 'y' })
