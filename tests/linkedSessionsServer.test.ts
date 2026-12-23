@@ -64,7 +64,7 @@ describe('the tools (B2.1, B5.2 to B5.5, T10, T11)', () => {
 
   it('list_spaces and list_profiles exist only with nest, and so does the handler', () => {
     const { service } = fakeService()
-    expect(Object.keys(registered(service, { nest: true })).sort()).toEqual(['list_profiles', 'list_spaces', 'read_session', 'start_session', 'wait_for_session'])
+    expect(Object.keys(registered(service, { nest: true })).sort()).toEqual(['list_profiles', 'list_spaces', 'mark_session_done', 'read_session', 'start_session', 'wait_for_session'])
     expect(Object.keys(registered(service, { nest: false, message: true })).sort()).toEqual(['list_sessions', 'read_session', 'send_to_session', 'wait_for_session'])
     const off = linkHandlersOf(linkServer(service, 'r', { nest: false }))!
     expect(off.listSpaces).toBeUndefined()
