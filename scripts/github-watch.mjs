@@ -20,7 +20,8 @@
 //   node scripts/github-watch.mjs ci release pr-<n>   the bump bot's PR (agents/*, only the four pin files): approve its CI runs that wait (`action_required`), as JSON
 //   node scripts/github-watch.mjs ci rerun pr-<n> --workflow <ci.yml|ci-x64.yml>   rerun the failed jobs of a failed run once per workflow and head, when no failing test file is in the diff
 //   node scripts/github-watch.mjs merge auto   turn on auto-merge (rebase, bound to the head) of every open PR of a trusted author that waldo approved on its head
-//   node scripts/github-watch.mjs merge check pr-<n>   prints the head when the PR was judged LAND or READY on it and ci-mac succeeded; else exit 13
+//   node scripts/github-watch.mjs merge check pr-<n>   prints the head and the merge method (rebase, or squash for a PR GitHub cannot rebase) when the PR was judged LAND or READY on it and ci-mac succeeded; else exit 13
+//   node scripts/github-watch.mjs conflicts --run <doneAt>   merges main into every open conflicting PR of a trusted author, only in DECISIONS.md, the two slice tables and package-lock.json, never with force; carries a verdict and waldo's approval over the merge when the PR's files stay its own (slice 208b); prints {"merged","refused","waiting","skipped","cleared"}
 //   node scripts/github-watch.mjs approve check pr-<n>   prints the head when the PR was judged LAND on it (the commit an approval card is bound to); else exit 13 (slice 202b)
 //   node scripts/github-watch.mjs item archive-verdict <name> --run <doneAt>   renames an old items/<name>/verdict.md to verdict-<doneAt>.md (never overwrites, deletes nothing); prints the new name or none
 //   node scripts/github-watch.mjs fix start <pr-<n>|issue-<n>> --run <doneAt>   counts an attempt (at most 3 per item, 2 starts per run), makes the checkout, prints {"attempt","of","dir"}
@@ -47,6 +48,8 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { comparePartIds, effectiveRow, globsOverlap, loadRepo } from './lib/sliceQueue.mjs'
 import {
+  BRANCH_RE,
+  CONFLICT_RULE_FILES,
   FOLLOW_UP_END,
   HELPER_PATH,
   HELPER_STUB,
@@ -60,9 +63,12 @@ import {
   approveRefusal,
   approvedOnHead,
   autoMergeReady,
+  carryOver,
   ciMacSucceeded,
+  conflictCandidates,
   containedEnv,
   countFixRun,
+  countMergeRun,
   countStub,
   doneAtAllowed,
   emptyState,
@@ -78,6 +84,7 @@ import {
   isWorktreeCopy,
   markStuck,
   mergeMethod,
+  mergeRunsLeft,
   needsList,
   nextAttempt,
   orderItems,
@@ -92,6 +99,7 @@ import {
   recheckNames,
   releaseRefusal,
   rerunRefusal,
+  resolveTableConflict,
   sandboxProfile,
   scanDoneAt,
   scanSince,
@@ -413,7 +421,7 @@ function contained(co, name, cmd, args, { network = false, gitWrite = false, cwd
   const scratch = ownDir(scratchBase(), name, 0o700)
   for (const d of ['home', 't', 'dozer', 'gh', 'npm-logs']) ownDir(scratch, d, 0o700)
   // A PR's install gets a cache of its own: its code could plant something there that main's checkout would then use (slice 202b).
-  const cache = watchDir(name.startsWith('pr-') ? 'cache-pr' : 'cache')
+  const cache = watchDir(name.startsWith('pr-') || name.startsWith('conflict-pr-') ? 'cache-pr' : 'cache')
   for (const d of ['npm', 'gyp', 'electron']) ownDir(cache, d)
   const gitconfig = join(scratch, 'home', '.gitconfig')
   const gst = lstatOrNull(gitconfig)
@@ -981,8 +989,6 @@ function needsYou(args) {
 // --- Slice 202b: fixing by itself (decisions 2248-2271) ---
 
 const PR_FIELDS = 'state,author,isCrossRepository,headRefName,baseRefName,headRefOid,url,updatedAt'
-// A branch name goes into a refspec: plain characters only, no leading dash or dot.
-const BRANCH_RE = /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$/
 
 /** Refusal that an `updateState` change throws: the lock is released, then the command exits with its code. */
 class Refusal extends Error {
@@ -1327,6 +1333,209 @@ function archiveVerdict(args) {
   process.stdout.write(`${target}\n`)
 }
 
+// --- Slice 208b: main into a conflicting PR, carried verdicts and approvals (decisions 2320-2330) ---
+
+const CONFLICT_PR_FIELDS = 'number,author,baseRefName,isDraft,isCrossRepository,headRefName,headRefOid,mergeStateStatus'
+// The texts of the question needs the run sets for a PR it could not merge (SKILL.md); `conflicts` clears them when the PR is no longer DIRTY.
+const CONFLICT_NEED_PREFIXES = ['Conflicts with main in ', 'Still conflicting with main']
+
+/** The commit identity of the repo itself, as the environment of a commit made with no other configuration (OWN_CONFIG_ONLY); an identity already in the environment wins. */
+function identityEnv() {
+  const env = {}
+  for (const [suffix, key] of [['NAME', 'user.name'], ['EMAIL', 'user.email']]) {
+    const value = String(spawnSync('git', ['config', '--get', key], { cwd: ROOT, encoding: 'utf8' }).stdout ?? '').trim()
+    if (value) {
+      env[`GIT_AUTHOR_${suffix}`] = value
+      env[`GIT_COMMITTER_${suffix}`] = value
+    }
+  }
+  return env
+}
+
+const nameLines = (text) => String(text).split('\0').filter(Boolean)
+
+/** True when the file is a plain file (no link): a table file or the lock of a PR is written only then. */
+function isPlainFile(path) {
+  const st = lstatOrNull(path)
+  return !!st && st.isFile() && !st.isSymbolicLink()
+}
+
+/**
+ * Rule 6: merges main into the branch of one conflicting PR and pushes it (never with force); returns `{ merged }` or `{ refused }`. Only git runs (SAFE_GIT, no hook), and, for a conflict in
+ * package-lock.json, `npm install --package-lock-only --ignore-scripts` inside the sandbox. The worktree, its scratch and the fetched ref go afterwards in every case.
+ */
+function conflictMerge(pr, doneAt) {
+  const number = pr.number
+  const name = `conflict-pr-${number}`
+  const branch = pr.headRefName
+  const from = checkedHead(pr.headRefOid)
+  const refuse = (why, files = []) => ({ refused: { pr: number, files, why } })
+  const ref = `refs/dozer-watch/${name}`
+  const dropRef = () => spawnSync('git', ['update-ref', '-d', ref], { cwd: ROOT })
+  let fetched
+  let mainSha
+  try {
+    runOrThrow('git', [...SAFE_GIT, 'fetch', '--quiet', 'origin', 'main', `+refs/pull/${number}/head:${ref}`])
+    fetched = runOrThrow('git', ['rev-parse', ref]).trim()
+    mainSha = runOrThrow('git', ['rev-parse', 'origin/main']).trim()
+  } catch (e) {
+    dropRef()
+    return refuse(`could not fetch the PR and main: ${String(e.message).slice(0, 200)}`)
+  }
+  dropRef()
+  if (fetched !== from) return refuse('the head moved while the watch read it')
+
+  const wtRoot = watchDir('wt')
+  const dir = join(wtRoot, name)
+  const scratch = mkdtempSync(join(tmpdir(), 'dozer-conflict-'))
+  const env = { ...identityEnv(), ...process.env, ...OWN_CONFIG_ONLY }
+  const gitM = (wt, args, opts = {}) => runOrThrow('git', [...SAFE_GIT, ...args], { cwd: wt, env, ...opts })
+  const cleanup = () => {
+    try {
+      if (lstatOrNull(dir)) runOrThrow('git', [...SAFE_GIT, 'worktree', 'remove', '--force', dir])
+      runOrThrow('git', [...SAFE_GIT, 'worktree', 'prune'])
+    } catch {
+      // best effort: the next run prunes and removes it again
+    }
+    rmSync(scratch, { recursive: true, force: true })
+    const npmScratch = join(SCRATCH_BASE, name)
+    if (lstatOrNull(npmScratch)) rmTree(npmScratch)
+  }
+  let to
+  let files
+  try {
+    runOrThrow('git', [...SAFE_GIT, 'worktree', 'prune'])
+    if (lstatOrNull(dir)) runOrThrow('git', [...SAFE_GIT, 'worktree', 'remove', '--force', dir])
+    runOrThrow('git', [...SAFE_GIT, 'worktree', 'add', '--detach', '--quiet', dir, from])
+    const wt = checkedDir(wtRoot, name)
+    const merge = spawnSync('git', [...SAFE_GIT, 'merge', '--no-ff', '--no-commit', '--no-edit', mainSha], { cwd: wt, encoding: 'utf8', env })
+    if (merge.status !== 0 && merge.status !== 1) return refuse(`git merge failed: ${String(merge.stderr || merge.stdout).trim().split('\n').slice(-2).join(' | ').slice(0, 200)}`)
+    const unmerged = nameLines(gitM(wt, ['diff', '--name-only', '--diff-filter=U', '-z']))
+    const others = unmerged.filter((f) => !CONFLICT_RULE_FILES.includes(f))
+    if (others.length > 0) return refuse('conflicts in a file the watch does not resolve', others)
+    const hasMergeHead = spawnSync('git', [...SAFE_GIT, 'rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd: wt, env }).status === 0
+    if (!hasMergeHead) return refuse('main is already in the branch')
+    // Rule 6.4: the table files, resolved by their rule; rule 6.5: the lock is main's, regenerated.
+    for (const f of unmerged.filter((x) => x !== 'package-lock.json')) {
+      const path = join(wt, f)
+      if (!isPlainFile(path)) return refuse(`${f}: a conflict the rule does not resolve`, [f])
+      const text = readFileSync(path, 'utf8')
+      let resolved
+      try {
+        if (!/^<{7}/m.test(text)) throw new Error(`${f}: a conflict the rule does not resolve`)
+        resolved = resolveTableConflict(f, text)
+      } catch (e) {
+        return refuse(e.message, [f])
+      }
+      writeFileSync(path, resolved)
+      gitM(wt, ['add', '--', f])
+    }
+    if (unmerged.includes('package-lock.json')) {
+      const lock = join(wt, 'package-lock.json')
+      const failed = () => refuse('npm could not regenerate package-lock.json', ['package-lock.json'])
+      if (process.platform !== 'darwin') return failed()
+      gitM(wt, ['checkout', '--theirs', '--', 'package-lock.json'])
+      if (!isPlainFile(lock)) return failed()
+      const status = contained({ dir: wt, gitDir: gitM(wt, ['rev-parse', '--absolute-git-dir']).trim() }, name, 'npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { network: true, toStderr: true })
+      if (status !== 0 || !isPlainFile(lock)) return failed()
+      gitM(wt, ['add', '--', 'package-lock.json'])
+    }
+    if (nameLines(gitM(wt, ['diff', '--name-only', '--diff-filter=U', '-z'])).length > 0) return refuse('a conflict is left after the rules', unmerged)
+    files = unmerged
+    writeFileSync(join(scratch, 'message.txt'), `Merge main into ${branch} (GitHub watch)\n\nResolved: ${files.join(', ') || 'none'}.\n`)
+    gitM(wt, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '--no-verify', '-F', join(scratch, 'message.txt')])
+    to = gitM(wt, ['rev-parse', 'HEAD']).trim()
+    // A plain push: a branch that moved since the fetch makes it a non-fast-forward, which git refuses.
+    const push = spawnSync('git', [...SAFE_GIT, 'push', '--quiet', 'origin', `HEAD:refs/heads/${branch}`], { cwd: wt, encoding: 'utf8' })
+    if (push.status !== 0) {
+      const stderr = String(push.stderr ?? '')
+      return refuse(/rejected|non-fast-forward|fetch first|stale info/i.test(stderr) ? 'the branch moved; the next run tries again' : `push failed: ${stderr.trim().split('\n').slice(-2).join(' | ').slice(0, 200)}`)
+    }
+  } catch (e) {
+    return refuse(String(e.message).slice(0, 300))
+  } finally {
+    cleanup()
+  }
+  updateState((s) => countMergeRun(s, doneAt))
+  return { merged: carryAfterMerge(number, from, to, mainSha, files) }
+}
+
+/** Rule 7: after a pushed merge, whether the PR's diff against main still touches only its own files; the verdict and waldo's approval then carry to the new head. */
+function carryAfterMerge(number, from, to, mainSha, files) {
+  const name = `pr-${number}`
+  const names = (...range) => nameLines(runOrThrow('git', [...SAFE_GIT, 'diff', '--name-only', '-z', ...range], { env: { ...process.env, ...OWN_CONFIG_ONLY } }))
+  let filesOk = false
+  try {
+    const own = names(runOrThrow('git', [...SAFE_GIT, 'merge-base', from, mainSha], { env: { ...process.env, ...OWN_CONFIG_ONLY } }).trim(), from)
+    filesOk = names(mainSha, to).every((f) => own.includes(f))
+  } catch {
+    filesOk = false
+  }
+  const before = readState().items[name] ?? {}
+  const verdict = filesOk && before.judgedHead === from ? 'carried' : 'none'
+  let approval = 'none'
+  if (filesOk) {
+    try {
+      const reviews = parseJsonArrays(ghOrThrow(['api', `repos/{owner}/{repo}/pulls/${number}/reviews`, '--paginate'], { maxBuffer: 64 * 1024 * 1024 })).map((r) => ({
+        login: r.user?.login ?? '',
+        state: r.state,
+        commit_id: r.commit_id,
+        submitted_at: r.submitted_at
+      }))
+      if (approvedOnHead(reviews, waldoLogin(), from)) {
+        const bodyDir = mkdtempSync(join(tmpdir(), 'dozer-carry-'))
+        try {
+          writeFileSync(
+            join(bodyDir, 'body.md'),
+            `**Dozer triage** (automatic, by the GitHub watch)\n\nApproved again on ${to.slice(0, 7)}: the approved ${from.slice(0, 7)} plus a merge of main (${files.join(', ') || 'no conflicting file'}). The diff against main still touches only this PR's files.\n\n${MARKER}\n`
+          )
+          ghOrThrow(['api', `repos/{owner}/{repo}/pulls/${number}/reviews`, '-X', 'POST', '-f', 'event=APPROVE', '-f', `commit_id=${to}`, '-F', `body=@${join(bodyDir, 'body.md')}`])
+          approval = 'carried'
+        } finally {
+          rmSync(bodyDir, { recursive: true, force: true })
+        }
+      }
+    } catch {
+      approval = 'none'
+    }
+  }
+  // The merge is our own activity: a PR that was handled before is not judged again for it alone (a PR never handled keeps waiting for its first look).
+  const seen = before.seenUpdatedAt ? readUpdatedAt('pr', number) : undefined
+  updateState((s) => applyLedger(s, name, { ...carryOver(s.items[name] ?? {}, from, to, filesOk), ...(seen ? { seenUpdatedAt: seen } : {}) }))
+  return { pr: number, from, to, files, verdict, approval }
+}
+
+/** Rules 4 to 8: merges main into every open conflicting PR of a trusted author, 5 per run at most, and prints what it did. */
+function conflicts(args) {
+  const doneAt = isoArg(option(args, '--run') ?? fail('conflicts needs --run <doneAt>'), '--run')
+  const rows = JSON.parse(gh(['pr', 'list', '--state', 'open', '--limit', String(SCAN_LIMIT), '--json', CONFLICT_PR_FIELDS]))
+  const trust = new Map()
+  const { candidates, skipped } = conflictCandidates(rows, readState(), (login) => login === BUMP_BOT || trustedAuthor(login, trust))
+  const merged = []
+  const refused = []
+  const waiting = []
+  for (const number of candidates) {
+    if (mergeRunsLeft(readState(), doneAt) === 0) {
+      waiting.push(number)
+      continue
+    }
+    const result = conflictMerge(rows.find((r) => r.number === number), doneAt)
+    if (result.merged) merged.push(result.merged)
+    else refused.push(result.refused)
+  }
+  // A question need the run set for a PR that conflicts no longer (resolved by its author, or merged just now) goes.
+  const dirty = new Set(rows.filter((r) => r.mergeStateStatus === 'DIRTY').map((r) => r.number))
+  for (const m of merged) dirty.delete(m.pr)
+  const cleared = Object.entries(readState().items)
+    .filter(([name, e]) => /^pr-[1-9][0-9]{0,6}$/.test(name) && e.needs?.kind === 'question' && CONFLICT_NEED_PREFIXES.some((p) => e.needs.text.startsWith(p)) && !dirty.has(Number(name.slice(3))))
+    .map(([name]) => name)
+  if (cleared.length > 0) {
+    const now = new Date().toISOString()
+    updateState((s) => cleared.reduce((acc, name) => setNeed(acc, name, null, now), s))
+  }
+  process.stdout.write(JSON.stringify({ merged, refused, waiting, skipped, cleared: cleared.map((n) => Number(n.slice(3))) }) + '\n')
+}
+
 const [command, sub, ...rest] = process.argv.slice(2)
 const all = process.argv.slice(3)
 
@@ -1349,6 +1558,9 @@ switch (command) {
     if (sub === 'auto') mergeAuto()
     else if (sub === 'check') mergeCheck(rest)
     else fail('merge auto | merge check pr-<n>')
+    break
+  case 'conflicts':
+    conflicts(process.argv.slice(3))
     break
   case 'needs-you':
     needsYou(process.argv.slice(3))
@@ -1454,6 +1666,6 @@ switch (command) {
   }
   default:
     fail(
-      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen|stuck|needs <name> | needs-you [--item <k>] | ci release|rerun pr-<n> | merge auto|check | approve check pr-<n> | item archive-verdict <name> --run <doneAt> | fix start|diff|push|reset|block <item> | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
+      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen|stuck|needs <name> | needs-you [--item <k>] | ci release|rerun pr-<n> | merge auto|check | conflicts --run <doneAt> | approve check pr-<n> | item archive-verdict <name> --run <doneAt> | fix start|diff|push|reset|block <item> | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
     )
 }

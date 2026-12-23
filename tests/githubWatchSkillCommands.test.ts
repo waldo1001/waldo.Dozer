@@ -563,4 +563,34 @@ describe('the GitHub watch skill commands', () => {
     expect(turn1).toContain('Exit 14')
     expect(turn1).toContain('covered by slice <id> (<state>), no stub')
   })
+
+  // Slice 208b (decisions 2320-2330): the run merges main into a conflicting trusted PR, then turns auto-merge on.
+  it('SKILL.md: Turn 1 step 1 runs conflicts --run <doneAt> before merge auto, names its three outputs and the question text of decision 2330', () => {
+    const text = skill('SKILL.md')
+    const turn1 = text.slice(text.indexOf('## Turn 1: the run'), text.indexOf('## Turn 2 and later'))
+    const step1 = turn1.slice(turn1.indexOf('1. **Scan.**'), turn1.indexOf('2. **Per item'))
+    expect(step1.indexOf('node scripts/github-watch.mjs scan')).toBeLessThan(step1.indexOf('node scripts/github-watch.mjs conflicts --run <doneAt>'))
+    expect(step1.indexOf('node scripts/github-watch.mjs conflicts --run <doneAt>')).toBeLessThan(step1.indexOf('node scripts/github-watch.mjs merge auto'))
+    const flatStep = flat(step1)
+    expect(flatStep).toContain('Conflicts with main in <files>: not a file the watch resolves. Resolve it, or ask <author>.')
+    expect(flatStep).toContain('+<k> more')
+    expect(flatStep).toContain('- main merged into pr-<n> (<files>): <pr url>; verdict <carried|none>, approval <carried|none>')
+    expect(flatStep).toContain('a run whose only news is a conflict merge is news')
+    expect(flat(text)).toContain('`node scripts/github-watch.mjs conflicts --run <doneAt>`')
+  })
+
+  it('the helper header names conflicts, SKILL.md lists it among the writes without a card, and never force-pushes', () => {
+    const header = readFileSync(resolve(ROOT, 'scripts/github-watch.mjs'), 'utf8').split('\n').filter((l) => l.startsWith('//')).join('\n')
+    expect(header).toContain('node scripts/github-watch.mjs conflicts --run <doneAt>')
+    const hard = flat(skill('SKILL.md').slice(skill('SKILL.md').indexOf('## Hard rules'), skill('SKILL.md').indexOf('## Turn 1: the run')))
+    expect(hard).toContain('`node scripts/github-watch.mjs conflicts --run <doneAt>`')
+    expect(hard).toContain('never with force')
+  })
+
+  it('posting.md: a carried approval needs no card; CLAUDE.md has the one line of decision 2322', () => {
+    expect(flat(skill('posting.md'))).toContain('carried by `conflicts`')
+    expect(readFileSync(resolve(ROOT, 'CLAUDE.md'), 'utf8')).toContain(
+      'It merges main into a conflicting trusted PR by itself, only in DECISIONS.md, the two slice tables and package-lock.json (slice 208), never with force.'
+    )
+  })
 })

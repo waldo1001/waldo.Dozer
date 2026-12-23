@@ -1,6 +1,7 @@
-// GitHub watch helpers (tools/github-watch). Pure functions: no process, no network, no file system (the one import is node:crypto's hash).
+// GitHub watch helpers (tools/github-watch). Pure functions: no process, no network, no file system (the imports are node:crypto's hash and comparePartIds of the slice queue).
 // The CLI in scripts/github-watch.mjs wires them to git, gh, sandbox-exec and the state file.
 import { createHash } from 'node:crypto'
+import { comparePartIds } from './sliceQueue.mjs'
 
 /** Marker at the end of every comment or review the watch posts, so a reader (and a later run) can tell them apart. */
 export const MARKER = '<!-- dozer-watch -->'
@@ -78,7 +79,7 @@ export function isWorktreeCopy(root) {
 }
 
 export function emptyState() {
-  return { version: 1, watermark: null, items: {}, stubRuns: {}, fixRuns: {}, list: [] }
+  return { version: 1, watermark: null, items: {}, stubRuns: {}, fixRuns: {}, mergeRuns: {}, list: [] }
 }
 
 /** `stubRuns` is an object of run time (the scan's doneAt) to a count; anything else, and any entry that is not a count, is dropped. */
@@ -108,7 +109,7 @@ function parseFix(v) {
 /** The keys of a ledger entry that came with slices 202a and 202b; a malformed value is dropped, the other keys stay as they are. */
 function parseEntry(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry
-  const { needs, reruns, judgedHead, fix, fixFor, ...rest } = entry
+  const { needs, reruns, judgedHead, fix, fixFor, mainMerge, ...rest } = entry
   const out = { ...rest }
   const keptFix = parseFix(fix)
   if (keptFix) out.fix = keptFix
@@ -117,6 +118,10 @@ function parseEntry(entry) {
   const keptReruns = Array.isArray(reruns) ? reruns.filter((r) => typeof r === 'string') : []
   if (keptReruns.length > 0) out.reruns = keptReruns
   if (typeof judgedHead === 'string' && SHA_RE.test(judgedHead)) out.judgedHead = judgedHead
+  // `mainMerge` (slice 208b): the old and the new head of the watch's merge of main into the PR; only two 40-hex shas.
+  if (mainMerge && typeof mainMerge === 'object' && !Array.isArray(mainMerge) && typeof mainMerge.from === 'string' && SHA_RE.test(mainMerge.from) && typeof mainMerge.to === 'string' && SHA_RE.test(mainMerge.to)) {
+    out.mainMerge = { from: mainMerge.from, to: mainMerge.to }
+  }
   return out
 }
 
@@ -129,7 +134,7 @@ export function parseState(text) {
   try {
     const s = JSON.parse(text)
     if (!s || typeof s !== 'object' || s.version !== 1 || typeof s.items !== 'object' || s.items === null) return emptyState()
-    return { version: 1, watermark: typeof s.watermark === 'string' ? s.watermark : null, items: parseItems(s.items), stubRuns: parseStubRuns(s.stubRuns), fixRuns: parseStubRuns(s.fixRuns), list: parseList(s.list) }
+    return { version: 1, watermark: typeof s.watermark === 'string' ? s.watermark : null, items: parseItems(s.items), stubRuns: parseStubRuns(s.stubRuns), fixRuns: parseStubRuns(s.fixRuns), mergeRuns: parseStubRuns(s.mergeRuns), list: parseList(s.list) }
   } catch {
     return emptyState()
   }
@@ -164,7 +169,7 @@ export function doneAtAllowed(at, now) {
   return !Number.isNaN(t) && t <= now.getTime() + DONE_FUTURE_SLACK_MS
 }
 
-const LEDGER_KEYS = ['verdict', 'seenUpdatedAt', 'fixPr', 'slice', 'loop', 'note', 'needs', 'reruns', 'judgedHead', 'fix', 'fixFor']
+const LEDGER_KEYS = ['verdict', 'seenUpdatedAt', 'fixPr', 'slice', 'loop', 'note', 'needs', 'reruns', 'judgedHead', 'fix', 'fixFor', 'mainMerge']
 
 /** Returns a new state with the patch merged into one item's ledger entry. Unknown keys are refused. */
 export function applyLedger(state, name, patch) {
@@ -449,6 +454,126 @@ export function mergeMethod(rebaseable) {
   if (rebaseable === true) return 'rebase'
   if (rebaseable === false) return 'squash'
   return null
+}
+
+// --- Slice 208b: merging main into a conflicting PR (decisions 2320-2330) ---
+
+/** Rule 5 (P9): at most this many merges of main are pushed per run. */
+export const CONFLICT_RUN_CAP = 5
+
+/** Rule 6.3 (P3): the only files whose conflict the watch resolves. */
+export const CONFLICT_RULE_FILES = ['DECISIONS.md', 'docs/slices/STATUS.md', 'docs/slices/README.md', 'package-lock.json']
+
+/** A branch name goes into a refspec: plain characters only, no leading dash or dot. */
+export const BRANCH_RE = /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$/
+
+/** How many runs' merge counts the state keeps. */
+const MERGE_RUNS_KEPT = 20
+
+function mergeRunsCounted(state, doneAt) {
+  const runs = state.mergeRuns ?? {}
+  return Object.hasOwn(runs, doneAt) && Number.isInteger(runs[doneAt]) ? runs[doneAt] : 0
+}
+
+/** A new state with one more merge pushed in the run `doneAt`; the 20 newest runs are kept. */
+export function countMergeRun(state, doneAt) {
+  const before = mergeRunsCounted(state, doneAt)
+  const entries = Object.entries(state.mergeRuns ?? {}).filter(([k]) => k !== doneAt)
+  entries.push([doneAt, before + 1])
+  return { ...state, mergeRuns: Object.fromEntries(entries.slice(-MERGE_RUNS_KEPT)) }
+}
+
+/** How many more merges this run may push. */
+export function mergeRunsLeft(state, doneAt) {
+  return Math.max(0, CONFLICT_RUN_CAP - mergeRunsCounted(state, doneAt))
+}
+
+const byNumber = (a, b) => Number(a) - Number(b)
+
+// The key of a table row and how keys are ordered: the decision number, the part id, the slice number of the second cell.
+const TABLE_RULES = {
+  'DECISIONS.md': { key: /^\| ([0-9]+) \|/, order: byNumber },
+  'docs/slices/STATUS.md': { key: /^\| ([0-9]{2,3}[a-z]?) /, order: comparePartIds },
+  'docs/slices/README.md': { key: /^\|[^|]*\| \[([0-9]+) /, order: byNumber }
+}
+
+/**
+ * Rule 6.4 (P3): the text of an append-only table file with git's conflict markers, resolved. Every hunk must hold only whole table rows (lines starting with `| `) on both sides;
+ * the rows of both sides are joined, the same row twice is kept once, and they are sorted by their key. Throws `<path>: a conflict the rule does not resolve` for anything else:
+ * a line that is not a row, a row without a key, the same key with different text, or markers that do not close.
+ */
+export function resolveTableConflict(path, text) {
+  const rule = TABLE_RULES[path]
+  if (!rule) throw new Error(`${path}: not a table file the watch resolves`)
+  const refuse = () => new Error(`${path}: a conflict the rule does not resolve`)
+  const lines = String(text).split('\n')
+  const out = []
+  let i = 0
+  while (i < lines.length) {
+    if (!lines[i].startsWith('<<<<<<<')) {
+      out.push(lines[i++])
+      continue
+    }
+    const ours = []
+    const theirs = []
+    let side = ours
+    let inBase = false
+    let split = false
+    let closed = false
+    for (i++; i < lines.length && !closed; i++) {
+      const l = lines[i]
+      if (l.startsWith('>>>>>>>')) closed = true
+      else if (l.startsWith('<<<<<<<')) throw refuse()
+      else if (l.startsWith('|||||||')) inBase = true
+      else if (l === '=======') {
+        inBase = false
+        split = true
+        side = theirs
+      } else if (!inBase) side.push(l)
+    }
+    if (!closed || !split) throw refuse()
+    const rows = new Map()
+    for (const r of [...ours, ...theirs]) {
+      const key = r.startsWith('| ') ? rule.key.exec(r)?.[1] : undefined
+      if (key === undefined) throw refuse()
+      if (rows.has(key) && rows.get(key) !== r) throw refuse()
+      rows.set(key, r)
+    }
+    out.push(...[...rows.entries()].sort((a, b) => rule.order(a[0], b[0])).map(([, r]) => r))
+  }
+  return out.join('\n')
+}
+
+/**
+ * Rules 4 (P7, P8, P10): which open PRs the watch merges main into. `rows` are `gh pr list --json number,author,baseRefName,isDraft,isCrossRepository,headRefName,headRefOid,mergeStateStatus`;
+ * `trusted` says whether a login may be written to (the bump bot counts). Candidates are the numbers of the `DIRTY` PRs of base main, not draft, not cross-repository, of a trusted author, with a
+ * branch name the watch pushes to, oldest number first. One whose head is the watch's own last merge (`mainMerge.to`) is skipped: it conflicts again, and the watch does not loop.
+ */
+export function conflictCandidates(rows, state, trusted) {
+  const candidates = []
+  const skipped = []
+  for (const r of [...rows].sort((a, b) => a.number - b.number)) {
+    if (r.mergeStateStatus !== 'DIRTY' || r.baseRefName !== 'main' || r.isDraft === true || r.isCrossRepository === true) continue
+    if (!BRANCH_RE.test(String(r.headRefName))) continue
+    if (!trusted(login(r.author))) continue
+    const merged = state.items[itemName('pr', r.number)]?.mainMerge
+    if (merged && merged.to === r.headRefOid) {
+      skipped.push({ pr: r.number, why: 'still conflicting after the watch merged main' })
+      continue
+    }
+    candidates.push(r.number)
+  }
+  return { candidates, skipped }
+}
+
+/**
+ * Rule 7 (P4, P5): the ledger entry after the watch's merge of main from head `from` to head `to`. `mainMerge` is always set (it stops a loop); the verdict (`judgedHead`) moves to `to`
+ * only when it was judged on `from` and `filesOk` says the PR's diff against main still touches only files of its own diff.
+ */
+export function carryOver(entry, from, to, filesOk) {
+  const next = { ...entry, mainMerge: { from, to } }
+  if (filesOk && entry.judgedHead === from) next.judgedHead = to
+  return next
 }
 
 // --- Slice 189: finished runs, rechecks, STUCK ---
