@@ -3137,5 +3137,5 @@ Spec `docs/slices/201-auto-local-without-asking.md`. P<n> is decision 2234 + n.
 | 2482 | Deleted branch (amends 2320) (slice 216, P6) | the conflict push carries `--force-with-lease=refs/heads/<branch>:<old head>` (waldo: "Lease on the old head"). | waldo's answer in the spec session. | waldo, 2026-12-23 |
 | 2483 | Fix push (slice 216, P7) | the PR path of `fix push` gets the same lease; the issue path stays (waldo: "Yes, both pushes"). | waldo's answer in the spec session. | waldo, 2026-12-23 |
 | 2484 | Fix push exit (slice 216, P8) | a refused lease exits 13 with `the branch of pr-<n> moved or is gone since <sha7>: nothing pushed` (waldo: "Exit 13, nothing pushed"). | waldo's answer in the spec session. | waldo, 2026-12-23 |
-| 2485 | The `.gitattributes` refusal is a refusal without files, so it gets the "Could not merge" need (waldo (slice 216, P9) | "The 'could not merge' need"). | waldo's answer in the spec session. | waldo, 2026-12-23 |
-| 2486 | One part; nothing visible to the user (waldo (slice 216, P10) | "One part, nothing visible"). | waldo's answer in the spec session. | waldo, 2026-12-23 |
+| 2485 | `.gitattributes` refusal need (slice 216, P9) | the `.gitattributes` refusal is a refusal without files, so it gets the "Could not merge" need (waldo: "The 'could not merge' need"). | waldo's answer in the spec session. | waldo, 2026-12-23 |
+| 2486 | Parts, guide and changelog (slice 216, P10) | one part; nothing visible to the user (waldo: "One part, nothing visible"). | waldo's answer in the spec session. | waldo, 2026-12-23 |
