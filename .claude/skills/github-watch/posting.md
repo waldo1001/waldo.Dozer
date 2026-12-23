@@ -30,6 +30,8 @@ call above, bound to the commit that was judged. First run `node scripts/github-
   and say that line to waldo. The push is new activity, so the next scan judges the new head; this run starts no new item session for it.
 - Any other exit 13 (the PR is closed, its base is not `main`, it comes from another repository, the verdict is not `LAND`): post nothing of that item, tell waldo the reason, and leave the need as it is.
 
+An approval carried by `conflicts` to a new head (SKILL.md, the scan step of Turn 1) was posted by the helper without a card, bound to that new head; it is already on GitHub, so there is nothing to approve for that PR, and `merge auto` turns auto-merge on for it.
+
 After `approve`, `merge` and `post` the need is done, but an item holds one need, so look first: when the item's stub PR is still open (its ledger entry has a `slice` and a `note`, including one that `post <k>` just opened),
 set `node scripts/github-watch.mjs ledger needs <item> --kind spec --text "<title of the stub>, stub PR open."` instead; otherwise `node scripts/github-watch.mjs ledger needs <item> --clear`.
 

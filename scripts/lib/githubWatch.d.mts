@@ -28,8 +28,9 @@ export interface LedgerEntry {
   judgedHead?: string
   fix?: FixState
   fixFor?: string
+  mainMerge?: { from: string; to: string }
 }
-export interface WatchState { version: 1; watermark: string | null; items: Record<string, LedgerEntry>; stubRuns: Record<string, number>; fixRuns: Record<string, number>; list: string[] }
+export interface WatchState { version: 1; watermark: string | null; items: Record<string, LedgerEntry>; stubRuns: Record<string, number>; fixRuns: Record<string, number>; mergeRuns?: Record<string, number>; list: string[] }
 export interface GhRow {
   number: number
   title: string
@@ -91,6 +92,26 @@ export function countStub(state: WatchState, doneAt: string): WatchState
 export function stubsLeft(state: WatchState, doneAt: string): number
 /** Slice 208a (decision 2321): true gives rebase, false gives squash, anything else null. */
 export function mergeMethod(rebaseable: unknown): 'rebase' | 'squash' | null
+
+// Slice 208b (decisions 2320-2330)
+export const CONFLICT_RUN_CAP: 5
+export const CONFLICT_RULE_FILES: readonly ['DECISIONS.md', 'docs/slices/STATUS.md', 'docs/slices/README.md', 'package-lock.json']
+export const BRANCH_RE: RegExp
+export interface PrListRow {
+  number: number
+  author: { login: string } | null
+  baseRefName: string
+  isDraft: boolean
+  isCrossRepository: boolean
+  headRefName: string
+  headRefOid: string
+  mergeStateStatus: string
+}
+export function resolveTableConflict(path: 'DECISIONS.md' | 'docs/slices/STATUS.md' | 'docs/slices/README.md', text: string): string
+export function conflictCandidates(rows: PrListRow[], state: WatchState, trusted: (login: string) => boolean): { candidates: number[]; skipped: { pr: number; why: string }[] }
+export function carryOver(entry: LedgerEntry, from: string, to: string, filesOk: boolean): LedgerEntry
+export function countMergeRun(state: WatchState, doneAt: string): WatchState
+export function mergeRunsLeft(state: WatchState, doneAt: string): number
 
 export interface GhCheck { __typename?: string; workflowName?: string; name?: string; context?: string; status?: string; conclusion?: string; state?: string }
 export interface RecheckRow extends GhRow { kind: 'pr' | 'issue'; state: string; statusCheckRollup?: GhCheck[] }

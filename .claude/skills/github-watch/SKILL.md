@@ -17,8 +17,10 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
   Turn 1 step 4, never by an item session. It reserves the slice number, pushes one branch `docs/slice-stub-<item>` and opens one PR
   for a stub the analyst wrote, at most 3 per run. Nothing else writes in the first turn. (A draft stub, decision 2121, is opened by the
   same command only in turn 2, after waldo's "post k".)
-  **Four more writes without a card** (decisions 2249, 2250, 2251 and 2255), each a command of the helper that enforces its limits: `node scripts/github-watch.mjs ci release pr-<n>`
+  **Five more writes without a card** (decisions 2249, 2250, 2251, 2255 and 2320 to 2324), each a command of the helper that enforces its limits: `node scripts/github-watch.mjs ci release pr-<n>`
   (the bump bot's CI runs that wait for approval), `node scripts/github-watch.mjs ci rerun pr-<n> --workflow <ci.yml|ci-x64.yml>` (one rerun of a failed run),
+  `node scripts/github-watch.mjs conflicts --run <doneAt>` (main merged into the branch of a conflicting PR of a trusted author, only in DECISIONS.md, the two slice tables and package-lock.json, 5 per run,
+  never with force; it also posts waldo's approval again on the new head when the PR's files stay its own, see the scan step of Turn 1),
   `node scripts/github-watch.mjs merge auto` (auto-merge on for a PR waldo approved on its head) and `node scripts/github-watch.mjs fix push <item> --sha256 <hex>`
   (one commit on a trusted author's PR branch, or a branch and a PR for a proven bug, only after an independent Opus review; [fix-flow.md](fix-flow.md)). Reviews, answers, labels and closing stay cards.
 - **Never**, even when waldo asks in the run: `gh pr merge` (auto-merge merges after waldo's approval; the one exception is the card of his
@@ -48,10 +50,19 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
 ## Turn 1: the run
 
 1. **Scan.** `node scripts/github-watch.mjs scan`. Keep `doneAt`. `items` are the work; `followUps` are issues whose fix may have
-   landed; `skipped` explains the rest. `truncated: true` only means more is waiting for the next run. Then, always,
-   `node scripts/github-watch.mjs merge auto` (decision 2255): it turns on auto-merge for every PR of a trusted author that waldo approved
-   on its current head, on GitHub or in an earlier run. Keep its `enabled` and `failed` for the report. No items, no follow-up
-   whose fix merged and `enabled` empty: `node scripts/github-watch.mjs done --at <doneAt>`, then `report_run(news=false, "Nothing new on GitHub")`, and end.
+   landed; `skipped` explains the rest. `truncated: true` only means more is waiting for the next run. Then, always, first
+   `node scripts/github-watch.mjs conflicts --run <doneAt>` (decisions 2320 to 2330) and after it `node scripts/github-watch.mjs merge auto` (decision 2255): the order matters, so a
+   carried approval gets auto-merge in the same run. `conflicts` looks at every open PR, not only the run's items: it merges main into each trusted author's PR that conflicts with it (the bump bot's too),
+   at most 5 per run, in `DECISIONS.md`, `docs/slices/STATUS.md`, `docs/slices/README.md` and `package-lock.json` only, with a plain push, never with force. When the PR's files stay its own, the verdict of an earlier
+   run and waldo's approval carry over to the new head (the helper posts that approval itself, as waldo, without a card). It prints
+   `{"merged":[{"pr","from","to","files","verdict","approval"}],"refused":[{"pr","files","why"}],"waiting":[<n>],"skipped":[{"pr","why"}],"cleared":[<n>]}`; `cleared` needs nothing from you. Keep them for the report, and:
+   - each `refused` PR whose `files` is not empty gets a `question` need: `node scripts/github-watch.mjs ledger needs pr-<n> --kind question --text "<text>"` with the text
+     `Conflicts with main in <files>: not a file the watch resolves. Resolve it, or ask <author>.` (`<author>` from `gh pr view <n> --json author --jq .author.login`; at most 3 paths, then `+<k> more`; the 200-character limit holds, so shorten the paths when it does not). A refused PR with no `files` (`the head moved while the watch read it`, `the branch moved; the next run tries again`) gets no need: the next run tries again, and the report names it under `## Waiting`;
+   - each `skipped` PR (it conflicts again after the watch's own merge) gets a `question` need with the text `Still conflicting with main after the watch merged main. Resolve it, or ask <author>.`;
+   - each `waiting` PR (the cap of 5 was reached) goes under `## Waiting` as `- pr-<n> <link>: main not merged yet (cap of 5 per run), the next run goes on`;
+   - each `merged` PR goes under `## Done without you` as `- main merged into pr-<n> (<files>): <pr url>; verdict <carried|none>, approval <carried|none>`.
+   The helper clears a conflict need by itself once the PR no longer conflicts. Keep `merge auto`'s `enabled` and `failed` for the report too. No items, no follow-up whose fix merged, `merged` empty and
+   `enabled` empty: `node scripts/github-watch.mjs done --at <doneAt>`, then `report_run(news=false, "Nothing new on GitHub")`, and end (a run whose only news is a conflict merge is news: step 5 reports it).
 2. **Per item: one nested session, which does the whole flow** (decision 2021), at most 3 items at a time, oldest first:
    1. First `node scripts/github-watch.mjs item archive-verdict <name> --run <doneAt>`: when `.dozer-watch/items/<name>/verdict.md` exists from an earlier run, it renames it to `verdict-<doneAt>.md`
       (`<doneAt>` of the scan, with `:` replaced by `-`; a file of that name is never overwritten, it adds `-2`, `-3`). Nothing is deleted. A session that ends without a new `verdict.md` is then `STUCK`, never an old verdict.
@@ -163,7 +174,7 @@ there are (`approve 1`, `merge 2`, `post 3`, `change 3: ...`, `drop 3`, posting.
 
 ```
 ## Done without you
-- <one line per action of this run, with its link>: CI released (pr-<n>: run ids), CI rerun (pr-<n>: <workflow>), auto-merge on (<pr url>), stub opened (<pr url>), fix pushed (<pr url>); `failed` of `merge auto` too
+- <one line per action of this run, with its link>: CI released (pr-<n>: run ids), CI rerun (pr-<n>: <workflow>), main merged into a PR (the scan step), auto-merge on (<pr url>), stub opened (<pr url>), fix pushed (<pr url>); `failed` of `merge auto` too
 ## Waiting
 - <one line per item whose verdict is WAIT CI: <name> <link>, what it waits for>
 ## Details
