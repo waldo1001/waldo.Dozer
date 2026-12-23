@@ -1,5 +1,5 @@
 // Slice 226 (decisions 2606, 2607, 2625): the rules of the automated re-read of a Claude SDK bump. Pure: no files, no processes.
-import { parseSync } from 'rolldown/utils' // comes with the pinned vite; the same parser the build uses
+import { parseSync } from 'rolldown/utils' // pinned in package.json; the same parser the build uses
 import { BUMP_BOT, BUMP_FILES } from './githubWatch.mjs'
 
 /** Decision 2607: the only files the re-read may change; in ARGV_FILE only comments. */
