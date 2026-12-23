@@ -48,7 +48,7 @@ No change to `src/shared/contracts.ts`.
 
 ## Decisions
 
-P1-P3 = decisions 2554-2556 (waldo, 2026-12-23).
+P1-P3 = decisions 2562-2564 (waldo, 2026-12-23).
 
 Followed: 2446 (same tools by the same names on Codex and Copilot), 2450 (Copilot reads memory files without a card; untouched).
 

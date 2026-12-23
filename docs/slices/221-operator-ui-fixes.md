@@ -127,7 +127,7 @@ No change to `src/shared/contracts.ts`.
 
 ## Decisions
 
-P1-P9 = decisions 2545-2553 (waldo, 2026-12-23).
+P1-P9 = decisions 2553-2561 (waldo, 2026-12-23).
 
 Followed: 1491 (amended by P5), 1496 (the section hides without a group), 1726 and 2467 (another Mac's built-in Dozer stays hidden; untouched), 2309-2311
 (model labels; stored ids show as fixed), 2446 (same tools and cards on Codex and Copilot), 2463 (a remote operator's conversations show under it).
