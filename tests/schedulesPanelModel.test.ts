@@ -18,7 +18,6 @@ import { schedule } from './schedulesHelpers'
 
 // Slice 209 (B4): the pure rules of the Schedules tab.
 
-const CLAUDE_ONLY = 'Schedules are made from a Claude session.'
 
 describe('spaceEntries', () => {
   it('keeps the schedules of the space, a worktree counted as its repo, in the given order', () => {
@@ -111,15 +110,15 @@ describe('newScheduleState', () => {
   it('is enabled when nothing applies', () => {
     expect(newScheduleState({ codex: false, copilot: false, scheduledRun: false })).toEqual({ enabled: true, reason: null })
   })
-  it('is off in a Codex or Copilot session', () => {
-    expect(newScheduleState({ codex: true, copilot: false, scheduledRun: false })).toEqual({ enabled: false, reason: CLAUDE_ONLY })
-    expect(newScheduleState({ codex: false, copilot: true, scheduledRun: false })).toEqual({ enabled: false, reason: CLAUDE_ONLY })
+  it('is on in a Codex or Copilot session (slice 213b, P9)', () => {
+    expect(newScheduleState({ codex: true, copilot: false, scheduledRun: false })).toEqual({ enabled: true, reason: null })
+    expect(newScheduleState({ codex: false, copilot: true, scheduledRun: false })).toEqual({ enabled: true, reason: null })
   })
   it('is off in a scheduled run', () => {
     expect(newScheduleState({ codex: false, copilot: false, scheduledRun: true })).toEqual({ enabled: false, reason: 'A scheduled run cannot make a schedule.' })
   })
-  it('names the Claude reason first when both apply', () => {
-    expect(newScheduleState({ codex: true, copilot: false, scheduledRun: true })).toEqual({ enabled: false, reason: CLAUDE_ONLY })
+  it('names the scheduled-run reason in a Codex run too (slice 213b)', () => {
+    expect(newScheduleState({ codex: true, copilot: false, scheduledRun: true })).toEqual({ enabled: false, reason: 'A scheduled run cannot make a schedule.' })
   })
 })
 

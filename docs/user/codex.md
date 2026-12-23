@@ -16,7 +16,8 @@ A Codex session gets your MCP servers (the ticked ones of the profile and the on
 4. The mode menu has **Edit in folder** (edits project files, asks for anything else; commands have no network), **Ask before every change** (read only) and **Plan**.
 5. Every MCP tool call shows a card: **Allow once**, **Deny**, **Stop**. A command or file-change card can offer a choice for the session as well.
 6. Pictures Codex makes show inline. Click one to enlarge it. You can **Reveal in Finder**, **Save as...** and **Use in next message**.
-7. The right panel of a Codex session shows **Overview** with Environment (including a `Model <model> · <effort> · <mode>` line), Context as one bar, and Connectors. The account screen has a **Usage** card.
+7. Ask a Codex session to run something on a schedule: you allow it on a card, and each run is a new Codex session in **Edit in folder** or **Ask before every change** (see the page on schedules).
+8. The right panel of a Codex session shows **Overview** with Environment (including a `Model <model> · <effort> · <mode>` line), Context as one bar, and Connectors. The account screen has a **Usage** card.
 
 ## Limits
 

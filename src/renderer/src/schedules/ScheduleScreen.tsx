@@ -10,7 +10,8 @@ import { sessionLinkTarget } from '../sessionLinks/openSessionLink'
 import { openSchedule, pauseAction, removeAction, runNowAction, saveAction } from './actions'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { runLabel } from './model'
-import { deleteQuestion, initialScreen, isDirty, RUN_MODES, screenReducer, type Draft, type ScreenAction, type ScreenState } from './screenState'
+import { providerOf } from '../../../shared/provider'
+import { deleteQuestion, initialScreen, isDirty, runModesFor, screenReducer, type Draft, type ScreenAction, type ScreenState } from './screenState'
 import './schedules.css'
 
 export interface ScreenHandlers {
@@ -34,7 +35,11 @@ export interface ScheduleScreenViewProps {
   sourceTitle: string | null
   models: ModelChoice[]
   handlers: ScreenHandlers
+  /** Slice 213b (B4.2): the provider of the schedule's profile's account; default Claude; null = the profile is gone. */
+  provider?: SchedulePickerProvider | null
 }
+
+export type SchedulePickerProvider = 'claude' | 'local' | 'codex' | 'copilot'
 
 function RunList({ runs, onOpenRun, onRunMenu }: { runs: ScheduleRunRow[]; onOpenRun(row: ScheduleRunRow): void; onRunMenu(event: React.MouseEvent, row: ScheduleRunRow): void }): React.JSX.Element {
   if (runs.length === 0) return <p className="muted">No runs yet.</p>
@@ -61,7 +66,7 @@ function RunList({ runs, onOpenRun, onRunMenu }: { runs: ScheduleRunRow[]; onOpe
 }
 
 /** B9.3 to B9.5: the schedule screen. Pure: every value and every action comes in through the props. */
-export function ScheduleScreenView({ state, profileName, sourceTitle, models, handlers }: ScheduleScreenViewProps): React.JSX.Element {
+export function ScheduleScreenView({ state, profileName, sourceTitle, models, handlers, provider = 'claude' }: ScheduleScreenViewProps): React.JSX.Element {
   const { detail, draft } = state
   if (!detail || !draft) return <div className="screen sch-screen">{state.failed ? <p className="form-error">{state.failed}</p> : <p className="muted">Loading…</p>}</div>
   const { schedule, runs } = detail
@@ -69,6 +74,32 @@ export function ScheduleScreenView({ state, profileName, sourceTitle, models, ha
   const dirty = isDirty(state)
   const set = <K extends keyof Draft>(key: K, value: Draft[K]): void => handlers.onDraft({ ...draft, [key]: value })
   const modelKnown = draft.model === null || models.some((m) => m.value === draft.model)
+  // B4.2: a Codex or Copilot schedule picks its provider mode; a schedule of a deleted profile that has one shows it, disabled (its list is not known).
+  const modes = provider === 'codex' || provider === 'copilot' ? runModesFor(provider) : null
+  const modePicker =
+    modes !== null ? (
+      <select value={draft.providerMode ?? ''} disabled={readOnly} onChange={(e) => set('providerMode', e.target.value)}>
+        {draft.providerMode === null && <option value="">Profile default</option>}
+        {draft.providerMode !== null && !modes.some((m) => m.value === draft.providerMode) && <option value={draft.providerMode}>{draft.providerMode}</option>}
+        {modes.map((m) => (
+          <option key={m.value} value={m.value}>
+            {m.label}
+          </option>
+        ))}
+      </select>
+    ) : provider === null && draft.providerMode !== null ? (
+      <select value={draft.providerMode} disabled>
+        <option value={draft.providerMode}>{draft.providerMode}</option>
+      </select>
+    ) : (
+      <select value={draft.permissionMode} disabled={readOnly} onChange={(e) => set('permissionMode', e.target.value as ScheduleRunMode)}>
+        {runModesFor('claude').map((m) => (
+          <option key={m.value} value={m.value}>
+            {m.label}
+          </option>
+        ))}
+      </select>
+    )
   const next = schedule.paused ? 'Paused' : schedule.nextRunAt !== null && !readOnly ? `Next run ${formatSlot(new Date(schedule.nextRunAt))}` : null
   return (
     <div className="screen sch-screen">
@@ -98,13 +129,7 @@ export function ScheduleScreenView({ state, profileName, sourceTitle, models, ha
           </label>
           <label className="field">
             <span className="label">Mode</span>
-            <select value={draft.permissionMode} disabled={readOnly} onChange={(e) => set('permissionMode', e.target.value as ScheduleRunMode)}>
-              {RUN_MODES.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+            {modePicker}
           </label>
           <label className="field">
             <span className="label">Model</span>
@@ -180,7 +205,7 @@ export function ScheduleScreenView({ state, profileName, sourceTitle, models, ha
 
 /** Detail route `{ kind: 'schedule', scheduleId }` (B9.3). */
 export function ScheduleScreen({ scheduleId }: { scheduleId: string }): React.JSX.Element {
-  const { state: shell, select } = useShell()
+  const { state: shell, select, accountById: shellAccountById } = useShell()
   const { summaries } = useOverview()
   const [state, dispatch] = useReducer(screenReducer, initialScreen)
   const rowMenu = useSessionRowMenu()
@@ -240,7 +265,9 @@ export function ScheduleScreen({ scheduleId }: { scheduleId: string }): React.JS
     if (target) select(target)
   }
   const sourceId = state.detail?.schedule.sourceSessionId ?? null
-  const profileName = shell.profiles.find((p) => p.id === profileId)?.name ?? 'Unknown profile'
+  const profile = shell.profiles.find((p) => p.id === profileId)
+  const profileName = profile?.name ?? 'Unknown profile'
+  const provider: SchedulePickerProvider | null = profile === undefined ? null : providerOf(shellAccountById(profile.accountId))
   const handlers: ScreenHandlers = {
     onDraft: (draft) => dispatch({ type: 'draft', draft }),
     onSave: () => run(saveAction(api.schedules, stateRef.current)),
@@ -263,6 +290,7 @@ export function ScheduleScreen({ scheduleId }: { scheduleId: string }): React.JS
         sourceTitle={sourceId === null ? null : (summaries.find((s) => s.id === sourceId)?.title ?? null)}
         models={models}
         handlers={handlers}
+        provider={provider}
       />
       {rowMenu.element}
     </>

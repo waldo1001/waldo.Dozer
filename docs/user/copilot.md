@@ -18,6 +18,7 @@ A Copilot session gets your MCP servers (the profile's ticked ones and the accou
 6. In `/`, type the name of a skill and pick it: Copilot runs it. Commands of Copilot itself (such as `/logout` and `/allow-all`) are refused with a notice and never sent.
 7. The right panel's **Overview** shows Environment with a `Model <model or Copilot default> · <effort or default effort> · <mode>` line, **Context** as one bar with the line `AI credits used in this session: <n>`, and **Connectors**. The account screen has a **Usage** card with one row, **Premium requests**.
 8. Pictures that Copilot makes show inline: click to enlarge, **Reveal in Finder**, **Save as...** and **Use in next message**.
+9. Ask a Copilot session to run something on a schedule: you allow it on a card, and each run is a new Copilot session in **Ask before changes**, **Accept edits** or **Autopilot** (see the page on schedules).
 
 ## Limits
 
