@@ -15,21 +15,24 @@ const accounts = [
   makeAccount({ id: 'a1' }),
   makeAccount({ id: 'a2', provider: 'local' }),
   makeAccount({ id: 'a3', provider: 'codex' }),
-  makeAccount({ id: 'a4', provider: 'copilot' })
+  makeAccount({ id: 'a4', provider: 'copilot' }),
+  makeAccount({ id: 'a9', deletedAt: '2026-12-01T00:00:00.000Z' })
 ]
 const profiles = [
   makeProfile({ id: 'pc', name: 'Test-Claude', accountId: 'a1' }),
   makeProfile({ id: 'pl', name: 'Test-Local', accountId: 'a2' }),
   makeProfile({ id: 'px', name: 'Test-Codex', accountId: 'a3' }),
   makeProfile({ id: 'pk', name: 'Test-Copilot', accountId: 'a4' }),
-  makeProfile({ id: 'pd', name: 'Test-Gone', accountId: 'a1', deletedAt: '2026-12-01T00:00:00.000Z' })
+  makeProfile({ id: 'pd', name: 'Test-Gone', accountId: 'a1', deletedAt: '2026-12-01T00:00:00.000Z' }),
+  makeProfile({ id: 'pn', name: 'Test-Spare', accountId: null }),
+  makeProfile({ id: 'pa', name: 'Test-DeadAccount', accountId: 'a9' })
 ]
 const noop = (): void => undefined
 const CREATE_DISABLED = /<button[^>]*type="submit"[^>]*disabled=""|<button[^>]*disabled=""[^>]*type="submit"/
 const NOTE = 'On Codex a reopened conversation has no operator tools.'
 
 function dialog(list = profiles, over: Partial<NewOperatorDialogViewProps> = {}): string {
-  const options = operatorProfiles(list)
+  const options = operatorProfiles(list, accounts)
   const props: NewOperatorDialogViewProps = {
     options,
     accounts,
@@ -66,7 +69,7 @@ function screen(profileId: string): string {
   const props: OperatorScreenViewProps = {
     operator,
     draft: { name: 'Tank', profileId, icon: '', color: null, instructions: '', showFiles: false },
-    options: operatorProfiles(profiles),
+    options: operatorProfiles(profiles, accounts),
     accounts,
     profileMissing: false,
     openCount: 0,
@@ -93,6 +96,9 @@ describe('the profile select (B1.2)', () => {
     expect(out).toMatch(/>Test-Claude</)
     expect(out).not.toContain('Test-Claude ·')
     expect(out).not.toContain('Test-Gone')
+    // A profile without an account, or on a deleted one, cannot start a conversation: it is not offered.
+    expect(out).not.toContain('Test-Spare')
+    expect(out).not.toContain('Test-DeadAccount')
     expect(out).not.toContain('Make a profile first.')
     expect(out).not.toMatch(CREATE_DISABLED)
   })

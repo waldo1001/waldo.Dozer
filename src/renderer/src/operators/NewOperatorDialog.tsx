@@ -137,7 +137,7 @@ export function NewOperatorDialog({ onClose, onCreated }: { onClose(): void; onC
   const { state } = useShell()
   const { status } = useRemote()
   const hostName = status.showsHost ? (status.name ?? 'this Mac') : null
-  const options = useMemo(() => operatorProfiles(state.profiles), [state.profiles])
+  const options = useMemo(() => operatorProfiles(state.profiles, state.accounts), [state.profiles, state.accounts])
   const [values, setValues] = useState<NewOperatorValues>(() => ({ name: '', profileId: preselectedProfileId(options), icon: '', color: null, instructions: '', useExisting: false, folder: '' }))
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [busy, setBusy] = useState(false)

@@ -97,23 +97,24 @@ describe('operatorEntries (B5.2)', () => {
 })
 
 describe('the dialog rules (B6)', () => {
-  it('operatorProfiles lists every profile that is not deleted, whatever its provider (slice 214b)', () => {
+  it('operatorProfiles lists profiles on a live account of any provider, not deleted ones, nor ones without a live account (slice 214b)', () => {
     const profiles = [
       makeProfile({ id: 'c', name: 'Claude', accountId: 'a1' }),
       makeProfile({ id: 'l', name: 'Local', accountId: 'a2' }),
       makeProfile({ id: 'x', name: 'Codex', accountId: 'a3' }),
       makeProfile({ id: 'g', name: 'Copilot', accountId: 'a4' }),
       makeProfile({ id: 'd', name: 'Gone', accountId: 'a1', deletedAt: '2026-12-01T00:00:00.000Z' }),
-      makeProfile({ id: 'n', name: 'NoAccount', accountId: null })
+      makeProfile({ id: 'n', name: 'NoAccount', accountId: null }),
+      makeProfile({ id: 'k', name: 'DeadAccount', accountId: 'a5' })
     ]
-    const accounts = [makeAccount({ id: 'a1' }), makeAccount({ id: 'a2', provider: 'local' }), makeAccount({ id: 'a3', provider: 'codex' }), makeAccount({ id: 'a4', provider: 'copilot' })]
-    expect(operatorProfiles(profiles).map((p) => p.id)).toEqual(['c', 'x', 'g', 'l', 'n'])
+    const accounts = [makeAccount({ id: 'a1' }), makeAccount({ id: 'a2', provider: 'local' }), makeAccount({ id: 'a3', provider: 'codex' }), makeAccount({ id: 'a4', provider: 'copilot' }), makeAccount({ id: 'a5', deletedAt: '2026-12-01T00:00:00.000Z' })]
+    expect(operatorProfiles(profiles, accounts).map((p) => p.id)).toEqual(['c', 'x', 'g', 'l'])
   })
 
   it('operatorProfiles sorts by name', () => {
     const accounts = [makeAccount({ id: 'a1' })]
     const profiles = [makeProfile({ id: 'b', name: 'beta', accountId: 'a1' }), makeProfile({ id: 'a', name: 'Alpha', accountId: 'a1' })]
-    expect(operatorProfiles(profiles).map((p) => p.id)).toEqual(['a', 'b'])
+    expect(operatorProfiles(profiles, accounts).map((p) => p.id)).toEqual(['a', 'b'])
   })
 
   it('the preselected profile is the default one when listed, else the first, else empty', () => {

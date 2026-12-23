@@ -197,7 +197,7 @@ export function OperatorScreen({ operatorId }: { operatorId: string }): React.JS
   const { summaries, profiles, accounts, selectSession } = useOverview()
   const { select } = useShell()
   const operator = operators.find((o) => o.id === operatorId)
-  const options = useMemo(() => operatorProfiles(profiles), [profiles])
+  const options = useMemo(() => operatorProfiles(profiles, accounts), [profiles, accounts])
   const profileExists = operator !== undefined && options.some((p) => p.id === operator.profileId)
   const base = useMemo(() => (operator === undefined ? null : draftOf(operator, profileExists)), [operator, profileExists])
   const [edited, setEdited] = useState<OperatorDraft | null>(null)

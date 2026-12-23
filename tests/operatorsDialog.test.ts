@@ -14,7 +14,7 @@ const profiles = [makeProfile({ id: 'pc', name: 'Test-Claude', accountId: 'a1' }
 const noop = (): void => undefined
 
 function render(over: Partial<NewOperatorDialogViewProps> = {}, list = profiles): string {
-  const options = operatorProfiles(list)
+  const options = operatorProfiles(list, accounts)
   const props: NewOperatorDialogViewProps = {
     options,
     values: { name: '', profileId: options[0]?.id ?? '', icon: '', color: null, instructions: '', useExisting: false, folder: '' },
