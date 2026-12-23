@@ -1,0 +1,218 @@
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { allowedPush, argvChangeIsCommentOnly, argvKeys, cleanHeadRefusal, isClaudeBump, markArgs, tripwireStrings } from '../scripts/lib/bumpReread.mjs'
+
+// Slice 226: the automated re-read of a Claude bump. Temp dirs, scratch git repos and a fake `gh`; no network, no install, no `claude`.
+const SCRIPT = resolve(__dirname, '../scripts/bump-reread.mjs')
+const made: string[] = []
+const temp = (): string => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'bump-reread-test-')))
+  made.push(dir)
+  return dir
+}
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+const OLD = `/**
+ * Read for 0.3.355.
+ */
+// pinned to 0.3.355
+const ARGV_KEYS = new Set<string>([
+  'settings', // 0.3.355 form
+  'model'
+])
+export const url = 'http://x' // 0.3.355
+`
+/** A full-context unified diff of one file, as \`git diff -U100000\` prints it: every line of both sides, in one hunk. */
+function fullDiff(before: string, after: string): string {
+  const dir = temp()
+  writeFileSync(join(dir, 'a'), before)
+  writeFileSync(join(dir, 'b'), after)
+  return spawnSync('git', ['diff', '--no-index', '-U100000', 'a', 'b'], { cwd: dir, encoding: 'utf8' }).stdout
+}
+
+describe('allowedPush', () => {
+  it('allows the re-read files and lists every other file', () => {
+    expect(allowedPush(['docs/SDK-FACTS.md', 'tests/argvSecrets.test.ts'])).toEqual({ ok: true, refused: [] })
+    expect(allowedPush(['docs/SDK-FACTS.md', 'src/main/sessions/manager.ts'])).toEqual({ ok: false, refused: ['src/main/sessions/manager.ts'] })
+    expect(allowedPush(['src/main/setups/argv.ts', 'docs/CODEX-FACTS.md']).ok).toBe(true)
+  })
+})
+
+describe('argvChangeIsCommentOnly', () => {
+  it('is true for a diff that changes only comments', () => {
+    const after = OLD.replaceAll('0.3.355', '0.3.357').replace(' * Read for', ' * Read again (slice 226) for')
+    expect(argvChangeIsCommentOnly(fullDiff(OLD, after))).toBe(true)
+    expect(argvChangeIsCommentOnly('')).toBe(true)
+  })
+
+  it('is false for a changed mapping', () => {
+    expect(argvChangeIsCommentOnly(fullDiff(OLD, OLD.replace("'settings',", "'--settings',")))).toBe(false)
+  })
+
+  it('is false for code hidden behind a comment marker inside a string or a regex, and for a broken file', () => {
+    expect(argvChangeIsCommentOnly(fullDiff(OLD, OLD.replace("'http://x'", "'http://y'")))).toBe(false)
+    const re = `${OLD}export const re = /[/*]/\n`
+    expect(argvChangeIsCommentOnly(fullDiff(re, re.replace('/[/*]/', '/[/*x]/')))).toBe(false)
+    expect(argvChangeIsCommentOnly(fullDiff(OLD, `${OLD}/* never closed\n`))).toBe(false)
+  })
+
+  it('is false for a diff with less than the full file', () => {
+    expect(argvChangeIsCommentOnly('@@ -3,1 +3,1 @@\n-// a\n+// b\n')).toBe(false)
+  })
+})
+
+describe('isClaudeBump', () => {
+  const pr = { author: 'app/github-actions', headRefName: 'agents/claude-0.3.357', isCrossRepository: false }
+  it('takes the bump bot\'s Claude branch only', () => {
+    expect(isClaudeBump(pr)).toBe(true)
+    expect(isClaudeBump({ ...pr, isCrossRepository: true })).toBe(false)
+    expect(isClaudeBump({ ...pr, headRefName: 'agents/codex-0.180.0' })).toBe(false)
+    expect(isClaudeBump({ ...pr, author: 'someone' })).toBe(false)
+  })
+
+  it('refuses a head that already holds another file than a bump writes', () => {
+    expect(cleanHeadRefusal(['package.json', 'package-lock.json'])).toBeNull()
+    expect(cleanHeadRefusal(['package.json', 'src/main/x.ts'])).toContain('src/main/x.ts')
+    expect(cleanHeadRefusal([])).not.toBeNull()
+  })
+})
+
+describe('markArgs', () => {
+  const head = 'a'.repeat(40)
+  it('throws when the sha is not the PR head', () => {
+    expect(() => markArgs({ sha: 'b'.repeat(40), head, verdict: 'LAND' })).toThrow('not the PR head')
+  })
+
+  it('posts success for LAND and failure with the reason for BLOCK and STOP', () => {
+    expect(markArgs({ sha: head, head, verdict: 'LAND' })).toEqual([
+      'api', '-X', 'POST', `repos/{owner}/{repo}/statuses/${head}`, '-f', 'state=success', '-f', 'context=dozer/claude-reread', '-f', 'description=LAND by dozer-reviewer'
+    ])
+    expect(markArgs({ sha: head, head, verdict: 'BLOCK', reason: 'x'.repeat(200) })).toContain('state=failure')
+    expect(markArgs({ sha: head, head, verdict: 'STOP', reason: 'a mapping changed' })).toContain('description=STOP: a mapping changed')
+    expect((markArgs({ sha: head, head, verdict: 'BLOCK', reason: 'x'.repeat(200) }).at(-1) ?? '').length).toBeLessThanOrEqual('description='.length + 140)
+  })
+})
+
+describe('the files of the repo it reads', () => {
+  const root = resolve(__dirname, '..')
+  it('takes the pinned strings of the tripwire and the keys of ARGV_KEYS', () => {
+    const strings = tripwireStrings(readFileSync(join(root, 'tests/argvSecrets.test.ts'), 'utf8'))
+    expect(strings.length).toBe(7)
+    expect(strings).toContain('settings:b_?void 0:jp')
+    const keys = argvKeys(readFileSync(join(root, 'src/main/setups/argv.ts'), 'utf8'))
+    expect(keys).toContain('mcpServers')
+    expect(keys).toContain('canUseTool')
+    expect(keys).not.toContain('cwd')
+  })
+})
+
+/** A scratch repo on branch `reread` that tracks `bump`, as the skill's worktree tracks the PR branch. */
+function scratchRepo(): { dir: string; write: (file: string, text: string) => void; git: (...args: string[]) => string; check: () => { status: number | null; out: string } } {
+  const dir = temp()
+  const git = (...args: string[]): string => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir, encoding: 'utf8' })
+    if (r.status !== 0) throw new Error(r.stderr)
+    return r.stdout
+  }
+  const write = (file: string, text: string): void => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true })
+    writeFileSync(join(dir, file), text)
+  }
+  git('init', '-q', '-b', 'bump')
+  write('docs/SDK-FACTS.md', 'facts\n')
+  write('src/main/setups/argv.ts', OLD)
+  write('package.json', '{}\n')
+  git('add', '-A')
+  git('commit', '-qm', 'bump')
+  git('checkout', '-q', '--track', '-b', 'reread', 'bump')
+  const check = (): { status: number | null; out: string } => {
+    const r = spawnSync(process.execPath, [SCRIPT, 'check-push', dir], { encoding: 'utf8' })
+    return { status: r.status, out: r.stdout + r.stderr }
+  }
+  return { dir, write, git, check }
+}
+
+describe('check-push', () => {
+  it('allows a committed SDK-FACTS edit and a comment edit of argv.ts', () => {
+    const repo = scratchRepo()
+    repo.write('docs/SDK-FACTS.md', 'facts\nmore\n')
+    repo.write('src/main/setups/argv.ts', OLD.replace('pinned to 0.3.355', 'pinned to 0.3.357'))
+    repo.git('commit', '-qam', 're-read')
+    expect(repo.check()).toMatchObject({ status: 0 })
+  })
+
+  it('exits 4 with one line per refused file: committed, uncommitted and untracked', () => {
+    const repo = scratchRepo()
+    repo.write('package.json', '{"a":1}\n')
+    repo.git('commit', '-qam', 'x')
+    repo.write('src/main/setups/argv.ts', OLD.replace("'model'", "'--model'"))
+    repo.write('src/new.ts', 'x\n')
+    const got = repo.check()
+    expect(got.status).toBe(4)
+    expect(got.out.trim().split('\n').map((l) => l.split(':')[0]).sort()).toEqual(['package.json', 'src/main/setups/argv.ts', 'src/new.ts'])
+  })
+
+  it('sees a committed change that the working folder hides', () => {
+    const repo = scratchRepo()
+    repo.write('package.json', '{"a":1}\n')
+    repo.git('commit', '-qam', 'x')
+    repo.write('package.json', '{}\n')
+    expect(repo.check().status).toBe(4)
+  })
+
+  // Creating a symlink needs a privilege on Windows.
+  it.skipIf(process.platform === 'win32')('refuses an allowed path that became a link', () => {
+    const repo = scratchRepo()
+    rmSync(join(repo.dir, 'docs/SDK-FACTS.md'))
+    symlinkSync('../package.json', join(repo.dir, 'docs/SDK-FACTS.md'))
+    repo.git('commit', '-qam', 'x')
+    expect(repo.check().status).toBe(4)
+  })
+
+  it('refuses a branch that tracks nothing', () => {
+    const repo = scratchRepo()
+    repo.git('branch', '--unset-upstream')
+    expect(repo.check().status).toBe(4)
+  })
+})
+
+describe('mark', () => {
+  const head = 'c'.repeat(40)
+  /** A fake `gh`: `pr view` answers the given PR, every call is logged. */
+  function run(args: string[], pr: object): { status: number | null; calls: string[][] } {
+    const dir = temp()
+    const gh = join(dir, 'gh.mjs')
+    const log = join(dir, 'log')
+    writeFileSync(
+      gh,
+      `import { appendFileSync } from 'node:fs'\nconst a = process.argv.slice(2)\nappendFileSync(${JSON.stringify(log)}, JSON.stringify(a) + '\\n')\nif (a[0] === 'pr') process.stdout.write(${JSON.stringify(JSON.stringify(pr))})\n`
+    )
+    const r = spawnSync(process.execPath, [SCRIPT, 'mark', ...args], { encoding: 'utf8', env: { ...process.env, BUMP_REREAD_GH: gh } })
+    const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]) : []
+    return { status: r.status, calls }
+  }
+  const pr = { author: { login: 'app/github-actions' }, headRefName: 'agents/claude-0.3.357', isCrossRepository: false, headRefOid: head }
+
+  it('posts the status on the head', () => {
+    const got = run(['178', head, '--verdict', 'LAND'], pr)
+    expect(got.status).toBe(0)
+    expect(got.calls.at(-1)).toContain(`repos/{owner}/{repo}/statuses/${head}`)
+  })
+
+  it('exits 5 for another sha, 3 for another PR, 64 for an unknown verdict, and posts nothing', () => {
+    for (const [args, view, status] of [
+      [['178', 'd'.repeat(40), '--verdict', 'LAND'], pr, 5],
+      [['178', head, '--verdict', 'LAND'], { ...pr, headRefName: 'feat/x' }, 3],
+      [['178', head, '--verdict', 'FIX'], pr, 64]
+    ] as const) {
+      const got = run([...args], view)
+      expect(got.status).toBe(status)
+      expect(got.calls.filter((c) => c[0] === 'api')).toEqual([])
+    }
+  })
+})
