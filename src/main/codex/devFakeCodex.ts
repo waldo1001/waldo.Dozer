@@ -29,7 +29,7 @@ import type { CodexConnection } from './connection'
  *
  * Slice 214a: `call-tool <name> <json>` asks any tool the thread was given, with the JSON as its arguments.
  * Slice 78a: a message with `call-read <link>` asks the client for the dynamic tool `read_session` of that link (`item/tool/call`, [not verified live]) and
- * says what came back (`Fake Codex got: <first 1,500 characters>`); `call-start` asks `start_session` (title `Fake nested`), `call-start-linked <space>` asks it with that space (title `Fake linked`, slice 175b) and `call-list-spaces` asks `list_spaces` and says the answer the same way. Slice 121b: `call-send <link> <text to the end of the line>` asks `send_to_session` and `call-list` asks `list_sessions`, answered the same way. Slice 213a: `call-schedule <name>|<cron>|<prompt>` asks `schedule_prompt` and `call-report <true|false>|<summary>` asks `report_run`. The
+ * says what came back (`Fake Codex got: <first 1,500 characters>`); `call-start` asks `start_session` (title `Fake nested`), `call-start-linked <space>` asks it with that space (title `Fake linked`, slice 175b) and `call-list-spaces` asks `list_spaces` and says the answer the same way; `call-done <link>` asks `mark_session_done` (slice 232b). Slice 121b: `call-send <link> <text to the end of the line>` asks `send_to_session` and `call-list` asks `list_sessions`, answered the same way. Slice 213a: `call-schedule <name>|<cron>|<prompt>` asks `schedule_prompt` and `call-report <true|false>|<summary>` asks `report_run`. The
  * names of the `dynamicTools` a thread started with are recorded in `setup-<account id>.json` for the smoke.
  *
  * Slice 77b: `thread/read { threadId, includeTurns: true }` answers the same turns (every item); an unknown thread is an error, so the archive shows its copy of the rollout.
@@ -329,17 +329,21 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       // Slice 175b (B8): `call-start-linked <space>` asks `start_session` with that space, `call-list-spaces` asks `list_spaces`.
       const callLinked = /call-start-linked (\S+)/.exec(text)
       const callSpaces = text.includes('call-list-spaces')
+      // Slice 232b (B6.4): `call-done <link>` asks `mark_session_done`.
+      const callDone = /call-done (\S+)/.exec(text)
       // Slice 213a (B3.7): `call-schedule <name>|<cron>|<prompt>` asks `schedule_prompt`, `call-report <true|false>|<summary>` asks `report_run`.
       const callSchedule = /call-schedule ([^|\n]*)\|([^|\n]*)\|([^\n]*)/.exec(text)
       const callReport = /call-report (true|false)\|([^\n]*)/.exec(text)
       // Slice 214a (B4.6): `call-tool <name> <json>` asks any tool the thread was given, with the JSON as its arguments (an invalid JSON is `{}`).
       const callTool = /call-tool (\w+) ?([^\n]*)/.exec(text)
-      const called = callTool !== null || callRead !== null || callSend !== null || callList || callLinked !== null || callSpaces || callSchedule !== null || callReport !== null || text.includes('call-start')
+      const called = callTool !== null || callDone !== null || callRead !== null || callSend !== null || callList || callLinked !== null || callSpaces || callSchedule !== null || callReport !== null || text.includes('call-start')
       if (called) {
         // Slice 78a (B2): a dynamic tool call of Dozer' link tools; the answer comes back as the text of the reply.
-        const tool = callTool ? (callTool[1] as string) : callRead ? 'read_session' : callSend ? 'send_to_session' : callList ? 'list_sessions' : callSpaces ? 'list_spaces' : callSchedule ? 'schedule_prompt' : callReport ? 'report_run' : 'start_session'
+        const tool = callTool ? (callTool[1] as string) : callDone ? 'mark_session_done' : callRead ? 'read_session' : callSend ? 'send_to_session' : callList ? 'list_sessions' : callSpaces ? 'list_spaces' : callSchedule ? 'schedule_prompt' : callReport ? 'report_run' : 'start_session'
         const args = callTool
           ? jsonArgs(callTool[2] ?? '')
+          : callDone
+          ? { link: callDone[1] }
           : callRead
           ? { link: callRead[1] }
           : callSchedule

@@ -9,7 +9,7 @@ import type { ScheduleFlags } from '../../schedules/tools'
  * [Not verified live: probe D-10 saw `thread/start` accept `dynamicTools`, a call back was never seen.] Pure: the service behind it is injected.
  */
 // Slice 175b (B8): `list_spaces` and `list_profiles` join `start_session` (a start with a `space` is a linked session, slice 175a).
-export const LINK_TOOL_NAMES = ['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions'] as const
+export const LINK_TOOL_NAMES = ['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'mark_session_done', 'send_to_session', 'list_sessions'] as const
 export type LinkToolName = (typeof LINK_TOOL_NAMES)[number]
 
 export interface DynamicToolSpec {
@@ -30,6 +30,8 @@ export interface LinkToolDeps {
   listSpaces?(): Promise<LinkToolResult>
   /** Slice 175b (B8): `list_profiles`. */
   listProfiles?(): Promise<LinkToolResult>
+  /** Slice 232b (B6.1): `mark_session_done`. */
+  markDone?(link: string): Promise<LinkToolResult>
   /** Slice 121b (B11.2): `send_to_session`. */
   send(link: string, message: string): Promise<LinkToolResult>
   /** Slice 121b (B11.2): `list_sessions`. */
@@ -75,9 +77,12 @@ const START_DESCRIPTION =
   'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user first. The user may have to approve it first. Returns its link at once.'
 const SPACES_DESCRIPTION = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here."
 const PROFILES_DESCRIPTION = 'List the Claude profiles a linked session can use, with their account.'
+// Slice 232b (B6.1): the description and the sentence of `sessionLinks/server.ts` (232a, B1.2, B1.3).
+const DONE_DESCRIPTION =
+  "Mark a Dozer session Done, given by its dozer://session/ link: only a nested or linked session this session started. Use it when that session's work is finished and you no longer need it. A working or waiting session is refused. Done only hides it; it stays in the archive."
 const INSTRUCTION = "A link like dozer://session/<id> in the user's message names another Dozer session. Use read_session to see it and wait_for_session to wait for it. Read-only."
 const NEST_INSTRUCTION =
-  ' Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user first.'
+  ' Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user first. Use mark_session_done on a nested or linked session you started once its work is finished.'
 // Slice 121b (B11.1): the descriptions of B3 and the sentence of B3.4.
 const SEND_DESCRIPTION =
   'Send a message into another Dozer session, given by its dozer://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
@@ -95,6 +100,7 @@ export function linkToolSpecs(opts: { nest: boolean; message?: boolean; schedule
     specs.push({ type: 'function', name: 'start_session', description: START_DESCRIPTION, inputSchema: { type: 'object', properties: { title: { type: 'string' }, prompt: { type: 'string' }, space: { type: 'string' }, profile: { type: 'string' } }, required: ['title', 'prompt'], additionalProperties: false } })
     specs.push({ type: 'function', name: 'list_spaces', description: SPACES_DESCRIPTION, inputSchema: { type: 'object', properties: {}, additionalProperties: false } })
     specs.push({ type: 'function', name: 'list_profiles', description: PROFILES_DESCRIPTION, inputSchema: { type: 'object', properties: {}, additionalProperties: false } })
+    specs.push({ type: 'function', name: 'mark_session_done', description: DONE_DESCRIPTION, inputSchema: { type: 'object', properties: { link: { type: 'string' } }, required: ['link'], additionalProperties: false } })
   }
   if (opts.message) {
     specs.push({ type: 'function', name: 'send_to_session', description: SEND_DESCRIPTION, inputSchema: { type: 'object', properties: { link: { type: 'string' }, message: { type: 'string' } }, required: ['link', 'message'], additionalProperties: false } })
@@ -153,6 +159,9 @@ export async function answerToolCall(params: unknown, deps: LinkToolDeps): Promi
         return deps.listSpaces ? fromResult(await deps.listSpaces()) : answer('Dozer has no tool list_spaces.', false)
       case 'list_profiles':
         return deps.listProfiles ? fromResult(await deps.listProfiles()) : answer('Dozer has no tool list_profiles.', false)
+      case 'mark_session_done':
+        if (typeof args['link'] !== 'string') return answer('mark_session_done needs a link as text.', false)
+        return deps.markDone ? fromResult(await deps.markDone(args['link'])) : answer('Dozer has no tool mark_session_done.', false)
       case 'send_to_session':
         if (typeof args['link'] !== 'string' || typeof args['message'] !== 'string') return answer('send_to_session needs a link and a message as text.', false)
         return fromResult(await deps.send(args['link'], args['message']))
@@ -187,7 +196,7 @@ export async function answerLinkCall(params: unknown, links: CodexLinks | undefi
     const scheduleTool = (SCHEDULE_TOOL_NAMES as readonly string[]).includes(tool)
     // Slice 213a (B3.2): a schedule tool only where its flag is set.
     const scheduleOff = scheduleTool && !(tool === 'schedule_prompt' ? links?.schedule?.create : tool === 'update_schedule' ? links?.schedule?.update : links?.schedule?.report)
-    if (!links || scheduleOff || ((tool === 'start_session' || tool === 'list_spaces' || tool === 'list_profiles') && !links.nest) || ((tool === 'send_to_session' || tool === 'list_sessions') && !links.message)) return Promise.resolve({ text: `Dozer has no tool ${tool}.`, isError: true })
+    if (!links || scheduleOff || ((tool === 'start_session' || tool === 'list_spaces' || tool === 'list_profiles' || tool === 'mark_session_done') && !links.nest) || ((tool === 'send_to_session' || tool === 'list_sessions') && !links.message)) return Promise.resolve({ text: `Dozer has no tool ${tool}.`, isError: true })
     return links.call(tool, args, signal)
   }
   return answerToolCall(params, {
@@ -196,6 +205,7 @@ export async function answerLinkCall(params: unknown, links: CodexLinks | undefi
     start: (title, prompt, space, profile) => call('start_session', { title, prompt, ...(space !== undefined ? { space } : {}), ...(profile !== undefined ? { profile } : {}) }),
     listSpaces: () => call('list_spaces', {}),
     listProfiles: () => call('list_profiles', {}),
+    markDone: (link) => call('mark_session_done', { link }),
     send: (link, message) => call('send_to_session', { link, message }),
     list: () => call('list_sessions', {}),
     schedule: (tool, args) => call(tool, args)

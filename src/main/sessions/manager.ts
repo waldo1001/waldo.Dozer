@@ -181,7 +181,7 @@ export interface SessionLinksPort {
   /** Slice 121 (B5.10): the sender may read the receiver after an allowed send. True when the grant is new. */
   grantRead(readerId: string, targetId: string): boolean
   /** Slice 78a (B2): the service behind the tools, for a Codex session's `item/tool/call`. Absent where it is not wired. */
-  service?: Pick<LinkService, 'read' | 'wait' | 'start' | 'send' | 'list' | 'listSpaces' | 'listProfiles'>
+  service?: Pick<LinkService, 'read' | 'wait' | 'start' | 'send' | 'list' | 'listSpaces' | 'listProfiles' | 'markDone'>
 }
 
 /** How long a handover waits for the source's `claude` process to end before it gives up. */
@@ -3761,6 +3761,8 @@ export class SessionManager {
             return service.listSpaces(readerId)
           case 'list_profiles':
             return service.listProfiles(readerId)
+          case 'mark_session_done':
+            return service.markDone(readerId, { link: String(a['link']) })
           case 'send_to_session':
             return service.send(readerId, { link: String(a['link']), message: String(a['message']) }, signal)
           case 'list_sessions':

@@ -102,7 +102,7 @@ const cardOf = (h: H, id: string): PermissionRequest | undefined => h.requests(i
 const linkedOf = (h: H, starterId: string): SessionSummary[] => h.manager.list().filter((s) => s.linkedFromSessionId === starterId)
 const toolNames = (config: Record<string, unknown>): string[] => ((config['tools'] as Array<{ name: string }> | undefined) ?? []).map((t) => t.name)
 const dynamicNames = (params: Record<string, unknown> | undefined): string[] => ((params?.['dynamicTools'] as Array<{ name: string }> | undefined) ?? []).map((t) => t.name)
-const ALL_FIVE_PLUS = ['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions']
+const ALL_FIVE_PLUS = ['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'mark_session_done', 'send_to_session', 'list_sessions']
 
 describe('T14: Codex and Copilot starters start linked sessions', () => {
   it('a Codex session start_session with a space starts a Claude linked session in that space (another account: always a card, no session grant)', async () => {
@@ -189,7 +189,7 @@ describe('T15: the shapes', () => {
     expect(Object.keys(schema.properties)).toEqual(['title', 'prompt', 'space', 'profile'])
     expect(schema.required).toEqual(['title', 'prompt'])
     expect(linkToolSpecs({ nest: false, message: true }).map((s) => s.name)).toEqual(['read_session', 'wait_for_session', 'send_to_session', 'list_sessions'])
-    expect(linkToolSpecs({ nest: true }).map((s) => s.name)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles'])
+    expect(linkToolSpecs({ nest: true }).map((s) => s.name)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'mark_session_done'])
     expect(start.description).toContain('With space')
   })
 
