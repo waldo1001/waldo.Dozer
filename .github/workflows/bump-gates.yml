@@ -2,6 +2,7 @@ name: Bump gates
 
 # Slice 224 (decisions 2156, 2602, 2603, 2623): the gates of a bump PR, run on the PR head. `bump-probes` runs the no-login Claude probes
 # on the SDK of main and on the SDK of the PR and passes only when their results are equal (scripts/bump-probes.mjs).
+# `bump-mock-turn` (slice 225) runs one real turn of a packaged test copy (scripts/mock-turn.mjs).
 # GitHub-hosted runner only, never our own: this runs the code of the PR. No login, no secret, no token in any step.
 
 on:
@@ -36,3 +37,23 @@ jobs:
       - name: Compare
         if: ${{ !cancelled() }}
         run: node scripts/bump-probes.mjs compare "$RUNNER_TEMP/probes"
+
+  # Slice 225 (decision 2604): a packaged test copy does one real turn through the real SDK and its bundled CLI, on a Local model account
+  # whose address is a mock on 127.0.0.1. No login, no secret, no network beyond 127.0.0.1.
+  bump-mock-turn:
+    if: startsWith(github.head_ref, 'agents/claude-') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Build an ad-hoc copy
+        run: scripts/build-app-copy.sh --adhoc
+      - name: Mock turn
+        run: node scripts/mock-turn.mjs --app "$(ls -d builds/*/mac*/Dozer.app | head -1)"
