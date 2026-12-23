@@ -127,9 +127,9 @@ describe('slice 30: folder plus worktrees', () => {
   })
 
   it('T32 routeArchiveFilter reads both keys defensively', () => {
-    expect(routeArchiveFilter({ kind: 'archive', projectPath: '/w', alsoProjectPaths: ['/x', 3] })).toEqual({ projectPath: '/w', alsoProjectPaths: ['/x'] })
-    expect(routeArchiveFilter({ kind: 'archive' })).toEqual({ projectPath: '', alsoProjectPaths: [] })
-    expect(routeArchiveFilter({ kind: 'home', projectPath: '/w' })).toEqual({ projectPath: '', alsoProjectPaths: [] })
+    expect(routeArchiveFilter({ kind: 'archive', projectPath: '/w', alsoProjectPaths: ['/x', 3] })).toEqual({ projectPath: '/w', alsoProjectPaths: ['/x'], assistantOnly: false })
+    expect(routeArchiveFilter({ kind: 'archive' })).toEqual({ projectPath: '', alsoProjectPaths: [], assistantOnly: false })
+    expect(routeArchiveFilter({ kind: 'home', projectPath: '/w' })).toEqual({ projectPath: '', alsoProjectPaths: [], assistantOnly: false })
   })
 
   it('T33 worktreesNote', () => {
