@@ -8,7 +8,7 @@ An operator has a free **Name**, an icon, one **Profile** (so one account, with 
 
 The **Operators** section is the first section of the sidebar. It starts with **Dozer**, the first operator, which is built in: it knows this guide and can start sessions and schedules for you. See the page on the Dozer operator. Your own operators are listed under it, by name.
 
-Each operator row shows its icon and name, a number when conversations wait for you (otherwise a dot when one has something new), and a `!` when it cannot start a conversation: its profile is gone, or its account needs a login. Under the row are its open conversations, then a collapsed **Done (n)** group. Opening a conversation from the **Done** group keeps the group open until you fold it again. You can reach **Dozer** with the Tab key and open it with Enter.
+Each operator row shows its icon and name, a number when conversations wait for you (otherwise a dot when one has something new), and a `!` when it cannot start a conversation: its profile is gone, or its account needs a login. Under the row are its open conversations, each with a check mark to mark it **Done**. The caret before the icon shows or hides its Done conversations. You can reach **Dozer** with the Tab key and open it with Enter.
 
 ### Memory
 
@@ -58,14 +58,13 @@ Two things differ:
 
 1. Press the **New operator** button in the **Operators** header.
 2. Type a **Name** and pick a **Profile**. The **Icon** (one emoji or letter), the **Colour** (or **As the profile**) and the **Instructions** are optional. Press **Create**: the first conversation opens at once, with the header `<profile> · <operator>` and the message box **Message <operator>**.
-3. On the operator's row, press the first button (**New conversation with <name>**) for another conversation, or the second one (**Settings of <name>**) to open its screen. Click the name, or the caret, to fold or unfold its conversations.
+3. On the operator's row, press the first button (**New conversation with <name>**) for another conversation, or the second one (**Settings of <name>**) to open its screen. Click the name to open its screen, or the caret to show or hide its Done conversations. **Dozer** works the same way, except that clicking its name opens Dozer.
 4. On the screen you can change the **Name**, the **Profile**, the **Icon**, the **Colour** and the **Instructions**, and switch **Show Files and Terminal** on or off. Press **Save**. The line **Folder** reads **Files kept by Dozer**, or the path of the folder you gave it.
 5. To let an operator work in a folder you already have, open **Advanced** in the **New operator** dialog, tick **Use an existing folder** and pick the folder with **Browse…**. Leave it off and Dozer keeps the operator's files itself. All sessions in that folder then show under the operator, whatever their profile.
 6. To stop using an operator, press **Remove** on its screen and confirm. Its conversations and files stay and its schedules are paused. It is refused while conversations are open: mark them **Done** first. **Settings** has a **Removed operators** card with a **Restore** button for each.
 
 ## Limits
 
-- An operator can run on any profile, whatever its kind: Claude, Local model, Codex or GitHub Copilot. See **On Codex and Copilot** above.
 - One operator per folder. A folder you gave to an operator is not listed under **Spaces**; it comes back there when you remove the operator.
 - A Claude worktree (a folder inside .claude/worktrees) cannot be an operator's folder; pick its repo instead.
 - Instructions reach new conversations. A conversation that is already open keeps the instructions it started with, even after you save new ones. They can be 20,000 characters long.

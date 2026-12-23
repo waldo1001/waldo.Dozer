@@ -7,6 +7,9 @@ import { startableProfiles } from '../overview/profileFilters'
 
 /** Slice 210b (B5.2, B6, B7): the pure rules of the Operators section, its dialog and its screen; the components only wire them. */
 
+/** Slice 231 (P1): the id of the built-in Dozer block in the expanded set; operator ids are UUIDs. */
+export const DOZER_BLOCK_ID = 'dozer'
+
 /** The Done group of an operator shows this many; the rest is reached through the Archive. */
 export const OPERATOR_DONE_LIMIT = 50
 
@@ -83,7 +86,7 @@ export function dozerChats(summaries: readonly SessionSummary[], chatFolder: str
 
 export type DoneGroup = { kind: 'dozer' } | { kind: 'operator'; operatorId: string }
 
-/** Slice 219a (B2.2): the Done group that holds the selection, Dozer's first; null when the selection is in none. */
+/** Slice 219a (B2.2): the Done group that holds the selection, Dozer's first; null when the selection is in none. Since slice 231 the section expands with `autoExpand`; this is kept (waldo). */
 export function doneGroupOf(
   activeId: string | null,
   entries: readonly Pick<OperatorEntry, 'operator' | 'done'>[],
@@ -175,7 +178,7 @@ export function openConversationsText(n: number): string {
   return `Mark its ${n} open conversation${n === 1 ? '' : 's'} Done first.`
 }
 
-/** B5.4: the folded operator rows, remembered in renderer localStorage. */
+/** B5.4: the folded operator rows in renderer localStorage. Since slice 231 (P2) the key is no longer read or written. */
 export const foldedKey = 'dozer.sidebar.operatorsFolded'
 
 export function parseFolded(raw: string | null): Set<string> {
