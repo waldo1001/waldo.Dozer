@@ -9,6 +9,7 @@ import { handleAuthFailure } from '../overview/authFailure'
 import { TitleService } from '../overview/titles'
 import { bundledClaudePath } from '../platform/cli'
 import { log } from '../platform/log'
+import { operatorStore } from '../operators/instance'
 import { paths } from '../platform/paths'
 import type { CodexConnection } from '../codex/connection'
 import type { CopilotAccountClient } from '../copilot/connection'
@@ -37,6 +38,7 @@ import { askUsageOnce } from '../usage/usageRun'
 import { defaultRunFiles } from '../setups/runFiles'
 import { interruptStaleSessions, SqliteSessionRepository } from './sqliteRepository'
 import type { Account, AccountId, DozerEvents, SessionSummary } from '../../shared/contracts'
+import { operatorOfPath } from '../../shared/operators'
 
 /** Decision 62: the profile store provides profiles and accounts; MCP configs are read at session start (decision 63). */
 const getProfile = getStoredProfile
@@ -186,6 +188,8 @@ export function sessionManager(): SessionManager {
       help: helpPort(),
       // Slice 152d (D1): the dozer-assistant server of the Assistant chat; built on its first launch.
       assistant: assistantPort(),
+      // Slice 210 (B3.4): the operator of a session's folder, whose name and instructions join the system prompt.
+      operatorOf: (path) => operatorOfPath(operatorStore().list(), path),
       // Slice 88b (B6.6, P35): a handover moves the schedules its source made.
       schedules: { repointSource: (fromId, toId) => scheduleRuntime().store.repointSource(fromId, toId) },
       // Decision 90: continue a session on another account.

@@ -19,6 +19,7 @@ import {
   type ModelList,
   type NewChatRequest,
   type NewSessionRequest,
+  type Operator,
   type PermissionAnswer,
   type PickedFile,
   type PermissionMode,
@@ -33,6 +34,7 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
+import { operatorAppend } from '../../shared/operators'
 import { isCodexAccount, isCopilotAccount, isLocalAccount, providerOf, withProvider } from '../../shared/provider'
 import { LIST_MAX, MESSAGE_CARDLESS_MAX, MESSAGE_MAX, NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedDirection, type NestedFrom } from '../../shared/nestedSessions'
 import { parseSessionLink, sessionLinkOf } from '../../shared/sessionLinks'
@@ -235,6 +237,11 @@ export interface SessionManagerDeps {
   help?: HelpPort
   /** Slice 152d (D1): the `dozer-assistant` server of an Assistant chat, and the spaces and profiles it may name. Without it the Assistant has no action tools. */
   assistant?: AssistantPort
+  /**
+   * Slice 210 (B3.3): the operator whose folder a session runs in, if any. Its name and instructions go into the system prompt of every
+   * session in that folder that is not a chat: a conversation, a nested session and a scheduled run. Without it a launch is unchanged.
+   */
+  operatorOf?: (projectPath: string) => Pick<Operator, 'name' | 'instructions'> | undefined
 }
 
 /** Slice 152d: what the manager needs from the Assistant's actions. Real implementation: `src/main/assistant/instance.ts`. */
@@ -2564,6 +2571,8 @@ export class SessionManager {
       ...(browserOn ? { [BROWSER_SERVER]: browser.serverFor(summary.id, { chat, chrome: chrome === 'on' }) } : {})
     }
     const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL, ...SPACE_TOOLS] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : []), ...(assistantServer ? ASSISTANT_ACTION_TOOLS : [])]
+    // Slice 210 (B3.3, P19): the preset keeps Claude Code's own prompt and tools (docs/SDK-FACTS.md, R1 and R2); the name line and the instructions are appended.
+    const operator = chat ? undefined : this.deps.operatorOf?.(summary.projectPath)
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
@@ -2579,7 +2588,7 @@ export class SessionManager {
       permissionMode: chat ? 'default' : summary.permissionMode, // P14
       model: localModelOf(account) ?? summary.model ?? undefined, // slice 186b (B7.1): the account's model, whatever a handed-over summary carries
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
-      ...(assistant ? { tools: [...ASSISTANT_TOOLS], systemPrompt: assistantSystemPrompt(assistantServer !== undefined) } : chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : {}),
+      ...(assistant ? { tools: [...ASSISTANT_TOOLS], systemPrompt: assistantSystemPrompt(assistantServer !== undefined) } : chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : operator ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: operatorAppend(operator) } } : {}),
       // Slice 48 (B15): the two read-only link tools and slice 112 (B5.1): the browser server with its three read tools, each one new in-process server per launch.
       // `sdk` servers never reach argv (decision 80). A key is set only when it has something in it.
       ...(Object.keys(sdkServers).length > 0 ? { mcpServers: sdkServers } : {}),

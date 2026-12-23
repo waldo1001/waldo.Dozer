@@ -5,6 +5,8 @@ import { getDb, projectsRepo, sessionsRepo } from '../db'
 import { isChatPath } from '../../shared/chat'
 import { currentDataPath, isLinkSync, legacyHomes } from '../platform/legacyPath'
 import { dozerHome, paths } from '../platform/paths'
+import { isOperatorHomePath } from '../operators/home'
+import { operatorStore } from '../operators/instance'
 import { getProfileStore } from '../profiles/instance'
 import { moveToTrash } from '../profiles/trash'
 import { scheduleRuntime } from '../schedules/instance'
@@ -31,6 +33,8 @@ export function spacesService(): SpacesService {
     readBranch: spaceBranch,
     readOrigin: spaceOriginKey,
     isChat: (path) => isChatPath(path, chatFolder()),
+    // Slice 210 (B4): an operator's folder is never a space, nor is a folder under `<DOZER_HOME>/operators/`.
+    isOperatorHome: (path) => isOperatorHomePath(operatorStore().list(), path, paths.operatorsDir()),
     classifyFolder: (path) => classifyFolder(path, { hasGitDir: hasGitDirectory, tempRoots })
   })
   return instance

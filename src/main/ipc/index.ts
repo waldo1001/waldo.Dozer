@@ -12,6 +12,7 @@ import { registerExtensions } from './extensions'
 import { registerFiles } from './files'
 import { registerGit } from './git'
 import { registerHelp } from './help'
+import { registerOperators } from './operators'
 import { registerPanel } from './panel'
 import { registerProfiles } from './profiles'
 import { registerRemote } from './remote'
@@ -37,6 +38,7 @@ export function registerAllIpc(): void {
   registerPanel()
   registerGit()
   registerSchedules()
+  registerOperators()
   registerBrain()
   registerBrowser()
   registerRemote()

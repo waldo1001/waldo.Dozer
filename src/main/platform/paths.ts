@@ -43,6 +43,12 @@ export const paths = {
   remoteSocket: (env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'remote', 'host.sock'),
   /** Slice 122d (B3.1): the hosts this Mac can attach to (0600, written atomically). */
   remoteHostsFile: (env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'remote-hosts.json'),
+  /** Slice 210 (B1): the operators, one JSON file (0600, written atomically), like `profilesFile`. */
+  operatorsFile: (env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'operators.json'),
+  /** Slice 210 (B2.5): the folder of the operator folders Dozer keeps itself. */
+  operatorsDir: (env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'operators'),
+  /** Slice 210 (B2.5): one operator's own folder, 0700. Dozer writes nothing into it in this slice. */
+  operatorDir: (operatorId: string, env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'operators', operatorId),
   archive: (env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'archive'),
   retros: (env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'retros'),
   logs: (env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'logs'),

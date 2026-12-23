@@ -1,7 +1,7 @@
 import type { DozerApi } from './contracts'
 
 /** Groups of DozerApi that travel over IPC as "<group>:<method>". `on` is handled separately. */
-export const API_GROUPS = ['diagnostics', 'accounts', 'profiles', 'sessions', 'archive', 'settings', 'usage', 'updates', 'terminal', 'extensions', 'files', 'panel', 'git', 'schedules', 'brain', 'browser', 'remote', 'help', 'app'] as const satisfies readonly (keyof DozerApi)[]
+export const API_GROUPS = ['diagnostics', 'accounts', 'profiles', 'sessions', 'archive', 'settings', 'usage', 'updates', 'terminal', 'extensions', 'files', 'panel', 'git', 'schedules', 'operators', 'brain', 'browser', 'remote', 'help', 'app'] as const satisfies readonly (keyof DozerApi)[]
 export type ApiGroup = (typeof API_GROUPS)[number]
 
 export const EVENT_CHANNEL_PREFIX = 'event:'
