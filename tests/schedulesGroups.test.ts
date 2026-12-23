@@ -56,6 +56,8 @@ vi.mock('../src/renderer/src/lib/api', () => ({ api: { sessions: { markDone: vi.
 vi.mock('../src/renderer/src/overview/OverviewProvider', () => ({ useOverview: () => ({ summaries: world.summaries, selectedId: world.selectedId, selectSession: () => undefined }) }))
 vi.mock('../src/renderer/src/shell/ShellProvider', () => ({ useShell: () => ({ state: { route: { kind: 'overview' } }, select: () => undefined, collapsedSections: new Set<string>(), toggleSection: () => undefined }) }))
 vi.mock('../src/renderer/src/schedules/useSchedules', () => ({ useSchedules: () => ({ schedules: world.schedules, loaded: true }) }))
+const noOperators = vi.hoisted(() => [] as unknown[])
+vi.mock('../src/renderer/src/operators/useOperators', () => ({ useOperators: () => ({ operators: noOperators, loaded: true }) }))
 vi.mock('../src/renderer/src/sessionLinks/useSessionRowMenu', () => ({ useSessionRowMenu: () => ({ open: () => undefined, element: null }) }))
 
 const groupsOf = (list: ReturnType<typeof schedule>[], runs: ReturnType<typeof summary>[] = []) => scheduledGroups(scheduledOf(list, runs))
@@ -184,5 +186,13 @@ describe('ScheduledSection container: fold and unfold on selection (slice 166, B
     // Selecting a run of another group still unfolds that one.
     world.selectedId = 'rb'
     expect([...render().openGroups]).toEqual(['/w/beta'])
+  })
+})
+
+describe('scheduledGroups with nameOf (slice 210b, B5.7)', () => {
+  it('a group whose nameOf gives a string uses it as its label', () => {
+    const entries = scheduledOf([schedule({ id: 'a', name: 'A', projectPath: '/h/tank' }), schedule({ id: 'b', name: 'B', projectPath: '/w/proj' })], [])
+    const groups = scheduledGroups(entries, (key) => (key === '/h/tank' ? 'Tank' : null))
+    expect(groups.map((g) => g.label).sort()).toEqual(['Tank', 'proj'])
   })
 })

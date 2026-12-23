@@ -67,3 +67,12 @@ describe('SECTIONS_STORAGE_KEY', () => {
     expect(SECTIONS_STORAGE_KEY).not.toBe('dozer.spaces.expanded')
   })
 })
+
+describe('the operators section id (slice 210b)', () => {
+  it('round-trips through serializeCollapsed and parseCollapsed and sorts first', () => {
+    const set = new Set<SidebarSectionId>(['spaces', 'operators'])
+    expect(serializeCollapsed(set)).toBe('["operators","spaces"]')
+    expect(parseCollapsed('["spaces","operators"]')).toEqual(set)
+    expect(SIDEBAR_SECTIONS[0]).toBe('operators')
+  })
+})
