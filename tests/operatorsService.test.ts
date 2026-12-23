@@ -14,6 +14,7 @@ let home: string
 let ids: number
 let sessions: SessionSummary[]
 let emitted: Operator[][]
+let memoryEvents: string[]
 let start: ReturnType<typeof vi.fn<(request: NewSessionRequest) => Promise<SessionSummary>>>
 let profiles: Record<string, Pick<Profile, 'id' | 'deletedAt' | 'accountId'>>
 const accounts: Record<string, Pick<Account, 'id' | 'provider'>> = { ac: { id: 'ac', provider: 'claude' }, ax: { id: 'ax', provider: 'codex' } }
@@ -25,6 +26,7 @@ beforeEach(() => {
   ids = 0
   sessions = []
   emitted = []
+  memoryEvents = []
   start = vi.fn(async (request: NewSessionRequest) => ({ id: 's-new', projectPath: request.projectPath, profileId: request.profileId }) as SessionSummary)
   profiles = { p1: { id: 'p1', deletedAt: null, accountId: 'ac' }, px: { id: 'px', deletedAt: null, accountId: 'ax' }, pgone: { id: 'pgone', deletedAt: '2026-12-01T00:00:00.000Z', accountId: 'ac' } }
 })
@@ -41,6 +43,8 @@ function service() {
     dozerHome: () => home,
     makeHome: (id) => makeHome(id, { DOZER_HOME: home }),
     emit: (list) => emitted.push(list),
+    memoryDir: (id) => join(home, 'operators', id, 'memory'),
+    emitMemory: (id) => memoryEvents.push(id),
     now: () => new Date('2026-12-23T10:00:00.000Z'),
     newId: () => `op${++ids}`
   })
@@ -215,5 +219,87 @@ describe('list', () => {
     const { api, operator } = await made()
     await api.remove(operator.id)
     expect(await api.list()).toHaveLength(1)
+  })
+})
+
+// Slice 211a (B1.1, B4): keepMemory and the calls of the Memory tab.
+describe('keepMemory', () => {
+  it('a dozer operator is created with keepMemory true and refuses false with the text, true is fine', async () => {
+    const { api, operator } = await made()
+    expect(operator.keepMemory).toBe(true)
+    expect(await api.update(operator.id, { keepMemory: false })).toEqual({ ok: false, error: "This operator's memory cannot be switched off." })
+    expect(await api.update(operator.id, { keepMemory: true })).toMatchObject({ ok: true, operator: { keepMemory: true } })
+  })
+
+  it('an existing-folder operator starts false, can be switched on and writes nothing into its folder', async () => {
+    const work = join(root, 'work')
+    mkdirSync(work)
+    const { api, operator } = await made({ existingFolder: work })
+    expect(operator.keepMemory).toBe(false)
+    expect(await api.memory(operator.id)).toEqual({ ok: false, error: 'This operator keeps no memory.' })
+    expect(await api.update(operator.id, { keepMemory: true })).toMatchObject({ ok: true, operator: { keepMemory: true } })
+    const saved = await api.noteSave(operator.id, { title: 'Customers', text: 'Acme pays late.' })
+    expect(saved).toMatchObject({ ok: true, file: 'customers.md' })
+    expect(readdirSync(work)).toEqual([])
+    expect(existsSync(join(home, 'operators', operator.id, 'memory', 'notes', 'customers.md'))).toBe(true)
+    // Switching it off leaves every file where it is.
+    expect(await api.update(operator.id, { keepMemory: false })).toMatchObject({ ok: true, operator: { keepMemory: false } })
+    expect(existsSync(join(home, 'operators', operator.id, 'memory', 'notes', 'customers.md'))).toBe(true)
+    expect(await api.noteRead(operator.id, 'customers.md')).toEqual({ ok: false, error: 'This operator keeps no memory.' })
+  })
+
+  it('rejects a keepMemory that is not a boolean', async () => {
+    const { api, operator } = await made()
+    await expect(api.update(operator.id, { keepMemory: 'yes' as never })).rejects.toThrow('keepMemory must be true or false')
+  })
+})
+
+describe('the calls of the Memory tab', () => {
+  it('answer This operator keeps no memory. for an unknown or removed operator', async () => {
+    const { api, operator } = await made()
+    const none = { ok: false, error: 'This operator keeps no memory.' }
+    expect(await api.memory('nope')).toEqual(none)
+    await api.remove(operator.id)
+    expect(await api.memory(operator.id)).toEqual(none)
+    expect(await api.noteSave(operator.id, { title: 'A', text: 'x' })).toEqual(none)
+  })
+
+  it('save, read, list, remove, restore, and the inbox, each change announced for this operator', async () => {
+    const { api, operator } = await made()
+    const saved = await api.noteSave(operator.id, { title: 'Customers', text: 'Acme.' })
+    if (!saved.ok) throw new Error('save')
+    expect(memoryEvents).toEqual([operator.id])
+    expect(await api.noteRead(operator.id, 'customers.md')).toMatchObject({ ok: true, title: 'Customers', text: 'Acme.', version: saved.version })
+    await api.noteSave(operator.id, { title: 'Projects', text: 'See [c](customers.md).' })
+    const memory = await api.memory(operator.id)
+    if (!memory.ok) throw new Error('memory')
+    expect(memory.memory.notes.map((n) => n.file).sort()).toEqual(['customers.md', 'projects.md'])
+    expect(memory.memory.notes.find((n) => n.file === 'projects.md')).toMatchObject({ title: 'Projects', loaded: true, links: ['customers.md'], chars: 22 })
+    expect(memory.memory).toMatchObject({ cap: 40_000, notesChars: 27, log: [], inbox: [], filed: [], filedCount: 0, removed: [] })
+    expect(await api.noteRemove(operator.id, 'customers.md')).toEqual({ ok: true })
+    const after = await api.memory(operator.id)
+    if (!after.ok) throw new Error('memory')
+    expect(after.memory.removed).toHaveLength(1)
+    expect(await api.noteRestore(operator.id, after.memory.removed[0]!.file)).toMatchObject({ ok: true, file: 'customers.md' })
+    const text = await api.inboxAddText(operator.id, 'call Bob')
+    expect(text).toMatchObject({ ok: true })
+    const file = await api.inboxAddFile(operator.id, { name: 'a.txt', data: new Uint8Array([104, 105]) })
+    expect(file).toEqual({ ok: true, name: 'a.txt' })
+    expect(await api.inboxRead(operator.id, 'a.txt', false)).toEqual({ ok: true, kind: 'text', text: 'hi' })
+    expect(memoryEvents.length).toBe(6)
+    expect(new Set(memoryEvents)).toEqual(new Set([operator.id]))
+  })
+
+  it('answers a refused save with its text and announces nothing', async () => {
+    const { api, operator } = await made()
+    expect(await api.noteSave(operator.id, { title: '', text: 'x' })).toEqual({ ok: false, error: 'Give the note a title.' })
+    expect(memoryEvents).toEqual([])
+  })
+
+  it('checks the shape of every argument', async () => {
+    const { api, operator } = await made()
+    await expect(api.noteSave(operator.id, { title: 5, text: 'x' } as never)).rejects.toThrow()
+    await expect(api.noteRead(operator.id, 5 as never)).rejects.toThrow()
+    await expect(api.inboxAddFile(operator.id, { name: 'a', data: 'nope' } as never)).rejects.toThrow()
   })
 })

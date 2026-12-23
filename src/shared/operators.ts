@@ -33,3 +33,8 @@ export function operatorAppend(op: Pick<Operator, 'name' | 'instructions'>): str
   const line = `You are ${op.name}, an operator in Dozer: a personal assistant of the user.`
   return op.instructions.trim() === '' ? line : `${line}\n\n${op.instructions}`
 }
+
+/** Slice 211 (B1.1): a record without `keepMemory` reads as `homeKind === 'dozer'`. */
+export function keepsMemory(op: Pick<Operator, 'homeKind' | 'keepMemory'>): boolean {
+  return op.keepMemory ?? op.homeKind === 'dozer'
+}

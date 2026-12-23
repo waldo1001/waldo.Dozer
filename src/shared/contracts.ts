@@ -253,6 +253,8 @@ export interface Operator {
   /** Real path of the operator's folder. */
   homePath: string
   homeKind: 'dozer' | 'existing'
+  /** Slice 211: always true for homeKind 'dozer'; absent reads as `homeKind === 'dozer'`. */
+  keepMemory?: boolean
   instructions: string
   showFiles: boolean
   createdAt: IsoDate
@@ -273,8 +275,16 @@ export interface OperatorChanges {
   color?: string | null
   instructions?: string
   showFiles?: boolean
+  keepMemory?: boolean
 }
 export type OperatorResult = { ok: true; operator: Operator } | { ok: false; error: string }
+
+/** Slice 211: the memory of an operator, as the Memory tab shows it. */
+export interface MemoryNote { file: string; title: string; chars: number; changedAt: IsoDate; loaded: boolean; links: string[] }
+export interface RemovedNote { file: string; title: string; removedAt: IsoDate }
+export interface InboxItem { name: string; size: number; addedAt: IsoDate }
+export interface OperatorMemory { notes: MemoryNote[]; removed: RemovedNote[]; notesChars: number; cap: number; log: string[]; inbox: InboxItem[]; filed: InboxItem[]; filedCount: number }
+export type MemoryResult<T = object> = ({ ok: true } & T) | { ok: false; error: string } | { ok: false; reason: 'changed' }
 
 export interface SessionSummary {
   id: SessionId
@@ -1158,6 +1168,15 @@ export interface DozerApi {
     remove(id: OperatorId): Promise<OperatorResult>
     restore(id: OperatorId): Promise<OperatorResult>
     startConversation(id: OperatorId, request?: { firstMessage?: string }): Promise<SessionSummary>
+    /** Slice 211 (B4): the memory of an operator; each answers `This operator keeps no memory.` without `keepMemory`. */
+    memory(id: OperatorId): Promise<MemoryResult<{ memory: OperatorMemory }>>
+    noteRead(id: OperatorId, file: string): Promise<MemoryResult<{ title: string; text: string; version: string }>>
+    noteSave(id: OperatorId, input: { file?: string; title: string; text: string; base?: { version: string; overwrite?: boolean } }): Promise<MemoryResult<{ file: string; version: string }>>
+    noteRemove(id: OperatorId, file: string): Promise<MemoryResult>
+    noteRestore(id: OperatorId, removedFile: string): Promise<MemoryResult<{ file: string }>>
+    inboxAddText(id: OperatorId, text: string): Promise<MemoryResult<{ name: string }>>
+    inboxAddFile(id: OperatorId, file: { name: string; data: Uint8Array }): Promise<MemoryResult<{ name: string }>>
+    inboxRead(id: OperatorId, name: string, done: boolean): Promise<MemoryResult<{ kind: 'text'; text: string } | { kind: 'other'; size: number }>>
   }
   /** Slice 97: Agent Brain. */
   brain: {
@@ -1264,6 +1283,8 @@ export interface DozerEvents {
   'schedules:changed': ScheduleView[]
   /** Slice 210: an operator was made, changed, removed or restored; the payload is the whole list, removed ones included. */
   'operators:changed': Operator[]
+  /** Slice 211: the notes, log or inbox of an operator changed (by the user or by the operator's tools). */
+  'operators:memory-changed': { operatorId: OperatorId }
   /** Slice 97 (B2): a session read or waits on another. Memory only. */
   'brain:spark': BrainSpark
   /** Slice 97 (B3.2): a grant, a pending request or a last output changed; at most one per second. Ask `brain.snapshot()` again. */

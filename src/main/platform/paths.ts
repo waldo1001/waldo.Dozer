@@ -49,6 +49,8 @@ export const paths = {
   operatorsDir: (env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'operators'),
   /** Slice 210 (B2.5): one operator's own folder, 0700. Dozer writes nothing into it in this slice. */
   operatorDir: (operatorId: string, env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'operators', operatorId),
+  /** Slice 211 (B1.2): notes, log and inbox of an operator, always here, never in an existing folder (P11). */
+  operatorMemoryDir: (operatorId: string, env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'operators', operatorId, 'memory'),
   archive: (env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'archive'),
   retros: (env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'retros'),
   logs: (env?: NodeJS.ProcessEnv) => join(dozerHome(env), 'logs'),
