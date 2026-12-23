@@ -270,7 +270,7 @@ describe('events and calls over the promoted connection (128a, P1, P7)', () => {
     const badSettled = expect(bad).rejects.toThrow('No such session.')
     const frames = c.written.filter((f) => f.t === 'invoke' && f.channel !== 'operators:list') as Array<{ id: number; channel: string; args: unknown[] }> // slice 215: operators:list is asked beside the open list
     expect(frames.slice(1).map((f) => [f.channel, f.args])).toEqual([['sessions:answer', ['s1', 'req', { behavior: 'allow' }]], ['sessions:stop', ['s1']], ['sessions:events', ['s1']]])
-    expect(new Set(frames.map((f) => f.id)).size).toBe(4)
+    expect(new Set(c.written.filter((f) => f.t === 'invoke').map((f) => (f as { id: number }).id)).size).toBe(5) // every invoke frame, operators:list included
     await c.reply({ t: 'result', id: frames[2]!.id, ok: false, error: 'No such session.' })
     await c.reply({ t: 'result', id: frames[1]!.id, ok: true, value: null })
     const whole = JSON.stringify({ t: 'result', id: frames[3]!.id, ok: true, value: ['abcdef'] })
