@@ -67,7 +67,8 @@ file to the inbox of an operator on another Mac.
 ### B2 While the window shows another Mac (215b)
 
 1. `OperatorsSection` is no longer `null` while `remote.showsHost`: it shows the host's operators, because every call goes there. The built-in
-   `Dozer` row stays hidden while `showsHost` (decision 1726). No remote rows of B5 show while attached.
+   `Dozer` row stays hidden while `showsHost` (decision 1726). No remote rows of B5 show while attached. The host's Assistant chats stay in
+   **Chats**, read-only: `ChatsSection` passes `remote.showsHost` to `chatsOf` as `includeAssistant` (210c, decision 1726; stated by slice 217).
 2. `NewOperatorDialog`: `Use an existing folder` is disabled while `showsHost`, with the title `Not available on <name>.`
 3. `InboxPart` (211): dropping or picking a file is disabled while `showsHost`, with `Not available on <name>.`; typed text works.
 4. The Settings cards `Operators` (212) and `Removed operators` (210): the limits are this Mac's settings (`settings:*` is local) and apply to
@@ -154,7 +155,7 @@ export function remoteRowTitle(entry: RemoteOperatorEntry): string | null
 - **P6** (R) Settings and memory of a remote operator are edited after switching the window to its Mac; a click on its name does that switch.
 - **P7** (R) A Mac that is not reachable keeps its operators in the list, dimmed, from the last answer in memory; after a restart of Dozer an
   unreachable Mac shows none.
-- **P8** (R) The built-in Dozer of another Mac stays hidden (decision 1726).
+- **P8** (R) The built-in Dozer of another Mac stays hidden (decision 1726); its Assistant chats stay in **Chats**, read-only.
 - **P9** (R) Off on another Mac: an existing folder for a new operator, and a file into the inbox. Text into the inbox works.
 - **P10** (R) Note edits on another Mac are allowed; decision 1746 covers the Files tab only.
 - **P11** (R) The limits of the Settings card `Operators` are per Mac.
