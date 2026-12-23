@@ -123,7 +123,7 @@ describe('schedule_prompt on these providers (B5.2)', () => {
     const text = (provider: 'codex' | 'copilot'): string => operatorCalls(pw.deps, 'conv1', pw.w.work, provider)!.specs.find((s) => s.name === 'schedule_prompt')!.description
     expect(text('codex')).toContain('Mode (workspace, readOnly)')
     expect(text('copilot')).toContain('Mode (ask, acceptEdits, autopilot)')
-    expect(text('codex')).not.toContain('dontAsk')
+    expect(text('codex')).toContain("In one of your spaces the mode is one of that space's Claude modes (default, acceptEdits, auto, dontAsk).")
   })
 
   it('without a space, on a Codex operator, stores the provider mode and the default one beside it; a bad mode names the list', async () => {

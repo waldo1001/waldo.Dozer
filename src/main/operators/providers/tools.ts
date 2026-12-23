@@ -103,7 +103,9 @@ const MODE_SENTENCE = 'Mode (default, acceptEdits, auto, dontAsk)'
 /** B5.2: the description of `schedule_prompt` names the modes of the provider. */
 function descriptionFor(row: ProviderToolRow, provider: 'codex' | 'copilot' | undefined): string {
   if (row.name !== 'schedule_prompt' || provider === undefined) return row.description
-  return row.description.replace(MODE_SENTENCE, `Mode (${(provider === 'codex' ? CODEX_RUN_MODES : COPILOT_RUN_MODES).join(', ')})`).replace('defaults to default', `defaults to ${provider === 'codex' ? CODEX_RUN_MODES[0] : COPILOT_RUN_MODES[0]}`)
+  const own = row.description.replace(MODE_SENTENCE, `Mode (${(provider === 'codex' ? CODEX_RUN_MODES : COPILOT_RUN_MODES).join(', ')})`).replace('defaults to default', `defaults to ${provider === 'codex' ? CODEX_RUN_MODES[0] : COPILOT_RUN_MODES[0]}`)
+  // A space runs on its own (Claude) profile: its modes are the Claude ones, whatever the operator's provider.
+  return own.replace(' The user approves it first.', ' In one of your spaces the mode is one of that space\'s Claude modes (default, acceptEdits, auto, dontAsk). The user approves it first.')
 }
 
 const noTool = (tool: string): LinkToolResult => ({ text: `Dozer has no tool ${tool}.`, isError: true })
