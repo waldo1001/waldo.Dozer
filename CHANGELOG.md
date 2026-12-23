@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Operators remember: each keeps notes, a log and an inbox that it reads at the start of every conversation. See and edit them on the Memory tab of the operator, with a map of how the notes link.
 - Schedules now work in Codex and Copilot sessions too: ask a session to run something on a schedule, and each run is a new session of that kind.
 - New: Operators, your own assistants with a name, a profile, instructions and conversations of their own. The Dozer Assistant is now the operator "Dozer", and the sidebar starts with Operators.
 - The right panel of a session has a Schedules tab: it lists the schedules of the session's space with their next and last run, and you can pause, resume or run one from there.
