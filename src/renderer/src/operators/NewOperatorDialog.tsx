@@ -3,6 +3,7 @@ import type { Profile, SessionSummary } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { isAbsoluteFolder } from '../overview/pinDefault'
 import { SWATCHES } from '../profiles/validation'
+import { useRemote } from '../remote/useRemote'
 import { useShell } from '../shell/ShellProvider'
 import { buildNewOperator, operatorProfiles, preselectedProfileId, problemWithIcon, problemWithInstructions, problemWithName, type NewOperatorValues } from './model'
 
@@ -13,6 +14,8 @@ export interface NewOperatorDialogViewProps {
   advancedOpen: boolean
   busy: boolean
   error: string | null
+  /** Slice 215b (B2.2): the name of the Mac the window shows, null on this Mac. An existing folder is not offered on another Mac. */
+  hostName?: string | null
   onChange(patch: Partial<NewOperatorValues>): void
   onBrowse(): void
   onToggleAdvanced(): void
@@ -26,7 +29,7 @@ function blocker(options: readonly Profile[], v: NewOperatorValues): string | nu
 }
 
 /** Slice 210b (B6): the New operator dialog as a view of its props; the container below holds the state and the calls. */
-export function NewOperatorDialogView({ options, values, advancedOpen, busy, error, onChange, onBrowse, onToggleAdvanced, onSubmit, onClose }: NewOperatorDialogViewProps): React.JSX.Element {
+export function NewOperatorDialogView({ options, values, advancedOpen, busy, error, hostName = null, onChange, onBrowse, onToggleAdvanced, onSubmit, onClose }: NewOperatorDialogViewProps): React.JSX.Element {
   const nameRef = useRef<HTMLInputElement>(null)
   useEffect(() => nameRef.current?.focus(), [])
   const folder = values.folder.trim()
@@ -93,8 +96,8 @@ export function NewOperatorDialogView({ options, values, advancedOpen, busy, err
         </button>
         {advancedOpen && (
           <>
-            <label className="ns-check">
-              <input type="checkbox" checked={values.useExisting} onChange={(e) => onChange({ useExisting: e.target.checked })} />
+            <label className="ns-check" title={hostName !== null ? `Not available on ${hostName}.` : undefined}>
+              <input type="checkbox" checked={values.useExisting} disabled={hostName !== null} onChange={(e) => onChange({ useExisting: e.target.checked })} />
               <span>Use an existing folder</span>
             </label>
             <p className="muted small">Leave this off and Dozer keeps the operator&apos;s files itself.</p>
@@ -130,6 +133,8 @@ export function NewOperatorDialogView({ options, values, advancedOpen, busy, err
 /** Slice 210b (B6): the container. Create calls main; on success the dialog closes and the first conversation opens (B6.3). */
 export function NewOperatorDialog({ onClose, onCreated }: { onClose(): void; onCreated(summary: SessionSummary): void }): React.JSX.Element {
   const { state } = useShell()
+  const { status } = useRemote()
+  const hostName = status.showsHost ? (status.name ?? 'this Mac') : null
   const options = useMemo(() => operatorProfiles(state.profiles, state.accounts), [state.profiles, state.accounts])
   const [values, setValues] = useState<NewOperatorValues>(() => ({ name: '', profileId: preselectedProfileId(options), icon: '', color: null, instructions: '', useExisting: false, folder: '' }))
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -137,7 +142,7 @@ export function NewOperatorDialog({ onClose, onCreated }: { onClose(): void; onC
   const [error, setError] = useState<string | null>(null)
   // The profile list can arrive or change after the dialog opened: keep the selection valid.
   const profileId = options.some((p) => p.id === values.profileId) ? values.profileId : preselectedProfileId(options)
-  const current = { ...values, profileId }
+  const current = { ...values, profileId, useExisting: hostName === null && values.useExisting }
 
   async function submit(): Promise<void> {
     setBusy(true)
@@ -165,6 +170,7 @@ export function NewOperatorDialog({ onClose, onCreated }: { onClose(): void; onC
       advancedOpen={advancedOpen}
       busy={busy}
       error={error}
+      hostName={hostName}
       onChange={(patch) => setValues((v) => ({ ...v, ...patch }))}
       onBrowse={() =>
         void api.sessions.pickFolder().then((picked) => {

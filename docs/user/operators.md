@@ -35,6 +35,14 @@ You change an operator by chatting with it. Ask it to change its name, its instr
 
 An operator is told not to change files in your spaces itself, but Dozer does not lock it out: the usual permission cards of the session's mode still decide. Removing a space leaves the operator's schedules there in place. Removing an operator pauses all its schedules, and restoring it does not resume them.
 
+### Operators on another Mac
+
+An operator lives on the Mac where it was made. The operators of every Mac under **Remote hosts** (see the page on Remote hosts) show in your **Operators** list, after your own, each with the name of its Mac: `Tank · Mac mini`. Under such a row are the operator's open conversations; click one to open it right here, or press **New conversation with <name> on <Mac>** to start one on that Mac. A row of a Mac that cannot be reached is dimmed and says so in its tooltip; it comes back when the Mac does.
+
+To change an operator or its memory, click its name: the window switches to that Mac, where the **Operators** section is that Mac's, with its own settings, memory, spaces and schedules, just as on your own Mac. Choose **This Mac** at the top of the sidebar to come back. Dozer, the built-in operator, is not listed for another Mac.
+
+Two things are off while the window shows another Mac: **Use an existing folder** in the **New operator** dialog and dropping a file into the inbox. Both read **Not available on <Mac>.** Typing text into the inbox works. The operator, its memory and its schedules never move or get copied: they stay on their Mac, so that Mac must be on for them to work.
+
 ## How to use it
 
 1. Press the **New operator** button in the **Operators** header.
@@ -51,7 +59,7 @@ An operator is told not to change files in your spaces itself, but Dozer does no
 - Instructions reach new conversations. A conversation that is already open keeps the instructions it started with, even after you save new ones. They can be 20,000 characters long.
 - A name is 1 to 40 characters and must differ, ignoring case, from the other operators and from **Dozer**.
 - The right panel of a conversation has no **Files** and no **Terminal** unless **Show Files and Terminal** is on (it starts on for an existing folder).
-- The **Operators** section is hidden while the window shows another Mac.
+- While the window shows another Mac, the **Operators** section lists that Mac's operators (without Dozer). The limits on the **Operators** card in **Settings** are those of the Mac you are on.
 - An operator cannot be moved to another folder.
 - An operator has at most 20 spaces, and by default at most 5 open sessions it started and 20 schedules; **Settings** has an **Operators** card for the last two. Mark a session it started **Done** to make room. A schedule made by an operator does not count towards the 20 schedules of the app.
 - An operator works on Claude and Local model profiles, so a space whose profile runs Codex or GitHub Copilot cannot be used for a session or a schedule yet.

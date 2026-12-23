@@ -5,6 +5,7 @@ import { useOverview } from '../overview/OverviewProvider'
 import { useSchedules } from '../schedules/useSchedules'
 import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { useRemote } from '../remote/useRemote'
+import { selectedRemoteOf } from '../remote/remoteSectionModel'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import { useShell } from '../shell/ShellProvider'
 import { ProfileIcon, SectionToggle } from '../shell/Sidebar'
@@ -14,6 +15,9 @@ import { chatRowTitle } from '../chats/model'
 import { NewOperatorDialog } from './NewOperatorDialog'
 import { OPERATOR_DONE_LIMIT, dozerChats, foldedKey, operatorEntries, parseFolded, serializeFolded, type OperatorEntry } from './model'
 import { withReachAttention } from './reach/model'
+import { RemoteOperatorRows, type RemoteOperatorRowsProps } from './remote/RemoteOperatorRows'
+import { createRemoteStarter, remoteOperatorEntries } from './remote/model'
+import { useRemoteOperators } from './remote/useRemoteOperators'
 import { useOperators } from './useOperators'
 import './operators.css'
 
@@ -26,8 +30,10 @@ export interface OperatorsSectionViewProps {
   entries: OperatorEntry[]
   /** B10.3: the chats of the built-in operator Dozer. */
   dozer: ReturnType<typeof dozerChats>
-  /** B5.3 (P12): nothing while the window shows another Mac. */
+  /** Slice 215b (B2.1): while the window shows another Mac the list is that Mac's: no built-in Dozer and no remote rows. */
   showsHost: boolean
+  /** Slice 215b (B5): the operators of the other Macs, after the local ones; never shown while `showsHost`. */
+  remote?: RemoteOperatorRowsProps
   /** The selected session (or the open history session), if any. */
   activeId: string | null
   /** The operator whose screen is open, if any. */
@@ -83,15 +89,15 @@ function Badge({ entry }: { entry: Pick<OperatorEntry, 'waiting' | 'unread'> }):
 }
 
 /** Slice 210b (B5.3): the Operators section as a view of its props (the container below holds the state and the calls). */
-export function OperatorsSectionView({ entries, dozer, showsHost, activeId, activeOperatorId, folded, doneOpen, dozerDoneOpen, onToggleFold, onToggleDone, onToggleDozerDone, onOpenDozer, onArchiveDozer, onNew, onNewConversation, onSettings, onSelect, onSelectDone, onArchive, onRowMenu, notice }: OperatorsSectionViewProps): React.JSX.Element | null {
+export function OperatorsSectionView({ entries, dozer, showsHost, activeId, activeOperatorId, folded, doneOpen, dozerDoneOpen, onToggleFold, onToggleDone, onToggleDozerDone, onOpenDozer, onArchiveDozer, onNew, onNewConversation, onSettings, onSelect, onSelectDone, onArchive, onRowMenu, notice, remote }: OperatorsSectionViewProps): React.JSX.Element | null {
   const { collapsedSections } = useShell()
-  if (showsHost) return null
+  const remoteEntries = showsHost ? [] : (remote?.entries ?? [])
   const dozerBadge = { waiting: dozer.live.filter((s) => s.status === 'waiting').length, unread: dozer.live.some((s) => s.unread) }
   const dozerOpen = dozerDoneOpen || dozer.done.some((s) => s.id === activeId)
   return (
     <nav className="sp-section operators-section" aria-label="Operators">
       <div className="section-head">
-        <SectionToggle id="operators" label="Operators" count={entries.length + 1} />
+        <SectionToggle id="operators" label="Operators" count={showsHost ? entries.length : entries.length + 1 + remoteEntries.length} />
         <button className="icon-button" onClick={onNew} title="New operator" aria-label="New operator">
           <NewOperatorIcon />
         </button>
@@ -103,52 +109,54 @@ export function OperatorsSectionView({ entries, dozer, showsHost, activeId, acti
               {notice}
             </p>
           ) : null}
-          <div className="sp-space op-dozer">
-            <div className="sp-head" title="Dozer">
-              <span className="op-dozer-pad" aria-hidden />
-              <span className="sp-assistant-icon" aria-hidden>
-                <ActionIcon kind="assistant" />
-              </span>
-              <div className="sp-name op-name" onClick={onOpenDozer}>
-                <span className="sp-title">Dozer</span>
+          {!showsHost && (
+            <div className="sp-space op-dozer">
+              <div className="sp-head" title="Dozer">
+                <span className="op-dozer-pad" aria-hidden />
+                <span className="sp-assistant-icon" aria-hidden>
+                  <ActionIcon kind="assistant" />
+                </span>
+                <div className="sp-name op-name" onClick={onOpenDozer}>
+                  <span className="sp-title">Dozer</span>
+                </div>
+                <Badge entry={dozerBadge} />
               </div>
-              <Badge entry={dozerBadge} />
-            </div>
-            {dozer.live.map((s) => (
-              <button key={s.id} className={`sp-session${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelect(s.id)} onContextMenu={(e) => onRowMenu?.(e, s)} title={statusTitle(s)}>
-                <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
-                <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{chatRowTitle(s)}</span>
-              </button>
-            ))}
-            {dozer.done.length > 0 && (
-              <>
-                <button className="sp-done-toggle" aria-expanded={dozerOpen} onClick={onToggleDozerDone}>
-                  <span className="sp-caret" aria-hidden>
-                    {dozerOpen ? '▾' : '▸'}
-                  </span>
-                  {`Done (${dozer.doneCount})`}
+              {dozer.live.map((s) => (
+                <button key={s.id} className={`sp-session${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelect(s.id)} onContextMenu={(e) => onRowMenu?.(e, s)} title={statusTitle(s)}>
+                  <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
+                  <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{chatRowTitle(s)}</span>
                 </button>
-                {dozerOpen &&
-                  dozer.done.map((s) => (
-                    <button key={s.id} className={`sp-session done${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectDone(s.id)} onContextMenu={(e) => onRowMenu?.(e, s)} title={statusTitle(s)}>
-                      <span className="sp-session-title">{chatRowTitle(s)}</span>
-                      {historyMarker(s) && (
-                        <span className="sp-marker" title="From before Dozer or from outside it: opens read-only">
-                          history
-                        </span>
-                      )}
-                      <span className="sp-date">{shortDate(s.endedAt ?? s.startedAt)}</span>
-                    </button>
-                  ))}
-                {dozerOpen && dozer.doneCount > OPERATOR_DONE_LIMIT && (
-                  <button className="sp-link" onClick={onArchiveDozer}>
-                    {`Show all ${dozer.doneCount} in Archive`}
+              ))}
+              {dozer.done.length > 0 && (
+                <>
+                  <button className="sp-done-toggle" aria-expanded={dozerOpen} onClick={onToggleDozerDone}>
+                    <span className="sp-caret" aria-hidden>
+                      {dozerOpen ? '▾' : '▸'}
+                    </span>
+                    {`Done (${dozer.doneCount})`}
                   </button>
-                )}
-              </>
-            )}
-          </div>
-          {entries.length === 0 && <p className="sidebar-note">Dozer is your first operator. Press + to make your own.</p>}
+                  {dozerOpen &&
+                    dozer.done.map((s) => (
+                      <button key={s.id} className={`sp-session done${s.id === activeId ? ' selected' : ''}`} onClick={() => onSelectDone(s.id)} onContextMenu={(e) => onRowMenu?.(e, s)} title={statusTitle(s)}>
+                        <span className="sp-session-title">{chatRowTitle(s)}</span>
+                        {historyMarker(s) && (
+                          <span className="sp-marker" title="From before Dozer or from outside it: opens read-only">
+                            history
+                          </span>
+                        )}
+                        <span className="sp-date">{shortDate(s.endedAt ?? s.startedAt)}</span>
+                      </button>
+                    ))}
+                  {dozerOpen && dozer.doneCount > OPERATOR_DONE_LIMIT && (
+                    <button className="sp-link" onClick={onArchiveDozer}>
+                      {`Show all ${dozer.doneCount} in Archive`}
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          {entries.length === 0 && !showsHost && <p className="sidebar-note">Dozer is your first operator. Press + to make your own.</p>}
           {entries.map((entry) => {
             const { operator } = entry
             const isFolded = folded.has(operator.id)
@@ -219,6 +227,7 @@ export function OperatorsSectionView({ entries, dozer, showsHost, activeId, acti
               </div>
             )
           })}
+          {remote !== undefined && remoteEntries.length > 0 && <RemoteOperatorRows {...remote} entries={remoteEntries} />}
         </div>
       )}
     </nav>
@@ -235,7 +244,7 @@ function readFolded(): Set<string> {
 
 /** Layout slot `tree`, first (P16): the operators with their conversations (slice 210b, B5). */
 export function OperatorsSection(): React.JSX.Element | null {
-  const { summaries, profiles, accounts, authByAccount, selectedId, selectSession, openAssistant, chatFolder } = useOverview()
+  const { summaries, profiles, accounts, authByAccount, selectedId, selectSession, openAssistant, chatFolder, remoteGroups, openRemoteSession } = useOverview()
   const { state, select } = useShell()
   const { status: remote } = useRemote()
   const { operators } = useOperators()
@@ -292,10 +301,43 @@ export function OperatorsSection(): React.JSX.Element | null {
     [selectSession]
   )
 
+  // Slice 215b (B5): the operators of the other Macs, after the local ones.
+  const remoteOperators = useRemoteOperators()
+  const remoteEntries = useMemo(() => remoteOperatorEntries(remoteOperators, remoteGroups ?? []), [remoteOperators, remoteGroups])
+  const [remoteFolded, setRemoteFolded] = useState<ReadonlySet<string>>(new Set())
+  const [remotePending, setRemotePending] = useState<{ pending: ReadonlySet<string>; errors: ReadonlyMap<string, string> }>({ pending: new Set(), errors: new Map() })
+  const starter = useMemo(
+    () => createRemoteStarter({ start: (hostId, operatorId) => api.remote.startOperatorConversation(hostId, operatorId), opened: (s, hostId) => openRemoteSession(hostId, s.id), changed: (pending, errors) => setRemotePending({ pending, errors }) }),
+    [openRemoteSession]
+  )
+  const remoteRows: RemoteOperatorRowsProps = {
+    entries: remoteEntries,
+    activeRemote: selectedRemoteOf(route),
+    folded: remoteFolded,
+    pending: remotePending.pending,
+    errors: remotePending.errors,
+    onToggleFold: (key) =>
+      setRemoteFolded((prev) => {
+        const next = new Set(prev)
+        if (!next.delete(key)) next.add(key)
+        return next
+      }),
+    onOpenSession: (hostId, sessionId) => openRemoteSession(hostId, sessionId),
+    onNewConversation: (hostId, operatorId) => void starter.run(hostId, operatorId),
+    onAttach: (hostId) => {
+      setNotice(null)
+      api.remote.attach(hostId).then(
+        () => undefined,
+        (e: unknown) => setNotice(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
+      )
+    }
+  }
+
   return (
     <>
       <OperatorsSectionView
         entries={entries}
+        remote={remoteRows}
         dozer={dozer}
         showsHost={remote.showsHost}
         activeId={activeId}
@@ -324,7 +366,7 @@ export function OperatorsSection(): React.JSX.Element | null {
         notice={notice}
       />
       {rowMenu.element}
-      {creating && !remote.showsHost && <NewOperatorDialog onClose={() => setCreating(false)} onCreated={(summary) => selectSession(summary.id)} />}
+      {creating && <NewOperatorDialog onClose={() => setCreating(false)} onCreated={(summary) => selectSession(summary.id)} />}
     </>
   )
 }

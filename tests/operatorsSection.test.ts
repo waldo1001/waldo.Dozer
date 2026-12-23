@@ -130,8 +130,11 @@ describe('OperatorsSectionView (B5.3)', () => {
     expect(out.indexOf('From outside')).toBeLessThan(out.indexOf('class="sp-marker"'))
   })
 
-  it('renders nothing while the window shows another Mac', () => {
-    expect(render([op()], [], { showsHost: true })).toBe('')
+  it('while the window shows another Mac it lists that Mac\'s operators without the built-in Dozer (slice 215b, B2.1)', () => {
+    const out = render([op()], [], { showsHost: true })
+    expect(out).toContain('Settings of Tank')
+    expect(out).not.toContain('op-dozer')
+    expect(out).toContain('aria-label="1 open"')
   })
 
   it('with no operator only the header and the built-in Dozer block show (210c)', () => {

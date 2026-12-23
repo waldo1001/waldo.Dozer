@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Operators on another Mac: operators that live on a Mac under Remote hosts show in your Operators list. Open their conversations and start new ones from here; switch to that Mac to change them.
 - Operators reach into spaces: they start sessions and schedules there behind a card ("Always allow for this space"). Ask one in chat to change its name, instructions, spaces or schedules.
 - Operators remember: each keeps notes, a log and an inbox that it reads at the start of every conversation. See and edit them on the Memory tab of the operator, with a map of how the notes link.
 - Schedules now work in Codex and Copilot sessions too: ask a session to run something on a schedule, and each run is a new session of that kind.

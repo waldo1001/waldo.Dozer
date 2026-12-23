@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import type { InboxItem, OperatorId } from '../../../../shared/contracts'
 import { api } from '../../lib/api'
+import { useRemote } from '../../remote/useRemote'
 import { friendlyError } from '../../shell/errors'
+import { fileDropReason } from '../remote/model'
 import { inboxLabel, resultError, sendDroppedFile } from './model'
 
 export interface InboxPartProps {
@@ -36,6 +38,9 @@ export function InboxPart({ operatorId, operatorName, inbox, filed, filedCount }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
+  // Slice 215b (B2.3): a file cannot cross to another Mac; typed text can.
+  const { status } = useRemote()
+  const dropOff = fileDropReason(status.showsHost, status.name)
 
   const run = async (work: () => Promise<string | null>): Promise<void> => {
     setBusy(true)
@@ -62,7 +67,7 @@ export function InboxPart({ operatorId, operatorName, inbox, filed, filedCount }
   }
 
   const drop = (files: FileList | null): void => {
-    if (files === null || files.length === 0) return
+    if (dropOff !== null || files === null || files.length === 0) return
     const list = Array.from(files)
     void run(async () => {
       for (const file of list) {
@@ -114,7 +119,8 @@ export function InboxPart({ operatorId, operatorName, inbox, filed, filedCount }
   return (
     <div className="mem-inbox">
       <div
-        className="mem-drop"
+        className={dropOff === null ? 'mem-drop' : 'mem-drop off'}
+        title={dropOff ?? undefined}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault()
@@ -126,7 +132,7 @@ export function InboxPart({ operatorId, operatorName, inbox, filed, filedCount }
           value={text}
           disabled={busy}
           aria-label={`Add to the inbox of ${operatorName}`}
-          placeholder={`Drop a file here or type something for ${operatorName}`}
+          placeholder={dropOff === null ? `Drop a file here or type something for ${operatorName}` : `Type something for ${operatorName}`}
           onChange={(e) => {
             setText(e.target.value)
             setError(null)
