@@ -39,6 +39,7 @@ export function BrainChat({ sessionId, title, codex, unread }: { sessionId: Sess
         autoFocusComposer
         slashMenu={false}
         codex={codex}
+        agentName={codex ? 'Codex' : 'Claude'}
         onSend={(text, attachments) => api.sessions.send(sessionId, text, attachments)}
         onAnswer={(requestId, answer: PermissionAnswer) => void api.sessions.answer(sessionId, requestId, answer).catch((e: unknown) => setError(chatErrorText(e)))}
         onStop={() => void api.sessions.stop(sessionId).catch((e: unknown) => setError(chatErrorText(e)))}

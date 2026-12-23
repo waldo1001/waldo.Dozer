@@ -1,5 +1,6 @@
 import type { SessionId } from '../../../shared/contracts'
-import type { RemoteOpenGroup, RemoteStatus } from '../../../shared/remote'
+import { operatorOfPath } from '../../../shared/operators'
+import type { RemoteOpenGroup, RemoteOperatorGroup, RemoteStatus } from '../../../shared/remote'
 
 /** Slice 127c (decision 1496): the heading of the section under Scheduled. */
 export const REMOTE_HEADING = 'Remote'
@@ -18,6 +19,20 @@ export function remoteSectionVisible(groups: readonly RemoteOpenGroup[]): boolea
 /** Slice 131 (P2): the pill on the Remote header, every open session listed or cut, over all groups. */
 export function remoteOpenCount(groups: readonly RemoteOpenGroup[]): number {
   return groups.reduce((sum, g) => sum + g.sessions.length + g.more, 0)
+}
+
+/**
+ * Slice 221 (B2, P5, P6; amends decision 1491): a conversation of another Mac's operator is listed under that operator only. A group the
+ * filter empties, with nothing cut, is left out.
+ */
+export function withoutOperatorConversations(groups: readonly RemoteOpenGroup[], operatorGroups: readonly RemoteOperatorGroup[]): RemoteOpenGroup[] {
+  return groups.flatMap((group) => {
+    const entry = group.hostId === null ? undefined : operatorGroups.find((o) => o.hostId === group.hostId)
+    if (!entry) return [group]
+    const kept = group.sessions.filter((s) => operatorOfPath(entry.operators, s.projectPath) === undefined)
+    if (kept.length === group.sessions.length) return [group]
+    return kept.length > 0 || group.more > 0 ? [{ ...group, sessions: kept }] : []
+  })
 }
 
 /** What a group shows under its name: its rows, or one line (and `Retry` for an unreachable host). */

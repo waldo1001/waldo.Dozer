@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { PathRef } from '../../../shared/chatPaths'
 import type { ChatEvent, PermissionAnswer, TerminalRunResult } from '../../../shared/contracts'
+import { AgentNameContext } from './agentName'
 import { Composer } from './Composer'
 import type { SendFn } from './drafts'
 import { MessageList } from './MessageList'
@@ -43,6 +44,8 @@ export interface ChatPaneProps {
   codex?: boolean
   /** Slice 128b (rule 8): the session is open inline and not connected to its Mac; send, stop and answering are off with this tooltip (the draft stays). */
   offlineReason?: string | null
+  /** Slice 221 (P1): the session's agent, named on its permission cards (default 'Claude'). */
+  agentName?: string
 }
 
 /**
@@ -65,7 +68,8 @@ export function ChatPane({
   toolJump,
   slashMenu = true,
   codex = false,
-  offlineReason = null
+  offlineReason = null,
+  agentName = 'Claude'
 }: ChatPaneProps): React.JSX.Element {
   const view = useMemo(() => reduceEvents(events), [events])
   const history = useMemo(() => historyEntries(view.items), [view.items]) // slice 159
@@ -74,6 +78,7 @@ export function ChatPane({
   const [dragging, setDragging] = useState(false)
 
   return (
+    <AgentNameContext.Provider value={agentName}>
     <OfflineContext.Provider value={offlineReason}>
     <RunScriptContext.Provider value={onRunScript ?? null}>
       <OpenPathContext.Provider value={onOpenPath ?? null}>
@@ -125,5 +130,6 @@ export function ChatPane({
       </OpenPathContext.Provider>
     </RunScriptContext.Provider>
     </OfflineContext.Provider>
+    </AgentNameContext.Provider>
   )
 }

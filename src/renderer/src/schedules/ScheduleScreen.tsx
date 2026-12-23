@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type { ModelChoice, ScheduleRunMode, ScheduleRunRow } from '../../../shared/contracts'
 import { describeCron } from '../../../main/schedules/cron'
 import { formatSlot } from '../../../main/schedules/format'
+import { modelOptions, selectedModelValue } from '../chat/pickers/models'
 import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
 import { friendlyError } from '../shell/errors'
@@ -35,6 +36,8 @@ export interface ScheduleScreenViewProps {
   /** Title of the source session when it is known; null shows the bare link text. */
   sourceTitle: string | null
   models: ModelChoice[]
+  /** Slice 221 (B3): the list is a Claude list of follow rows and fixed versions (slice 207). */
+  modelFamilies?: boolean
   handlers: ScreenHandlers
   /** Slice 213b (B4.2): the provider of the schedule's profile's account; default Claude; null = the profile is gone. */
   provider?: SchedulePickerProvider | null
@@ -69,14 +72,17 @@ function RunList({ runs, onOpenRun, onRunMenu }: { runs: ScheduleRunRow[]; onOpe
 }
 
 /** B9.3 to B9.5: the schedule screen. Pure: every value and every action comes in through the props. */
-export function ScheduleScreenView({ state, profileName, sourceTitle, models, handlers, provider = 'claude', operatorName = null }: ScheduleScreenViewProps): React.JSX.Element {
+export function ScheduleScreenView({ state, profileName, sourceTitle, models, modelFamilies = false, handlers, provider = 'claude', operatorName = null }: ScheduleScreenViewProps): React.JSX.Element {
   const { detail, draft } = state
   if (!detail || !draft) return <div className="screen sch-screen">{state.failed ? <p className="form-error">{state.failed}</p> : <p className="muted">Loading…</p>}</div>
   const { schedule, runs } = detail
   const readOnly = schedule.deleted
   const dirty = isDirty(state)
   const set = <K extends keyof Draft>(key: K, value: Draft[K]): void => handlers.onDraft({ ...draft, [key]: value })
-  const modelKnown = draft.model === null || models.some((m) => m.value === draft.model)
+  // Slice 221 (B3, P8): the labels, the default hint and the Local rule of the other model menus.
+  const modelList = { models, source: 'sdk' as const, note: null, families: modelFamilies }
+  const defaultHint = provider === 'copilot' ? "Copilot's own default model" : provider === 'codex' ? "Codex's own default model" : undefined
+  const modelEntries = modelOptions(modelList, draft.model, defaultHint, provider === 'local' && draft.model !== null)
   // B4.3 (213b P6): the screen has no separate facts line for the mode, so the labels of the picker are where the provider mode's label shows.
   // B4.2: a Codex or Copilot schedule picks its provider mode; a schedule of a deleted profile that has one shows it, disabled (its list is not known).
   const modes = provider === 'codex' || provider === 'copilot' ? runModesFor(provider) : null
@@ -137,12 +143,10 @@ export function ScheduleScreenView({ state, profileName, sourceTitle, models, ha
           </label>
           <label className="field">
             <span className="label">Model</span>
-            <select value={draft.model ?? ''} disabled={readOnly} onChange={(e) => set('model', e.target.value === '' ? null : e.target.value)}>
-              <option value="">Default</option>
-              {!modelKnown && <option value={draft.model ?? ''}>{draft.model}</option>}
-              {models.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.displayName}
+            <select value={selectedModelValue(modelList, draft.model) ?? ''} disabled={readOnly} onChange={(e) => set('model', e.target.value === '' ? null : e.target.value)}>
+              {modelEntries.map((o) => (
+                <option key={o.value ?? ''} value={o.value ?? ''} title={o.hint}>
+                  {o.label}
                 </option>
               ))}
             </select>
@@ -221,6 +225,7 @@ export function ScheduleScreen({ scheduleId }: { scheduleId: string }): React.JS
   const [state, dispatch] = useReducer(screenReducer, initialScreen)
   const rowMenu = useSessionRowMenu()
   const [models, setModels] = useState<ModelChoice[]>([])
+  const [families, setFamilies] = useState(false)
   const live = useRef(true)
   const stateRef = useRef(state)
   stateRef.current = state
@@ -255,7 +260,11 @@ export function ScheduleScreen({ scheduleId }: { scheduleId: string }): React.JS
     if (profileId === null) return
     let current = true
     api.sessions.models(profileId).then(
-      (list) => current && setModels(list.models),
+      (list) => {
+        if (!current) return
+        setModels(list.models)
+        setFamilies(list.families === true)
+      },
       () => undefined
     )
     return () => {
@@ -300,6 +309,7 @@ export function ScheduleScreen({ scheduleId }: { scheduleId: string }): React.JS
         profileName={profileName}
         sourceTitle={sourceId === null ? null : (summaries.find((s) => s.id === sourceId)?.title ?? null)}
         models={models}
+        modelFamilies={families}
         handlers={handlers}
         provider={provider}
         operatorName={operators.find((o) => o.removedAt === null && o.id === state.detail?.schedule.operatorId)?.name ?? null}
