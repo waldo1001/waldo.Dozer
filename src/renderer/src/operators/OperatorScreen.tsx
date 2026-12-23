@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import type { Operator, Profile } from '../../../shared/contracts'
+import type { Account, Operator, Profile } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
 import { SWATCHES } from '../profiles/validation'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
-import { changesOf, draftOf, openConversationCount, openConversationsText, operatorProfiles, problemWithIcon, problemWithInstructions, problemWithName, type OperatorDraft } from './model'
+import { changesOf, draftOf, openConversationCount, openConversationsText, operatorProfileLabel, operatorProfiles, isCodexProfile, problemWithIcon, problemWithInstructions, problemWithName, type OperatorDraft } from './model'
 import { MemoryTab } from './memory/MemoryTab'
 import { OperatorSchedulesTab } from './reach/OperatorSchedulesTab'
 import { SpacesList } from './reach/SpacesList'
@@ -25,8 +25,10 @@ export interface OperatorScreenViewProps {
   /** Undefined for an unknown id. */
   operator: Operator | undefined
   draft: OperatorDraft | null
-  /** The profiles an operator can run on. */
+  /** Every profile that is not deleted (slice 214b). */
   options: Profile[]
+  /** The accounts, for the provider tag after each profile name and the Codex note. */
+  accounts?: Account[]
   /** True when the operator's profile is gone: the select is empty and `Pick a profile.` shows. */
   profileMissing: boolean
   openCount: number
@@ -54,7 +56,7 @@ export interface OperatorScreenViewProps {
 }
 
 /** Slice 210b (B7): the operator's screen as a view of its props. An unknown or removed operator reads `This operator was removed.` (B7.5). */
-export function OperatorScreenView({ operator, draft, options, profileMissing, openCount, dirty, busy, error, confirming, startDisabledReason = null, tab = 'settings', onTab, onKeepMemory, spaces, schedules, onChange, onSave, onNewConversation, onAskRemove, onConfirmRemove, onCancelRemove }: OperatorScreenViewProps): React.JSX.Element {
+export function OperatorScreenView({ operator, draft, options, accounts = [], profileMissing, openCount, dirty, busy, error, confirming, startDisabledReason = null, tab = 'settings', onTab, onKeepMemory, spaces, schedules, onChange, onSave, onNewConversation, onAskRemove, onConfirmRemove, onCancelRemove }: OperatorScreenViewProps): React.JSX.Element {
   if (operator === undefined || operator.removedAt !== null || draft === null) {
     return (
       <div className="screen op-screen">
@@ -117,11 +119,12 @@ export function OperatorScreenView({ operator, draft, options, profileMissing, o
               {profileMissing && <option value="" disabled />}
               {options.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {operatorProfileLabel(p, accounts)}
                 </option>
               ))}
             </select>
             {profileMissing && <span className="field-error">Pick a profile.</span>}
+            {isCodexProfile(draft.profileId, options, accounts) && <span className="hint">On Codex a reopened conversation has no operator tools.</span>}
           </label>
           <label className="field">
             <span className="label">Icon</span>
@@ -194,7 +197,7 @@ export function OperatorScreen({ operatorId }: { operatorId: string }): React.JS
   const { summaries, profiles, accounts, selectSession } = useOverview()
   const { select } = useShell()
   const operator = operators.find((o) => o.id === operatorId)
-  const options = useMemo(() => operatorProfiles(profiles, accounts), [profiles, accounts])
+  const options = useMemo(() => operatorProfiles(profiles), [profiles])
   const profileExists = operator !== undefined && options.some((p) => p.id === operator.profileId)
   const base = useMemo(() => (operator === undefined ? null : draftOf(operator, profileExists)), [operator, profileExists])
   const [edited, setEdited] = useState<OperatorDraft | null>(null)
@@ -218,6 +221,7 @@ export function OperatorScreen({ operatorId }: { operatorId: string }): React.JS
       operator={operator}
       draft={draft}
       options={options}
+      accounts={accounts}
       profileMissing={draft !== null && draft.profileId === ''}
       openCount={operator === undefined ? 0 : openConversationCount(operator, summaries)}
       dirty={dirty && problem === null}

@@ -33,7 +33,7 @@ function render(operator: Operator | undefined, over: Partial<OperatorScreenView
   const props: OperatorScreenViewProps = {
     operator,
     draft,
-    options: operatorProfiles(profiles, accounts),
+    options: operatorProfiles(profiles),
     profileMissing: false,
     openCount: 0,
     dirty: false,

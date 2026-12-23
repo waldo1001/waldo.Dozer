@@ -25,6 +25,7 @@ A Codex session gets your MCP servers (the ticked ones of the profile and the on
 - The **Reconnect** button does not exist for Codex connectors, and a connector that needs a login says that Dozer cannot log in to it yet.
 - A Codex session can read and wait for another session through its link, and start a nested Codex session. Its start card reads `Codex wants to start a nested session "<title>"` with **Allow once**, **Allow for this session** and **Deny**.
 - Shell commands run without network in the default modes, as the hints of the mode menu say.
+- A Codex profile can be the profile of an operator (see the page on operators): it gets the operator's instructions, memory and tools.
 
 ## Tips
 

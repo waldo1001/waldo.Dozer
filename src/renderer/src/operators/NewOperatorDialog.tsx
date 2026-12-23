@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Profile, SessionSummary } from '../../../shared/contracts'
+import type { Account, Profile, SessionSummary } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { isAbsoluteFolder } from '../overview/pinDefault'
 import { SWATCHES } from '../profiles/validation'
 import { useRemote } from '../remote/useRemote'
 import { useShell } from '../shell/ShellProvider'
-import { buildNewOperator, operatorProfiles, preselectedProfileId, problemWithIcon, problemWithInstructions, problemWithName, type NewOperatorValues } from './model'
+import { buildNewOperator, operatorProfileLabel, operatorProfiles, preselectedProfileId, problemWithIcon, problemWithInstructions, problemWithName, type NewOperatorValues } from './model'
 
 export interface NewOperatorDialogViewProps {
-  /** The profiles an operator can run on (`operatorProfiles`). */
+  /** Every profile that is not deleted (`operatorProfiles`, slice 214b). */
   options: Profile[]
+  /** The accounts, for the provider tag after each profile name. */
+  accounts?: Account[]
   values: NewOperatorValues
   advancedOpen: boolean
   busy: boolean
@@ -29,14 +31,14 @@ function blocker(options: readonly Profile[], v: NewOperatorValues): string | nu
 }
 
 /** Slice 210b (B6): the New operator dialog as a view of its props; the container below holds the state and the calls. */
-export function NewOperatorDialogView({ options, values, advancedOpen, busy, error, hostName = null, onChange, onBrowse, onToggleAdvanced, onSubmit, onClose }: NewOperatorDialogViewProps): React.JSX.Element {
+export function NewOperatorDialogView({ options, accounts = [], values, advancedOpen, busy, error, hostName = null, onChange, onBrowse, onToggleAdvanced, onSubmit, onClose }: NewOperatorDialogViewProps): React.JSX.Element {
   const nameRef = useRef<HTMLInputElement>(null)
   useEffect(() => nameRef.current?.focus(), [])
   const folder = values.folder.trim()
   const folderOk = !values.useExisting || isAbsoluteFolder(folder)
   const problem = blocker(options, values)
   // An empty name is not an error to shout about yet: Create just waits. Every other problem is told.
-  // With no fitting profile the line below says it; `Pick a profile.` would be a second error for the same thing.
+  // With no profile at all the line below says it; `Pick a profile.` would be a second error for the same thing.
   const shown = values.name.trim() === '' || options.length === 0 ? null : problem
   const ready = options.length > 0 && problem === null && folderOk && !busy
   const instructionsProblem = problemWithInstructions(values.instructions)
@@ -64,7 +66,7 @@ export function NewOperatorDialogView({ options, values, advancedOpen, busy, err
           <select value={values.profileId} onChange={(e) => onChange({ profileId: e.target.value })}>
             {options.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name}
+                {operatorProfileLabel(p, accounts)}
               </option>
             ))}
           </select>
@@ -113,7 +115,7 @@ export function NewOperatorDialogView({ options, values, advancedOpen, busy, err
             )}
           </>
         )}
-        {options.length === 0 && <p className="ns-error">Operators run on a Claude or Local model profile.</p>}
+        {options.length === 0 && <p className="ns-error">Make a profile first.</p>}
         {shown !== null && instructionsProblem === null && <p className="ns-error">{shown}</p>}
         {instructionsProblem !== null && <p className="ns-error">{instructionsProblem}</p>}
         {error !== null && <p className="form-error">{error}</p>}
@@ -135,7 +137,7 @@ export function NewOperatorDialog({ onClose, onCreated }: { onClose(): void; onC
   const { state } = useShell()
   const { status } = useRemote()
   const hostName = status.showsHost ? (status.name ?? 'this Mac') : null
-  const options = useMemo(() => operatorProfiles(state.profiles, state.accounts), [state.profiles, state.accounts])
+  const options = useMemo(() => operatorProfiles(state.profiles), [state.profiles])
   const [values, setValues] = useState<NewOperatorValues>(() => ({ name: '', profileId: preselectedProfileId(options), icon: '', color: null, instructions: '', useExisting: false, folder: '' }))
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -166,6 +168,7 @@ export function NewOperatorDialog({ onClose, onCreated }: { onClose(): void; onC
   return (
     <NewOperatorDialogView
       options={options}
+      accounts={state.accounts}
       values={current}
       advancedOpen={advancedOpen}
       busy={busy}

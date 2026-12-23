@@ -51,9 +51,9 @@ describe('the old text', () => {
       return statSync(path).isDirectory() ? sources(path) : /\.(ts|tsx)$/.test(name) ? [path] : []
     })
   }
-  it('appears nowhere in src/main and src/shared', () => {
+  it('appears nowhere in src/main, src/shared and src/renderer', () => {
     const root = join(__dirname, '..', 'src')
-    for (const file of [...sources(join(root, 'main')), ...sources(join(root, 'shared'))]) {
+    for (const file of [...sources(join(root, 'main')), ...sources(join(root, 'shared')), ...sources(join(root, 'renderer'))]) {
       expect(readFileSync(file, 'utf8'), file).not.toContain('Operators run on a Claude or Local model profile.')
     }
   })
