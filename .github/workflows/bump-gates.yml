@@ -1,0 +1,38 @@
+name: Bump gates
+
+# Slice 224 (decisions 2156, 2602, 2603, 2623): the gates of a bump PR, run on the PR head. `bump-probes` runs the no-login Claude probes
+# on the SDK of main and on the SDK of the PR and passes only when their results are equal (scripts/bump-probes.mjs).
+# GitHub-hosted runner only, never our own: this runs the code of the PR. No login, no secret, no token in any step.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bump-gates-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bump-probes:
+    if: startsWith(github.head_ref, 'agents/claude-') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Probes on the old and the new SDK
+        run: node scripts/bump-probes.mjs run --base-ref origin/main --out "$RUNNER_TEMP/probes"
+      # Also after a probe that did not run, so the table says which one.
+      - name: Compare
+        if: ${{ !cancelled() }}
+        run: node scripts/bump-probes.mjs compare "$RUNNER_TEMP/probes"
