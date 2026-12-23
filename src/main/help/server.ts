@@ -23,7 +23,7 @@ const INTRODUCTION = '(introduction)'
 
 const BASE_INSTRUCTIONS =
   'For a question about the Dozer app itself (this app: sessions, chats, spaces, schedules, links between sessions, accounts, profiles, settings), call search_docs and read_doc and answer from them. whats_new lists what changed between versions. If the guide does not cover it, say so.'
-const PROJECT_SENTENCE = ' A session works in its own folder; the Dozer Assistant (its icon is in the Chats header) can start sessions and schedules in any space.'
+const PROJECT_SENTENCE = ' A session works in its own folder; Dozer, the built-in operator at the top of the Operators section, can start sessions and schedules in any space, and your own operators in the spaces on their list.'
 
 export function helpInstructions(assistant: boolean): string {
   return assistant ? BASE_INSTRUCTIONS : `${BASE_INSTRUCTIONS}${PROJECT_SENTENCE}`

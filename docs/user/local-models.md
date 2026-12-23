@@ -4,7 +4,7 @@ Dozer can run Claude Code against your own server, next to your Claude sessions,
 
 ## What it is
 
-A **Local model** account points Claude Code at an Anthropic-compatible server of your own, today for example Ollama on a Mac on your network. One account is one address plus one model; several models are several accounts. Sessions, chats, schedules, nested sessions and the Dozer Assistant run on such an account like on a Claude account, without a login and without any traffic to Anthropic. A muted `Local` tag marks the account and its profiles.
+A **Local model** account points Claude Code at an Anthropic-compatible server of your own, today for example Ollama on a Mac on your network. One account is one address plus one model; several models are several accounts. Sessions, chats, schedules, nested sessions and operators, Dozer among them, run on such an account like on a Claude account, without a login and without any traffic to Anthropic. A muted `Local` tag marks the account and its profiles.
 
 The only traffic Dozer makes by itself for such an account goes to the address you typed: it asks the server which models it has when you press **Get models**, and it checks that the server and the model are still there when Dozer starts and every 15 minutes.
 

@@ -8,7 +8,7 @@ Tell a project session "run this every day at 8" and it proposes a schedule. Thi
 
 A run ends in one of two ways. The run calls `report_run`: with no news it closes by itself (no banner, not in **Needs me**). With news it finishes like any turn, with its one-line summary as the banner text and as `Scheduled · <summary>` in **Needs me**.
 
-The **Scheduled** section of the sidebar sits between **Chats** and **Spaces** and is hidden while there is nothing to show. It lists each schedule with a **Paused** pill or a `!` warning and, under it, its open runs. Schedules are grouped under the space (folder) they run in; a Claude worktree counts as its repo. A group starts folded and Dozer remembers the fold. Folded, it shows the number of open runs and a ! when one of its schedules has a warning. Selecting one of its runs elsewhere unfolds it. The caret left of a schedule's name also shows its closed runs. Runs never show in **Spaces** or in the tab strip.
+The **Scheduled** section of the sidebar sits after **Chats** and is hidden while there is nothing to show. It lists each schedule with a **Paused** pill or a `!` warning and, under it, its open runs. Schedules are grouped under the space (folder) they run in; a Claude worktree counts as its repo. A group starts folded and Dozer remembers the fold. Folded, it shows the number of open runs and a ! when one of its schedules has a warning. Selecting one of its runs elsewhere unfolds it. The caret left of a schedule's name also shows its closed runs. Runs never show in **Spaces** or in the tab strip.
 
 The **Schedules** tab of the right panel shows the schedules of the space you are working in (see the page on the right panel).
 

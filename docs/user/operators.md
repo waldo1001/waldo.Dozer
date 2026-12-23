@@ -74,7 +74,7 @@ Three things differ:
 - While the window shows another Mac, the **Operators** section lists that Mac's operators (without Dozer). The limits on the **Operators** card in **Settings** are those of the Mac you are on.
 - An operator cannot be moved to another folder.
 - An operator has at most 20 spaces, and by default at most 5 open sessions it started and 20 schedules; **Settings** has an **Operators** card for the last two. Mark a session it started **Done** to make room. A schedule made by an operator does not count towards the 20 schedules of the app.
-- An operator works on Claude and Local model profiles, so a space whose profile runs Codex or GitHub Copilot cannot be used for a session or a schedule yet.
+- A session or a schedule that an operator starts in one of your spaces runs on that space's profile, which must be a Claude or Local model profile; a space whose profile runs Codex or GitHub Copilot cannot be used for that yet.
 - A note is at most 20,000 characters and a title 60. Do not put passwords, keys or tokens in memory. **Dozer**, the built-in operator, has no memory.
 
 ## Tips
