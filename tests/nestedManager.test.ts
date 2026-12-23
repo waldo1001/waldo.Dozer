@@ -10,7 +10,7 @@ import { CHAT_TOOLS } from '../src/main/sessions/chat'
 import type { HandoverDeps, SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants, type LinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
-import { LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS } from '../src/main/sessionLinks/server'
+import { DONE_TOOL, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS } from '../src/main/sessionLinks/server'
 import type { ChatEvent, PermissionRequest, SessionSummary } from '../src/shared/contracts'
 import { nestedHeader, parseNestedHeader } from '../src/shared/nestedSessions'
 import { sessionLinkOf } from '../src/shared/sessionLinks'
@@ -101,7 +101,7 @@ describe('the launch (B2, B5)', () => {
     const parent = await workingParent(h)
     const options = runOf(h, parent.id).options
     expect(NEST_TOOL).toBe('mcp__dozer-links__start_session')
-    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS])
+    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL, ...MESSAGE_TOOLS])
     const decision = await runOf(h, parent.id).requestPermission(NEST_TOOL, { title: 't', prompt: 'p' })
     expect(decision).toMatchObject({ behavior: 'allow' })
     expect(h.requests(parent.id)).toHaveLength(0)
@@ -112,7 +112,7 @@ describe('the launch (B2, B5)', () => {
 
     const child = await startChild(h, parent.id)
     const childOptions = runOf(h, child.id).options
-    expect(childOptions.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS]) // slice 121: nested sessions get the message tools too; slice 175 (B1.1): and start_session, which for them takes a space
+    expect(childOptions.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL, ...MESSAGE_TOOLS]) // slice 121: nested sessions get the message tools too; slice 175 (B1.1): and start_session, which for them takes a space
     expect(childOptions.allowedTools).toContain(NEST_TOOL)
   })
 })

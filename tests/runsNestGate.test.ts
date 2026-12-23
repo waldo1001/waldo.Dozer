@@ -6,7 +6,7 @@ import { openDatabase, type DozerDb } from '../src/main/db/database'
 import type { SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
-import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS, linkHandlersOf, linkInstructions } from '../src/main/sessionLinks/server'
+import { DONE_TOOL, LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS, linkHandlersOf, linkInstructions } from '../src/main/sessionLinks/server'
 import { REPORT_RUN_TOOL, UPDATE_SCHEDULE_TOOL, type ScheduleHandlers } from '../src/main/schedules/tools'
 import type { ScheduleRecord } from '../src/main/schedules/store'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
@@ -90,7 +90,7 @@ describe('the launch of a run and of its child (B1.1, B1.5)', () => {
     const run = await h.manager.startScheduledRun(SCHEDULE, null, new Date(2026, 11, 14, 8, 0))
     await settle()
     const options = h.runs.find((r) => r.options.sessionId === run.id)!.options
-    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS, UPDATE_SCHEDULE_TOOL, REPORT_RUN_TOOL])
+    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL, ...MESSAGE_TOOLS, UPDATE_SCHEDULE_TOOL, REPORT_RUN_TOOL])
     for (const tool of MESSAGE_TOOLS) expect(options.allowedTools).toContain(tool) // slice 175 (B6.1, decision 1971)
     expect(linkHandlersOf(options.mcpServers?.[LINK_SERVER])?.start).toBeTypeOf('function')
   })

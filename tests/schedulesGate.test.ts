@@ -7,7 +7,7 @@ import { CHAT_TOOLS } from '../src/main/sessions/chat'
 import type { SessionManager } from '../src/main/sessions/manager'
 import { makeLinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
-import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS, linkHandlersOf } from '../src/main/sessionLinks/server'
+import { DONE_TOOL, LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS, linkHandlersOf } from '../src/main/sessionLinks/server'
 import { REPORT_RUN_TOOL, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL, type ScheduleHandlers } from '../src/main/schedules/tools'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
@@ -53,7 +53,7 @@ describe('the launch gate for the schedule tools (B4.2, B4.4)', () => {
     const h = setup()
     const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/project', firstMessage: 'hello' })
     const options = h.runs.find((r) => r.options.sessionId === s.id)!.options
-    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL])
+    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL, ...MESSAGE_TOOLS, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL])
     expect(options.allowedTools).not.toContain(REPORT_RUN_TOOL)
     const handlers = linkHandlersOf(options.mcpServers?.[LINK_SERVER])
     expect(handlers?.schedule).toBeTypeOf('function')
@@ -79,7 +79,7 @@ describe('the launch gate for the schedule tools (B4.2, B4.4)', () => {
     )
     await settle()
     const options = h.runs.find((r) => r.options.sessionId === run.id)!.options
-    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS, UPDATE_SCHEDULE_TOOL, REPORT_RUN_TOOL])
+    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL, ...MESSAGE_TOOLS, UPDATE_SCHEDULE_TOOL, REPORT_RUN_TOOL])
     expect(options.allowedTools).not.toContain(SCHEDULE_TOOL)
     for (const tool of MESSAGE_TOOLS) expect(options.allowedTools).toContain(tool) // slice 175 (B6.1, decision 1971)
     expect(linkHandlersOf(options.mcpServers?.[LINK_SERVER])?.start).toBeTypeOf('function')
@@ -104,13 +104,13 @@ describe('the launch gate for the schedule tools (B4.2, B4.4)', () => {
     await pending
     const child = h.manager.list().find((s) => s.parentSessionId === parent.id)!
     const options = h.runs.find((r) => r.options.sessionId === child.id)!.options
-    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL])
+    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL, ...MESSAGE_TOOLS, SCHEDULE_TOOL, UPDATE_SCHEDULE_TOOL])
   })
 
   it('without schedule handlers wired nothing of this is offered', async () => {
     const h = setup(false)
     const s = await h.manager.start({ profileId: 'p1', projectPath: '/tmp/project', firstMessage: 'hello' })
     const options = h.runs.find((r) => r.options.sessionId === s.id)!.options
-    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, ...MESSAGE_TOOLS])
+    expect(options.allowedTools).toEqual([...LINK_TOOLS, NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL, ...MESSAGE_TOOLS])
   })
 })
