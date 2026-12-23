@@ -4,7 +4,7 @@ A schedule runs a prompt on a timing, as a new session each time, while Dozer is
 
 ## What it is
 
-Tell a Claude project session "run this every day at 8" and it proposes a schedule. You allow it on a card (name, timing, mode, model, next run). From then on, every slot of the timing starts a **new** session on that profile and folder with the fixed prompt. The first message of a run links the previous run, so the new run can read what the last one found.
+Tell a project session "run this every day at 8" and it proposes a schedule. This works in Claude, Codex and GitHub Copilot sessions. You allow it on a card (name, timing, mode, model, next run). From then on, every slot of the timing starts a **new** session on that profile and folder with the fixed prompt. The first message of a run links the previous run, so the new run can read what the last one found.
 
 A run ends in one of two ways. The run calls `report_run`: with no news it closes by itself (no banner, not in **Needs me**). With news it finishes like any turn, with its one-line summary as the banner text and as `Scheduled · <summary>` in **Needs me**.
 
@@ -16,7 +16,7 @@ Hover a run to see a check mark at its right: click it to mark that run **Done**
 
 ## How to use it
 
-1. In a Claude project session, ask for the schedule in plain words, and say what counts as news. The card shows the schedule; press the allow button.
+1. In a project session, ask for the schedule in plain words, and say what counts as news. The card shows the schedule; press the allow button.
 2. Click the schedule in **Scheduled** to open its screen. It has:
    - **Name**, **Prompt**, **Timing** (a cron line, with a plain-English line and the next run), **Mode** and **Model**,
    - **Save**, **Pause** (or **Resume**), **Run now** and **Delete**. **Delete** asks first, and the runs stay in the **Archive**.
@@ -26,10 +26,19 @@ Hover a run to see a check mark at its right: click it to mark that run **Done**
 
 Timing is a 5-field cron line in your local time. For example `0 8 * * *` is every day at 8:00, and `*/30 * * * *` is every 30 minutes.
 
+### On Codex and Copilot
+
+A Codex or Copilot session makes a schedule the same way, and each run is a new session of that kind on the same profile and folder. The **Mode** of such a schedule is the mode of that kind of session, and never **Plan**:
+
+- Codex: **Edit in folder** or **Ask before every change**.
+- Copilot: **Ask before changes**, **Accept edits** or **Autopilot**.
+
+The card offers the mode of the session you asked from when it is one of these, and else **Edit in folder** or **Ask before changes**. You change the mode on the schedule's screen. A Codex session you reopened after Dozer or the session ended may not offer schedules: start a new session to make one.
+
 ## Limits
 
 - A schedule runs at most every 30 minutes, and you can have at most 20.
-- The **Mode** of a schedule is one of `default`, `acceptEdits`, `auto` or `dontAsk`, as the list on its screen shows: never plan mode. The name is 1 to 60 characters and the prompt 1 to 20,000.
+- The **Mode** of a Claude schedule is one of `default`, `acceptEdits`, `auto` or `dontAsk`, as the list on its screen shows: never plan mode. The name is 1 to 60 characters and the prompt 1 to 20,000.
 - Schedules run only while Dozer runs. After a closed laptop or a quit, missed slots give one catch-up run, two minutes after launch or wake.
 - A slot is skipped, and recorded as `Skipped`, while the previous run is still busy.
 - A run that cannot start (profile deleted, account needs login, folder gone) is recorded as `Failed`, shows a `!` on its row and one `<name> could not run` entry in **Needs me** until you open its screen.

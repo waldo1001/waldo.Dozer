@@ -1,4 +1,6 @@
-import type { ScheduleDetail, SchedulePatch, ScheduleRunMode, ScheduleView } from '../../../shared/contracts'
+import type { CodexMode, CopilotMode, ScheduleDetail, SchedulePatch, ScheduleRunMode, ScheduleView } from '../../../shared/contracts'
+import { codexModeLabel } from '../chat/codex/codexModes'
+import { copilotModeLabel } from '../chat/copilot/copilotModes'
 
 /** Slice 88c (B9.3, B9.4): the state of the schedule screen, kept as a reducer so every rule is testable without a window. */
 
@@ -8,9 +10,22 @@ export interface Draft {
   cron: string
   permissionMode: ScheduleRunMode
   model: string | null
+  /** Slice 213b: the run mode of a Codex or Copilot schedule; null for any other (nothing is sent then). */
+  providerMode: string | null
 }
 
 export const RUN_MODES: readonly ScheduleRunMode[] = ['default', 'acceptEdits', 'auto', 'dontAsk']
+
+/** Slice 213b (B4.2, P3): the run modes of a Codex and a Copilot schedule, as `CODEX_RUN_MODES` and `COPILOT_RUN_MODES` of main (no plan, decision 1013); kept here so the window does not bundle main's tools. */
+const CODEX_RUN_MODES: readonly CodexMode[] = ['workspace', 'readOnly']
+const COPILOT_RUN_MODES: readonly CopilotMode[] = ['ask', 'acceptEdits', 'autopilot']
+
+/** B4.2: the picker of the Mode field. Claude and Local list the four Claude modes by value; Codex and Copilot by the labels of their own mode menus. */
+export function runModesFor(provider: 'claude' | 'local' | 'codex' | 'copilot'): readonly { value: string; label: string }[] {
+  if (provider === 'codex') return CODEX_RUN_MODES.map((value) => ({ value, label: codexModeLabel(value) }))
+  if (provider === 'copilot') return COPILOT_RUN_MODES.map((value) => ({ value, label: copilotModeLabel(value) }))
+  return RUN_MODES.map((value) => ({ value, label: value }))
+}
 
 export interface ScreenState {
   detail: ScheduleDetail | null
@@ -42,10 +57,10 @@ export type ScreenAction =
   | { type: 'actionFailed'; message: string }
 
 export function draftOf(s: ScheduleView): Draft {
-  return { name: s.name, prompt: s.prompt, cron: s.cron, permissionMode: s.permissionMode, model: s.model }
+  return { name: s.name, prompt: s.prompt, cron: s.cron, permissionMode: s.permissionMode, model: s.model, providerMode: s.providerMode ?? null }
 }
 
-const sameDraft = (a: Draft, b: Draft): boolean => a.name === b.name && a.prompt === b.prompt && a.cron === b.cron && a.permissionMode === b.permissionMode && a.model === b.model
+const sameDraft = (a: Draft, b: Draft): boolean => a.name === b.name && a.prompt === b.prompt && a.cron === b.cron && a.permissionMode === b.permissionMode && a.model === b.model && a.providerMode === b.providerMode
 
 /** Save is enabled when a field differs from the stored schedule. */
 export function isDirty(state: ScreenState): boolean {
@@ -60,6 +75,7 @@ export function patchOf(schedule: ScheduleView, draft: Draft): SchedulePatch {
   if (draft.cron !== schedule.cron) patch.cron = draft.cron
   if (draft.permissionMode !== schedule.permissionMode) patch.permissionMode = draft.permissionMode
   if (draft.model !== schedule.model) patch.model = draft.model
+  if (draft.providerMode !== null && draft.providerMode !== (schedule.providerMode ?? null)) patch.providerMode = draft.providerMode
   return patch
 }
 

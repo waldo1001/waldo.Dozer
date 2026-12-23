@@ -7,7 +7,6 @@ import { runLabel, type ScheduledEntry } from './model'
 
 export const NEW_SCHEDULE_PREFIX = 'Run this on a schedule: '
 
-const CLAUDE_ONLY = 'Schedules are made from a Claude session.'
 const NOT_FROM_RUN = 'A scheduled run cannot make a schedule.'
 
 /** B4.1: the entries of this space (a Claude worktree counts as its repo), in the order given. */
@@ -63,9 +62,8 @@ export function lastRunLine(lastRun: ScheduleLastRun | null | undefined, summari
   return row === null ? 'Not run yet' : `Last run: ${runLabel(row)} · ${formatSlot(new Date(row.slotAt))}`
 }
 
-/** B4.8 (P5): the first reason that applies. */
+/** B4.8 (slice 213b B4.1, P9): every project session can make a schedule; only a scheduled run cannot. `codex` and `copilot` stay in the signature and are ignored. */
 export function newScheduleState(input: { codex: boolean; copilot: boolean; scheduledRun: boolean }): { enabled: boolean; reason: string | null } {
-  if (input.codex || input.copilot) return { enabled: false, reason: CLAUDE_ONLY }
   if (input.scheduledRun) return { enabled: false, reason: NOT_FROM_RUN }
   return { enabled: true, reason: null }
 }
