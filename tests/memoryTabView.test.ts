@@ -54,10 +54,9 @@ function render(over: Partial<MemoryTabViewProps> = {}): string {
 }
 
 describe('MemoryTabView (B7)', () => {
-  it('shows the three part buttons before the map exists, and the counter on Notes', () => {
+  it('shows the four part buttons and the counter on Notes', () => {
     const out = render()
-    for (const label of ['>Notes<', '>Log<', '>Inbox<']) expect(out).toContain(label)
-    expect(out).not.toContain('>Brainmap<')
+    for (const label of ['>Notes<', '>Log<', '>Inbox<', '>Brainmap<']) expect(out).toContain(label)
     expect(out).toContain('Notes: 0 of 40,000 characters in every conversation')
     expect(out).toContain('New note')
   })

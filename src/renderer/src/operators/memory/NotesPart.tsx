@@ -33,9 +33,9 @@ type TitleState = {
 }
 
 /** Slice 211b (B7.5): the Notes part: the counter, the list, the selected note rendered, and the editor, the title form and the removed notes. */
-export function NotesPart({ operatorId, memory }: { operatorId: OperatorId; memory: OperatorMemory }): React.JSX.Element {
+export function NotesPart({ operatorId, memory, initialFile = null }: { operatorId: OperatorId; memory: OperatorMemory; /** Slice 211c: the note a click on the Brainmap opened. */ initialFile?: string | null }): React.JSX.Element {
   const notes = useMemo(() => notesNewestFirst(memory.notes), [memory.notes])
-  const [chosen, setChosen] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<string | null>(initialFile)
   const [detail, setDetail] = useState<Detail | null>(null)
   const [detailError, setDetailError] = useState<string | null>(null)
   const [edit, setEdit] = useState<EditState | null>(null)
