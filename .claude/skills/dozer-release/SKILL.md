@@ -45,18 +45,36 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
 - Find the run: `gh run list -R waldo1001/waldo.Dozer -w Release -L 1`, then
   wait for the Mac job, not for the whole run: poll
   `gh run view <id> -R waldo1001/waldo.Dozer --json jobs --jq '.jobs[]|select(.name=="publish")|.name+" "+.conclusion'`
-  until it says `success` (a few minutes; notarization dominates). Any other non-empty conclusion (`failure`, `cancelled`, `skipped`) is a failed release: stop polling and go to "When a run fails". Do not use `gh run watch --exit-status` on the whole run: it includes the
+  until it says `success` (a few minutes; notarization dominates), then for the job `promote` (see "Pre-release, verify, promote"). Any other non-empty conclusion (`failure`, `cancelled`, `skipped`) is a failed release: stop polling and go to "When a run fails". Do not use `gh run watch --exit-status` on the whole run: it includes the
   `windows`, `intel` and `sign-intel` jobs (slice 118a, slice 136), which follow after `publish` (`windows` and `intel` on GitHub's hosted runners, decision 2247); the run's overall status stays
-  open meanwhile, and a failed one of them is not a failed release (decisions 1402, 1408): report it with `gh run rerun <id> --failed`.
-- A release needs only the Mac Mini runner online. The Intel zip follows in the jobs `intel` (GitHub-hosted) and `sign-intel` (the Mac Mini, slice 136); never wait for them, like `windows`.
+  open meanwhile, and a failed `intel` or `sign-intel` is not a failed release (decisions 1402, 1408; a failed `windows` keeps it a pre-release): report it with `gh run rerun <id> --failed`.
+- A release needs only the Mac Mini runner online. The Intel zip follows in the jobs `intel` (GitHub-hosted) and `sign-intel` (the Mac Mini, slice 136); never wait for them, like `windows` (which only `promote` waits for).
 - Only the `CI` workflow gates a release (decision 1501): never wait for `CI x64` or `CI Windows` before tagging, and a red one of them never stops a release; mention it in the report.
 
 ## 4. Verify
 - `gh release view vX.Y.Z -R waldo1001/waldo.Dozer` lists two assets: `waldo.Dozer-X.Y.Z.zip` and `.zip.sha256`. The Windows pair (`waldo.Dozer-X.Y.Z-win.zip` and `.zip.sha256`) is added after `publish` by the `windows` job on
-  GitHub's hosted Windows runner (slice 118a, decision 2247) and comes a little later: the release is complete with two assets and gets four when it runs. Do not wait for it.
+  GitHub's hosted Windows runner (slice 118a, decision 2247) and comes a little later: `promote` waits for it.
   The Intel pair (`waldo.Dozer-X.Y.Z-intel.zip` and `.zip.sha256`, signed and notarized) is added by `sign-intel` after the `intel` job built it; until then the release may show `waldo.Dozer-X.Y.Z-intel-unsigned.zip` (+ `.sha256`). Do not wait for it; report which of the two pairs the release holds.
 - Notarization accepted:
   `gh run view <id> -R waldo1001/waldo.Dozer --log | grep -E "status: Accepted|source=Notarized"`.
+
+## Pre-release, verify, promote (slice 229)
+Every release, also one waldo starts by hand, goes through three states (decisions 2609, 2616, 2617):
+1. **Pre-release**: `publish` creates it with `--prerelease`. The updater and `scripts/deploy.sh` read `releases/latest`, which skips it.
+2. **Verify**: the job `verify` (GitHub's hosted `macos-26`, no secret) runs `scripts/verify-release-asset.sh vX.Y.Z` on the published
+   arm64 zip: sha256, staple, Gatekeeper, arch, a test-copy launch and the mock turn. A failed step prints `verify-release-asset: <step> failed`.
+3. **Latest**: the job `promote` runs once `verify` and `windows` passed; it never waits for `intel` or `sign-intel`.
+   Check: `gh release view vX.Y.Z -R waldo1001/waldo.Dozer --json isPrerelease --jq .isPrerelease` prints `false`.
+- The release is done, and step 5 starts, only after `promote` passed. When `verify` or `windows` fails, it stays a pre-release: report the
+  step, fix, then `gh run rerun <id> -R waldo1001/waldo.Dozer --failed`, which promotes once they pass. When the published build itself is
+  bad, fix forward with a new patch version.
+- `promote` passes `--latest` whatever tag it runs for: start the workflow by hand (`gh workflow run release.yml -f tag=...`) only for the
+  newest tag, never for an older or a demoted one.
+
+## Rollback
+- Demote a bad latest: `gh release edit vX.Y.Z -R waldo1001/waldo.Dozer --prerelease`. Users who have not updated see the previous release as latest again.
+- Users already on it get a fix forward: revert on `main`, a new patch version, a normal release.
+- Never delete a release or a tag (decision 2613, no hard deletes).
 
 ## 5. Install locally
 - Use the `dozer-deploy` skill (it runs `scripts/deploy.sh --version X.Y.Z`). Inside a session it stages the release and ends with
@@ -76,7 +94,7 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
   - Check tag matches VERSION: delete the bad tag (`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`), fix, retag.
   - Import signing certificate: certificate expired or rotated -> waldo replaces the secrets of the environment `release` (see "Tag and environment protection").
   - Notarize: `xcrun notarytool log <submission-id>` with the same API key shows Apple's reasons.
-  - Only the `windows` job failed or was dropped (the Mac assets are out): re-run it alone, `gh run rerun <id> -R waldo1001/waldo.Dozer --failed`. Its first `run` step (after checkout and setup-node) is `gh --version`: if that fails, `gh` is not installed machine-wide on the PC (M0 of spec 118).
+  - Only the `windows` job failed or was dropped (the Mac assets are out, the release stays a pre-release): re-run it alone, `gh run rerun <id> -R waldo1001/waldo.Dozer --failed`. Its first `run` step (after checkout and setup-node) is `gh --version`: if that fails, `gh` is not installed machine-wide on the PC (M0 of spec 118).
   - Only `intel` or `sign-intel` failed or was dropped (the Mac assets are out): re-run alone, `gh run rerun <id> -R waldo1001/waldo.Dozer --failed`. An `-intel-unsigned` pair still in the release means `sign-intel` did not finish; the release is complete without it.
   - `sign-intel` fails at `Check Rosetta`: waldo runs `softwareupdate --install-rosetta --agree-to-license` on the Mac Mini, then re-run. `sign-intel` fails at `Download the unsigned Intel zip` after a partly finished earlier run: delete the leftover `-intel-unsigned` assets with `gh release delete-asset vX.Y.Z <name> --yes`.
   - `Artifact storage quota has been hit`: a job uploads an Actions artifact again; release.yml must not (decision 1416, test `moves nothing through Actions artifacts`). Fix the workflow, then re-run for the tag; deleting artifacts or releases frees nothing for the current month.
