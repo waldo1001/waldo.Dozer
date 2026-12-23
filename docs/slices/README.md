@@ -222,6 +222,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [216 GitHub watch: fixes from the 208b review](216-github-watch-review-fixes.md) | 208 (done); released (decisions 2485-2494) | one part: `scripts/github-watch.mjs`, `scripts/lib/githubWatch.{mjs,d.mts}`, `.claude/skills/github-watch/{SKILL,fix-flow}.md`, `tests/githubWatch{Conflicts,Fix,SkillCommands}.test.ts`; edits one sentence of `CLAUDE.md` |
 | queued | [217 Operators text cleanup](217-operators-text-cleanup.md) | 215; not approved yet | one part: `tests/staleGuideText.test.ts`; edits `src/main/help/server.ts`, `tests/helpServer.test.ts`, two comments, five `docs/user` pages; text only |
 | queued | [231 Operators fold like spaces](231-operators-fold-like-spaces.md) | 210 (done); released (decisions 2477-2483) | one part: owns `src/renderer/src/operators/{OperatorsSection.tsx,model.ts,operators.css}`, `tests/operatorsSpacesFold.test.ts`; edits `nested/NestedRows.tsx` (none expected), four operator test files, `docs/user/operators.md`, `CHANGELOG.md` |
+| queued | [218 Operators: linked folders and worktrees](218-operators-linked-folders.md) | 210, 213, 214 (done); released (decisions 2534-2544) | 218 alone: owns `src/main/sessions/realPath.ts`, `tests/sessionsRealPath.test.ts`, edits `sessions/manager.ts`, `ipc/sessions.ts`, `operators/validate.ts`, specs 209, 210, 213, `CODEX-FACTS.md`, guide and changelog |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
