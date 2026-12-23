@@ -89,6 +89,7 @@ const ALLOWED: ReadonlyArray<readonly [string, string]> = [
   ['tests/startMove.test.ts', 'tests the start of the move (190e)'],
   ['tests/moveNotice.test.ts', 'tests the notice that names the old app (190e)'],
   ['tests/homeGuard.test.ts', 'tests the refusal of the old variables (190e)'],
+  ['tests/homeGuardFirmlink.test.ts', 'tests the guard on the old data folder through firmlink spellings (220a)'],
   ['tests/env.test.ts', 'tests that a session has no old variable (190e)'],
   ['tests/db.test.ts', 'tests migration 021 (190e)'],
   ['tests/githubWatch.test.ts', 'tests the old marker and watch folder (190e)'],
