@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { AppSettings, BrainLens } from '../../shared/contracts'
 import { MAX_CUSTOM_THEMES, parseCustomTheme, type CustomTheme } from '../../shared/customThemes'
+import { OPERATOR_MAX_OPEN, OPERATOR_MAX_SCHEDULES } from '../../shared/operatorReach'
 import { isSeasonalPackId, type SeasonalPackId } from '../../shared/seasonal'
 import { DEFAULT_THEME, isThemeId } from '../../shared/themes'
 import { paths } from '../platform/paths'
@@ -11,7 +12,7 @@ const BRAIN_LENSES: readonly string[] = ['accounts', 'spaces', 'timeline', 'need
 export const isBrainLens = (v: unknown): v is BrainLens => typeof v === 'string' && BRAIN_LENSES.includes(v)
 
 /** Decision 104: app-wide settings. */
-export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [] }
+export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], operatorMaxOpen: OPERATOR_MAX_OPEN.default, operatorMaxSchedules: OPERATOR_MAX_SCHEDULES.default }
 
 export function appSettingsFile(env: NodeJS.ProcessEnv = process.env): string {
   return join(paths.home(env), 'app-settings.json')
@@ -50,6 +51,11 @@ function loadPacksOff(raw: unknown): SeasonalPackId[] {
   return raw.filter((id, i): id is SeasonalPackId => isSeasonalPackId(id) && raw.indexOf(id) === i)
 }
 
+/** Slice 212 (B7.1): a whole number inside the range, else the default. */
+function loadLimit(raw: unknown, range: { default: number; min: number; max: number }): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= range.min && raw <= range.max ? raw : range.default
+}
+
 /** Missing, unreadable or wrongly typed content gives the default for that key. Never throws. */
 export function loadAppSettings(file: string): AppSettings {
   const raw = readObject(file)
@@ -70,13 +76,15 @@ export function loadAppSettings(file: string): AppSettings {
     remoteHost: typeof raw?.['remoteHost'] === 'boolean' ? raw['remoteHost'] : DEFAULT_APP_SETTINGS.remoteHost,
     promptSuggestions: typeof raw?.['promptSuggestions'] === 'boolean' ? raw['promptSuggestions'] : DEFAULT_APP_SETTINGS.promptSuggestions,
     seasonalDecorations: typeof raw?.['seasonalDecorations'] === 'boolean' ? raw['seasonalDecorations'] : DEFAULT_APP_SETTINGS.seasonalDecorations,
-    seasonalPacksOff: loadPacksOff(raw?.['seasonalPacksOff'])
+    seasonalPacksOff: loadPacksOff(raw?.['seasonalPacksOff']),
+    operatorMaxOpen: loadLimit(raw?.['operatorMaxOpen'], OPERATOR_MAX_OPEN),
+    operatorMaxSchedules: loadLimit(raw?.['operatorMaxSchedules'], OPERATOR_MAX_SCHEDULES)
   }
 }
 
 /** Keeps keys this version does not know; temp file first, then rename. Throws on a write error. */
 export function saveAppSettings(file: string, settings: AppSettings): void {
-  const next = { ...(readObject(file) ?? {}), usageMeter: settings.usageMeter, theme: settings.theme, themeAnimations: settings.themeAnimations, keepAwake: settings.keepAwake, autoUpdate: settings.autoUpdate, diffLayout: settings.diffLayout, customThemes: settings.customThemes, customTheme: settings.customTheme, brain3d: settings.brain3d, brainLens: settings.brainLens, timelineSpan: settings.timelineSpan, remoteHost: settings.remoteHost, promptSuggestions: settings.promptSuggestions, seasonalDecorations: settings.seasonalDecorations, seasonalPacksOff: settings.seasonalPacksOff }
+  const next = { ...(readObject(file) ?? {}), usageMeter: settings.usageMeter, theme: settings.theme, themeAnimations: settings.themeAnimations, keepAwake: settings.keepAwake, autoUpdate: settings.autoUpdate, diffLayout: settings.diffLayout, customThemes: settings.customThemes, customTheme: settings.customTheme, brain3d: settings.brain3d, brainLens: settings.brainLens, timelineSpan: settings.timelineSpan, remoteHost: settings.remoteHost, promptSuggestions: settings.promptSuggestions, seasonalDecorations: settings.seasonalDecorations, seasonalPacksOff: settings.seasonalPacksOff, operatorMaxOpen: settings.operatorMaxOpen, operatorMaxSchedules: settings.operatorMaxSchedules }
   mkdirSync(dirname(file), { recursive: true })
   const temp = `${file}.tmp`
   writeFileSync(temp, JSON.stringify(next, null, 2) + '\n')

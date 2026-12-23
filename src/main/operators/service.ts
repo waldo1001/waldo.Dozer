@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import type { Account, DozerApi, MemoryResult, NewOperator, NewSessionRequest, Operator, OperatorChanges, OperatorId, OperatorResult, Profile, SessionSummary } from '../../shared/contracts'
+import type { Account, DozerApi, MemoryResult, NewOperator, NewSessionRequest, Operator, OperatorChanges, OperatorId, OperatorResult, Profile, SessionSummary, Space } from '../../shared/contracts'
+import { pathKey, spacesOf } from '../../shared/operatorReach'
 import { keepsMemory, operatorOfPath } from '../../shared/operators'
 import { paths } from '../platform/paths'
 import { createMemoryStore, type MemoryStore } from './memory/store'
+import { checkAddSpace } from './reach/spaces'
 import type { OperatorStore } from './store'
 import { checkExistingFolder, validateColor, validateIcon, validateInstructions, validateName, validateProfile, type Checked } from './validate'
 
@@ -26,6 +28,10 @@ export interface OperatorServiceDeps {
   memoryDir?(id: OperatorId): string
   /** Slice 211 (B2.10): `operators:memory-changed` for this operator; default nothing. */
   emitMemory?(id: OperatorId): void
+  /** Slice 212 (B1.2): the user's spaces; the list an operator may add from. Default none. */
+  spaces?(): Pick<Space, 'path' | 'hidden'>[]
+  /** Slice 212 (B1.4): Remove pauses the schedules of the operator, and announces it once when any changed. Default nothing. */
+  pauseSchedules?(id: OperatorId): void
 }
 
 const REMOVED = 'This operator was removed.'
@@ -171,6 +177,7 @@ export function createOperatorService(deps: OperatorServiceDeps): DozerApi['oper
       const open = deps.sessions.list().filter((s) => s.origin === 'dozer' && s.status !== 'done' && operatorOfPath([operator], s.projectPath) !== undefined).length
       if (open > 0) return err(`Mark its ${open} open ${open === 1 ? 'conversation' : 'conversations'} Done first.`)
       const removed = deps.store.patch(operator.id, { removedAt: now().toISOString() })
+      deps.pauseSchedules?.(operator.id) // B1.4 (P11): its schedules stop; Restore resumes none
       changed()
       return { ok: true, operator: removed }
     },
@@ -198,6 +205,40 @@ export function createOperatorService(deps: OperatorServiceDeps): DozerApi['oper
       if (profile === undefined || profile.deletedAt !== null) throw new Error('Profile not found.')
       if (operator.homeKind === 'dozer' && !existsSync(operator.homePath)) deps.makeHome(operator.id)
       return deps.sessions.start({ profileId: operator.profileId, projectPath: operator.homePath, firstMessage })
+    },
+
+    // Slice 212 (B1.2): the spaces of an operator. Each is an `OperatorResult` and announces the whole list on success.
+    async addSpace(id: OperatorId, path: string): Promise<OperatorResult> {
+      const operator = existing(id)
+      if (operator.removedAt !== null) return err(REMOVED)
+      const checked = checkAddSpace(operator, path, deps.spaces?.() ?? [])
+      if (!checked.ok) return err(checked.error)
+      const updated = deps.store.patch(operator.id, { spaces: [...spacesOf(operator), { path: checked.path, alwaysAllow: false, addedAt: now().toISOString() }] })
+      changed()
+      return { ok: true, operator: updated }
+    },
+
+    async removeSpace(id: OperatorId, path: string): Promise<OperatorResult> {
+      const operator = existing(id)
+      if (operator.removedAt !== null) return err(REMOVED)
+      const key = typeof path === 'string' ? pathKey(path) : ''
+      const list = spacesOf(operator)
+      if (!list.some((s) => pathKey(s.path) === key)) return err(`${operator.name} does not have this space.`)
+      const updated = deps.store.patch(operator.id, { spaces: list.filter((s) => pathKey(s.path) !== key) })
+      changed()
+      return { ok: true, operator: updated }
+    },
+
+    async setAlwaysAllow(id: OperatorId, path: string, on: boolean): Promise<OperatorResult> {
+      const operator = existing(id)
+      if (typeof on !== 'boolean') throw new Error('on must be true or false')
+      if (operator.removedAt !== null) return err(REMOVED)
+      const key = typeof path === 'string' ? pathKey(path) : ''
+      const list = spacesOf(operator)
+      if (!list.some((s) => pathKey(s.path) === key)) return err(`${operator.name} does not have this space.`)
+      const updated = deps.store.patch(operator.id, { spaces: list.map((s) => (pathKey(s.path) === key ? { ...s, alwaysAllow: on } : s)) })
+      changed()
+      return { ok: true, operator: updated }
     },
 
     // Slice 211 (B4): the calls of the Memory tab. A file travels by value; no path is passed or granted.

@@ -20,6 +20,7 @@ import {
   type NewChatRequest,
   type NewSessionRequest,
   type Operator,
+  type OperatorId,
   type PermissionAnswer,
   type PickedFile,
   type PermissionMode,
@@ -34,9 +35,11 @@ import {
   type WaitingKind
 } from '../../shared/contracts'
 import { isChatPath } from '../../shared/chat'
-import { operatorAppend } from '../../shared/operators'
+import { operatorAppend, operatorOfPath } from '../../shared/operators'
 import { MEMORY_SERVER, MEMORY_TOOLS } from '../../shared/operatorMemory'
 import type { OperatorMemoryPort } from '../operators/memory/port'
+import type { OperatorReachPort } from '../operators/reach/port'
+import { OPERATOR_SERVER, OPERATOR_TOOLS, pathKey, spaceNameOf, spacesOf } from '../../shared/operatorReach'
 import { isCodexAccount, isCopilotAccount, isLocalAccount, providerOf, withProvider } from '../../shared/provider'
 import { LIST_MAX, MESSAGE_CARDLESS_MAX, MESSAGE_MAX, NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedDirection, type NestedFrom } from '../../shared/nestedSessions'
 import { parseSessionLink, sessionLinkOf } from '../../shared/sessionLinks'
@@ -252,6 +255,11 @@ export interface SessionManagerDeps {
    * text appended after the operator's own, and the one tool of Claude Code (`Read`) let through inside the memory folder. Not for a chat.
    */
   operatorMemory?: OperatorMemoryPort
+  /**
+   * Slice 212 (B2.1): the reach of the operator whose folder a session runs in: a `dozer-operator` server per launch, the reach text appended after
+   * the memory, the schedule tools of `dozer-links` and the linked start switched off, and the limits of `startFromOperator`. Not for a chat.
+   */
+  operatorReach?: OperatorReachPort
 }
 
 /** Slice 152d: what the manager needs from the Assistant's actions. Real implementation: `src/main/assistant/instance.ts`. */
@@ -269,6 +277,8 @@ const MEMORY_SETTINGS = { autoMemoryEnabled: false }
 /** The two cards the Assistant's actions raise from the manager (D3.6, D8). */
 const START_SESSION_TOOL = 'mcp__dozer-assistant__start_session'
 const READ_SESSION_TOOL = 'mcp__dozer-links__read_session'
+/** Slice 212 (B3.6): the card of an operator's start in a space. */
+const OPERATOR_START_TOOL = 'mcp__dozer-operator__start_in_space'
 
 /** Slice 152d (D3): how a session the Assistant started is made (`startFromAssistant` only): the title the Assistant gave and who started it. */
 export interface AssistantStart {
@@ -879,6 +889,8 @@ export class SessionManager {
     const live = this.require(id)
     const request = this.broker.get(requestId)
     if (!request || request.sessionId !== id) throw new Error(`Unknown permission request ${requestId}`)
+    // Slice 212 (B4.3): "Always allow for this space" on a card that did not offer it counts as Allow once.
+    if (answer.kind === 'allow_space' && !request.alwaysSpace) answer = { kind: 'allow_once' }
     const hosted = this.isCodexLive(live) || this.isCopilotLive(live)
     if (answer.kind === 'stop' && !hosted) throw new Error('Stop is only an answer for Codex cards.')
     // Slice 111 (B7): a lasting grant only for a connector tool of a Claude session whose card offered it; refused before anything is resolved.
@@ -893,7 +905,7 @@ export class SessionManager {
     }
     // Slice 201: "Allow everything for this session" only for a card that offered it (a Local model account in Auto); refused before anything is resolved. A card left open when the user left Auto cannot start a grant that would outlive the next Auto (P6).
     if (answer.kind === 'allow_everything' && (hosted || request.offersEverything !== true || live.summary.permissionMode !== 'auto')) throw new Error('Allow everything is only offered on a Local model account in Auto.')
-    if (hosted || request.toolName === NEST_TOOL || request.toolName === SEND_TOOL) this.codexAnswers.set(requestId, answer) // the card path reads the raw answer: the broker's result cannot tell allow-once from allow-session (slice 100 B5: the Claude start card too)
+    if (hosted || request.toolName === NEST_TOOL || request.toolName === SEND_TOOL || request.toolName === OPERATOR_START_TOOL) this.codexAnswers.set(requestId, answer) // the card path reads the raw answer: the broker's result cannot tell allow-once from allow-session (slice 100 B5: the Claude start card too)
     if (grantable && answer.kind === 'allow_session') this.toolGrants.add(id, request.toolName)
     this.broker.answer(requestId, answer)
     this.append(live, { type: 'permission_resolved', requestId, answer })
@@ -1959,6 +1971,8 @@ export class SessionManager {
     const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
     const starter = this.sessions.get(starterId) ?? this.rehydrate(starterId)
     if (!starter || this.isChat(starter.summary)) return refuse('Only a session in a folder can start a linked session.')
+    // Slice 212 (B2.6, P3): in an operator's folder there is one way in, `start_in_space`.
+    if (this.deps.operatorReach?.owns(starter.summary.projectPath)) return refuse('An operator starts sessions in a space with start_in_space.')
     const title = typeof input.title === 'string' ? input.title.trim() : ''
     if (title === '' || title.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
     const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
@@ -2044,6 +2058,134 @@ export class SessionManager {
       }
     } catch (error) {
       return refuse(`Could not start the linked session: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /** Slice 212 (B3.5): the sessions an operator started that are not Done: linked sessions of the sessions in its folder, in memory first and then in the repository. A run counts like a conversation. */
+  openStartedByOperator(operatorId: OperatorId): SessionSummary[] {
+    const op = this.deps.operatorReach?.operator(operatorId)
+    if (!op) return []
+    const inFolder = new Map<SessionId, boolean>()
+    const starterInFolder = (id: SessionId): boolean => {
+      let known = inFolder.get(id)
+      if (known === undefined) {
+        const starter = this.sessions.get(id)?.summary ?? this.deps.repository.get(id)
+        known = starter !== undefined && operatorOfPath([op], starter.projectPath) !== undefined
+        inFolder.set(id, known)
+      }
+      return known
+    }
+    const byId = new Map<SessionId, SessionSummary>()
+    for (const s of this.deps.repository.list()) if (s.linkedFromSessionId) byId.set(s.id, s)
+    for (const live of this.sessions.values()) if (live.summary.linkedFromSessionId) byId.set(live.summary.id, live.summary)
+    return [...byId.values()].filter((s) => s.origin === 'dozer' && s.status !== 'done' && starterInFolder(s.linkedFromSessionId as SessionId))
+  }
+
+  /**
+   * Slice 212 (B3, decisions 2400-2429): the `start_in_space` tool of an operator's session `starterId`: a fresh top-level session in one of the
+   * operator's spaces, on that space's profile, written as `startLinked`. Every refusal is a result, never a throw. The card is raised here in every
+   * permission mode unless the space is always allowed; `signal` is the tool call's.
+   */
+  async startFromOperator(starterId: SessionId, operatorId: OperatorId, input: { space: string; title: string; prompt: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
+    const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
+    const port = this.deps.operatorReach
+    const operatorNow = (): Operator | undefined => {
+      const op = port?.operator(operatorId)
+      return op && op.removedAt === null ? op : undefined
+    }
+    const starter = this.sessions.get(starterId) ?? this.rehydrate(starterId)
+    const op = operatorNow()
+    if (!port || !starter || this.isChat(starter.summary) || !op || operatorOfPath([op], starter.summary.projectPath) === undefined) return refuse('This operator was removed.')
+    const title = typeof input.title === 'string' ? input.title.trim() : ''
+    if (title === '' || title.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
+    const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+    if (prompt === '') return refuse('Give the task as a non-empty prompt.')
+    if (prompt.length > MESSAGE_MAX) return refuse(`Give the task as a prompt of 1 to ${MESSAGE_MAX} characters.`)
+    const wanted = typeof input.space === 'string' ? input.space : ''
+    const entryOf = (o: Operator) => spacesOf(o).find((s) => wanted !== '' && pathKey(s.path) === pathKey(wanted))
+    const notListed = `${wanted} is not one of your spaces. Call list_my_spaces; add_space asks the user for a new one.`
+    const entry = entryOf(op)
+    if (!entry) return refuse(notListed)
+    const targets = this.deps.assistant?.targets()
+    if (!targets) return refuse('Linked sessions are not available.')
+    const target = resolveTarget(targets, { space: entry.path })
+    if (!target.ok) return refuse(target.error)
+    const limitText = (): string => `${op.name} already has ${port.maxOpen()} open sessions it started. Ask the user to mark one Done first.`
+    const limitReached = (): boolean => this.openStartedByOperator(operatorId).length >= port.maxOpen()
+    if (limitReached()) return refuse(limitText())
+
+    const cardInput = { title, space: target.space.path, profile: target.profile.name, prompt }
+    const decisionReason = `Starts the session "${title}" for ${op.name} on the profile ${target.profile.name} (${target.account.label}), in ${target.space.path}, in default mode. It runs on that subscription, and ${op.name} may read it afterwards.`
+    if (entry.alwaysAllow) {
+      const request: PermissionRequest = {
+        id: randomUUID(),
+        sessionId: starterId,
+        toolName: OPERATOR_START_TOOL,
+        input: cardInput,
+        hasSuggestions: false,
+        blockedPath: null,
+        decisionReason,
+        createdAt: this.now().toISOString(),
+        autoAllowed: 'space'
+      }
+      this.append(starter, { type: 'permission_request', request })
+      this.append(starter, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'allow_once' } })
+      this.publish(starter)
+    } else {
+      const asking = this.broker.ask(starterId, OPERATOR_START_TOOL, cardInput, { signal: signal ?? new AbortController().signal, decisionReason, alwaysSpace: spaceNameOf(entry.path) })
+      const asked = this.broker.pending(starterId).at(-1)
+      let answer: Awaited<typeof asking>
+      let always = false
+      try {
+        answer = await asking
+      } finally {
+        if (asked) {
+          const raw = this.codexAnswers.get(asked.id)
+          this.codexAnswers.delete(asked.id)
+          always = raw?.kind === 'allow_space' && Boolean(asked.alwaysSpace)
+        }
+      }
+      if (answer.behavior !== 'allow') return refuse('The user did not allow this session.')
+      // "Always allow for this space" counts as Allow; it holds across accounts (P5) and only while the space is still on the list.
+      if (always) {
+        const now = operatorNow()
+        const still = now ? entryOf(now) : undefined
+        if (still) port.setAlwaysAllow(operatorId, still.path, true)
+      }
+    }
+    // The card may have waited: the operator, the limit, the list and the target are read again; start nothing if one no longer holds.
+    const fresh = operatorNow()
+    if (!fresh) return refuse('This operator was removed.')
+    if (limitReached()) return refuse(limitText())
+    const freshEntry = entryOf(fresh)
+    if (!freshEntry) return refuse(notListed)
+    const again = resolveTarget(targets, { space: freshEntry.path, profile: target.profile.name })
+    if (!again.ok) return refuse(again.error)
+    if (again.profile.id !== target.profile.id || again.account.id !== target.account.id) return refuse('The profile changed while the card was open. Call list_profiles and try again.')
+
+    try {
+      const child = await this.startSession(
+        {
+          profileId: again.profile.id,
+          projectPath: again.space.path,
+          permissionMode: 'default',
+          firstMessage: `${nestedHeader({ direction: 'peer', sessionId: starterId, title: starter.summary.title })}\n${prompt}`
+        },
+        undefined,
+        undefined,
+        { title, linkedFromSessionId: starterId }
+      )
+      try {
+        this.deps.sessionLinks?.grantRead(starterId, child.id) // B3.8: the starter reads what it started
+      } catch (error) {
+        log('warn', 'sessions', 'granting the operator access to its started session failed', { sessionId: starterId, error: String(error) })
+      }
+      return {
+        text: `Started "${title}": ${sessionLinkOf(child.id)}, in ${spaceNameOf(again.space.path)}. It runs on its own; read it with read_session, or wait for it with wait_for_session if you need its result.`,
+        isError: false
+      }
+    } catch (error) {
+      return refuse(`Could not start the session: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
@@ -2579,7 +2721,10 @@ export class SessionManager {
     // Slice 121 (B2, decision 1387): list_sessions and send_to_session for every project session, nested ones included; not chats.
     // Slice 152d (D1): and the Assistant chat, which sends only behind a card of its own. Slice 175 (B6.1, decision 1971): and scheduled runs.
     const message = links !== undefined && (!chat || assistant)
-    const scheduleFlags: ScheduleFlags | undefined = links?.schedule ? { create: !chat && !scheduled, update: !chat, report: scheduled } : undefined
+    // Slice 212 (B2.1, B2.6, P3): in an operator's folder the schedule tools of `dozer-links` are off (the `dozer-operator` server has its own); a run keeps `report_run`.
+    const reachPort = chat ? undefined : this.deps.operatorReach
+    const reachServer = reachPort?.serverFor(summary.id, summary.projectPath)
+    const scheduleFlags: ScheduleFlags | undefined = links?.schedule ? { create: !chat && !scheduled && !reachServer, update: !chat && !reachServer, report: scheduled } : undefined
     const scheduleNames = scheduleFlags ? scheduleToolNames(scheduleFlags) : []
     // Slice 63 (B1, B2, B4): `--chrome` joins `extraArgs` here and nowhere else, after `...setup`, so `mcp-config` stays. Not in `sessionSetupOptions`:
     // the command-list run uses it too (P6).
@@ -2603,14 +2748,18 @@ export class SessionManager {
       ...(helpServer ? { [HELP_SERVER]: helpServer } : {}),
       ...(assistantServer ? { [ASSISTANT_SERVER]: assistantServer } : {}),
       ...(memoryServer ? { [MEMORY_SERVER]: memoryServer } : {}),
+      ...(reachServer ? { [OPERATOR_SERVER]: reachServer } : {}),
       ...(links ? { [LINK_SERVER]: links.serverFor(summary.id, { nest, message, ...(assistant ? { readAsk: true } : {}), ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) } : {}),
       ...(browserOn ? { [BROWSER_SERVER]: browser.serverFor(summary.id, { chat, chrome: chrome === 'on' }) } : {})
     }
-    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL, ...SPACE_TOOLS] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : []), ...(assistantServer ? ASSISTANT_ACTION_TOOLS : []), ...(memoryServer ? MEMORY_TOOL_NAMES : [])]
+    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL, ...SPACE_TOOLS] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : []), ...(assistantServer ? ASSISTANT_ACTION_TOOLS : []), ...(memoryServer ? MEMORY_TOOL_NAMES : []), ...(reachServer ? OPERATOR_TOOLS : [])]
     // Slice 210 (B3.3, P19): the preset keeps Claude Code's own prompt and tools (docs/SDK-FACTS.md, R1 and R2); the name line and the instructions are appended.
     const operator = chat ? undefined : this.deps.operatorOf?.(summary.projectPath)
     // Slice 211 (B3.5): the operator's own text, a blank line, then the memory read from disk now; an open conversation keeps what it started with (P17).
     const memoryText = operator && memoryServer ? memoryPort?.append(summary.projectPath) : undefined
+    // Slice 212 (B6.2): then a blank line and the reach block, read now like the memory.
+    const reachText = operator && reachServer ? reachPort?.append(summary.projectPath) : undefined
+    const operatorText = operator ? [operatorAppend(operator), memoryText, reachText].filter((part): part is string => part !== undefined).join('\n\n') : undefined
     const options: Options = {
       cwd: summary.projectPath,
       ...setup,
@@ -2626,7 +2775,7 @@ export class SessionManager {
       permissionMode: chat ? 'default' : summary.permissionMode, // P14
       model: localModelOf(account) ?? summary.model ?? undefined, // slice 186b (B7.1): the account's model, whatever a handed-over summary carries
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
-      ...(assistant ? { tools: [...ASSISTANT_TOOLS], systemPrompt: assistantSystemPrompt(assistantServer !== undefined) } : chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : operator ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: memoryText !== undefined ? `${operatorAppend(operator)}\n\n${memoryText}` : operatorAppend(operator) } } : {}),
+      ...(assistant ? { tools: [...ASSISTANT_TOOLS], systemPrompt: assistantSystemPrompt(assistantServer !== undefined) } : chat ? { tools: [...CHAT_TOOLS], systemPrompt: CHAT_SYSTEM_PROMPT } : operator ? { systemPrompt: { type: 'preset' as const, preset: 'claude_code' as const, append: operatorText as string } } : {}),
       // Slice 48 (B15): the two read-only link tools and slice 112 (B5.1): the browser server with its three read tools, each one new in-process server per launch.
       // `sdk` servers never reach argv (decision 80). A key is set only when it has something in it.
       ...(Object.keys(sdkServers).length > 0 ? { mcpServers: sdkServers } : {}),
@@ -2636,6 +2785,8 @@ export class SessionManager {
         if (helpServer && (HELP_TOOLS as readonly string[]).includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 211 (B5.2, P4): the memory tools never ask; and (B5.4) a `Read` inside the memory folder, resolved with realpath, needs no card either. Nothing else changes.
         if (memoryServer && MEMORY_TOOL_NAMES.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+        // Slice 212 (B2.1): the eleven tools of the operator's own server, by name; each handler raises its own card where one is due.
+        if (reachServer && OPERATOR_TOOLS.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         if (memoryPort && memoryServer && toolName === 'Read' && memoryPort.allowsRead(summary.projectPath, String((input as { file_path?: unknown }).file_path ?? ''))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && (toolName === NEST_TOOL || (SPACE_TOOLS as readonly string[]).includes(toolName))) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 152d (D1): the six tools of the Assistant's own server, by name; each handler raises its own card. Nothing else is let through.

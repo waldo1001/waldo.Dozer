@@ -15,6 +15,8 @@ export interface AskOptions {
   alwaysOn?: string
   /** Slice 201: the card offers "Allow everything for this session" (a Local model account in Auto, an action Auto cannot check). */
   offersEverything?: boolean
+  /** Slice 212 (B4.2): the card of an operator's start offers "Always allow for this space"; the space's name. Copied only when non-empty. */
+  alwaysSpace?: string
 }
 
 /**
@@ -25,6 +27,7 @@ export interface AskOptions {
 export function toResult(answer: PermissionAnswer, input: Record<string, unknown>, options: { suggestions?: PermissionUpdate[] }): PermissionResult {
   switch (answer.kind) {
     case 'allow_once':
+    case 'allow_space': // slice 212: the manager reads the raw answer; the CLI is told to allow this call only
     case 'allow_everything': // slice 201: the grant is Dozer's own (the manager); the CLI is told to allow this call only
       return { behavior: 'allow', updatedInput: input }
     case 'allow_session': {
@@ -77,7 +80,8 @@ export class PermissionBroker {
       createdAt: (this.hooks.now?.() ?? new Date()).toISOString(),
       ...(options.offersSession || (options.suggestions ?? []).some((u) => u.destination === 'session') || isGrantableTool(toolName) ? { offersSession: true } : {}),
       ...(options.alwaysOn ? { alwaysOn: options.alwaysOn } : {}),
-      ...(options.offersEverything ? { offersEverything: true } : {})
+      ...(options.offersEverything ? { offersEverything: true } : {}),
+      ...(typeof options.alwaysSpace === 'string' && options.alwaysSpace !== '' ? { alwaysSpace: options.alwaysSpace } : {})
     }
     return new Promise<PermissionResult>((resolve) => {
       const onAbort = (): void => {

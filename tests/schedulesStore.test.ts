@@ -31,6 +31,7 @@ const record = (id: string, over: Partial<ScheduleRecord> = {}): ScheduleRecord 
   permissionMode: 'default',
   model: null,
   providerMode: null,
+  operatorId: null,
   profileId: 'p1',
   projectPath: '/work/a',
   sourceSessionId: 's1',

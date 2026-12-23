@@ -74,6 +74,7 @@ export function createScheduleApi(deps: ScheduleApiDeps): { api: DozerApi['sched
       permissionMode: r.permissionMode,
       model: r.model,
       providerMode: r.providerMode ?? null,
+      operatorId: r.operatorId ?? null,
       profileId: r.profileId,
       projectPath: r.projectPath,
       sourceSessionId: r.sourceSessionId,

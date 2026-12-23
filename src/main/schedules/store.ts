@@ -11,6 +11,8 @@ export interface ScheduleRecord {
   model: string | null
   /** Slice 213a (B2.1): the run mode of a Codex or Copilot schedule; null (or absent) for any other. */
   providerMode?: string | null
+  /** Slice 212 (B5.1): the operator that made the schedule; null (or absent) for any other. */
+  operatorId?: string | null
   profileId: string
   projectPath: string
   sourceSessionId: string | null
@@ -40,8 +42,10 @@ export interface ScheduleStore {
   insert(r: ScheduleRecord): void
   /** Changes the given fields and `updatedAt` (now unless given); returns the new record; throws for an unknown id. */
   patch(id: string, p: Partial<Omit<ScheduleRecord, 'id' | 'createdAt'>>): ScheduleRecord
-  /** Schedules not deleted; paused ones count. */
+  /** Schedules not deleted; paused ones count. Slice 212 (B5.2, P12): schedules of an operator are counted by `activeCountOf` instead. */
   activeCount(): number
+  /** Slice 212 (B5.2): schedules of this operator that are not deleted; paused ones count. */
+  activeCountOf(operatorId: string): number
   addRun(row: ScheduleRunInsert): void
   /** Newest first. */
   runs(scheduleId: string, limit: number): Array<Omit<ScheduleRunInsert, 'scheduleId' | 'createdAt'>>
@@ -59,6 +63,7 @@ interface Row {
   permission_mode: ScheduleRunMode
   model: string | null
   provider_mode: string | null
+  operator_id: string | null
   profile_id: string
   project_path: string
   source_session_id: string | null
@@ -71,7 +76,7 @@ interface Row {
 }
 
 const COLUMNS =
-  'id, name, prompt, cron, permission_mode, model, provider_mode, profile_id, project_path, source_session_id, paused, deleted_at, last_slot_at, attention, created_at, updated_at'
+  'id, name, prompt, cron, permission_mode, model, provider_mode, operator_id, profile_id, project_path, source_session_id, paused, deleted_at, last_slot_at, attention, created_at, updated_at'
 
 /** Record key -> column, for `patch`. */
 const PATCHABLE: Record<string, string> = {
@@ -81,6 +86,7 @@ const PATCHABLE: Record<string, string> = {
   permissionMode: 'permission_mode',
   model: 'model',
   providerMode: 'provider_mode',
+  operatorId: 'operator_id',
   profileId: 'profile_id',
   projectPath: 'project_path',
   sourceSessionId: 'source_session_id',
@@ -100,6 +106,7 @@ function toRecord(r: Row): ScheduleRecord {
     permissionMode: r.permission_mode,
     model: r.model,
     providerMode: r.provider_mode,
+    operatorId: r.operator_id,
     profileId: r.profile_id,
     projectPath: r.project_path,
     sourceSessionId: r.source_session_id,
@@ -122,7 +129,7 @@ export function createScheduleStore(db: Database.Database): ScheduleStore {
     get,
     insert(r) {
       db.prepare(
-        `INSERT INTO schedules (${COLUMNS}) VALUES (@id, @name, @prompt, @cron, @permission_mode, @model, @provider_mode, @profile_id, @project_path,
+        `INSERT INTO schedules (${COLUMNS}) VALUES (@id, @name, @prompt, @cron, @permission_mode, @model, @provider_mode, @operator_id, @profile_id, @project_path,
            @source_session_id, @paused, @deleted_at, @last_slot_at, @attention, @created_at, @updated_at)`
       ).run({
         id: r.id,
@@ -132,6 +139,7 @@ export function createScheduleStore(db: Database.Database): ScheduleStore {
         permission_mode: r.permissionMode,
         model: r.model,
         provider_mode: r.providerMode ?? null,
+        operator_id: r.operatorId ?? null,
         profile_id: r.profileId,
         project_path: r.projectPath,
         source_session_id: r.sourceSessionId,
@@ -157,7 +165,8 @@ export function createScheduleStore(db: Database.Database): ScheduleStore {
       if (info.changes === 0) throw new Error(`No schedule ${id}`)
       return get(id)!
     },
-    activeCount: () => (db.prepare('SELECT COUNT(*) AS n FROM schedules WHERE deleted_at IS NULL').get() as { n: number }).n,
+    activeCount: () => (db.prepare('SELECT COUNT(*) AS n FROM schedules WHERE deleted_at IS NULL AND operator_id IS NULL').get() as { n: number }).n,
+    activeCountOf: (operatorId) => (db.prepare('SELECT COUNT(*) AS n FROM schedules WHERE deleted_at IS NULL AND operator_id = ?').get(operatorId) as { n: number }).n,
     addRun(row) {
       db.prepare(
         `INSERT INTO schedule_runs (id, schedule_id, slot_at, kind, outcome, reason, session_id, created_at)

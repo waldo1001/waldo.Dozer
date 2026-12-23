@@ -257,8 +257,16 @@ export interface Operator {
   keepMemory?: boolean
   instructions: string
   showFiles: boolean
+  /** Slice 212 (B1.1): the spaces the operator may start sessions and schedules in; absent reads as []. */
+  spaces?: OperatorSpace[]
   createdAt: IsoDate
   removedAt: IsoDate | null
+}
+/** Slice 212 (B1.1): one space on an operator's list. */
+export interface OperatorSpace {
+  path: string
+  alwaysAllow: boolean
+  addedAt: IsoDate
 }
 export interface NewOperator {
   name: string
@@ -420,6 +428,8 @@ export interface ScheduleView {
   model: string | null
   /** Slice 213a (B2.1): the run mode of a Codex or Copilot schedule (`workspace`, `readOnly`; `ask`, `acceptEdits`, `autopilot`); null for any other. */
   providerMode?: string | null
+  /** Slice 212 (B5.1): the operator that made the schedule; null or absent for any other. */
+  operatorId?: OperatorId | null
   profileId: ProfileId
   projectPath: string
   sourceSessionId: SessionId | null
@@ -595,7 +605,9 @@ export interface PermissionRequest {
   /** Slice 100 (B4): the start card offers "Allow for this session". */
   offersSession?: boolean
   /** Slice 100 (B3): no card was shown; this start was allowed by the session grant or the account switch. */
-  autoAllowed?: 'session' | 'account'
+  autoAllowed?: 'session' | 'account' | 'space'
+  /** Slice 212 (B4.1): the card of an operator's start offers "Always allow for this space"; the space's name. */
+  alwaysSpace?: string
   /** Slice 111 (B4): the card offers "Always allow on <alwaysOn>"; the account label. Claude, mcp__ tools only. */
   alwaysOn?: string
   /** Slice 201: the card offers "Allow everything for this session". Local model accounts in Auto only. */
@@ -610,6 +622,8 @@ export type PermissionAnswer =
   | { kind: 'allow_always' }
   /** Slice 201: every action Auto cannot check, for this session; kept by Dozer in memory. */
   | { kind: 'allow_everything' }
+  /** Slice 212 (B4.1): Allow, and always for the space of an operator's start card. */
+  | { kind: 'allow_space' }
   /** `skipped` (slice 59): declined because the user sent a message instead of answering a question. */
   | { kind: 'deny'; note?: string; skipped?: true }
   /** For AskUserQuestion: the tool input with the answers filled in. */
@@ -801,6 +815,10 @@ export interface AppSettings {
   seasonalDecorations: boolean
   /** Slice 165 (P16): the packs switched off. Default []. */
   seasonalPacksOff: SeasonalPackId[]
+  /** Slice 212 (B7.1): open sessions an operator may have started, 1 to 20. Default 5. */
+  operatorMaxOpen: number
+  /** Slice 212 (B7.1): schedules per operator, 1 to 50. Default 20. */
+  operatorMaxSchedules: number
 }
 
 /** Slice 152c (add-only): the account the Assistant runs on (null: none set, or it is gone) and the open Assistant chat (null: none). */
@@ -1168,6 +1186,10 @@ export interface DozerApi {
     remove(id: OperatorId): Promise<OperatorResult>
     restore(id: OperatorId): Promise<OperatorResult>
     startConversation(id: OperatorId, request?: { firstMessage?: string }): Promise<SessionSummary>
+    /** Slice 212 (B1.2): the spaces of an operator. */
+    addSpace(id: OperatorId, path: string): Promise<OperatorResult>
+    removeSpace(id: OperatorId, path: string): Promise<OperatorResult>
+    setAlwaysAllow(id: OperatorId, path: string, on: boolean): Promise<OperatorResult>
     /** Slice 211 (B4): the memory of an operator; each answers `This operator keeps no memory.` without `keepMemory`. */
     memory(id: OperatorId): Promise<MemoryResult<{ memory: OperatorMemory }>>
     noteRead(id: OperatorId, file: string): Promise<MemoryResult<{ title: string; text: string; version: string }>>
