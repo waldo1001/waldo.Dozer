@@ -10,6 +10,7 @@ export interface CodexProtocolDeps {
 
 export const GENERATE_MS: number
 export const DIFF_LINES: number
+export const SOURCE_DIRS: string[]
 export const USAGE: string
 
 export function compareTrees(

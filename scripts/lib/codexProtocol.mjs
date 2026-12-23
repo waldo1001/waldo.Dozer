@@ -10,6 +10,8 @@ import { dirname, join, posix, relative, sep } from 'node:path'
 
 export const GENERATE_MS = 120_000
 export const DIFF_LINES = 400
+/** Where the method names in use are read from: the account code and the session code (2615 as amended by waldo, 2026-12-23). */
+export const SOURCE_DIRS = ['src/main/codex', 'src/main/sessions/codex']
 export const USAGE = 'usage: node scripts/codex-protocol.mjs generate --out <dir> | pin | check'
 
 /** The four unions of the generated tree: which types a method name stands for. Requests also have a response. */
