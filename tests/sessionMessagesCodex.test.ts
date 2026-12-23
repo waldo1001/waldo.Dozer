@@ -44,7 +44,7 @@ const specNames = (opts: { nest: boolean; message?: boolean }): string[] => link
 describe('the Codex link tools (B11.1, B11.2)', () => {
   it('T25: send_to_session and list_sessions come with the message flag only', () => {
     expect(specNames({ nest: false, message: true })).toEqual(['read_session', 'wait_for_session', 'send_to_session', 'list_sessions'])
-    expect(specNames({ nest: true, message: true })).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions'])
+    expect(specNames({ nest: true, message: true })).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'mark_session_done', 'send_to_session', 'list_sessions'])
     expect(specNames({ nest: false, message: false })).toEqual(['read_session', 'wait_for_session'])
     expect(specNames({ nest: false })).toEqual(['read_session', 'wait_for_session'])
     const send = linkToolSpecs({ nest: false, message: true }).find((s) => s.name === 'send_to_session')!
@@ -154,7 +154,7 @@ describe('thread/start of a Codex session (B2, B11.3)', () => {
     const names = (p: Record<string, unknown> | undefined): string[] => ((p?.['dynamicTools'] as Array<{ name: string }> | undefined) ?? []).map((t) => t.name)
     await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'go' })
     await until(() => fakes[0]?.threadStarts.length === 1, 'thread/start')
-    expect(names(fakes[0]!.threadStarts[0])).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions'])
+    expect(names(fakes[0]!.threadStarts[0])).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'mark_session_done', 'send_to_session', 'list_sessions'])
     expect(String(fakes[0]!.threadStarts[0]!['developerInstructions'])).toContain('Use list_sessions to find open sessions and send_to_session to send one a message.')
     await h.manager.startChat({ accountId: 'x1', firstMessage: 'chat' })
     await until(() => fakes[1]?.threadStarts.length === 1, 'the chat thread/start')
@@ -183,7 +183,7 @@ describe('thread/start of a Codex session (B2, B11.3)', () => {
     )
     await until(() => fakes[0]?.threadStarts.length === 1, 'thread/start of the run')
     const names = ((fakes[0]!.threadStarts[0]!['dynamicTools'] as Array<{ name: string }> | undefined) ?? []).map((t) => t.name)
-    expect(names).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions'])
+    expect(names).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'mark_session_done', 'send_to_session', 'list_sessions'])
     expect(String(fakes[0]!.threadStarts[0]!['developerInstructions'])).toContain('send_to_session')
   })
 })

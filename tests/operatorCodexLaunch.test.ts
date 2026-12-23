@@ -88,7 +88,7 @@ describe('thread/start of a conversation in an operator folder', () => {
     const tools = names(params)
     expect(tools).toContain('start_in_space')
     expect(tools).toContain('save_note')
-    expect(tools).toHaveLength(7 + 20)
+    expect(tools).toHaveLength(8 + 20)
     expect(tools.filter((n) => n === 'schedule_prompt')).toHaveLength(1)
     expect(tools.filter((n) => n === 'update_schedule')).toHaveLength(1)
     const schedule = (params['dynamicTools'] as Array<{ name: string; description: string }>).find((t) => t.name === 'schedule_prompt')!
