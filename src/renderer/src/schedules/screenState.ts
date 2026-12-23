@@ -20,6 +20,12 @@ export const RUN_MODES: readonly ScheduleRunMode[] = ['default', 'acceptEdits', 
 const CODEX_RUN_MODES: readonly CodexMode[] = ['workspace', 'readOnly']
 const COPILOT_RUN_MODES: readonly CopilotMode[] = ['ask', 'acceptEdits', 'autopilot']
 
+/** The label of a provider mode of either list (a disabled picker does not know the provider); any other value as it is. */
+export function knownModeLabel(mode: string): string {
+  const found = [...runModesFor('codex'), ...runModesFor('copilot')].find((m) => m.value === mode)
+  return found?.label ?? mode
+}
+
 /** B4.2: the picker of the Mode field. Claude and Local list the four Claude modes by value; Codex and Copilot by the labels of their own mode menus. */
 export function runModesFor(provider: 'claude' | 'local' | 'codex' | 'copilot'): readonly { value: string; label: string }[] {
   if (provider === 'codex') return CODEX_RUN_MODES.map((value) => ({ value, label: codexModeLabel(value) }))

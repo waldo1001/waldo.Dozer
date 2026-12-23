@@ -9,6 +9,7 @@ vi.mock('../src/renderer/src/overview/OverviewProvider', () => ({ useOverview: (
 import type { ScheduleDetail } from '../src/shared/contracts'
 import { codexModeLabel } from '../src/renderer/src/chat/codex/codexModes'
 import { copilotModeLabel } from '../src/renderer/src/chat/copilot/copilotModes'
+import { CODEX_RUN_MODES, COPILOT_RUN_MODES } from '../src/main/schedules/providerTools'
 import { saveAction } from '../src/renderer/src/schedules/actions'
 import { newScheduleState } from '../src/renderer/src/schedules/panelModel'
 import { ScheduleScreenView, type ScreenHandlers } from '../src/renderer/src/schedules/ScheduleScreen'
@@ -49,6 +50,11 @@ describe('runModesFor (B4.2)', () => {
       { value: 'acceptEdits', label: copilotModeLabel('acceptEdits') },
       { value: 'autopilot', label: copilotModeLabel('autopilot') }
     ])
+  })
+
+  it('the values are the run modes of main (CODEX_RUN_MODES, COPILOT_RUN_MODES)', () => {
+    expect(runModesFor('codex').map((m) => m.value)).toEqual([...CODEX_RUN_MODES])
+    expect(runModesFor('copilot').map((m) => m.value)).toEqual([...COPILOT_RUN_MODES])
   })
 
   it('Claude and Local keep RUN_MODES', () => {
@@ -108,7 +114,12 @@ describe('the screen of a Codex or Copilot schedule (B4.2, B4.3)', () => {
     expect(out).not.toContain('Autopilot')
   })
 
-  it('a schedule of a deleted profile shows the picker disabled', () => {
-    expect(view(loaded(detail({ providerMode: 'ask' })), null)).toMatch(/<select[^>]*disabled=""[^>]*>\s*<option[^>]*>ask</)
+  it('a schedule of a deleted profile shows the picker disabled, with the label of a known mode', () => {
+    expect(view(loaded(detail({ providerMode: 'ask' })), null)).toMatch(/<select[^>]*disabled=""[^>]*>\s*<option[^>]*>Ask before changes<\/option>\s*<\/select>/)
+    expect(view(loaded(detail({ providerMode: 'readOnly' })), null)).toMatch(/<select[^>]*disabled=""[^>]*><option[^>]*>Ask before every change<\/option><\/select>/)
+  })
+
+  it('an unknown provider mode of a deleted profile shows as it is', () => {
+    expect(view(loaded(detail({ providerMode: 'odd' })), null)).toMatch(/<select[^>]*disabled=""[^>]*><option[^>]*>odd<\/option><\/select>/)
   })
 })

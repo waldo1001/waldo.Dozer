@@ -33,7 +33,7 @@ A Codex or Copilot session makes a schedule the same way, and each run is a new 
 - Codex: **Edit in folder** or **Ask before every change**.
 - Copilot: **Ask before changes**, **Accept edits** or **Autopilot**.
 
-The card offers the mode of the session you asked from when it is one of these, and else **Edit in folder** or **Ask before changes**. You change the mode on the schedule's screen. A Codex session you reopened after Dozer or the session ended may not offer schedules: start a new session to make one.
+The card names the mode as `workspace` (**Edit in folder**), `readOnly` (**Ask before every change**), `ask` (**Ask before changes**), `acceptEdits` (**Accept edits**) or `autopilot` (**Autopilot**). It takes the mode of the session you asked from when it is one of these, and else `workspace` for Codex or `ask` for Copilot. You change the mode on the schedule's screen. A Codex session you reopened after Dozer or the session ended may not offer schedules: start a new session to make one.
 
 ## Limits
 
