@@ -4,16 +4,16 @@ title: Windows update helper spawn fix
 parts: 199a, 199b
 depends: 194
 owns.199a: tests/updatesWindowsSpawn.real.test.ts
-edits.199a: src/main/updates/helperWindows.ts, src/main/updates/service.ts, tests/updatesWindowsHelper.test.ts, tests/updatesStartInstall.test.ts, CHANGELOG.md
+edits.199a: src/main/updates/helperWindows.ts, src/main/updates/service.ts, tests/updatesWindowsHelper.test.ts, tests/updatesStartInstall.test.ts, docs/user/updates.md, CHANGELOG.md
 owns.199b: tests/updatesNoResult.test.ts
 edits.199b: src/main/updates/service.ts, src/main/ipc/updates.ts, src/shared/contracts.ts, src/renderer/src/updates/updateText.ts, src/renderer/src/updates/UpdatesCard.tsx, tests/updateTextWindows.test.ts, docs/user/updates.md, CHANGELOG.md
 ---
 
 # Slice 199: Windows update helper spawn fix
 
-`queued`. Choices by Gunter (2026-12-20 to 2026-12-22), numbered 2279-2292 in `DECISIONS.md` (P1-P14 below); waldo approves them by merging PR #139. Depends on: 194 (done).
-Nothing else edits the helper files now. Decisions: 1351 (update after quit), slice 118 B10, slice 130 B10/B11, slice 174 B3/B4, slice 193 B5/P6; P1-P14 below. Owns: see the frontmatter.
-Two parts: 199a, then 199b. They ship in one release (P13): the changelog line of 199a points to the guide section that 199b adds.
+`queued`. Choices by Gunter (2026-12-20 to 2026-12-22), numbered 2279-2292 in `DECISIONS.md` (P1-P14 below), merged with PR #139; revised by waldo on 2026-12-23 after Dozer 1.2.0 shipped with the bug (P15-P23, numbered 2495-2503; P15 replaces P13). Depends on: 194 (done).
+Nothing else edits the helper files now. Decisions: 1351 (update after quit), 1402 (CI Windows reports only; P18 makes one exception), slice 118 B10, slice 130 B10/B11, slice 174 B3/B4, slice 193 B5/P6; P1-P21 below. Owns: see the frontmatter.
+Two parts: 199a, then 199b. 199a carries the fix and the guide section for installing by hand, so it can ship alone (P15); 199b adds the in-app message and the button. Coded on the Mac by the dev-loop; the Windows proof is the CI Windows run on the 199a PR (P18) and Gunter's scratch install M1 before the release (P17).
 
 ## Goal
 
@@ -25,7 +25,7 @@ helper with `Start-Process` and exits, so the helper is no child of Dozer; a rea
 button that opens the staged folder. Out of scope: any other change to the helper script than B2a (the check that the app has exited), the Mac helper, the download and verification, and
 the quit behaviour of decision 22 (closing the window keeps Dozer running).
 
-## Verified against the code (2026-12-20 and 2026-12-21, dfef481b)
+## Verified against the code (2026-12-20 and 2026-12-21, dfef481b; rechecked 2026-12-23 against origin/main ce35919)
 
 | Fact | Where (file:line, command) | Consequence for this slice |
 |---|---|---|
@@ -48,13 +48,22 @@ the quit behaviour of decision 22 (closing the window keeps Dozer running).
 | `State` holds `skipped`, `check`, `autoTried`; `writeState` keeps the file's `autoTried` unless the state has its own | `service.ts:45-49`, `service.ts:411-423` | 199b adds `helperStarted` and keeps it the same way |
 | `start()` reads `last-result.json` (then deletes it), maps `unverified` and `failed`, then makes a staged folder `ready` only while the status is `idle` | `service.ts:100-124`, `readLastResult` at `service.ts:426-441` | 199b adds the no-result case between the `failed` branch and the `off` branch |
 | `onWillQuit` starts the Windows helper when the status is `ready`; `installAtStart` starts it at app start | `service.ts:341-347`, `service.ts:160-169` | Both go through `startWindowsHelper`, so one write there covers both |
-| `install-failed` is in `UpdateStatus` with `version` and `step`; a later check replaces it (slice 193 B5) | `src/shared/contracts.ts:771-772`, `service.ts:110-113` | 199b reuses the kind with step `no-result`; P6 keeps the replacement |
+| `install-failed` is in `UpdateStatus` with `version` and `step`; a later check replaces it (slice 193 B5) | `src/shared/contracts.ts:861`, `service.ts:110-113` | 199b reuses the kind with step `no-result`; P6 keeps the replacement |
 | `updateLineText(status, timeZone, windows)` returns for `install-failed`: `The update to ${version} failed. Your current version still works; Check now tries again.`; `sidebarLine` returns `Update ${version} failed` | `src/renderer/src/updates/updateText.ts:38-39,60` | 199b changes only the Windows line |
 | `UpdatesCardView` shows **Restart now** only for `ready`, and gets the line as a prop; `UpdatesCard` knows Windows from `isWindowsRenderer` | `src/renderer/src/updates/UpdatesCard.tsx:21-57`, import at line 5 | 199b adds **Show update folder** the same way |
-| `DozerApi['updates']` has `status`, `check`, `restart`; handlers in `updatesHandlers` | `contracts.ts:1020-1026`, `src/main/ipc/updates.ts:8-23` | 199b adds `showFolder()` (contracts are add-only) |
+| `DozerApi['updates']` has `status`, `check`, `restart`; handlers in `updatesHandlers` | `contracts.ts:1109-1114`, `src/main/ipc/updates.ts:8-23` | 199b adds `showFolder()` (contracts are add-only) |
 | Electron's `shell.openPath` is already used for folders (resolves `''` or an error message) | `src/main/files/service.ts:29,460` | `showFolder` uses `shell.openPath` |
 | The app has no viewer for the guide: the guide is served only to sessions by the help server | `src/main/help/{guide,server}.ts`; no guide link in `src/renderer/src` (`grep -rn "openGuide\|docs/user" src/renderer/src`: no hit) | The message names the guide page in text (P4) |
 | A test copy may not update (`windowsUpdateRefusal` reason `test`) | `src/main/updates/windowsAppFolder.ts:40` | M1 starts the packaged app as a scratch install, not as a test copy; the real test calls `spawnWindowsHelper` directly |
+| Recheck 2026-12-23: no file under `src/main/updates`, `src/main/ipc/updates.ts`, `src/renderer/src/updates`, `tests/updatesWindowsHelper.test.ts`, `tests/updatesStartInstall.test.ts`, `tests/updateTextWindows.test.ts` or `docs/user/updates.md` changed since `dfef481b`; only `contracts.ts` moved (Operators slices) | `git diff --stat dfef481b origin/main -- <those paths>`: empty; `contracts.ts` lines above updated | Every other file:line in this table still holds |
+| Released versions with the broken helper: v1.0.0, v1.0.1, v1.0.2, v1.1.0, v1.2.0 (`VERSION` 1.2.0) | `git tag -l 'v1.*'`, `git show origin/main:VERSION` | The user texts say "1.2.0 and earlier" (P16) |
+| Gunter's fixes (B1, B2a) were only in his local 1.0.3 build; `helperWindows.ts` on main still has `detached: true` | `src/main/updates/helperWindows.ts:207-214` | The landed code is new, so M1 always runs again (P17) |
+| `vitest.config.mts:23` sets `testTimeout: 30_000` for every test | `vitest.config.mts:23` | The real test (30 s poll after a launcher of up to 15 s) gets its own limit of 60 s (P19) |
+| CI Windows runs on every pull request (hosted `windows-2025` by default) but is report only: the dev-loop and releases never wait on it (decision 1402) | `.github/workflows/ci-windows.yml:1-27` | P18: the 199a PR must show it green before landing |
+| The guide tells Windows users `... open it again and the update installs, or choose Quit.`; the Windows menu has **File > Exit** | `docs/user/updates.md:13`; row 45 above | 199a fixes the line (P20) |
+| PR #143 (Gunter, branch `feat/199a-spawn`, head `fc7bfa0`, 2026-12-22, not reviewed) implements 199a of the spec before this revision | `gh pr view 143`; `git log origin/main..origin/feat/199a-spawn` | P22: Gunter updates #143; the dev-loop would park 199a for that branch anyway |
+| On #143 the real test `runs the script when started like the app` FAILED on GitHub's hosted runner (`windows-2025-vs2026`, CI Windows run 50980763791, job `windows`): `no last-result.json after 30 s: the helper did not run`; the run shows success only because the workflow is report only | `gh run view 50980763791 --log-failed` | P23: the cause is found before 199a lands (step 0 below) |
+| The guide's `## Tips` section is at line 35 and its last subsection is `### Update on your own schedule` | `docs/user/updates.md:35-47` | The by-hand section goes after it, in 199a |
 
 ## Proof that the helper outlives the app (P14)
 
@@ -63,6 +72,8 @@ No probe script: the scratch install of M1 is the proof (the whole chain ended `
 ## Behaviour
 
 ### 199a: the spawn
+
+**Step 0. Probe (P23), before anything else of 199a.** Find out why the helper does not run on the hosted runner (run 50980763791): the launcher's exit status and stderr, whether a second `powershell.exe` appears, and whether `update-helper.log` gets a first line; compare the same test on Gunter's PC and on his own runner (`gh workflow run ci-windows.yml --ref feat/199a-spawn -f runner=own`). Write the cause as a row in the verification table with its evidence. If it is a fault real users can hit, fix it in B1/B2 and the gate stays as P18. If it is a quirk of the hosted runner only, stop and bring the result to waldo: he revises the gate (P18) with the `dozer-spec` skill before 199a lands.
 
 **B1. Two stages, and the app waits for the launcher** (`spawnWindowsHelper` in `src/main/updates/helperWindows.ts`). `encoded` (the UTF-16LE base64 of `windowsHelperScript(rest)`)
 and the `ENCODED_LIMIT` check stay. The child environment is the five variables of today plus `DOZER_HELPER_SCRIPT` = `encoded`. The launcher is run with
@@ -82,6 +93,8 @@ export const WINDOWS_LAUNCHER_SCRIPT = "Start-Process -FilePath (Join-Path $env:
 So the helper runs as `powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand <encoded>`, the command line of today. Besides B1, B2 and B2a
 nothing in `helperWindows.ts` changes (`validate`, the elevation, `recycleInUpdatesCommand`, every other line of the script). `spawnWindowsHelper` still passes no
 `DOZER_TEST_*` variable.
+
+**B2b. The guide and the changelog of 199a**: see `## User guide and changelog` (the by-hand section, the File > Exit fix and the changelog line are part of 199a, P15, P20).
 
 **B2a. The app has exited** (`windowsHelperScript`, script text). A new line after `function Recycle …`: `$wait = ${WINDOWS_HELPER_WAIT_S}` and
 `function AppAlive { $p = Get-Process -Id ([int]$appPid) -ErrorAction SilentlyContinue; return [bool]($p -and -not $p.HasExited) }`. Both places that ask whether the app still runs use it:
@@ -160,6 +173,16 @@ the next check). Choices made by Gunter (numbered 2279-2292 in `DECISIONS.md`: P
 - **P12** (Gunter, 2026-12-22) A user who starts Dozer by hand while the helper is still busy may see the `no-result` message; accepted, no grace period (B4).
 - **P13** (Gunter, 2026-12-22) 199a and 199b ship in one release, so the changelog line of 199a never points to a guide section that is not there yet.
 - **P14** (Gunter, 2026-12-22) No `scripts/probe-helper-survives.mjs`: the scratch install (M1) is the proof that the helper outlives the app.
+- **P13 is replaced by P15.** Choices by waldo on 2026-12-23 (after 1.2.0 shipped with the bug):
+- **P15** The guide section `### Install an update by hand on Windows` and the changelog line that points to it are part of 199a, so 199a can ship in a release of its own; 199b (the in-app line, the button, its guide bullet and the button mention in the section) may ship in a later release. Replaces P13.
+- **P16** The user texts name the broken versions as "1.2.0 and earlier" (changelog, guide, M2).
+- **P17** M1 always runs again, on a build of main with 199a landed, and the release that ships 199a waits for it to end `installed (done)`.
+- **P18** 199a is coded on the Mac by the dev-loop; its PR must show the CI Windows run green, with `tests/updatesWindowsSpawn.real.test.ts` passed and not skipped, before the coder lands; the reviewer checks it. A one-off exception to decision 1402 for 199a. 199b lands on the Mac CI as usual.
+- **P19** The real test case gets its own limit: `{ timeout: 60_000 }`.
+- **P20** 199a changes `or choose Quit.` to `or choose File > Exit.` on line 13 of `docs/user/updates.md`.
+- **P22** PR #143 is not closed: Gunter updates it to this revision (rebase on main; the by-hand guide section, `1.2.0 and earlier`, `{ timeout: 60_000 }`, `File > Exit`), then `dozer-reviewer` reviews it and waldo approves the auto-merge. P18 and P21 (coded on the Mac) apply to whoever codes; for #143 the coder is Gunter on Windows, and his own smoke on Windows counts too.
+- **P23** The hosted-runner failure of the real test is explained before 199a lands (Step 0); a cause that only the hosted runner has goes back to waldo.
+- **P21** The smoke on the Mac is `npm test`, `npm run typecheck`, `npm run build` and `scripts/smoke.sh`; the Windows steps are the CI Windows run (P18) and M1 (P17).
 
 ## Tests (Red first)
 
@@ -170,7 +193,8 @@ the next check). Choices made by Gunter (numbered 2279-2292 in `DECISIONS.md`: P
 - same file: `the helper counts an exited app as gone even while a handle to it is still held (HasExited), and polls after Wait-Process`: the script contains `function AppAlive` and `-not $p.HasExited`, no `if (Get-Process -Id ([int]$appPid)`, holds `if (AppAlive) { Result 'waited' 'wait'; exit 3 }`, and its `Wait-Process -Id` of step 1 comes before `while ((AppAlive)`.
 - `tests/updatesStartInstall.test.ts` (existing rig, `spawnWindowsHelper` is a `vi.fn`): `a launcher that failed keeps Dozer open` (P11): `spawnWindowsHelper.mockReturnValueOnce(false)`, `installAtStart(4242)` with `1.0.2` staged → `false`; `onWillQuit(7)` with status `ready` → no exception and the quit goes on. The existing cases give the mock `undefined`: change `mockReset()` at line 80 to `mockReset().mockReturnValue(true)` so they stay `true`.
 - `tests/updatesWindowsHelper.test.ts`: `WINDOWS_LAUNCHER_SCRIPT` contains `Start-Process` and `-WindowStyle Hidden`, and ends with `'-EncodedCommand',$env:DOZER_HELPER_SCRIPT`.
-- `tests/updatesWindowsSpawn.real.test.ts` (new, `describe.skipIf(process.platform !== 'win32')`), case `runs the script when started like the app`: temp root under `os.tmpdir()` with `home\updates\7.7.7\Dozer\Dozer.exe` (a text file, so no version) and `target` = `<root>\apps\Dozer` holding `Dozer.exe`; pid of a child `process.execPath -e 0` that has exited; call the real `spawnWindowsHelper({ app: 'Dozer', pid, staged, target, version: '7.7.7', reopen: false, home, appEntries: [...WINDOWS_APP_ENTRIES], env: process.env })`; poll every 250 ms up to 30 s → `home\updates\last-result.json` holds `"outcome": "unverified"` and `"step": "version"`, and `home\logs\update-helper.log` holds `unverified (version)`; the target still holds its `Dozer.exe` unchanged. (No test switch is passed: `unverified` stops before step 3, so nothing is recycled, and `reopen: false` starts nothing.)
+- `tests/updatesWindowsSpawn.real.test.ts` (new, `describe.skipIf(process.platform !== 'win32')`), case `runs the script when started like the app`: temp root under `os.tmpdir()` with `home\updates\7.7.7\Dozer\Dozer.exe` (a text file, so no version) and `target` = `<root>\apps\Dozer` holding `Dozer.exe`; pid of a child `process.execPath -e 0` that has exited; call the real `spawnWindowsHelper({ app: 'Dozer', pid, staged, target, version: '7.7.7', reopen: false, home, appEntries: [...WINDOWS_APP_ENTRIES], env: process.env })`; poll every 250 ms up to 30 s, the case with `{ timeout: 60_000 }` (P19) → `JSON.parse` of `home\updates\last-result.json` (read as UTF-8) has `outcome` `unverified` and `step` `version`, and `home\logs\update-helper.log` holds `unverified (version)`; the target still holds its `Dozer.exe` unchanged. (No test switch is passed: `unverified` stops before step 3, so nothing is recycled, and `reopen: false` starts nothing.)
+- `tests/userGuide.test.ts` and `tests/guideLinks.test.ts` (existing) stay green with the new guide section; no new case.
 - **Mutation 199a:** in `startWindowsHelper` return `true` whatever `spawnWindowsHelper` returned: `a launcher that failed keeps Dozer open` fails. A second: put `detached: true` back in `spawnWindowsHelper` (as `spawnSync` option): `runs the script when started like the app` fails (no `last-result.json` after 30 s) on the Windows job, and the unit case fails on every platform. A third: change `-not $p.HasExited` to `$true` in `AppAlive`: the `counts an exited app as gone` case fails.
 - The real test cannot prove survival after the parent exits (vitest stays alive while it polls): that is M1.
 
@@ -193,39 +217,39 @@ New file `tests/updatesNoResult.test.ts`, with the mocks and rig of `tests/updat
 
 ## Smoke
 
-199a: `npm test`, `npm run typecheck`, `npm run build` on this Windows PC; the Windows CI job runs the real test. Then
-`DOZER_HOME=<scratch> node scripts/smoke-windows.mjs latest <port>` (scratch `DOZER_HOME`, test copy, hidden window, stops only its own pid): the
-test copy starts and shows its banner. A test copy never updates (refusal `test`), so the install itself is M2.
+Both parts are coded on the Mac (P18, P21). 199a: `npm test`, `npm run typecheck`, `npm run build`, then `DOZER_HOME=<scratch> scripts/smoke.sh` (test copy, hidden window, stops only its own pid): the test copy starts and shows its banner. On the Mac the real test is skipped (`describe.skipIf`); it runs in the CI Windows job of the 199a PR, which must be green with that test passed, not skipped (P18): the coder checks `gh pr checks <pr>` and the log of the `CI Windows` run (`gh run view <id> --log`, the line of `updatesWindowsSpawn.real.test.ts`), and names the run in its report. The install itself is M1.
 
-199b: same commands, then the smoke-windows test copy with a scratch `DOZER_HOME`: Settings > Updates shows `This copy does not update itself: it is a test copy.`
-(unchanged). The new line and button are covered by the render tests; the real copy is M2.
+199b: the same commands on the Mac. Settings > Updates on the Mac test copy is unchanged; the Windows line and the button are covered by the render tests; the real copy is M2. 199b lands on the Mac CI as usual.
 
-### Manual steps (Gunter or waldo)
+### Manual steps (Gunter)
 
-- **M1 (done 2026-12-20/21, repeat before the release if `helperWindows.ts` changed again): the scratch install.** Two builds of the branch with `package.json` temporarily on 1.0.3 and 1.0.4 (`node scripts/build-windows.mjs`; the build needs a real `node_modules` in the worktree, not a junction: a junction left the Copilot SDK's dependencies out of `app.asar` and the app died at start with `Cannot find module 'vscode-jsonrpc/node'`). Build 1.0.3 goes to `<scratch>\apps\Dozer`; build 1.0.4 to `<scratch>\home\updates\1.0.4\Dozer` with a `staged.ok` holding `1.0.4`; `<scratch>\home\updates\state.json` holds `{ "autoTried": "1.0.4" }` so the app does not install at start (its reopen would use the real environment). A `.cmd` started from Explorer (not from a Dozer tab) sets `DOZER_HOME=<scratch>\home` and starts the app with `--user-data-dir=<scratch>\userdata`. In the app: **File > Exit** (not the window's close button: that keeps Dozer running, decision 22; not **Restart now**). Expect `update-helper.log` ending `installed (done)` and `Dozer.exe` 1.0.4.
+- **M1 (always, P17; the release that ships 199a waits for it): the scratch install.** On Gunter's PC, from main with 199a landed. Two builds with `package.json` temporarily on 1.0.3 and 1.0.4 (`node scripts/build-windows.mjs`; the build needs a real `node_modules` in the worktree, not a junction: a junction left the Copilot SDK's dependencies out of `app.asar` and the app died at start with `Cannot find module 'vscode-jsonrpc/node'`). Build 1.0.3 goes to `<scratch>\apps\Dozer`; build 1.0.4 to `<scratch>\home\updates\1.0.4\Dozer` with a `staged.ok` holding `1.0.4`; `<scratch>\home\updates\state.json` holds `{ "autoTried": "1.0.4" }` so the app does not install at start (its reopen would use the real environment). A `.cmd` started from Explorer (not from a Dozer tab) sets `DOZER_HOME=<scratch>\home` and starts the app with `--user-data-dir=<scratch>\userdata`. In the app: **File > Exit** (not the window's close button: that keeps Dozer running, decision 22; not **Restart now**). Expect `update-helper.log` ending `installed (done)` and `Dozer.exe` 1.0.4. Gunter reports the result to waldo; a failure blocks the release and goes back to the coder as a FIX round.
 
-- **M2 (after the release with 199a):** the copy on 1.0.0/1.0.2 cannot install that release itself (its own helper is the broken one): install it once by hand as the guide says. Then on the next release, choose File > Exit in Dozer and check that `Programs\Dozer\Dozer.exe` has the new version, and that `~/.dozer/logs/update-helper.log` ends with `installed (done)`.
+- **M2 (after the release with 199a):** a copy on 1.2.0 or earlier cannot install that release itself (its own helper is the broken one): install it once by hand as the guide says. Then on the next release, choose **File > Exit** in Dozer and check that `Programs\Dozer\Dozer.exe` has the new version, and that `~/.dozer/logs/update-helper.log` ends with `installed (done)`.
 
 ## User guide and changelog
 
-`docs/user/updates.md` (199b):
+`docs/user/updates.md`, 199a (P15, P16, P20):
+- Line 13: replace `or choose Quit.` with `or choose File > Exit.`; nothing else on the line changes.
+- New section at the end of `## Tips`, after `### Update on your own schedule`: `### Install an update by hand on Windows`, then the sentence `Dozer 1.2.0 and earlier cannot install the next version by themselves on Windows: install it once this way.`, then the steps: 1. Choose **File > Exit** (closing the window keeps Dozer running) and check in Task Manager that no `Dozer.exe` runs. 2. Open the folder `<your home>\.dozer\updates\<version>`. 3. Rename the folder of the app (usually `%LOCALAPPDATA%\Programs\Dozer`) to `Dozer.previous`. 4. Copy the folder `Dozer` from the update folder to where the app was. 5. Start Dozer; when the new version runs, move `Dozer.previous` to the Recycle Bin.
+
+`docs/user/updates.md`, 199b:
 - In "The state line can also read", replace the `install-failed` bullet with: ``- `The update to <version> failed. Your current version still works; Check now tries again.`: the footer says `Update <version> failed`. On Windows the line reads `The update to <version> did not install. Quit Dozer, then copy the folder <version>\Dozer over your Dozer folder. See Updates in the guide.`, with a **Show update folder** button.``
-- New section under Tips: `### Install an update by hand on Windows` with the steps: 1. Choose **File > Exit** (closing the window keeps Dozer running) and check in Task Manager that no `Dozer.exe` runs. 2. Open the folder `<your home>\.dozer\updates\<version>` (or use **Show update folder** before you quit). 3. Rename the folder of the app (usually `%LOCALAPPDATA%\Programs\Dozer`) to `Dozer.previous`. 4. Copy the folder `Dozer` from the update folder to where the app was. 5. Start Dozer; when the new version runs, move `Dozer.previous` to the Recycle Bin. And one sentence: `Dozer 1.0.0 to 1.0.2 cannot install the next version by themselves on Windows: install it once this way.`
+- In step 2 of `### Install an update by hand on Windows`, after `<your home>\.dozer\updates\<version>`, add ` (or use **Show update folder** in Settings > Updates before you quit)`.
 
 `CHANGELOG.md`, under `## Unreleased`:
-- 199a: `- On Windows, updates install again after a quit or a restart. If you run 1.0.0 to 1.0.2 on Windows, install this version once by hand: see Updates in the guide.`
+- 199a: `- On Windows, updates install again after a quit or a restart. If you run Dozer 1.2.0 or earlier on Windows, install this version once by hand: see Updates in the guide.`
 - 199b: `- On Windows, when an update does not install, Settings > Updates says how to install it by hand and opens the update folder for you.`
 
 ## Files
 
-- 199a owns `tests/updatesWindowsSpawn.real.test.ts`; edits `src/main/updates/helperWindows.ts` (B1, B2, B2a), `src/main/updates/service.ts` (B1a: `startWindowsHelper` only), `tests/updatesWindowsHelper.test.ts` (the cases of 199a Tests), `tests/updatesStartInstall.test.ts` (one case and the `mockReset` line), `CHANGELOG.md` (its line).
-- 199b owns `tests/updatesNoResult.test.ts`; edits `src/main/updates/service.ts` (B3, B4, B8), `src/main/ipc/updates.ts` (one handler), `src/shared/contracts.ts` (one method, add-only), `src/renderer/src/updates/updateText.ts` (B6), `src/renderer/src/updates/UpdatesCard.tsx` (B7), `tests/updateTextWindows.test.ts`, `docs/user/updates.md`, `CHANGELOG.md` (its line).
+- 199a owns `tests/updatesWindowsSpawn.real.test.ts`; edits `src/main/updates/helperWindows.ts` (B1, B2, B2a), `src/main/updates/service.ts` (B1a: `startWindowsHelper` only), `tests/updatesWindowsHelper.test.ts` (the cases of 199a Tests), `tests/updatesStartInstall.test.ts` (one case and the `mockReset` line), `docs/user/updates.md` (line 13 and the by-hand section), `CHANGELOG.md` (its line).
+- 199b owns `tests/updatesNoResult.test.ts`; edits `src/main/updates/service.ts` (B3, B4, B8), `src/main/ipc/updates.ts` (one handler), `src/shared/contracts.ts` (one method, add-only), `src/renderer/src/updates/updateText.ts` (B6), `src/renderer/src/updates/UpdatesCard.tsx` (B7), `tests/updateTextWindows.test.ts`, `docs/user/updates.md` (the bullet and the button mention), `CHANGELOG.md` (its line).
 - Shared: one `STATUS.md` row per part, one `docs/slices/README.md` row, a `docs/DEVELOPMENT.md` dev log line per part.
 
 ## Done when
 
-The README rules hold, `npm test`, typecheck and build pass on Windows, the Windows CI job runs the real test green, M1 (the scratch install) was repeated if `helperWindows.ts` changed after 2026-12-21 (199a), the
-`STATUS.md` row is `done`, `dozer-reviewer` returned LAND, then the coder lands (a collaborator: `gh pr merge --auto`, waldo approves).
+The README rules hold; `npm test`, typecheck and build pass on the Mac; for 199a the CI Windows run on its PR is green with `tests/updatesWindowsSpawn.real.test.ts` passed, not skipped (P18); the `STATUS.md` row is `done`; `dozer-reviewer` returned LAND; then the coder lands. The release that ships 199a waits for M1 to end `installed (done)` on a build of main (P17); that is waldo's and Gunter's step after landing, not the coder's.
 
 ## Sonnet-codeable checklist (the spec session ticks every box before handing over)
 
@@ -234,6 +258,6 @@ The README rules hold, `npm test`, typecheck and build pass on Windows, the Wind
 - [x] The spec names the guide page and the changelog line, or says "Nothing visible to the user."
 - [x] Every claim about existing code has a file:line or command in the verification table.
 - [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
-- [x] Every choice is a `P<n>` with Gunter's answer, numbered 2279-2292 in `DECISIONS.md`; waldo approves them by merging. No open choices, no assumptions.
-- [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1. (Survival of the two-stage helper after the app exits: M1, run on 2026-12-21.)
+- [x] Every choice is a `P<n>` with Gunter's (P1-P14) or waldo's (P15-P23) answer; P1-P14 are numbered 2279-2292 in `DECISIONS.md`, P15-P23 are numbered 2495-2503. No open choices, no assumptions.
+- [x] Nothing in the spec needs the SDK, the CLI or Electron behaviour that `docs/SDK-FACTS.md` does not record; otherwise a probe is step 1. (Survival of the two-stage helper after the app exits: M1, run on 2026-12-21 and again before the release, P17.)
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
