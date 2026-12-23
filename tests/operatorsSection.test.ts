@@ -117,6 +117,14 @@ describe('OperatorsSectionView (B5.3)', () => {
     expect(render([op()], done.slice(0, 50), { doneOpen: new Set(['o1']) })).not.toContain('in Archive')
   })
 
+  it('a Done row from outside Dozer carries the history marker, one of Dozer does not', () => {
+    const list = [inTank('ext', { status: 'done', origin: 'external', title: 'From outside' }), inTank('own', { status: 'done', title: 'Made here' })]
+    const out = render([op()], list, { doneOpen: new Set(['o1']) })
+    expect(out).toContain('<span class="sp-marker" title="From before Dozer or from outside it: opens read-only">history</span>')
+    expect(out.match(/class="sp-marker"/g)).toHaveLength(1)
+    expect(out.indexOf('From outside')).toBeLessThan(out.indexOf('class="sp-marker"'))
+  })
+
   it('renders nothing while the window shows another Mac', () => {
     expect(render([op()], [], { showsHost: true })).toBe('')
   })

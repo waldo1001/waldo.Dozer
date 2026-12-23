@@ -33,7 +33,8 @@ export function NewOperatorDialogView({ options, values, advancedOpen, busy, err
   const folderOk = !values.useExisting || isAbsoluteFolder(folder)
   const problem = blocker(options, values)
   // An empty name is not an error to shout about yet: Create just waits. Every other problem is told.
-  const shown = values.name.trim() === '' ? null : problem
+  // With no fitting profile the line below says it; `Pick a profile.` would be a second error for the same thing.
+  const shown = values.name.trim() === '' || options.length === 0 ? null : problem
   const ready = options.length > 0 && problem === null && folderOk && !busy
   const instructionsProblem = problemWithInstructions(values.instructions)
   return (

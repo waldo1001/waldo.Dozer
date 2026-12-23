@@ -67,7 +67,7 @@ describe('OperatorScreenView (B7)', () => {
   })
 
   it('Save is disabled until something changed', () => {
-    expect(render(op())).toMatch(/<button[^>]*disabled=""[^>]*>Save<|<button[^>]*>Save<\/button>/)
+    expect(render(op())).toMatch(/disabled=""[^>]*>Save</)
     expect(render(op(), { dirty: false })).toMatch(/disabled=""[^>]*>Save</)
     expect(render(op(), { dirty: true })).not.toMatch(/disabled=""[^>]*>Save</)
   })
