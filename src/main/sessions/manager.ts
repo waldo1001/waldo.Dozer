@@ -262,10 +262,11 @@ export interface AssistantPort {
   targets(): TargetDeps
 }
 
-/** The two cards the Assistant's actions raise from the manager (D3.6, D8). */
 /** Slice 211 (B5.2, B6.2): the tool names of the memory server, and the setting that switches Claude Code's own memory off for those sessions (probe A1 OFF, docs/SDK-FACTS.md). */
 const MEMORY_TOOL_NAMES: readonly string[] = MEMORY_TOOLS.map((name) => `mcp__${MEMORY_SERVER}__${name}`)
 const MEMORY_SETTINGS = { autoMemoryEnabled: false }
+
+/** The two cards the Assistant's actions raise from the manager (D3.6, D8). */
 const START_SESSION_TOOL = 'mcp__dozer-assistant__start_session'
 const READ_SESSION_TOOL = 'mcp__dozer-links__read_session'
 

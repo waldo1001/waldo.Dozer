@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -74,6 +74,14 @@ describe('rename', () => {
     expect(readFileSync(join(dir, 'notes', 'projects.md'), 'utf8')).toBe('# Projects\n\nSee [a](clients.md) and [b](./clients.md#top) and [c](other.md).')
   })
 
+  it('repoints only the target when the link text holds the same string', () => {
+    const { dir, store } = setup()
+    store.saveNote({ title: 'Customers', text: 'Acme.' })
+    store.saveNote({ title: 'Projects', text: 'See [customers.md](customers.md) and [./customers.md](./customers.md) and [x](customers.md "t").' })
+    store.saveNote({ title: 'Clients', text: 'Acme.', file: 'customers.md' })
+    expect(readFileSync(join(dir, 'notes', 'projects.md'), 'utf8')).toBe('# Projects\n\nSee [customers.md](clients.md) and [./customers.md](./clients.md) and [x](clients.md "t").')
+  })
+
   it('refuses a new title that another note has', () => {
     const { store } = setup()
     store.saveNote({ title: 'A', text: 'x' })
@@ -117,5 +125,32 @@ describe('remove and restore', () => {
     const { store } = setup()
     expect(store.readNote('../log/x.md')).toEqual({ ok: false, error: 'No such note.' })
     expect(store.removeNote('../inbox/x')).toEqual({ ok: false, error: 'No such note.' })
+  })
+})
+
+describe('hardening', () => {
+  it('treats a link or folder named <x>.md in notes/ as a taken file name', () => {
+    const { dir, store } = setup()
+    store.saveNote({ title: 'One', text: 'x' })
+    const outside = join(dir, '..', 'outside.md')
+    writeFileSync(outside, 'keep me')
+    symlinkSync(outside, join(dir, 'notes', 'two.md'))
+    mkdirSync(join(dir, 'notes', 'three.md'))
+    expect(store.saveNote({ title: 'Two', text: 'y' })).toMatchObject({ ok: true, file: 'two-2.md' })
+    expect(readFileSync(outside, 'utf8')).toBe('keep me')
+    expect(store.saveNote({ title: 'Three', text: 'y' })).toMatchObject({ ok: true, file: 'three-2.md' })
+    expect(store.saveNote({ title: 'Uno', text: 'x', file: 'one.md' })).toMatchObject({ ok: true, file: 'uno.md' })
+    // A rename onto a taken name picks the next free one and leaves the link alone.
+    symlinkSync(outside, join(dir, 'notes', 'four.md'))
+    expect(store.saveNote({ title: 'Four', text: 'x', file: 'uno.md' })).toMatchObject({ ok: true, file: 'four-2.md' })
+    expect(readFileSync(outside, 'utf8')).toBe('keep me')
+  })
+
+  it('leaves no temp file behind and does not reuse a stale temp name', () => {
+    const { dir, store } = setup()
+    store.saveNote({ title: 'One', text: 'x' })
+    writeFileSync(join(dir, 'notes', '.one.md.tmp'), 'stale')
+    expect(store.saveNote({ title: 'One', text: 'y' }).ok).toBe(true)
+    expect(readdirSync(join(dir, 'notes'), { encoding: 'utf8' }).filter((n) => n.endsWith('.tmp'))).toEqual(['.one.md.tmp'])
   })
 })

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -100,5 +100,18 @@ describe('log', () => {
     expect(store.addLog('x'.repeat(501))).toEqual({ ok: false, error: 'A log line can be 500 characters at most.' })
     expect(store.addLog('')).toEqual({ ok: false, error: 'Say what happened.' })
     expect(store.log(10)).toEqual(['- 2026-12-22 14:05 second', '- 2026-12-22 14:05 shipped the report'])
+  })
+
+  // POSIX links: Windows needs rights to make one.
+  it.skipIf(process.platform === 'win32')('refuses to append through a symlinked month file', () => {
+    const { dir, store } = setup()
+    store.addLog('first')
+    const outside = join(dir, '..', 'outside.txt')
+    writeFileSync(outside, 'keep me')
+    const month = join(dir, 'log', '2026-12.md')
+    rmSync(month)
+    symlinkSync(outside, month)
+    expect(store.addLog('second')).toEqual({ ok: false, error: 'The log cannot be written.' })
+    expect(readFileSync(outside, 'utf8')).toBe('keep me')
   })
 })

@@ -38,6 +38,11 @@ function readInfo(dir: string, file: string): NoteInfo | undefined {
   return { file, title, text, chars: text.length, changedAt: statSync(path).mtime, version: versionOf(path) }
 }
 
+/** Every name in a folder, whatever it is: a link or a folder called `<x>.md` is as taken as a note (a rename never replaces it). */
+function namesIn(dir: string): Set<string> {
+  return new Set(existsSync(dir) ? readdirSync(dir) : [])
+}
+
 function infosIn(dir: string): NoteInfo[] {
   if (!existsSync(dir)) return []
   const out: NoteInfo[] = []
@@ -80,17 +85,18 @@ function checkTitleAndText(titleRaw: unknown, text: unknown): { ok: true; title:
   return { ok: true, title, text }
 }
 
-const LINK = /\[[^\]]*\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g
+/** `[text](target "title")` in three groups, so a replacement touches the target only: (`[text](`)(target)(rest up to `)`). */
+const LINK = /(\[[^\]]*\]\(\s*)([^)\s]+)((?:\s+"[^"]*")?\s*\))/g
 
 /** B2.4: in every other note, a link target equal to `oldFile` becomes `newFile` (a leading `./` and a `#fragment` stay). */
 function repointLinks(dir: string, skip: string, oldFile: string, newFile: string): void {
   for (const note of infosIn(dir)) {
     if (note.file === skip) continue
     const raw = readFileSync(join(dir, note.file), 'utf8')
-    const next = raw.replace(LINK, (whole, target: string) => {
+    const next = raw.replace(LINK, (whole, open: string, target: string, close: string) => {
       if (linkTarget(target) !== oldFile) return whole
       const fragment = target.includes('#') ? target.slice(target.indexOf('#')) : ''
-      return whole.replace(target, `${target.startsWith('./') ? './' : ''}${newFile}${fragment}`)
+      return `${open}${target.startsWith('./') ? './' : ''}${newFile}${fragment}${close}`
     })
     if (next !== raw) writeAtomic(join(dir, note.file), next)
   }
@@ -123,13 +129,15 @@ export function saveNote(ctx: MemoryCtx, input: SaveInput): Res<{ file: string; 
   if (other) return fail(`Another note is already called ${title}.`)
   if (target && input.base && input.base.overwrite !== true && input.base.version !== target.version) return { ok: false, reason: 'changed' }
   if (!target) {
-    const file = fileOfTitle(title, new Set(notes.map((n) => n.file)))
+    const file = fileOfTitle(title, namesIn(dir))
     writeAtomic(join(dir, file), renderNote(title, text))
     return { ok: true, file, title, version: versionOf(join(dir, file)) }
   }
   let file = target.file
   if (title !== target.title) {
-    file = fileOfTitle(title, new Set(notes.filter((n) => n.file !== target!.file).map((n) => n.file)))
+    const taken = namesIn(dir)
+    taken.delete(target.file)
+    file = fileOfTitle(title, taken)
     if (file !== target.file) renameSync(join(dir, target.file), join(dir, file))
   }
   writeAtomic(join(dir, file), renderNote(title, text))
@@ -184,7 +192,7 @@ export function restoreNote(ctx: MemoryCtx, removedFile: unknown): Res<{ file: s
     const suffix = n === 1 ? ' (restored)' : ` (restored ${n})`
     restoredTitle = `${[...title].slice(0, NOTE_TITLE_MAX - suffix.length).join('')}${suffix}`
   }
-  const files = new Set(notes.map((n) => n.file))
+  const files = namesIn(dir)
   const file = original !== removedFile && !files.has(original) && original !== '.md' ? original : fileOfTitle(restoredTitle, files)
   renameSync(from, join(dir, file))
   if (restoredTitle !== title) writeAtomic(join(dir, file), renderNote(restoredTitle, text))

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, lstatSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { SUB, type MemoryCtx } from './types'
@@ -33,10 +34,13 @@ export function versionOf(path: string): string {
   return `${st.size}:${st.mtimeMs}`
 }
 
-/** Writes through a hidden temp file and a rename, 0600: a reader never sees half a note, and no file is ever removed. */
+/**
+ * Writes through a hidden temp file and a rename, 0600: a reader never sees half a note, and no file is ever removed. The temp name has a
+ * random suffix and is opened with `wx`, so a planted link or a stale file is never written through; the rename replaces a link itself, not its target.
+ */
 export function writeAtomic(path: string, content: string): void {
-  const temp = join(dirname(path), `.${basename(path)}.tmp`)
-  writeFileSync(temp, content, { mode: 0o600 })
+  const temp = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString('hex')}.tmp`)
+  writeFileSync(temp, content, { mode: 0o600, flag: 'wx' })
   if (process.platform !== 'win32') chmodSync(temp, 0o600)
   renameSync(temp, path)
 }
