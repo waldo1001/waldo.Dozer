@@ -158,7 +158,14 @@ export function createReachActions(deps: ReachActionDeps): ReachActions {
         // The card may have waited: the operator, the space and the count may have changed.
         const fresh = deps.operators.ofSession(callerId)
         if (!fresh) return refuse(REMOVED)
-        if (wanted !== '' && !listed(fresh, wanted)) return refuse(notListed(wanted))
+        if (wanted !== '') {
+          // The space may have been hidden or gone, or its profile moved to another account, while the card waited.
+          const entry = listed(fresh, wanted)
+          if (!entry) return refuse(notListed(wanted))
+          const target = resolveTarget(deps.targets, { space: entry.path })
+          if (!target.ok) return refuse(target.error)
+          if (target.profile.id !== profile.id || target.account.id !== account.id) return refuse('The profile changed while the card was open. Call list_profiles and try again.')
+        }
         const again = check()
         if (!again.ok) return refuse(again.error)
         const id = newId()

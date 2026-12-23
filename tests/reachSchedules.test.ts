@@ -40,6 +40,30 @@ describe('schedule_prompt', () => {
     expect(w.asked).toHaveLength(0)
   })
 
+  it('a space that is hidden or whose profile moved while the card waits inserts nothing', async () => {
+    w = await makeWorld()
+    await w.service.addSpace('op1', w.alpha)
+    const hide = w.spaces.find((s) => s.path === w.alpha)!
+    w.answers.push({ behavior: 'allow' })
+    const original = w.asked.push.bind(w.asked)
+    w.asked.push = (...items) => {
+      hide.hidden = true // the user hides the space while the card is open
+      return original(...items)
+    }
+    const hidden = await w.actions.schedulePrompt(CALLER, schedule({ space: w.alpha }))
+    expect(hidden.isError).toBe(true)
+    expect(w.schedules.list()).toHaveLength(0)
+    hide.hidden = false
+    w.asked.push = original
+    w.asked.push = (...items) => {
+      hide.defaultProfileId = 'pb' // another profile, on another account
+      return original(...items)
+    }
+    const moved = await w.actions.schedulePrompt(CALLER, schedule({ space: w.alpha }))
+    expect(moved).toEqual({ text: 'The profile changed while the card was open. Call list_profiles and try again.', isError: true })
+    expect(w.schedules.list()).toHaveLength(0)
+  })
+
   it('an always allowed space still raises the schedule card; Deny inserts nothing', async () => {
     w = await makeWorld()
     await w.service.addSpace('op1', w.alpha)

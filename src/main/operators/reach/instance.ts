@@ -4,6 +4,7 @@ import { appSettings } from '../../appSettings/instance'
 import type { TargetDeps } from '../../assistant/targets'
 import { sessionsRepo } from '../../db'
 import { emitEvent } from '../../ipc/registry'
+import { log } from '../../platform/log'
 import { getProfileStore } from '../../profiles/instance'
 import { scheduleRuntime } from '../../schedules/instance'
 import { sessionManager } from '../../sessions/singleton'
@@ -68,7 +69,11 @@ export function operatorReachPort(): OperatorReachPort {
   return createOperatorReachPort({
     operators: () => operatorStore().list(),
     actions: () => reachActions(),
-    setAlwaysAllow: (operatorId, path, on) => void operatorService().setAlwaysAllow(operatorId, path, on),
+    setAlwaysAllow: (operatorId, path, on) => {
+      operatorService()
+        .setAlwaysAllow(operatorId, path, on)
+        .catch((error: unknown) => log('warn', 'operators', 'saving Always allow for a space failed', { operatorId, error: String(error) }))
+    },
     settings: () => appSettings()
   })
 }
