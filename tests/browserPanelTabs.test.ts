@@ -26,3 +26,16 @@ describe('panelTabsFor (T37)', () => {
     expect(panelTabsFor({ chat: false, claude: true, terminal: false, browserEnabled: true })).toEqual(['overview', 'files', 'terminal', 'browser'])
   })
 })
+
+// Slice 209 (B2): the Schedules tab is the last one; a chat never has it.
+describe('panelTabsFor with schedules (slice 209)', () => {
+  it('appends schedules after browser', () => {
+    expect(panelTabsFor({ chat: false, claude: true, terminal: true, browserEnabled: true, schedules: true })).toEqual(['overview', 'files', 'terminal', 'browser', 'schedules'])
+    expect(panelTabsFor({ chat: false, claude: false, terminal: true, browserEnabled: true, schedules: true })).toEqual(['overview', 'files', 'terminal', 'schedules'])
+  })
+
+  it('a chat never has it', () => {
+    expect(panelTabsFor({ chat: true, claude: true, terminal: false, browserEnabled: true, schedules: true })).toEqual(['overview', 'browser'])
+  })
+})
+

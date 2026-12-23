@@ -10,13 +10,16 @@ export const ELSEWHERE_TEXT = 'The browser of this session is open in its own wi
 export const ADDRESS_ERROR = 'Only http and https addresses can be opened.'
 
 /**
- * B7.1: the tabs the right panel offers. A chat has Overview, and Browser when it runs on Claude; any other session has the three it had, and Browser
- * when it runs on Claude and its profile has the switch on. `terminal` does not change the list: the tab bodies say what is missing.
+ * B7.1: the tabs the right panel offers. A chat has Overview, and Browser when it runs on Claude; any other session has the three it had, Browser
+ * when it runs on Claude and its profile has the switch on, and Schedules (slice 209) when asked for. `terminal` does not change the list: the tab bodies say what is missing.
  */
-export function panelTabsFor(input: { chat: boolean; claude: boolean; terminal: boolean; browserEnabled: boolean }): PanelTab[] {
+export function panelTabsFor(input: { chat: boolean; claude: boolean; terminal: boolean; browserEnabled: boolean; schedules?: boolean }): PanelTab[] {
   if (input.chat) return input.claude ? ['overview', 'browser'] : ['overview']
   const tabs: PanelTab[] = ['overview', 'files', 'terminal']
-  return input.claude && input.browserEnabled ? [...tabs, 'browser'] : tabs
+  if (input.claude && input.browserEnabled) tabs.push('browser')
+  // Slice 209 (B2): the Schedules tab is the last one; a chat never has it.
+  if (input.schedules === true) tabs.push('schedules')
+  return tabs
 }
 
 /** B7.8: new browser activity lights the dot of the tab; showing the tab clears it. */

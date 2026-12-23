@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { clampPanelWidth, loadPanelState, mergeBroadcast, panelKeyToggles, panelShownWidth, panelVisible, savePanelState } from './panelState'
 import type { PanelState, PanelTab } from './panelState'
+import { tabLabel } from '../schedules/panelModel'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import './panel.css'
 
@@ -95,7 +96,7 @@ export function usePanel(containerRef: React.RefObject<HTMLElement | null>, enab
   return { state, openTerminal, openFiles, openBrowser, setTab, toggle, setWidth, shownWidth, visible: panelVisible(state.open, state.width, viewWidth), visibleIfOpened }
 }
 
-const TAB_LABELS: Record<PanelTab, string> = { overview: 'Overview', files: 'Files', terminal: 'Terminal', browser: 'Browser' }
+const TAB_LABELS: Record<PanelTab, string> = { overview: 'Overview', files: 'Files', terminal: 'Terminal', browser: 'Browser', schedules: 'Schedules' }
 /** The tabs of a panel whose caller names none: the three of before slice 112. `SessionView` always names its own (`panelTabsFor`). */
 const DEFAULT_TABS: readonly PanelTab[] = ['overview', 'files', 'terminal']
 
@@ -110,6 +111,12 @@ interface RightPanelProps {
   browser?: React.ReactNode
   /** Slice 112b (B7.8): the dot after the Browser tab's label. */
   browserDot?: boolean
+  /** Slice 209 (B3): the Schedules tab; it renders only while shown. */
+  schedules?: React.ReactNode
+  /** Slice 209 (B3): the number of schedules in the space, shown in the tab label (`Schedules (3)`), nothing at 0. */
+  schedulesCount?: number
+  /** Slice 209 (B3, P6): the dot after the label while a schedule could not start or an open run waits. */
+  schedulesDot?: boolean
   /** Slice 45b (B16, P6): the tabs on offer, default all. One tab draws no tab row; the shown tab is `state.tab` if listed, else the first, and the saved tab is never written. */
   tabs?: readonly PanelTab[]
   /** Slice 60a: the Tasks block, pinned between the tab body and the usage block; absent in a chat. */
@@ -119,7 +126,7 @@ interface RightPanelProps {
 }
 
 /** The frame: a left-edge resizer (copied from the sidebar's), the tab row (Overview, Files, Terminal) and the body. */
-export function RightPanel({ controller, overview, files, terminal, browser, browserDot = false, tasks, usage, tabs = DEFAULT_TABS }: RightPanelProps): React.JSX.Element {
+export function RightPanel({ controller, overview, files, terminal, browser, browserDot = false, schedules, schedulesCount = 0, schedulesDot = false, tasks, usage, tabs = DEFAULT_TABS }: RightPanelProps): React.JSX.Element {
   const { state, setWidth, setTab, shownWidth } = controller
   const widthRef = useRef(shownWidth)
   widthRef.current = shownWidth
@@ -150,8 +157,9 @@ export function RightPanel({ controller, overview, files, terminal, browser, bro
         <div className="panel-tabs" role="tablist">
           {tabs.map((tab) => (
             <button key={tab} className={`panel-tab${shown === tab ? ' active' : ''}`} role="tab" aria-selected={shown === tab} onClick={() => setTab(tab)}>
-              {TAB_LABELS[tab]}
+              {tab === 'schedules' ? tabLabel(schedulesCount) : TAB_LABELS[tab]}
               {tab === 'browser' && browserDot && <span className="panel-tab-dot" aria-label="New activity" />}
+              {tab === 'schedules' && schedulesDot && <span className="panel-tab-dot" aria-label="Needs attention" />}
             </button>
           ))}
         </div>
@@ -169,6 +177,7 @@ export function RightPanel({ controller, overview, files, terminal, browser, bro
             {browser}
           </div>
         )}
+        {shown === 'schedules' && <div className="panel-pane">{schedules}</div>}
       </div>
       {tasks}
       {usage}

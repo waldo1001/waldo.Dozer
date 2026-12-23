@@ -27,6 +27,8 @@ export interface ChatPaneProps {
   /** Decision 76 (empty session): composer placeholder and focus-on-mount. */
   composerPlaceholder?: string
   autoFocusComposer?: boolean
+  /** Slice 209 (B6): a change focuses the composer with the caret at the end (the New schedule button of the right panel). */
+  composerFocusSignal?: number
   /** Slice 24b: runs a shell block in this session's terminal. Only SessionView passes it, so replay and fixtures show no Run. */
   onRunScript?: (text: string) => Promise<TerminalRunResult>
   /** Slice 21b: false in the unfocused pane of a split; the composer then registers no Cmd+Shift+A (default true). */
@@ -56,6 +58,7 @@ export function ChatPane({
   readOnly = false,
   composerPlaceholder,
   autoFocusComposer,
+  composerFocusSignal,
   onRunScript,
   shortcutsActive,
   onOpenPath,
@@ -106,6 +109,7 @@ export function ChatPane({
                     onStop={onStop}
                     placeholder={composerPlaceholder}
                     autoFocus={autoFocusComposer}
+                    focusSignal={composerFocusSignal}
                     shortcutsActive={shortcutsActive}
                     slashMenu={slashMenu}
                     codex={codex}

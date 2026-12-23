@@ -35,6 +35,8 @@ interface Props {
   placeholder?: string
   /** Focus the field when it appears (a session just created empty). */
   autoFocus?: boolean
+  /** Slice 209 (B6): a change of this number (not the first render) focuses the field with the caret at the end. */
+  focusSignal?: number
   /** Slice 21b (B10): false in the unfocused pane of a split: no Cmd+Shift+A listener (default true). */
   shortcutsActive?: boolean
   /** Slice 45b (B17, P12): false in a plain chat: no `/` menu and no argument hint; the text goes as typed (default true). */
@@ -61,7 +63,7 @@ export function composerPlaceholder(waitingKind: WaitingKind | null, placeholder
  * while a permission card waits. Files are added with the paperclip or Cmd+Shift+A (native picker), by dropping them
  * on the pane, or by pasting (decision 79, see `useAttachments`).
  */
-export function Composer({ draftKey, status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, shortcutsActive = true, slashMenu = true, codex = false, suggestion, history = NO_HISTORY }: Props): React.JSX.Element {
+export function Composer({ draftKey, status, waitingKind, attachments, onSend, onStop, placeholder, autoFocus = false, focusSignal, shortcutsActive = true, slashMenu = true, codex = false, suggestion, history = NO_HISTORY }: Props): React.JSX.Element {
   const draft = useDraft(draftKey)
   const text = draft.text
   const area = useRef<HTMLTextAreaElement>(null)
@@ -99,6 +101,20 @@ export function Composer({ draftKey, status, waitingKind, attachments, onSend, o
   useEffect(() => {
     if (autoFocus && shortcutsActive) area.current?.focus()
   }, [autoFocus, shortcutsActive])
+
+  // Slice 209 (B6): a signal from outside (the New schedule button) focuses the field, caret at the end. The first render is skipped.
+  const lastSignal = useRef(focusSignal)
+  useEffect(() => {
+    if (focusSignal === undefined || focusSignal === lastSignal.current) return
+    lastSignal.current = focusSignal
+    const el = area.current
+    if (!el) return
+    el.focus()
+    const end = draftStore.get(draftKey).text.length
+    el.setSelectionRange(end, end)
+    setCaret(end)
+    draftStore.setSelection(draftKey, end, end)
+  }, [focusSignal, draftKey])
 
   // B8: coming back to a chat with a draft puts the caret where it was and the focus in the field. Mount only.
   useEffect(() => {

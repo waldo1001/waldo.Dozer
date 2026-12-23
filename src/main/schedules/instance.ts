@@ -60,6 +60,7 @@ export function createScheduleApi(deps: ScheduleApiDeps): { api: DozerApi['sched
   function view(r: ScheduleRecord): ScheduleView {
     const parsed = parseCron(r.cron)
     const live = r.deletedAt === null && !r.paused
+    const last = store.runs(r.id, 1)[0]
     return {
       id: r.id,
       name: r.name,
@@ -76,7 +77,9 @@ export function createScheduleApi(deps: ScheduleApiDeps): { api: DozerApi['sched
       nextRunAt: live && parsed.ok ? (nextAfter(parsed.spec, deps.now())?.toISOString() ?? null) : null,
       attention: r.attention,
       createdAt: r.createdAt,
-      updatedAt: r.updatedAt
+      updatedAt: r.updatedAt,
+      // Slice 209: the newest run row; the session's news is joined in the renderer.
+      lastRun: last ? { slotAt: last.slotAt, kind: last.kind, outcome: last.outcome, reason: last.reason, sessionId: last.sessionId } : null
     }
   }
 
