@@ -442,6 +442,15 @@ export function stubsLeft(state, doneAt) {
   return Math.max(0, STUB_CAP - stubsCounted(state, doneAt))
 }
 
+// --- Slice 208a: the merge method (decision 2321) ---
+
+/** `rebase` for a PR GitHub can rebase, `squash` for one it cannot (after a merge of main into the branch); null while GitHub has not computed it. */
+export function mergeMethod(rebaseable) {
+  if (rebaseable === true) return 'rebase'
+  if (rebaseable === false) return 'squash'
+  return null
+}
+
 // --- Slice 189: finished runs, rechecks, STUCK ---
 
 /** The runs that finished with `success` or `failure`, in gh's order (newest first), the first `limit` of them. Cancelled and skipped runs do not count (decision 2132). */

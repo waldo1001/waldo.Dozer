@@ -129,7 +129,8 @@ describe('the GitHub watch skill commands', () => {
     expect(approve).toContain('node scripts/github-watch.mjs merge auto')
     const merge = rows.find((l) => l.includes('`merge <k>`')) ?? ''
     expect(merge).toContain('node scripts/github-watch.mjs merge check pr-<n>')
-    expect(merge).toContain('gh pr merge <n> --rebase --admin --match-head-commit <head>')
+    expect(merge).toContain('gh pr merge <n> --<method> --admin --match-head-commit <head>')
+    expect(merge).not.toContain('--rebase --admin')
     expect(rows.find((l) => l.includes('`retry <k>`'))).toContain('ledger forget-seen <item>')
     expect(rows.find((l) => l.includes('`skip <k>`'))).toContain('ledger needs <item> --clear')
     // gh run rerun is named once, in the Never list, to forbid it; a rerun goes through ci rerun
@@ -542,5 +543,24 @@ describe('the GitHub watch skill commands', () => {
     expect(block).toContain('`fix start` then refuses that head with exit 11')
     expect(fix).toContain('a new head from the author clears it')
     expect(skill('posting.md').split('\n').find((l) => l.startsWith('| `retry <k>`')) ?? '').toContain('clears a block')
+  })
+
+  // Slice 208a (decisions 2320-2333): agreement by verdict word and head, the merge method, the flake stub with its test file.
+  it('SKILL.md and fix-flow.md: a PR is agreed on the same verdict word and head, a V1 or V2 difference is a note', () => {
+    for (const f of ['SKILL.md', 'fix-flow.md']) {
+      const text = flat(skill(f))
+      expect(text, f).toContain('the same verdict word')
+      expect(text, f).toContain('V1 differs')
+    }
+    expect(flat(skill('SKILL.md'))).toContain('Analyst vs verifier: agree (verdict); V1 differs: <analyst> vs <verifier>')
+  })
+
+  it('posting.md: the merge card takes the method of merge check; pr-flow.md: a flake stub names its test file; SKILL.md names exit 14', () => {
+    expect(skill('posting.md')).toContain('--<method>')
+    expect(skill('posting.md')).not.toMatch(/--rebase --admin/)
+    expect(skill('pr-flow.md')).toContain('Test file: <file>')
+    const turn1 = flat(skill('SKILL.md'))
+    expect(turn1).toContain('Exit 14')
+    expect(turn1).toContain('covered by slice <id> (<state>), no stub')
   })
 })

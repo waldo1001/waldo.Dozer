@@ -226,9 +226,63 @@ describe.skipIf(process.platform === 'win32')('github-watch stub open (slice 187
 
   it('opens a stub for a flake- item', () => {
     const fx = fixture()
-    writeStub(fx, 'flake-0123456789ab', '# Slice NN: Flaky test tests/a.test.ts > d > t\n')
+    writeStub(fx, 'flake-0123456789ab', '# Slice NN: Flaky test tests/a.test.ts > d > t\nTest file: tests/a.test.ts\n')
     const r = cli(fx, ['stub', 'open', 'flake-0123456789ab', '--run', RUN, '--source', 'https://github.com/waldo1001/x/actions/runs/1'])
     expect(r.code, r.err).toBe(0)
     expect(branches(fx)).toEqual(['docs/slice-stub-flake-0123456789ab'])
+  })
+
+  // Slice 208a (P12): a flake stub names its test file; a part that is not done and owns it means no stub.
+  const FLAKE = 'flake-0123456789ab'
+  const flakeStub = (file = 'tests/a.test.ts') => `# Slice NN: Flaky test ${file} > d > t\nTest file: ${file}\n\nBody.\n`
+  const openFlake = (fx: Fx) => cli(fx, ['stub', 'open', FLAKE, '--run', RUN, '--source', 'https://github.com/waldo1001/x/actions/runs/1'])
+  const ownerOnMain = (fx: Fx, state: string, owns = 'tests/a.test.ts') => {
+    writeFileSync(
+      join(fx.root, 'docs/slices/301-x.md'),
+      `---\nslice: 301\ntitle: X\nparts: 301\ndepends:\nnotWith:\nowns.301: ${owns}\n---\n\n# Slice 301: X\n`
+    )
+    writeFileSync(join(fx.root, 'docs/slices/STATUS.md'), `# Slice status\n\n| Slice | State | Notes |\n|---|---|---|\n| 301 X | ${state} | n |\n`)
+    g(fx.root, 'add', '.')
+    g(fx.root, 'commit', '--quiet', '-m', 'owner')
+    g(fx.root, 'push', '--quiet', 'origin', 'main')
+  }
+
+  it('opens no stub for a flake in a file that a part not done owns: exit 14, nothing reserved, no branch, no ledger', () => {
+    const fx = fixture()
+    ownerOnMain(fx, 'todo')
+    writeStub(fx, FLAKE, flakeStub())
+    const before = registry(fx)
+    const r = openFlake(fx)
+    expect(r.code, r.err).toBe(14)
+    expect(JSON.parse(r.out)).toEqual({ covered: '301', state: 'todo' })
+    expect(r.err).toContain('github-watch: tests/a.test.ts is owned by slice 301 (todo): no stub')
+    expect(branches(fx)).toEqual([])
+    expect(registry(fx)).toEqual(before)
+    expect(ledger(fx, FLAKE)).toBeNull()
+    expect(calls(fx)).toBe('')
+  })
+
+  it('opens the stub when the owning part is done, and when another file is owned', () => {
+    const fx = fixture()
+    ownerOnMain(fx, 'done (abc1234)')
+    writeStub(fx, FLAKE, flakeStub())
+    const r = openFlake(fx)
+    expect(r.code, r.err).toBe(0)
+    expect(branches(fx)).toEqual([`docs/slice-stub-${FLAKE}`])
+    const fy = fixture()
+    ownerOnMain(fy, 'todo', 'tests/other.test.ts')
+    writeStub(fy, FLAKE, flakeStub())
+    expect(openFlake(fy).code).toBe(0)
+  })
+
+  it('refuses a flake stub without the Test file line, reserving nothing', () => {
+    const fx = fixture()
+    writeStub(fx, FLAKE, '# Slice NN: Flaky test tests/a.test.ts > d > t\n\nBody.\n')
+    const before = registry(fx)
+    const r = openFlake(fx)
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('a flake stub needs a line "Test file: tests/<file>"')
+    expect(registry(fx)).toEqual(before)
+    expect(branches(fx)).toEqual([])
   })
 })

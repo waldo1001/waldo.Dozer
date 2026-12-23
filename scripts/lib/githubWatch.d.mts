@@ -89,6 +89,8 @@ export function parseStub(text: string): { title: string }
 export function forgetSeen(state: WatchState, name: string): WatchState
 export function countStub(state: WatchState, doneAt: string): WatchState
 export function stubsLeft(state: WatchState, doneAt: string): number
+/** Slice 208a (decision 2321): true gives rebase, false gives squash, anything else null. */
+export function mergeMethod(rebaseable: unknown): 'rebase' | 'squash' | null
 
 export interface GhCheck { __typename?: string; workflowName?: string; name?: string; context?: string; status?: string; conclusion?: string; state?: string }
 export interface RecheckRow extends GhRow { kind: 'pr' | 'issue'; state: string; statusCheckRollup?: GhCheck[] }
