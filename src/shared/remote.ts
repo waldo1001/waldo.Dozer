@@ -64,3 +64,11 @@ export interface RemoteOpenGroup {
   sessions: import('./contracts').SessionSummary[]
   more: number
 }
+
+/** Slice 215 (B3.3): the operators of one configured host, taken over its background connection. Kept in memory; `state` is that of the host's open group. */
+export interface RemoteOperatorGroup {
+  hostId: string
+  name: string
+  state: 'connecting' | 'open' | 'unreachable'
+  operators: import('./contracts').Operator[]
+}

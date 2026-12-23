@@ -1254,6 +1254,10 @@ export interface DozerApi {
     /** Slice 135: `sessions:start` on that Mac; on success the folder is remembered for `spacePath`. */
     startOnHost(hostId: string, input: { spacePath: string; profileId: ProfileId; projectPath: string }): Promise<SessionSummary>
     spaceLinks(): Promise<SpaceLink[]>
+    /** Slice 215: the operators of the other Macs, over the background connections. Empty while the window shows a host. */
+    operators(): Promise<import('./remote').RemoteOperatorGroup[]>
+    /** Slice 215: `operators:startConversation` on that Mac. */
+    startOperatorConversation(hostId: string, operatorId: OperatorId, request?: { firstMessage?: string }): Promise<SessionSummary>
   }
   /** Slice 152b: what the banner after an update needs; it asks once at mount. */
   help: {
@@ -1307,6 +1311,8 @@ export interface DozerEvents {
   'operators:changed': Operator[]
   /** Slice 211: the notes, log or inbox of an operator changed (by the user or by the operator's tools). */
   'operators:memory-changed': { operatorId: OperatorId }
+  /** Slice 215: the operators of the other Macs changed (a list, a state). The payload is the whole list of groups. */
+  'remote:operators': import('./remote').RemoteOperatorGroup[]
   /** Slice 97 (B2): a session read or waits on another. Memory only. */
   'brain:spark': BrainSpark
   /** Slice 97 (B3.2): a grant, a pending request or a last output changed; at most one per second. Ask `brain.snapshot()` again. */

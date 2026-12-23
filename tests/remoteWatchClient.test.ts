@@ -105,7 +105,7 @@ describe('remote watch: events (127b)', () => {
     expect(group.sessions.map((s) => [s.id, s.status])).toEqual([['s1', 'waiting'], ['s2', 'working']])
     await c.reply({ t: 'event', event: 'session:summary', payload: row('s1', { status: 'done' }) })
     expect(r.watch.groups(null)[0]!.sessions.map((s) => s.id)).toEqual(['s2'])
-    expect(c.written.filter((f) => f.t === 'invoke')).toHaveLength(1)
+    expect(c.written.filter((f) => f.t === 'invoke' && f.channel === 'sessions:listOpen')).toHaveLength(1) // slice 215: operators:list is asked beside it
     expect(r.seen.map((x) => [x.next.id, x.previous?.status])).toEqual([['s1', 'working'], ['s2', undefined], ['s1', 'waiting']])
     expect(r.watch.sessions().map((s) => s.id)).toEqual(['s2'])
   })
