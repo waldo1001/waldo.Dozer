@@ -7,7 +7,7 @@ vi.mock('../src/renderer/src/lib/api', () => ({ api: { operators: { list: vi.fn(
 vi.mock('../src/renderer/src/shell/ShellProvider', () => ({ useShell: () => ({ collapsedSections: new Set<string>(), toggleSection: () => undefined }) }))
 
 import { OperatorsSectionView, type OperatorsSectionViewProps } from '../src/renderer/src/operators/OperatorsSection'
-import { operatorEntries } from '../src/renderer/src/operators/model'
+import { dozerChats, operatorEntries } from '../src/renderer/src/operators/model'
 import { summary } from './overviewHelpers'
 import { makeAccount, makeProfile } from './authFakes'
 
@@ -33,13 +33,18 @@ function render(list: Operator[], summaries: ReturnType<typeof summary>[] = [], 
   const entries = operatorEntries(list, summaries, profiles, [makeAccount({ id: 'a1' })], {})
   const props: OperatorsSectionViewProps = {
     entries,
+    dozer: dozerChats(summaries, '/h/chat-cwd'),
     showsHost: false,
     activeId: null,
     activeOperatorId: null,
     folded: new Set<string>(),
     doneOpen: new Set<string>(),
+    dozerDoneOpen: false,
     onToggleFold: noop,
     onToggleDone: noop,
+    onToggleDozerDone: noop,
+    onOpenDozer: noop,
+    onArchiveDozer: noop,
     onNew: noop,
     onNewConversation: noop,
     onSettings: noop,
@@ -56,7 +61,7 @@ describe('OperatorsSectionView (B5.3)', () => {
     const out = render([op(), op({ id: 'o2', name: 'Link', homePath: '/h/link' })])
     expect(out).toContain('aria-label="Operators"')
     expect(out).toContain('Operators')
-    expect(out).toContain('aria-label="2 open"')
+    expect(out).toContain('aria-label="3 open"') // two own operators plus the built-in Dozer (210c)
     expect(out).toMatch(/<button[^>]*title="New operator"[^>]*aria-label="New operator"|<button[^>]*aria-label="New operator"[^>]*title="New operator"/)
   })
 
@@ -129,10 +134,10 @@ describe('OperatorsSectionView (B5.3)', () => {
     expect(render([op()], [], { showsHost: true })).toBe('')
   })
 
-  it('with no operator only the header shows, with no count', () => {
+  it('with no operator only the header and the built-in Dozer block show (210c)', () => {
     const out = render([])
     expect(out).toContain('Operators')
-    expect(out).not.toContain('sp-space')
-    expect(out).not.toContain('section-count')
+    expect(out.match(/class="sp-space/g)).toHaveLength(1)
+    expect(out).not.toContain('New conversation with')
   })
 })

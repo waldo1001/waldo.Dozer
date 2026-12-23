@@ -6,7 +6,7 @@ A space is a project folder in the sidebar, with its sessions under it.
 
 A space is a git repository, or a folder you started a session in from Dozer. The **Spaces** section lists them: open spaces first, then by newest activity. Each shows its name, its live sessions with their badges and, when expanded, a **Done (n)** group.
 
-Temporary clones, `.cache` folders, subfolders of a repo, parents of repos and folders that no longer exist stay out of the sidebar. Their sessions remain in the **Archive**. Starting a session in such a folder makes it a space. Sessions in a Claude worktree (`<repo>/.claude/worktrees/<name>`) show in the Done group of their repo.
+Temporary clones, `.cache` folders, subfolders of a repo, parents of repos and folders that no longer exist stay out of the sidebar. Their sessions remain in the **Archive**. Starting a session in such a folder makes it a space. Sessions in a Claude worktree (`<repo>/.claude/worktrees/<name>`) show in the Done group of their repo. A folder you gave to an operator is not listed here; it shows under that operator.
 
 ## How to use it
 

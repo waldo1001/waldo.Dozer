@@ -1,3 +1,4 @@
+import { isChatPath } from '../../../shared/chat'
 import { INSTRUCTIONS_MAX, OPERATOR_NAME_MAX, operatorOfPath } from '../../../shared/operators'
 import type { Account, AccountId, AccountStatus, NewOperator, Operator, Profile, SessionSummary } from '../../../shared/contracts'
 import { runsClaudeCode } from '../../../shared/provider'
@@ -68,6 +69,15 @@ export function operatorEntries(
         warning
       }
     })
+}
+
+/** Slice 210c (B10.3): the chats of the built-in operator Dozer (`assistant === true`, in the chat folder), by the rules of `chatsOf`: live newest first, Done newest 50. */
+export function dozerChats(summaries: readonly SessionSummary[], chatFolder: string): { live: SessionSummary[]; done: SessionSummary[]; doneCount: number } {
+  const chats = summaries.filter((s) => s.assistant === true && isChatPath(s.projectPath, chatFolder))
+  const isLive = (s: SessionSummary): boolean => s.origin === 'dozer' && s.status !== 'done'
+  const live = chats.filter(isLive).sort(byActivity)
+  const rest = chats.filter((s) => !isLive(s)).sort(byActivity)
+  return { live, done: rest.slice(0, OPERATOR_DONE_LIMIT), doneCount: rest.length }
 }
 
 /** B6.1: the profiles an operator can run on: live, on a live Claude or Local model account. Sorted by name. */

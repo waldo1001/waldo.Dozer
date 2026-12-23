@@ -21,9 +21,9 @@ function byActivity(a: SessionSummary, b: SessionSummary): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
-/** B14, P18, P19. Live chats (Dozer, not done) newest activity first with no limit; Done ones (everything else in the chat folder) newest 50 with the total in `doneCount`. */
-export function chatsOf(summaries: readonly SessionSummary[], chatFolder: string): { live: SessionSummary[]; done: SessionSummary[]; doneCount: number } {
-  const chats = summaries.filter((s) => isChatPath(s.projectPath, chatFolder))
+/** B14, P18, P19. Live chats (Dozer, not done) newest activity first with no limit; Done ones (everything else in the chat folder) newest 50 with the total in `doneCount`. Slice 210c (B10.2): the Assistant's chats are left out; they show under the operator Dozer. `includeAssistant` is for a window that shows another Mac: there is no Operators section, so the Assistant chats of that Mac stay in the list (read-only, decision 1726). */
+export function chatsOf(summaries: readonly SessionSummary[], chatFolder: string, includeAssistant = false): { live: SessionSummary[]; done: SessionSummary[]; doneCount: number } {
+  const chats = summaries.filter((s) => isChatPath(s.projectPath, chatFolder) && (includeAssistant || s.assistant !== true))
   const isLive = (s: SessionSummary): boolean => s.origin === 'dozer' && s.status !== 'done'
   const live = chats.filter(isLive).sort(byActivity)
   const all = chats.filter((s) => !isLive(s)).sort(byActivity)
@@ -73,7 +73,7 @@ export function chatAccountLabel(summary: Pick<SessionSummary, 'accountId'>, acc
   return accounts.find((a) => a.id === summary.accountId && a.deletedAt === null)?.label ?? 'Unknown account'
 }
 
-/** Slice 152e (E5): the Assistant's row reads `Dozer Assistant` whatever its stored title; any other chat its title. */
+/** Slice 152e (E5): the Assistant's row reads `Dozer` (slice 210c) whatever its stored title; any other chat its title. */
 export function chatRowTitle(summary: Pick<SessionSummary, 'title' | 'assistant'>): string {
   return summary.assistant === true ? ASSISTANT_TITLE : summary.title || 'Untitled'
 }

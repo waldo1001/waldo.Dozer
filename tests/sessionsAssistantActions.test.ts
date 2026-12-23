@@ -147,7 +147,7 @@ describe('startFromAssistant (D3)', () => {
     expect(child).not.toHaveProperty('parentSessionId')
     expect(out).toEqual({ text: `Started "Smoke child": ${sessionLinkOf(child!.id)}, in proj. Use wait_for_session to wait for it and read_session to see it.`, isError: false })
     const first = userMessages(h, child!.id)[0]!
-    expect(first.text).toBe(`[Dozer] From session "Dozer Assistant" dozer://session/${a.id}\nsay hi`)
+    expect(first.text).toBe(`[Dozer] From session "Dozer" dozer://session/${a.id}\nsay hi`)
     expect(runOf(h, child!.id).options.model).toBeUndefined()
     expect(h.grants.has(a.id, child!.id)).toBe(true)
     expect(h.grants.has(child!.id, a.id)).toBe(false) // the child gets no read of the Assistant from its first message
