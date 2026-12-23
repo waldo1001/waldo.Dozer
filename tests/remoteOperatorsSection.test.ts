@@ -133,11 +133,13 @@ describe('a remote row (B5.3, B5.4)', () => {
     expect(onAttach).toHaveBeenCalledWith('h1')
   })
 
-  it('New conversation is disabled while its call is pending (a double click), another row is not', () => {
-    const second = { ...entryOf(), operator: op({ id: 'o2', name: 'Other' }) }
-    const out = renderToStaticMarkup(RemoteOperatorRows(rowProps([entryOf(), second], { pending: new Set(['h1:o1']) })))
-    expect(out).toMatch(/<button[^>]*aria-label="New conversation with Test-Mini-Op on Mini"[^>]*disabled=""/)
-    expect(out).not.toMatch(/<button[^>]*aria-label="New conversation with Other on Mini"[^>]*disabled=""/)
+  it('every remote New conversation is disabled while a start is pending (the start dialog is one object), none otherwise', () => {
+    const second = { ...entryOf(), hostId: 'h2', hostName: 'Studio', operator: op({ id: 'o2', name: 'Other' }) }
+    const busy = renderToStaticMarkup(RemoteOperatorRows(rowProps([entryOf(), second], { pending: new Set(['h1:o1']) })))
+    expect(busy).toMatch(/<button[^>]*aria-label="New conversation with Test-Mini-Op on Mini"[^>]*disabled=""/)
+    expect(busy).toMatch(/<button[^>]*aria-label="New conversation with Other on Studio"[^>]*disabled=""/)
+    const idle = renderToStaticMarkup(RemoteOperatorRows(rowProps([entryOf(), second])))
+    expect(idle).not.toContain('disabled=""')
   })
 
   it('a failed start shows under the row in form-error', () => {

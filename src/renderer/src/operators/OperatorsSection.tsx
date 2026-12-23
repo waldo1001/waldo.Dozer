@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SessionSummary } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { useOverview } from '../overview/OverviewProvider'
@@ -306,10 +306,18 @@ export function OperatorsSection(): React.JSX.Element | null {
   const remoteEntries = useMemo(() => remoteOperatorEntries(remoteOperators, remoteGroups ?? []), [remoteOperators, remoteGroups])
   const [remoteFolded, setRemoteFolded] = useState<ReadonlySet<string>>(new Set())
   const [remotePending, setRemotePending] = useState<{ pending: ReadonlySet<string>; errors: ReadonlyMap<string, string> }>({ pending: new Set(), errors: new Map() })
-  const starter = useMemo(
-    () => createRemoteStarter({ start: (hostId, operatorId) => api.remote.startOperatorConversation(hostId, operatorId), opened: (s, hostId) => openRemoteSession(hostId, s.id), changed: (pending, errors) => setRemotePending({ pending, errors }) }),
-    [openRemoteSession]
-  )
+  // One starter for the life of the section: a rebuilt one would lose what is pending mid-call. It reads the latest `openRemoteSession` through a ref.
+  const openRemoteRef = useRef(openRemoteSession)
+  openRemoteRef.current = openRemoteSession
+  const starterRef = useRef<ReturnType<typeof createRemoteStarter> | null>(null)
+  if (starterRef.current === null) {
+    starterRef.current = createRemoteStarter({
+      start: (hostId, operatorId) => api.remote.startOperatorConversation(hostId, operatorId),
+      opened: (s, hostId) => openRemoteRef.current(hostId, s.id),
+      changed: (pending, errors) => setRemotePending({ pending, errors })
+    })
+  }
+  const starter = starterRef.current
   const remoteRows: RemoteOperatorRowsProps = {
     entries: remoteEntries,
     activeRemote: selectedRemoteOf(route),

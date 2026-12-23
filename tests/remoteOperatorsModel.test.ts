@@ -105,11 +105,21 @@ describe('createRemoteStarter (B5.5, 215a review: a double click)', () => {
     expect(states.at(-1)!.pending).toEqual([])
   })
 
-  it('another operator can start while one is pending', async () => {
-    const { starter, startFn } = setup(() => new Promise<SessionSummary>(() => undefined))
-    void starter.run('h1', 'o1')
+  it('a second row click (another operator, even another host) while one start is pending starts nothing: the start dialog of main is one object', async () => {
+    let finish: (s: SessionSummary) => void = () => undefined
+    const { starter, startFn, opened, states } = setup(() => new Promise<SessionSummary>((resolve) => (finish = resolve)))
+    const first = starter.run('h1', 'o1')
     void starter.run('h1', 'o2')
+    void starter.run('h2', 'o3')
+    expect(startFn).toHaveBeenCalledTimes(1)
+    expect(states.at(-1)!.pending).toEqual(['h1:o1'])
+    finish(made)
+    await first
+    expect(opened).toHaveBeenCalledTimes(1)
+    const next = starter.run('h1', 'o2')
     expect(startFn).toHaveBeenCalledTimes(2)
+    finish(made)
+    await next
   })
 
   it('a failure is kept under the row without the ipc prefix, ends the pending state and a later click works again', async () => {
