@@ -3167,3 +3167,11 @@ Spec `docs/slices/201-auto-local-without-asking.md`. P<n> is decision 2234 + n.
 | 2542 | Corrections in slice 218 (P9) | 210 smoke step 5 (a real path), 209 smoke step 3 (`report news|hello`), 213 B3.6 and CODEX-FACTS T2 are corrected by slice 218. | The texts did not match the code. | waldo, 2026-12-23 |
 | 2543 | Guide and changelog of slice 218 (P10) | One Limits line in the Operators guide and one changelog fix line, as in spec 218. | Visible change kept short. | waldo, 2026-12-23 |
 | 2544 | Parts of slice 218 (P11) | One part. | Small: three source files plus docs. | waldo, 2026-12-23 |
+| 2545 | Tool shape (slice 232, P1) | A new `dozer-links` tool `mark_session_done(link)`, offered wherever `start_session` is. "Close" means Done. | waldo's answer in the spec session. | waldo, 2026-12-23 |
+| 2546 | Handovers (slice 232, P2) | Follow the chains on both sides: the starter and every session it continues count as the starter; a link to a target that was continued counts for its newest continuation. | waldo's answer in the spec session. | waldo, 2026-12-23 |
+| 2547 | No card (slice 232, P3) | Marking a started session Done raises no card: only sessions this session started, and Done only hides. | waldo's answer in the spec session. | waldo, 2026-12-23 |
+| 2548 | Busy target (slice 232, P4) | A working or waiting target is refused with a reason; nothing is stopped. | waldo's answer in the spec session. | waldo, 2026-12-23 |
+| 2549 | Already Done (slice 232, P5) | Success: `That session was already marked done.` | waldo's answer in the spec session. | waldo, 2026-12-23 |
+| 2550 | Trace (slice 232, P6) | The marked session gets an info line `Marked done by "<title>" (dozer://session/<id>).` | waldo's answer in the spec session. | waldo, 2026-12-23 |
+| 2551 | Engines (slice 232, P7) | Claude in 232a; Codex and Copilot starters in 232b. | waldo's answer in the spec session. | waldo, 2026-12-23 |
+| 2552 | Operators (slice 232, P8) | Not in this slice; operators keep their one way in (2402). | waldo's answer in the spec session. | waldo, 2026-12-23 |
