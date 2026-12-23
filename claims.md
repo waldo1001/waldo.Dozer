@@ -11,5 +11,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 199a | blocked (waldo: spec not approved, parked for the overnight loop) |
 | 199b | blocked (waldo: spec not approved, parked for the overnight loop) |
 | 204 | in progress (since 2026-12-23, waldo@waldos-Mac-3, branch feat/loop-204) |
-| 208a | blocked (landing failed: auto mode denied 'gh pr merge 163 --admin' (admin bypass); PR https://github.com/waldo1001/waldo.Dozer/pull/163 is open, CI green, reviewer LAND; waldo to merge) |
-| 209 | in progress (since 2026-12-23, waldo@waldos-Mac-3, branch feat/loop-209) |
+| 209 | blocked (landing denied: auto mode blocked the 'land' order that uses gh pr merge --admin (waldo's go-ahead came via the parent session); reviewer LAND, branch feat/loop-209 at b57d16e, no PR yet) |
