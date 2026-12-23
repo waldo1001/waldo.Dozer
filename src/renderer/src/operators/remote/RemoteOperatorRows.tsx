@@ -8,7 +8,7 @@ export interface RemoteOperatorRowsProps {
   activeRemote: { hostId: string | null; sessionId: string } | null
   /** The `hostId:operatorId` keys of the rows that are folded. */
   folded: ReadonlySet<string>
-  /** The keys whose `New conversation` call is running. */
+  /** The keys whose `New conversation` call is running; while there is one, every `New conversation` is disabled (one start dialog in main). */
   pending: ReadonlySet<string>
   /** A failed `New conversation`, by key. */
   errors: ReadonlyMap<string, string>
@@ -56,7 +56,7 @@ export function RemoteOperatorRows({ entries, activeRemote, folded, pending, err
               ) : badge.unread ? (
                 <span className="panel-tab-dot" aria-label="Unread" />
               ) : null}
-              <button className="sp-act" aria-label={startLabel} title={reach ?? startLabel} disabled={offline || pending.has(key)} onClick={() => onNewConversation(hostId, operator.id)}>
+              <button className="sp-act" aria-label={startLabel} title={reach ?? startLabel} disabled={offline || pending.size > 0} onClick={() => onNewConversation(hostId, operator.id)}>
                 <svg className="action-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <circle cx="6" cy="5" r="2.5" />
                   <path d="M1.5 13.5c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4" />

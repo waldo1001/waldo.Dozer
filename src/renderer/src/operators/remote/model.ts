@@ -61,8 +61,9 @@ export interface RemoteStarterDeps {
 }
 
 /**
- * B5.5 (215a review): `New conversation` on a host's row. A host takes one start dialog connection at a time, and a second open cancels the
- * first waiter, so a click while the same row's call is pending is ignored (the row's button is disabled too). Other rows are not held back.
+ * B5.5 (215a review): `New conversation` on a host's row. The start dialog of main is one object for every host (`startDialog.ts`): a second
+ * open cancels the first waiter and the first start's `end()` then cancels the second. So one start runs at a time across all rows and hosts,
+ * and a click while any start is pending is ignored (every remote `New conversation` button is disabled too).
  */
 export function createRemoteStarter(deps: RemoteStarterDeps): { run(hostId: string, operatorId: OperatorId): Promise<void> } {
   const pending = new Set<string>()
@@ -71,7 +72,7 @@ export function createRemoteStarter(deps: RemoteStarterDeps): { run(hostId: stri
   return {
     async run(hostId, operatorId) {
       const key = remoteKey(hostId, operatorId)
-      if (pending.has(key)) return
+      if (pending.size > 0) return
       pending.add(key)
       errors.delete(key)
       publish()
