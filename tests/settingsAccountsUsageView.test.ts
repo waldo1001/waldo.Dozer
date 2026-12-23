@@ -9,7 +9,7 @@ import { AccountRowUsage } from '../src/renderer/src/usage/AccountRowUsage'
 import { UsageRing } from '../src/renderer/src/usage/UsageRing'
 import { ringTitle } from '../src/renderer/src/usage/usageModel'
 
-const NOW = Date.now()
+const NOW = new Date(2026, 10, 25, 12, 0, 0).getTime() // local noon: "one minute ago" is the same local day in every time zone (slice 204)
 const iso = (min: number): string => new Date(NOW + min * 60000).toISOString()
 const usage: AccountUsage = {
   accountId: 'acc',

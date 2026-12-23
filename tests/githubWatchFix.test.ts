@@ -322,6 +322,7 @@ function prRoutes(fx: Fx, over: { pr?: Record<string, unknown>; permission?: str
   ]
 }
 
+// A real fix start runs a clone and npm ci in the sandbox: 12 s on Apple Silicon, up to 45 s on hosted Intel (slice 204), so those tests get 120 s.
 describe.skipIf(process.platform === 'win32')('fix start (test 16)', () => {
   const RUN = '2026-12-21T10:00:00.000Z'
   const refuse = (fx: Fx, code: number, args = ['fix', 'start', 'pr-5', '--run', RUN]) => {
@@ -408,7 +409,7 @@ describe.skipIf(process.platform === 'win32')('fix start (test 16)', () => {
     expect(cli(fx, ['fix', 'start', 'pr-5', '--run', '2026-12-21T12:00:00.000Z']).code).toBe(0)
     expect(state(fx).items['pr-5'].fix.attempts).toBe(1)
     expect(cli(fx, ['wt', 'rm', 'pr-5']).code).toBe(0)
-  })
+  }, 120_000)
 
   it('fix block records the head the reviewer blocked: fix start refuses it with 11, no checkout; fix reset clears it (rule 5.5)', () => {
     const fx = fixture()
@@ -686,7 +687,7 @@ describe.skipIf(process.platform === 'win32' || !canSandbox)('fix push of an iss
     expect(cli(fx, ['fix', 'start', 'issue-7', '--run', RUN]).code).toBe(13)
     expect(checkouts(fx)).toEqual([])
     expect(writes(fx)).toEqual([])
-  })
+  }, 120_000)
 })
 
 describe.skipIf(process.platform === 'win32')('approve check (test 25)', () => {
