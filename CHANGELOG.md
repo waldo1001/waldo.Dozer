@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixes for operators: permission cards of Dozer's tools say what they do and name Codex or Copilot in their sessions.
+- A conversation of another Mac's operator is listed once, and the schedule's model menu shows latest and fixed like the others.
+- A reopened or archived Copilot operator conversation hides note texts and prompts in its tool calls again.
 - Operators: reach Dozer with the keyboard, fold a Done group even while one of its conversations is open, and Dozer's Show all in Archive now lists only Dozer's chats.
 - Fixed: a session started through a link to an operator's folder now shows under that operator.
 

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useRemoteOperators } from '../operators/remote/useRemoteOperators'
 import { useOverview } from '../overview/OverviewProvider'
 import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
@@ -6,7 +7,7 @@ import { SectionToggle } from '../shell/Sidebar'
 import { folderGroups } from './remoteFolders'
 import { mergeRemote } from './spaceMatch'
 import { useRemote } from './useRemote'
-import { REMOTE_HEADING, groupBody, moreLine, remoteOpenCount, remoteSectionVisible } from './remoteSectionModel'
+import { REMOTE_HEADING, groupBody, moreLine, remoteOpenCount, remoteSectionVisible, withoutOperatorConversations } from './remoteSectionModel'
 import { useRemoteOpen } from './useRemoteOpen'
 import { useSpaceLinks } from './useSpaceLinks'
 import './remote.css'
@@ -23,7 +24,8 @@ export function RemoteSection(): React.JSX.Element | null {
   const { status } = useRemote()
   // Slice 134b (P14): what merged into a space is not listed here, nor counted; the section lists what is left.
   const { links } = useSpaceLinks()
-  const groups = useMemo(() => mergeRemote(spaces ?? [], all, status.showsHost, links).leftovers, [spaces, all, status.showsHost, links])
+  const operatorGroups = useRemoteOperators() // slice 221 (B2): their conversations show under the operator only
+  const groups = useMemo(() => mergeRemote(spaces ?? [], withoutOperatorConversations(all, operatorGroups), status.showsHost, links).leftovers, [spaces, all, operatorGroups, status.showsHost, links])
   if (!remoteSectionVisible(groups)) return null
   return (
     <nav className="sp-section remote-section" aria-label={REMOTE_HEADING}>
