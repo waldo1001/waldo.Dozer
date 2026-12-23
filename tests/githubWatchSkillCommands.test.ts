@@ -630,13 +630,24 @@ describe('the GitHub watch skill commands', () => {
     expect(header).toContain('node scripts/github-watch.mjs conflicts --run <doneAt>')
     const hard = flat(skill('SKILL.md').slice(skill('SKILL.md').indexOf('## Hard rules'), skill('SKILL.md').indexOf('## Turn 1: the run')))
     expect(hard).toContain('`node scripts/github-watch.mjs conflicts --run <doneAt>`')
-    expect(hard).toContain('never with force')
+    expect(hard).toContain('never overwriting a branch')
   })
 
   it('posting.md: a carried approval needs no card; CLAUDE.md has the one line of decision 2322', () => {
     expect(flat(skill('posting.md'))).toContain('carried by `conflicts`')
     expect(readFileSync(resolve(ROOT, 'CLAUDE.md'), 'utf8')).toContain(
-      'It merges main into a conflicting trusted PR by itself, only in DECISIONS.md, the two slice tables and package-lock.json (slice 208), never with force.'
+      'It merges main into a conflicting trusted PR by itself, only in DECISIONS.md, the two slice tables and package-lock.json (slice 208), with main\'s .gitattributes, and never overwrites a branch: each push carries a lease on the head it read (slice 216).'
     )
+  })
+
+  // Slice 216.
+  it('SKILL.md, fix-flow.md and CLAUDE.md carry the need for a lasting refusal, the lease and the one approval without a card', () => {
+    const text = flat(skill('SKILL.md'))
+    for (const phrase of ['Could not merge main into this PR: <why>. Resolve it, or ask <author>.', '"retry"', 'except the approval that conflicts posts again', 'and main has not moved since']) expect(text, phrase).toContain(phrase)
+    expect(text).not.toContain('never with force')
+    expect(flat(skill('fix-flow.md'))).toContain('or the branch is gone')
+    const claude = flat(readFileSync(resolve(ROOT, 'CLAUDE.md'), 'utf8'))
+    for (const phrase of ['2320-2333', 'It never approves a PR on its own judgement', 'each push carries a lease']) expect(claude, phrase).toContain(phrase)
+    expect(claude).not.toContain('never approves a PR or merges by itself')
   })
 })

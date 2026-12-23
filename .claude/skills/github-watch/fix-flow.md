@@ -44,7 +44,7 @@ A fix PR of the watch itself (the ledger key `fixFor`) is fixed the same way whe
    - `LAND` with the same `sha256`: write `.dozer-watch/items/<item>/fix.md`, exactly four lines, each 1 to 200 characters and without `@`:
      `title: <commit title>`, `problem: <what was wrong>`, `change: <what the patch changes>`, `test: <the test that shows it>`. Then
      `node scripts/github-watch.mjs fix push <item> --sha256 <hex>`. It makes one commit and pushes it without force (onto the PR's branch, or for an issue to `fix/watch-issue-<n>` and opens a PR to `main`),
-     and for a PR posts the short automatic comment. Exit 13 (the author pushed meanwhile) or 12 (the patch changed): no push; verdict.md is `FIXING | the head moved or the patch changed`, the next run goes on.
+     and for a PR posts the short automatic comment. Exit 13 (the author pushed meanwhile, or the branch is gone) or 12 (the patch changed): no push; verdict.md is `FIXING | the head moved or the patch changed`, the next run goes on.
      Printed `{"pushed":...}`: verdict.md is `WAIT CI | fixed <sha>`. A `"comment":"failed"` in the output goes in the report; the push stands.
    - `FIX`: verdict.md is `FIXING | <the findings in one line>` (the ledger records `FIXING`); the findings go in `.dozer-watch/items/<item>/fix-findings.md` for the next attempt, in the next run (the scan returns the item with the reason `fix again`).
    - `BLOCK`: no further attempt. Run `node scripts/github-watch.mjs fix block <item>`: it records the head the attempt started from, and `fix start` then refuses that head with exit 11, however often the item is judged again;

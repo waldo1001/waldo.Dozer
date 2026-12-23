@@ -26,6 +26,8 @@ const SCRIPT = resolve(__dirname, '../scripts/github-watch.mjs')
 const RUN = '2026-12-22T10:00:00.000Z'
 const HEAD = 'a'.repeat(40)
 const OTHER = 'b'.repeat(40)
+const MAIN = 'd'.repeat(40)
+const MAIN2 = 'e'.repeat(40)
 const dirs: string[] = []
 afterEach(() => {
   for (const d of dirs.splice(0)) rmGitTree(d)
@@ -104,7 +106,7 @@ describe('conflictCandidates (rule 4, decisions 2326, 2327, 2329)', () => {
   const trusted = (login: string) => login === 'PunkyGP' || login === 'app/github-actions'
 
   it('takes only the plain DIRTY trusted PR of base main; the one the watch already merged for is skipped, oldest number first', () => {
-    const state: WatchState = { ...emptyState(), items: { 'pr-9': { mainMerge: { from: OTHER, to: HEAD } } } }
+    const state: WatchState = { ...emptyState(), items: { 'pr-9': { mainMerge: { from: OTHER, to: HEAD, main: MAIN } } } }
     const rows = [
       pr(9),
       pr(8, { isDraft: true }),
@@ -116,12 +118,20 @@ describe('conflictCandidates (rule 4, decisions 2326, 2327, 2329)', () => {
       pr(2, { author: { login: 'app/github-actions' }, headRefName: 'agents/claude-1' }),
       pr(1)
     ]
-    expect(conflictCandidates(rows as never, state, trusted)).toEqual({ candidates: [1, 2], skipped: [{ pr: 9, why: 'still conflicting after the watch merged main' }] })
+    expect(conflictCandidates(rows as never, state, trusted, MAIN)).toEqual({ candidates: [1, 2], skipped: [{ pr: 9, why: 'still conflicting after the watch merged main' }] })
   })
 
   it('a PR whose mainMerge is for an older head is a candidate again', () => {
     const state: WatchState = { ...emptyState(), items: { 'pr-9': { mainMerge: { from: OTHER, to: OTHER } } } }
-    expect(conflictCandidates([pr(9)] as never, state, trusted).candidates).toEqual([9])
+    expect(conflictCandidates([pr(9)] as never, state, trusted, MAIN).candidates).toEqual([9])
+  })
+
+  // Slice 216 (P1): a PR still at the watch's own merge is skipped only while main is the sha it merged.
+  it('a PR still at the watch\'s merge is a candidate again once main moved, or when no main was recorded', () => {
+    const moved: WatchState = { ...emptyState(), items: { 'pr-9': { mainMerge: { from: OTHER, to: HEAD, main: MAIN } } } }
+    expect(conflictCandidates([pr(9)] as never, moved, trusted, MAIN2)).toEqual({ candidates: [9], skipped: [] })
+    const old: WatchState = { ...emptyState(), items: { 'pr-9': { mainMerge: { from: OTHER, to: HEAD } } } }
+    expect(conflictCandidates([pr(9)] as never, old, trusted, MAIN)).toEqual({ candidates: [9], skipped: [] })
   })
 })
 
@@ -129,10 +139,11 @@ describe('carryOver, the run counter and the ledger key (rules 5 and 7)', () => 
   const entry: LedgerEntry = { verdict: 'LAND', judgedHead: HEAD, seenUpdatedAt: '2026-12-22T09:00:00.000Z' }
 
   it('moves judgedHead to the new head only when it was the old head and the files are ok; mainMerge is always set', () => {
-    expect(carryOver(entry, HEAD, OTHER, true)).toEqual({ ...entry, judgedHead: OTHER, mainMerge: { from: HEAD, to: OTHER } })
-    expect(carryOver(entry, HEAD, OTHER, false)).toEqual({ ...entry, mainMerge: { from: HEAD, to: OTHER } })
-    expect(carryOver({ ...entry, judgedHead: 'c'.repeat(40) }, HEAD, OTHER, true).judgedHead).toBe('c'.repeat(40))
-    expect(carryOver({}, HEAD, OTHER, true)).toEqual({ mainMerge: { from: HEAD, to: OTHER } })
+    const merge = { from: HEAD, to: OTHER, main: MAIN }
+    expect(carryOver(entry, HEAD, OTHER, true, MAIN)).toEqual({ ...entry, judgedHead: OTHER, mainMerge: merge })
+    expect(carryOver(entry, HEAD, OTHER, false, MAIN)).toEqual({ ...entry, mainMerge: merge })
+    expect(carryOver({ ...entry, judgedHead: 'c'.repeat(40) }, HEAD, OTHER, true, MAIN).judgedHead).toBe('c'.repeat(40))
+    expect(carryOver({}, HEAD, OTHER, true, MAIN)).toEqual({ mainMerge: merge })
   })
 
   it('counts merges per run, keeps the 20 newest runs and leaves CONFLICT_RUN_CAP minus the count', () => {
@@ -158,7 +169,9 @@ describe('carryOver, the run counter and the ledger key (rules 5 and 7)', () => 
           'pr-1': { verdict: 'LAND', mainMerge: { from: HEAD, to: OTHER } },
           'pr-2': { mainMerge: { from: HEAD, to: 'short' } },
           'pr-3': { mainMerge: 'x' },
-          'pr-4': { mainMerge: { from: HEAD } }
+          'pr-4': { mainMerge: { from: HEAD } },
+          'pr-5': { mainMerge: { from: HEAD, to: OTHER, main: MAIN } },
+          'pr-6': { mainMerge: { from: HEAD, to: OTHER, main: 'short' } }
         }
       })
     )
@@ -167,6 +180,8 @@ describe('carryOver, the run counter and the ledger key (rules 5 and 7)', () => 
     expect(s.items['pr-2']).toEqual({})
     expect(s.items['pr-3']).toEqual({})
     expect(s.items['pr-4']).toEqual({})
+    expect(s.items['pr-5']).toEqual({ mainMerge: { from: HEAD, to: OTHER, main: MAIN } })
+    expect(s.items['pr-6']).toEqual({ mainMerge: { from: HEAD, to: OTHER } })
     expect(parseState('{"version":1,"items":{}}').mergeRuns).toEqual({})
   })
 
@@ -311,7 +326,7 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => 
     expect(g(fx.root, 'worktree', 'list').trim().split('\n')).toHaveLength(1)
     expect(g(fx.root, 'for-each-ref', 'refs/dozer-watch').trim()).toBe('')
     expect(state(fx).mergeRuns).toEqual({ [RUN]: 1 })
-    expect(ledger(fx, 'pr-5')).toEqual({ mainMerge: { from: head, to } })
+    expect(ledger(fx, 'pr-5')).toEqual({ mainMerge: { from: head, to, main } })
     // no force push, no review, no comment: only reads of gh
     expect(calls(fx).filter((c) => /-X POST|pr merge|comment/.test(c))).toEqual([])
   })
@@ -326,7 +341,7 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => 
     expect(r.code, r.err).toBe(0)
     const out = JSON.parse(r.out)
     expect(out.merged).toEqual([])
-    expect(out.refused).toEqual([{ pr: 5, files: ['src/a.ts'], why: 'conflicts in a file the watch does not resolve' }])
+    expect(out.refused).toEqual([{ pr: 5, files: ['src/a.ts'], why: 'conflicts in a file the watch does not resolve', retry: false }])
     expect(g(fx.origin, 'rev-parse', 'fix/b5').trim()).toBe(head)
     expect(wtLeft(fx)).toEqual([])
     expect(g(fx.root, 'for-each-ref', 'refs/dozer-watch').trim()).toBe('')
@@ -349,8 +364,8 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => 
     routes(fx, baseRoutes([prRow(5, head), prRow(6, head6)]))
     const out = JSON.parse(conflicts(fx).out)
     expect(out.refused).toEqual([
-      { pr: 5, files: ['src/a.ts'], why: 'conflicts in a file the watch does not resolve' },
-      { pr: 6, files: ['DECISIONS.md'], why: 'DECISIONS.md: a conflict the rule does not resolve' }
+      { pr: 5, files: ['src/a.ts'], why: 'conflicts in a file the watch does not resolve', retry: false },
+      { pr: 6, files: ['DECISIONS.md'], why: 'DECISIONS.md: a conflict the rule does not resolve', retry: false }
     ])
     expect(g(fx.origin, 'rev-parse', 'fix/b6').trim()).toBe(head6)
   })
@@ -392,7 +407,7 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => 
     const out = JSON.parse(r.out)
     const to = g(fx.origin, 'rev-parse', 'fix/b5').trim()
     expect(out.merged).toEqual([{ pr: 5, from: head, to, files: ['DECISIONS.md'], verdict: 'carried', approval: 'carried' }])
-    expect(ledger(fx, 'pr-5')).toEqual({ verdict: 'LAND', judgedHead: to, seenUpdatedAt: '2026-12-22T10:05:00.000Z', mainMerge: { from: head, to } })
+    expect(ledger(fx, 'pr-5')).toEqual({ verdict: 'LAND', judgedHead: to, seenUpdatedAt: '2026-12-22T10:05:00.000Z', mainMerge: { from: head, to, main: g(fx.origin, 'rev-parse', 'main').trim() } })
     const posts = calls(fx).filter((c) => c.includes('-X POST'))
     expect(posts).toHaveLength(1)
     expect(posts[0]).toMatch(new RegExp(`^api repos/\\{owner\\}/\\{repo\\}/pulls/5/reviews -X POST -f event=APPROVE -f commit_id=${to} -F body=@\\S+$`))
@@ -451,7 +466,7 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => 
     expect(out.merged[0].approval).toBe('none')
     expect(calls(fx).filter((c) => c.includes('-X POST'))).toEqual([])
     expect(ledger(fx, 'pr-5').judgedHead).toBe(head)
-    expect(ledger(fx, 'pr-5').mainMerge).toEqual({ from: head, to: g(fx.origin, 'rev-parse', 'fix/b5').trim() })
+    expect(ledger(fx, 'pr-5').mainMerge).toEqual({ from: head, to: g(fx.origin, 'rev-parse', 'fix/b5').trim(), main: g(fx.origin, 'rev-parse', 'main').trim() })
   })
 
   it('a branch that moved on origin after the watch read the PR head is refused ("the branch moved"), nothing is pushed, the cap counter stays', () => {
@@ -466,7 +481,7 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => 
     expect(r.code, r.err).toBe(0)
     const out = JSON.parse(r.out)
     expect(out.merged).toEqual([])
-    expect(out.refused).toEqual([{ pr: 5, files: [], why: 'the branch moved; the next run tries again' }])
+    expect(out.refused).toEqual([{ pr: 5, files: [], why: 'the branch moved; the next run tries again', retry: true }])
     expect(g(fx.origin, 'rev-parse', 'fix/b5').trim()).toBe(moved)
     expect(state(fx).mergeRuns ?? {}).toEqual({})
     expect(wtLeft(fx)).toEqual([])
@@ -479,7 +494,7 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => 
     commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2293, 'main') + '\n'))
     routes(fx, baseRoutes([prRow(5, OTHER)]))
     const out = JSON.parse(conflicts(fx).out)
-    expect(out.refused).toEqual([{ pr: 5, files: [], why: 'the head moved while the watch read it' }])
+    expect(out.refused).toEqual([{ pr: 5, files: [], why: 'the head moved while the watch read it', retry: true }])
     expect(g(fx.origin, 'rev-parse', 'fix/b5').trim()).toBe(head)
     expect(g(fx.root, 'for-each-ref', 'refs/dozer-watch').trim()).toBe('')
   })
@@ -507,7 +522,7 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => 
     expect(again.merged).toEqual([])
   })
 
-  it('does not merge again for a head the watch produced that is still DIRTY: skipped, no loop', () => {
+  it('does not merge again while main is unchanged for a head the watch produced that is still DIRTY: skipped, no loop', () => {
     const fx = fixture()
     const head = commitOn(fx, 'fix/b5', () => append(fx, 'DECISIONS.md', row(2279, 'ours') + '\n'))
     pull(fx, 5, head)
@@ -521,6 +536,120 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => 
     expect(second.merged).toEqual([])
     expect(second.skipped).toEqual([{ pr: 5, why: 'still conflicting after the watch merged main' }])
     expect(g(fx.origin, 'rev-parse', 'fix/b5').trim()).toBe(to)
+  })
+
+  // Slice 216.
+  it('merges main again into a PR still at the watch\'s merge once main moved (P1)', () => {
+    const fx = fixture()
+    const head = commitOn(fx, 'fix/b5', () => append(fx, 'DECISIONS.md', row(2279, 'ours') + '\n'))
+    pull(fx, 5, head)
+    commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2293, 'main') + '\n'))
+    routes(fx, baseRoutes([prRow(5, head)]))
+    const to = JSON.parse(conflicts(fx).out).merged[0].to as string
+    commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2294, 'main') + '\n'))
+    pull(fx, 5, to)
+    routes(fx, baseRoutes([prRow(5, to)]))
+    const r = conflicts(fx, '2026-12-22T11:00:00.000Z')
+    expect(r.code, r.err).toBe(0)
+    const second = JSON.parse(r.out)
+    expect(second.skipped).toEqual([])
+    expect(second.merged.map((m: { pr: number; from: string }) => [m.pr, m.from])).toEqual([[5, to]])
+    expect(g(fx.origin, 'show', 'fix/b5:DECISIONS.md')).toContain(row(2294, 'main'))
+  })
+
+  it('a login that cannot be read does not stop the run: both PRs merged, no approval posted, the ledger written (P2)', () => {
+    const fx = fixture()
+    const head = commitOn(fx, 'fix/b5', () => append(fx, 'DECISIONS.md', row(2279, 'ours') + '\n'))
+    pull(fx, 5, head)
+    const head6 = commitOn(fx, 'fix/b6', () => append(fx, 'DECISIONS.md', row(2280, 'ours') + '\n'))
+    pull(fx, 6, head6)
+    commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2293, 'main') + '\n'))
+    setLedger(fx, { 'pr-5': { verdict: 'LAND', judgedHead: head }, 'pr-6': { verdict: 'LAND', judgedHead: head6 } })
+    const approved = (commit: string) => JSON.stringify([{ user: { login: 'waldo' }, state: 'APPROVED', commit_id: commit, submitted_at: '2026-12-22T09:30:00Z' }])
+    routes(
+      fx,
+      [
+        { match: 'api user --jq .login', code: 1, err: 'no network' },
+        ...baseRoutes([prRow(5, head), prRow(6, head6)], [
+          { match: 'api repos/{owner}/{repo}/pulls/5/reviews --paginate', out: approved(head) },
+          { match: 'api repos/{owner}/{repo}/pulls/6/reviews --paginate', out: approved(head6) }
+        ])
+      ]
+    )
+    const r = conflicts(fx)
+    expect(r.code, r.err).toBe(0)
+    expect(r.out.trim().split('\n')).toHaveLength(1)
+    const out = JSON.parse(r.out)
+    expect(out.merged.map((m: { pr: number; approval: string }) => [m.pr, m.approval])).toEqual([
+      [5, 'none'],
+      [6, 'none']
+    ])
+    expect(ledger(fx, 'pr-5').mainMerge).toBeDefined()
+    expect(ledger(fx, 'pr-6').mainMerge).toBeDefined()
+    expect(calls(fx).filter((c) => c.includes('-X POST'))).toEqual([])
+  })
+
+  it('clears the "Could not merge" need of a PR that is no longer DIRTY (P3)', () => {
+    const fx = fixture()
+    setLedger(fx, { 'pr-7': { verdict: 'LAND', needs: { kind: 'question', text: 'Could not merge main into this PR: git merge failed: x. Resolve it, or ask a.', since: '2026-12-21T00:00:00.000Z' } } })
+    routes(fx, baseRoutes([prRow(7, HEAD, { mergeStateStatus: 'CLEAN' })]))
+    const out = JSON.parse(conflicts(fx).out)
+    expect(out.cleared).toEqual([7])
+    expect(ledger(fx, 'pr-7').needs).toBeUndefined()
+  })
+
+  it('refuses a PR whose own diff touches .gitattributes: no union merge, origin unchanged, no worktree left (P5, P9)', () => {
+    const fx = fixture()
+    const head = commitOn(fx, 'fix/b5', () => {
+      file(fx, '.gitattributes', '*.ts merge=union\n')
+      file(fx, 'src/a.ts', 'pr\n')
+    })
+    pull(fx, 5, head)
+    commitOn(fx, 'main', () => file(fx, 'src/a.ts', 'main\n'))
+    routes(fx, baseRoutes([prRow(5, head)]))
+    const r = conflicts(fx)
+    expect(r.code, r.err).toBe(0)
+    const out = JSON.parse(r.out)
+    expect(out.merged).toEqual([])
+    expect(out.refused).toEqual([{ pr: 5, files: [], why: 'the PR changes .gitattributes; the watch does not merge main into it', retry: false }])
+    expect(g(fx.origin, 'rev-parse', 'fix/b5').trim()).toBe(head)
+    expect(wtLeft(fx)).toEqual([])
+  })
+
+  it('merges with main\'s .gitattributes: a union rule main removed does not glue the PR\'s conflict (P5)', () => {
+    const fx = fixture()
+    commitOn(fx, 'main', () => {
+      file(fx, '.gitattributes', '*.ts merge=union\n')
+      file(fx, 'src/a.ts', 'one\ntwo\n')
+    })
+    const head = commitOn(fx, 'fix/b5', () => file(fx, 'src/a.ts', 'one\npr\n'))
+    pull(fx, 5, head)
+    commitOn(fx, 'main', () => {
+      file(fx, '.gitattributes', '')
+      file(fx, 'src/a.ts', 'one\nmain\n')
+    })
+    routes(fx, baseRoutes([prRow(5, head)]))
+    const r = conflicts(fx)
+    expect(r.code, r.err).toBe(0)
+    const out = JSON.parse(r.out)
+    expect(out.merged).toEqual([])
+    expect(out.refused).toEqual([{ pr: 5, files: ['src/a.ts'], why: 'conflicts in a file the watch does not resolve', retry: false }])
+    expect(g(fx.origin, 'rev-parse', 'fix/b5').trim()).toBe(head)
+  })
+
+  it('does not recreate a branch that was deleted: the push carries a lease on the old head (P6)', () => {
+    const fx = fixture()
+    const head = commitOn(fx, 'fix/b5', () => append(fx, 'DECISIONS.md', row(2279, 'ours') + '\n'))
+    pull(fx, 5, head)
+    g(fx.origin, 'update-ref', '-d', 'refs/heads/fix/b5')
+    commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2293, 'main') + '\n'))
+    routes(fx, baseRoutes([prRow(5, head)]))
+    const r = conflicts(fx)
+    expect(r.code, r.err).toBe(0)
+    const out = JSON.parse(r.out)
+    expect(out.refused).toEqual([{ pr: 5, files: [], why: 'the branch moved; the next run tries again', retry: true }])
+    expect(g(fx.root, 'ls-remote', 'origin', 'refs/heads/fix/b5').trim()).toBe('')
+    expect(state(fx).mergeRuns ?? {}).toEqual({})
   })
 
   it('clears a conflict need of a PR that is no longer DIRTY and keeps the need of one that still is', () => {
