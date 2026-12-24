@@ -14,6 +14,7 @@ const temp = (): string => {
   made.push(dir)
   return dir
 }
+// The scratch repos hold git objects, which git makes read-only; Windows refuses to unlink those (EPERM), so rmGitTree clears the bit first.
 afterEach(() => {
   for (const dir of made.splice(0)) rmGitTree(dir)
 })
