@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -62,5 +62,38 @@ describe('operator-release.yml', () => {
     expect([...new Set(code.match(/secrets\.\w+/g))]).toEqual(['secrets.DOZER_APP_ID', 'secrets.DOZER_APP_PRIVATE_KEY'])
     const timeout = Number(/timeout-minutes: (\d+)/.exec(r)?.[1])
     expect(timeout).toBeGreaterThan(90)
+  })
+})
+
+/**
+ * Lines whose plain (unquoted, non-block) value holds ": ", which GitHub's YAML parser refuses ("workflow file issue") while a
+ * text check of the file sees nothing wrong. The bodies of block scalars are free text and are skipped.
+ */
+function colonInPlainScalar(source: string): number[] {
+  const bad: number[] = []
+  let block: number | null = null
+  source.split('\n').forEach((line, i) => {
+    const indent = line.length - line.trimStart().length
+    if (block !== null && (line.trim() === '' || indent > block)) return
+    block = null
+    const m = /^(\s*(?:- )?)[\w.-]+:\s+(.*)$/.exec(line)
+    if (!m) return
+    const value = m[2] ?? ''
+    if (/^[|>]/.test(value)) block = (m[1] ?? '').length
+    else if (!/^["'#{[]/.test(value) && /:(\s|$)/.test(value.replace(/\s#.*$/, ''))) bad.push(i + 1)
+  })
+  return bad
+}
+
+describe('the workflow files', () => {
+  const folder = resolve(__dirname, '../.github/workflows')
+
+  it('finds a colon in a plain value, not in a block, a quoted value or a comment', () => {
+    expect(colonInPlainScalar('  run: a || echo "x: y"\n  - name: one: two\n')).toEqual([1, 2])
+    expect(colonInPlainScalar('  run: |\n    echo "x: y"\n\n    a: b\n  name: "a: b"\n  uses: a@b # v1: x\n')).toEqual([])
+  })
+
+  it.each(readdirSync(folder).filter((f) => f.endsWith('.yml')))('%s has none, so GitHub can read it', (file) => {
+    expect(colonInPlainScalar(readFileSync(resolve(folder, file), 'utf8').replace(/\r\n/g, '\n'))).toEqual([])
   })
 })
