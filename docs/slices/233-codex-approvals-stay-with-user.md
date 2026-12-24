@@ -3,7 +3,7 @@ slice: 233
 title: Codex approvals stay with the user
 parts: 233
 owns.233: tests/codexApprovalsReviewer.test.ts
-edits.233: src/main/sessions/codex/threadParams.ts, src/main/sessions/codex/runner.ts, scripts/probe-codex.ts, tests/codexRunner.test.ts, docs/CODEX-FACTS.md, DECISIONS.md
+edits.233: src/main/sessions/codex/threadParams.ts, src/main/sessions/codex/runner.ts, scripts/probe-codex.ts, tests/codexRunner.test.ts, tests/codexSetup.test.ts, docs/CODEX-FACTS.md, DECISIONS.md
 ---
 
 # Slice 233: Codex approvals stay with the user
@@ -157,7 +157,8 @@ Nothing visible to the user.
 
 Owned: `tests/codexApprovalsReviewer.test.ts`.
 Edits (one concern each): `src/main/sessions/codex/threadParams.ts` (B1), `src/main/sessions/codex/runner.ts` (B2, B3),
-`scripts/probe-codex.ts` (B4), `tests/codexRunner.test.ts` (line 151), `docs/CODEX-FACTS.md` (B5). Shared: `DECISIONS.md` (P1-P5 numbers
+`scripts/probe-codex.ts` (B4), `tests/codexRunner.test.ts` (line 151), `tests/codexSetup.test.ts` (its four exact `thread/start`
+expectations gain `approvalsReviewer: 'user'`; added at landing), `docs/CODEX-FACTS.md` (B5). Shared: `DECISIONS.md` (P1-P5 numbers
 and the 2013 correction, done at release by the spec session), `docs/slices/STATUS.md` (the row).
 
 ## Done when
