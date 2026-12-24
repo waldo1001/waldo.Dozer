@@ -7,7 +7,7 @@ import { isAssistantHit } from '../assistant/model'
 import { useOverview } from '../overview/OverviewProvider'
 import { friendlyError } from '../shell/errors'
 import { useShell } from '../shell/ShellProvider'
-import { archiveFolderLabel, EMPTY_FORM, EMPTY_RESULT_NOTE, EXPORT_SECRETS_NOTE, buildQuery, hitAccount, hitAccountLabel, hitProfile, progressLine, resumeState, routeArchiveFilter, snippetParts, worktreesNote, type SearchForm } from './model'
+import { archiveFolderLabel, ASSISTANT_ONLY_NOTE, EMPTY_FORM, EMPTY_RESULT_NOTE, EXPORT_SECRETS_NOTE, buildQuery, hitAccount, hitAccountLabel, hitProfile, progressLine, resumeState, routeArchiveFilter, snippetParts, visibleHits, worktreesNote, type SearchForm } from './model'
 import './archive.css'
 
 const NOOP = (): void => undefined
@@ -179,13 +179,13 @@ export function ArchiveBrowser(): React.JSX.Element {
   const { profiles, accounts, summaries, chatFolder } = useOverview()
   const { state } = useShell()
   // A space's "Show all in Archive" opens the browser with the folder filter set and lists its sessions without a search text.
-  const { projectPath: routeProject, alsoProjectPaths: routeAlsoPaths } = routeArchiveFilter(state.route)
+  const { projectPath: routeProject, alsoProjectPaths: routeAlsoPaths, assistantOnly: routeAssistantOnly } = routeArchiveFilter(state.route)
   // A new array on each render must not re-run the effect: compare the joined text.
   const routeAlso = routeAlsoPaths.join('\n')
-  const [form, setForm] = useState<SearchForm>({ ...EMPTY_FORM, projectPath: routeProject, alsoProjectPaths: routeAlsoPaths })
+  const [form, setForm] = useState<SearchForm>({ ...EMPTY_FORM, projectPath: routeProject, alsoProjectPaths: routeAlsoPaths, assistantOnly: routeAssistantOnly })
   useEffect(() => {
-    if (routeProject !== '') setForm((current) => ({ ...current, projectPath: routeProject, alsoProjectPaths: routeAlso === '' ? [] : routeAlso.split('\n') }))
-  }, [routeProject, routeAlso])
+    if (routeProject !== '') setForm((current) => ({ ...current, projectPath: routeProject, alsoProjectPaths: routeAlso === '' ? [] : routeAlso.split('\n'), assistantOnly: routeAssistantOnly }))
+  }, [routeProject, routeAlso, routeAssistantOnly])
   const [hits, setHits] = useState<ArchiveHit[] | null>(null)
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -233,7 +233,9 @@ export function ArchiveBrowser(): React.JSX.Element {
     return [...all].sort((a, b) => archiveFolderLabel(a, chatFolder).localeCompare(archiveFolderLabel(b, chatFolder)))
   }, [recent, hits, form.projectPath, chatFolder])
 
-  const selected = hits?.find((h) => h.sessionId === selectedId) ?? null
+  // Slice 219a (B3.4): the filter of Dozer's link is applied to the hits; the Project select above keeps all of them.
+  const shown = visibleHits(hits, form.assistantOnly, summaries)
+  const selected = shown?.find((h) => h.sessionId === selectedId) ?? null
   const worktreeNote = worktreesNote(form.alsoProjectPaths?.length ?? 0)
   const set = (patch: Partial<SearchForm>): void => setForm((current) => ({ ...current, ...patch }))
 
@@ -242,6 +244,7 @@ export function ArchiveBrowser(): React.JSX.Element {
       <div className="ar-top">
         <div className="ar-heading">
           <h1>Archive</h1>
+          {form.assistantOnly === true && <span className="muted small">{ASSISTANT_ONLY_NOTE}</span>}
           {worktreeNote !== null && <span className="muted small">{worktreeNote}</span>}
           {progress && (
             <span className="ar-progress muted small" role="status">
@@ -267,7 +270,7 @@ export function ArchiveBrowser(): React.JSX.Element {
               </option>
             ))}
           </select>
-          <select value={form.projectPath} onChange={(e) => set({ projectPath: e.target.value, alsoProjectPaths: [] })} aria-label="Project">
+          <select value={form.projectPath} onChange={(e) => set({ projectPath: e.target.value, alsoProjectPaths: [], assistantOnly: false })} aria-label="Project">
             <option value="">All projects</option>
             {projects.map((path) => (
               <option key={path} value={path} title={path}>
@@ -283,12 +286,12 @@ export function ArchiveBrowser(): React.JSX.Element {
         <ul className="ar-list" aria-label="Results">
           {error && <li className="ar-pad bad-text small">{error}</li>}
           {hits === null && !error && <li className="ar-pad muted small">Type to search. Sessions from every account and from before Dozer are included.</li>}
-          {hits !== null && hits.length === 0 && !searching && (
+          {shown !== null && shown.length === 0 && !searching && (
             <li className="ar-pad muted small">
               No sessions match. {EMPTY_RESULT_NOTE}
             </li>
           )}
-          {hits?.map((hit) => {
+          {shown?.map((hit) => {
             const profile = hitProfile(hit, profiles)
             return (
               <li key={hit.sessionId}>

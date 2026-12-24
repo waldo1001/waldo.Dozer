@@ -107,6 +107,8 @@ export interface SaveInput {
   text: string
   file?: string
   base?: { version: string; overwrite?: boolean }
+  /** Slice 219b (B4): without `file`, a title that exists (in any case) is refused instead of replaced. */
+  createOnly?: boolean
 }
 
 /** B2.3: creates the note, or replaces the text of the note with this title; with `file` replaces that note's text and renames it when the title differs. */
@@ -117,6 +119,7 @@ export function saveNote(ctx: MemoryCtx, input: SaveInput): Res<{ file: string; 
   const { title, text } = checked
   const dir = join(ctx.dir, SUB.notes)
   const notes = infosIn(dir)
+  if (input.createOnly === true && input.file === undefined && notes.some((n) => n.title.toLowerCase() === title.toLowerCase())) return fail(`Another note is already called ${title}.`)
   let target: NoteInfo | undefined
   if (input.file !== undefined) {
     if (!isSafeName(input.file)) return noSuch

@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import type { Account, DozerApi, MemoryResult, NewOperator, NewSessionRequest, Operator, OperatorChanges, OperatorId, OperatorResult, Profile, SessionSummary, Space } from '../../shared/contracts'
+import { NOTES_CAP, NOTES_CAP_SMALL } from '../../shared/operatorMemory'
 import { pathKey, spacesOf } from '../../shared/operatorReach'
 import { keepsMemory, operatorOfPath } from '../../shared/operators'
+import { isCodexAccount, isCopilotAccount } from '../../shared/provider'
 import { paths } from '../platform/paths'
 import { createMemoryStore, type MemoryStore } from './memory/store'
 import { checkAddSpace } from './reach/spaces'
@@ -75,6 +77,14 @@ export function createOperatorService(deps: OperatorServiceDeps): DozerApi['oper
     const operator = typeof id === 'string' && id !== '' && id.length <= 200 ? deps.store.get(id) : undefined
     if (operator === undefined || operator.removedAt !== null || !keepsMemory(operator)) return { ok: false, error: NO_MEMORY }
     return { store: createMemoryStore((deps.memoryDir ?? ((i: OperatorId) => paths.operatorMemoryDir(i)))(operator.id), now), id: operator.id }
+  }
+
+  /** Slice 214a (B2.3): the notes loaded at the start of a conversation: 20,000 characters on a Codex or Copilot profile, else 40,000. */
+  function capOf(id: OperatorId): number {
+    const profileId = deps.store.get(id)?.profileId
+    const profile = profileId ? deps.getProfile(profileId) : undefined
+    const account = profile?.accountId ? deps.getAccount(profile.accountId) : undefined
+    return isCodexAccount(account) || isCopilotAccount(account) ? NOTES_CAP_SMALL : NOTES_CAP
   }
 
   /** Runs one memory call; a change (an `ok` answer of a call that writes) is announced. */
@@ -243,7 +253,7 @@ export function createOperatorService(deps: OperatorServiceDeps): DozerApi['oper
 
     // Slice 211 (B4): the calls of the Memory tab. A file travels by value; no path is passed or granted.
     async memory(id: OperatorId) {
-      return memoryCall(id, false, (store) => ({ ok: true as const, memory: store.memory() }))
+      return memoryCall(id, false, (store) => ({ ok: true as const, memory: store.memory(capOf(id)) }))
     },
 
     async noteRead(id: OperatorId, file: string) {
@@ -256,7 +266,9 @@ export function createOperatorService(deps: OperatorServiceDeps): DozerApi['oper
       if (input.file !== undefined && typeof input.file !== 'string') throw new Error('Invalid note file')
       const base = input.base
       if (base !== undefined && (!isObject(base) || typeof base.version !== 'string' || (base.overwrite !== undefined && typeof base.overwrite !== 'boolean'))) throw new Error('Invalid base version')
-      return memoryCall(id, true, (store) => store.saveNote({ title: input.title, text: input.text, ...(input.file !== undefined ? { file: input.file } : {}), ...(base !== undefined ? { base } : {}) }))
+      if (input.createOnly !== undefined && typeof input.createOnly !== 'boolean') throw new Error('Invalid note')
+      const only = input.createOnly === true ? { createOnly: true } : {}
+      return memoryCall(id, true, (store) => store.saveNote({ title: input.title, text: input.text, ...(input.file !== undefined ? { file: input.file } : {}), ...(base !== undefined ? { base } : {}), ...only }))
     },
 
     async noteRemove(id: OperatorId, file: string) {

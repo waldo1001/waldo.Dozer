@@ -88,7 +88,7 @@ describe('a Copilot session and the message tools (B11)', () => {
     const h = setup()
     const s = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/project', firstMessage: 'list-tools' })
     await until(() => h.said(s.id).includes('(tool:'), 'the reply with the tool names')
-    expect(h.said(s.id)).toContain('read_session, wait_for_session, start_session, list_spaces, list_profiles, send_to_session, list_sessions')
+    expect(h.said(s.id)).toContain('read_session, wait_for_session, start_session, list_spaces, list_profiles, mark_session_done, send_to_session, list_sessions')
   })
 
   it('a chat on Copilot has no message tools', async () => {
@@ -109,7 +109,7 @@ describe('a Copilot session and the message tools (B11)', () => {
     await until(() => h.current(run.id).status === 'idle', 'idle')
     await h.manager.send(run.id, 'list-tools')
     await until(() => h.said(run.id).includes('(tool:'), 'the reply with the tool names')
-    expect(h.said(run.id)).toContain('(tool: read_session, wait_for_session, start_session, list_spaces, list_profiles, send_to_session, list_sessions)')
+    expect(h.said(run.id)).toContain('(tool: read_session, wait_for_session, start_session, list_spaces, list_profiles, mark_session_done, send_to_session, list_sessions)')
   })
 })
 

@@ -41,12 +41,11 @@ function render(list: Operator[], summaries: ReturnType<typeof summary>[] = [], 
     showsHost: false,
     activeId: null,
     activeOperatorId: null,
-    folded: new Set<string>(),
-    doneOpen: new Set<string>(),
-    dozerDoneOpen: false,
-    onToggleFold: noop,
-    onToggleDone: noop,
-    onToggleDozerDone: noop,
+    expanded: new Set<string>(),
+    onToggleExpanded: noop,
+    onMarkDone: noop,
+    doneBusy: new Set<string>(),
+    doneNotes: new Map<string, string>(),
     onOpenDozer: noop,
     onArchiveDozer: noop,
     onNew: noop,
@@ -109,7 +108,7 @@ describe('the Dozer block of the section (B10.4, B10.5)', () => {
     const block = out.slice(first, out.indexOf('class="sp-space', first + 1))
     expect(block).toContain('Dozer')
     expect(block).not.toContain('sp-act')
-    expect(block).not.toContain('sp-expand')
+    expect(block).toContain('sp-expand')
     expect(out).toContain('aria-label="New conversation with Tank"')
   })
 
@@ -118,13 +117,15 @@ describe('the Dozer block of the section (B10.4, B10.5)', () => {
     expect(render([])).toContain('aria-label="1 open"')
   })
 
-  it('its chats show under it with the row title Dozer, live first, then Done folded', () => {
+  it('its chats show under it with their own titles, live first, then Done under the caret', () => {
     const list = [assistantChat('a1'), assistantChat('a2', { status: 'done' })]
     const out = render([], list)
-    expect(out).toContain('<span class="sp-session-title">Dozer</span>')
-    expect(out).not.toContain('Stored a1')
-    expect(out).toContain('Done (1)')
-    expect(render([], list, { dozerDoneOpen: true }).match(/sp-session-title">Dozer</g)).toHaveLength(2)
+    expect(out).toContain('<span class="sp-session-title">Stored a1</span>')
+    expect(out).not.toContain('sp-session-title">Dozer<')
+    expect(out).not.toContain('Stored a2')
+    const open = render([], list, { expanded: new Set(['dozer']) })
+    expect(open).toContain('Done (1)')
+    expect(open.indexOf('Stored a1')).toBeLessThan(open.indexOf('Stored a2'))
   })
 
   it('the badge follows the operator rule over its live chats', () => {
@@ -135,7 +136,7 @@ describe('the Dozer block of the section (B10.4, B10.5)', () => {
 
   it('past 50 Done chats the Archive link shows', () => {
     const done = Array.from({ length: 51 }, (_, i) => assistantChat(`d${i}`, { status: 'done', startedAt: `2026-12-01T00:00:${String(i).padStart(2, '0')}.000Z` }))
-    expect(render([], done, { dozerDoneOpen: true })).toContain('Show all 51 in Archive')
+    expect(render([], done, { expanded: new Set(['dozer']) })).toContain('Show all 51 in Archive')
   })
 
   it('with no own operator the note shows, with one it does not', () => {
@@ -144,7 +145,10 @@ describe('the Dozer block of the section (B10.4, B10.5)', () => {
     expect(render([op()])).not.toContain(note)
   })
 
-  it('renders nothing while the window shows another Mac', () => {
-    expect(render([], [assistantChat('a1')], { showsHost: true })).toBe('')
+  it('shows no Dozer row while the window shows another Mac (decision 1726, slice 215b)', () => {
+    const out = render([], [assistantChat('a1')], { showsHost: true })
+    expect(out).toContain('aria-label="Operators"')
+    expect(out).not.toContain('op-dozer')
+    expect(out).not.toContain('Dozer is your first operator')
   })
 })

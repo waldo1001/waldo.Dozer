@@ -101,10 +101,11 @@ back to you as a relaunch; fix, commit, push the branch, stop again.
    `build`, all three have one): `gh pr checks <n> --json workflow,bucket` until the entry whose `workflow` is `CI` has `bucket` `pass`.
    No `CI` entry yet (`gh pr checks` exits non-zero or prints nothing) or `bucket` `pending`: wait and poll again. Only `bucket` `fail` or `cancel` is a failure: report `landing failed: CI on PR <url>` and stop.
 5. Check your role: `gh repo view --json viewerPermission --jq .viewerPermission`.
-   - `ADMIN` (waldo; he bypasses the ruleset on main, decision 2030): `gh pr merge <n> --rebase --delete-branch --admin` (decision 2038:
-     without `--admin` a ruleset that wants a code-owner review refuses his own PR; `--admin` also skips a red `CI`, so step 4 is the
-     only CI gate and is never skipped). Not mergeable (main moved,
-     a conflict): back to 1, at most 3 rounds, then report and stop.
+   - `ADMIN` (waldo; he bypasses the ruleset on main, decision 2030): do not merge yourself (the auto-mode check denies an agent
+     `gh pr merge --admin`). Report `ready to merge` with the PR URL and stop; the parent session (waldo's, or the `/dev-loop` session)
+     runs `gh pr merge <n> --rebase --delete-branch --admin` (decision 2038: without `--admin` a ruleset that wants a code-owner review
+     refuses his own PR; `--admin` also skips a red `CI`, so step 4 is the only CI gate and is never skipped). Not mergeable (main moved,
+     a conflict): the parent sends "land" again, back to 1, at most 3 rounds, then report and stop.
    - Anything else (a collaborator; main needs waldo's approval, decisions 2030 and 2031): `gh pr merge <n> --auto --rebase --delete-branch`,
      never a plain merge and never `--admin`. Then read `gh pr view <n> --json state --jq .state`:
      `MERGED` (nothing was required yet, so GitHub merged at once) goes on to 6 as `landed`; `OPEN` reports `awaiting approval` with
@@ -113,7 +114,7 @@ back to you as a relaunch; fix, commit, push the branch, stop again.
      When GitHub later reports a conflict on the PR, a new "land" message sends you back to 1.
    Never push to `main` directly and never force-push it. Do not check out main: in a worktree it is checked out elsewhere.
    After the merge `gh` may print a worktree cleanup hint (`git worktree remove`, `git branch -D`) or a local-branch warning: do not run it. The merge stands; the worktree stays for waldo.
-6. Report `landed`, the PR URL and the merged sha (or `awaiting approval` and the PR URL, see 5).
+6. Report `landed`, the PR URL and the merged sha (or `ready to merge` or `awaiting approval` and the PR URL, see 5).
 
 ## 8. Final message
 

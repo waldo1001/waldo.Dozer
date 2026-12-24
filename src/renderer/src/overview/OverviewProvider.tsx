@@ -204,7 +204,7 @@ export function OverviewProvider({ children }: { children: React.ReactNode }): R
     [refresh]
   )
 
-  // Slice 152e (E3, P36): the Assistant opens from the icon in the Chats header and from the update banner only.
+  // Slice 152e (E3, P36), 210c: the Assistant (Dozer) opens from the Dozer row of the Operators section and from the update banner only.
   const openAssistant = useCallback(
     (firstMessage?: string) =>
       openAssistantFlow(

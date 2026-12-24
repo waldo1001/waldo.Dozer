@@ -195,7 +195,7 @@ describe('B2: the link tools inside a Copilot session', () => {
     const h = setup({ hold: true })
     const parent = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/project', firstMessage: 'go' })
     await until(() => h.fake.sessions.length === 1, 'the session')
-    expect(toolNames(h.fake.sessions[0]!.config)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions'])
+    expect(toolNames(h.fake.sessions[0]!.config)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'mark_session_done', 'send_to_session', 'list_sessions'])
     const chat = await h.manager.startChat({ accountId: 'k1', firstMessage: 'chat' })
     await until(() => h.fake.sessions.length === 2, 'the chat session')
     expect(toolNames(h.fake.sessions[1]!.config)).toEqual(['read_session', 'wait_for_session'])
@@ -204,7 +204,7 @@ describe('B2: the link tools inside a Copilot session', () => {
     await h.manager.answer(parent.id, cardOf(h, parent.id)!.id, { kind: 'allow_once' })
     await call
     await until(() => h.fake.sessions.length === 3, 'the nested session')
-    expect(toolNames(h.fake.sessions[2]!.config)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions']) // slice 175b: a nested session may start a linked one
+    expect(toolNames(h.fake.sessions[2]!.config)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'mark_session_done', 'send_to_session', 'list_sessions']) // slice 175b: a nested session may start a linked one
     expect(chat.id).toBeTruthy()
   })
 
@@ -343,7 +343,7 @@ describe('the dev fake Copilot (smoke): list-tools, call-read and call-start', (
     const s = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/project', firstMessage: 'list-tools' })
     const got = (): string => h.events(s.id).flatMap((e) => (e.type === 'assistant_message' ? e.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])) : [])).join('\n')
     await until(() => got().includes('(tool:'), 'the reply with the tool names')
-    expect(got()).toContain('read_session, wait_for_session, start_session, list_spaces, list_profiles, send_to_session, list_sessions')
+    expect(got()).toContain('read_session, wait_for_session, start_session, list_spaces, list_profiles, mark_session_done, send_to_session, list_sessions')
     await until(() => h.current(s.id).status === 'idle', 'idle')
     await h.manager.send(s.id, `see ${sessionLinkOf(target.id)} call-read ${sessionLinkOf(target.id)}`)
     await until(() => got().includes('Account: Test-Claude'), 'the reply with the read')

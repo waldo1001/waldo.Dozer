@@ -1,7 +1,7 @@
 import { app, BrowserWindow, powerMonitor } from 'electron'
 import type { SessionSummary } from '../../shared/contracts'
 import { isTestCopy } from '../../shared/testCopy'
-import type { RemoteHostEntry, RemoteOpenGroup } from '../../shared/remote'
+import type { RemoteHostEntry, RemoteOpenGroup, RemoteOperatorGroup } from '../../shared/remote'
 import { emitEvent, sendToWindows } from '../ipc/registry'
 import { log } from '../platform/log'
 import { onSessionSummary, sessionManager } from '../sessions/singleton'
@@ -18,6 +18,7 @@ const LOCAL_COALESCE_MS = 250
 
 let watch: RemoteWatch | null = null
 let localTimer: NodeJS.Timeout | null = null
+let lastOperators = '[]'
 
 type SummaryListener = (host: RemoteHostEntry, previous: SessionSummary | undefined, next: SessionSummary) => void
 const summaryListeners = new Set<SummaryListener>()
@@ -43,6 +44,20 @@ function thisMac(): SessionSummary[] | null {
 /** `remote.open()`: empty before the watch started (Windows, or before `startRemoteWatch`). */
 export function remoteOpen(): RemoteOpenGroup[] {
   return watch ? watch.groups(thisMac()) : []
+}
+
+/** Slice 215 (B3.4): `remote.operators()`; empty before the watch started, and while the window shows a host (that host's operators are the section itself). */
+export function remoteOperators(): RemoteOperatorGroup[] {
+  return watch && !remoteStatus().showsHost ? watch.operatorGroups() : []
+}
+
+/** Slice 215 (B3.4): `remote:operators`, only when the groups differ from the last ones told (a session summary changes `onChange` often). */
+function emitOperators(): void {
+  const groups = remoteOperators()
+  const signature = JSON.stringify(groups)
+  if (signature === lastOperators) return
+  lastOperators = signature
+  emitEvent(() => BrowserWindow.getAllWindows(), 'remote:operators', groups)
 }
 
 function emitOpen(): void {
@@ -110,6 +125,7 @@ export function startRemoteWatch(): void {
     log,
     onChange: () => {
       emitOpen()
+      emitOperators()
       for (const listener of [...changeListeners]) listener()
     },
     onSummary: (host, previous, next) => {

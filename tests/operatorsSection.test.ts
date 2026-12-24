@@ -37,12 +37,11 @@ function render(list: Operator[], summaries: ReturnType<typeof summary>[] = [], 
     showsHost: false,
     activeId: null,
     activeOperatorId: null,
-    folded: new Set<string>(),
-    doneOpen: new Set<string>(),
-    dozerDoneOpen: false,
-    onToggleFold: noop,
-    onToggleDone: noop,
-    onToggleDozerDone: noop,
+    expanded: new Set<string>(),
+    onToggleExpanded: noop,
+    onMarkDone: noop,
+    doneBusy: new Set<string>(),
+    doneNotes: new Map<string, string>(),
     onOpenDozer: noop,
     onArchiveDozer: noop,
     onNew: noop,
@@ -70,17 +69,16 @@ describe('OperatorsSectionView (B5.3)', () => {
     expect(out).toContain('Tank')
     expect(out).toContain('aria-label="New conversation with Tank"')
     expect(out).toContain('aria-label="Settings of Tank"')
-    expect(out).toContain('aria-label="Collapse Tank"')
+    expect(out).toContain('aria-label="Expand Tank"')
     expect(out).toContain('class="sp-space"')
   })
 
-  it('live conversations show under the row; a folded operator hides them but keeps the badge', () => {
+  it('a collapsed operator still shows its open conversations and keeps the badge', () => {
     const list = [inTank('a', { status: 'waiting' })]
-    expect(render([op()], list)).toContain('Talk a')
-    const folded = render([op()], list, { folded: new Set(['o1']) })
-    expect(folded).not.toContain('Talk a')
-    expect(folded).toContain('aria-label="Expand Tank"')
-    expect(folded).toContain('section-count')
+    const collapsed = render([op()], list)
+    expect(collapsed).toContain('Talk a')
+    expect(collapsed).toContain('aria-label="Expand Tank"')
+    expect(collapsed).toContain('section-count')
   })
 
   it('two waiting conversations show the count 2 with the title', () => {
@@ -114,24 +112,28 @@ describe('OperatorsSectionView (B5.3)', () => {
   it('Done is folded by default, opens with its rows, and offers the Archive link past 50', () => {
     const done = Array.from({ length: 51 }, (_, i) => inTank(`d${i}`, { status: 'done', title: `Old ${i}`, startedAt: `2026-12-01T00:00:${String(i).padStart(2, '0')}.000Z` }))
     const closed = render([op()], done)
-    expect(closed).toContain('Done (51)')
+    expect(closed).not.toContain('Done (51)')
     expect(closed).not.toContain('Old 50')
-    const open = render([op()], done, { doneOpen: new Set(['o1']) })
+    const open = render([op()], done, { expanded: new Set(['o1']) })
+    expect(open).toContain('class="sp-done-label">Done (51)<')
     expect(open).toContain('Old 50')
     expect(open).toContain('Show all 51 in Archive')
-    expect(render([op()], done.slice(0, 50), { doneOpen: new Set(['o1']) })).not.toContain('in Archive')
+    expect(render([op()], done.slice(0, 50), { expanded: new Set(['o1']) })).not.toContain('in Archive')
   })
 
   it('a Done row from outside Dozer carries the history marker, one of Dozer does not', () => {
     const list = [inTank('ext', { status: 'done', origin: 'external', title: 'From outside' }), inTank('own', { status: 'done', title: 'Made here' })]
-    const out = render([op()], list, { doneOpen: new Set(['o1']) })
+    const out = render([op()], list, { expanded: new Set(['o1']) })
     expect(out).toContain('<span class="sp-marker" title="From before Dozer or from outside it: opens read-only">history</span>')
     expect(out.match(/class="sp-marker"/g)).toHaveLength(1)
     expect(out.indexOf('From outside')).toBeLessThan(out.indexOf('class="sp-marker"'))
   })
 
-  it('renders nothing while the window shows another Mac', () => {
-    expect(render([op()], [], { showsHost: true })).toBe('')
+  it('while the window shows another Mac it lists that Mac\'s operators without the built-in Dozer (slice 215b, B2.1)', () => {
+    const out = render([op()], [], { showsHost: true })
+    expect(out).toContain('Settings of Tank')
+    expect(out).not.toContain('op-dozer')
+    expect(out).toContain('aria-label="1 open"')
   })
 
   it('with no operator only the header and the built-in Dozer block show (210c)', () => {

@@ -348,6 +348,7 @@ export function SessionView({ summary, profile, account, shortcutsActive = true,
             slashMenu={!isChat}
             offlineReason={offline ?? (assistantReadOnly ? ASSISTANT_READ_ONLY : null)}
             codex={codex}
+            agentName={providerName}
             autoFocusComposer={emptySession && shortcutsActive}
             composerFocusSignal={focusSignal}
             shortcutsActive={shortcutsActive}

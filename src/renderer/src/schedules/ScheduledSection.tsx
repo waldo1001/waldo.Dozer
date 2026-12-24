@@ -185,7 +185,7 @@ function readOpenGroups(): ReadonlySet<string> {
   }
 }
 
-/** Layout slot `tree`, between Chats and Spaces (decision 1028, amends P27): the schedules and their open runs. */
+/** Layout slot `tree`, after Chats (decision 1028, amends P27; order of slice 210b P16): the schedules and their open runs. */
 export function ScheduledSection(): React.JSX.Element | null {
   const { summaries, selectedId, selectSession } = useOverview()
   const { state, select } = useShell()

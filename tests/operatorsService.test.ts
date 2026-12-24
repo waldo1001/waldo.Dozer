@@ -85,7 +85,6 @@ describe('create', () => {
   it('returns the error text and writes and emits nothing when a rule fails', async () => {
     const { api, store } = service()
     expect(await api.create({ name: '', profileId: 'p1' })).toEqual({ ok: false, error: 'Give it a name.' })
-    expect(await api.create({ name: 'A', profileId: 'px' })).toEqual({ ok: false, error: 'Operators run on a Claude or Local model profile.' })
     expect(await api.create({ name: 'A', profileId: 'pgone' })).toEqual({ ok: false, error: 'Profile not found.' })
     expect(await api.create({ name: 'A', profileId: 'p1', icon: 'ab' })).toEqual({ ok: false, error: 'One emoji or one letter.' })
     expect(await api.create({ name: 'A', profileId: 'p1', existingFolder: join(root, 'nope') })).toEqual({ ok: false, error: 'Folder not found.' })
@@ -124,7 +123,7 @@ describe('update', () => {
 
   it('applies the rules, and a failed change changes nothing', async () => {
     const { api, operator, store } = await made()
-    expect(await api.update(operator.id, { name: 'New', profileId: 'px' })).toEqual({ ok: false, error: 'Operators run on a Claude or Local model profile.' })
+    expect(await api.update(operator.id, { name: 'New', profileId: 'pgone' })).toEqual({ ok: false, error: 'Profile not found.' })
     expect(store.get(operator.id)?.name).toBe('Tank')
   })
 
@@ -294,6 +293,14 @@ describe('the calls of the Memory tab', () => {
     const { api, operator } = await made()
     expect(await api.noteSave(operator.id, { title: '', text: 'x' })).toEqual({ ok: false, error: 'Give the note a title.' })
     expect(memoryEvents).toEqual([])
+  })
+
+  it('T17 (slice 219b): createOnly must be a boolean, and refuses an existing title', async () => {
+    const { api, operator } = await made()
+    await expect(api.noteSave(operator.id, { title: 'A', text: 'x', createOnly: 'yes' } as never)).rejects.toThrow('Invalid note')
+    expect(await api.noteSave(operator.id, { title: 'A', text: 'x', createOnly: true })).toMatchObject({ ok: true, file: 'a.md' })
+    expect(await api.noteSave(operator.id, { title: 'A', text: 'y', createOnly: true })).toEqual({ ok: false, error: 'Another note is already called A.' })
+    expect(await api.noteRead(operator.id, 'a.md')).toMatchObject({ ok: true, text: 'x' })
   })
 
   it('checks the shape of every argument', async () => {

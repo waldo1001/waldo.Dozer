@@ -1,0 +1,109 @@
+name: Bump merge
+
+# Slice 228 (decisions 2600-2602, 2613, 2627-2630): merges a bump PR without waldo, only when every gate of 2602 holds for its exact head commit.
+# `verdict` judges with the job token (read only). `merge` runs in the protected environment `dozer-app` and is the only job that meets the key
+# of the Dozer GitHub App; it installs no package. `report` leaves one comment per head on a PR that stays for waldo.
+# GitHub-hosted runners only. A bump branch is never deleted: a declined version stays declined because of it (decision 987).
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The number of the bump PR
+        type: number
+        required: true
+
+concurrency: bump-merge
+
+permissions: {}
+
+jobs:
+  verdict:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+      statuses: read
+    outputs:
+      ok: ${{ steps.verdict.outputs.ok }}
+      sha: ${{ steps.verdict.outputs.sha }}
+      reasons: ${{ steps.verdict.outputs.reasons }}
+      title: ${{ steps.verdict.outputs.title }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Judge the head of the PR
+        id: verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: node scripts/bump-merge.mjs verdict --pr "$PR"
+
+  merge:
+    needs: verdict
+    if: needs.verdict.outputs.ok == 'true'
+    environment: dozer-app
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - name: Token of the Dozer App
+        id: token
+        env:
+          DOZER_APP_ID: ${{ secrets.DOZER_APP_ID }}
+          DOZER_APP_PRIVATE_KEY: ${{ secrets.DOZER_APP_PRIVATE_KEY }}
+        run: node scripts/bump-merge.mjs token
+      - name: Merge the judged commit
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ needs.verdict.outputs.sha }}
+          TITLE: ${{ needs.verdict.outputs.title }}
+        run: |
+          HEAD=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
+          if [ "$HEAD" != "$SHA" ]; then echo "::error::the head moved from $SHA to $HEAD, nothing was merged"; exit 1; fi
+          if [ "$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then gh pr ready "$PR" --repo "$GITHUB_REPOSITORY"; fi
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$SHA" --subject "$TITLE (#$PR)"
+      - name: Revoke the token
+        if: always() && steps.token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: gh api -X DELETE installation/token --silent
+
+  report:
+    needs: [verdict]
+    if: always() && needs.verdict.outputs.ok != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Say why it was not merged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ needs.verdict.outputs.sha }}
+          REASONS: ${{ needs.verdict.outputs.reasons }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/bump-merge.mjs report --pr "$PR" --sha "$SHA"

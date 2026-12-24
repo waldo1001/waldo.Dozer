@@ -2,7 +2,8 @@ import { addRemoteHost, attachRemoteHost, detachRemoteHost, remoteHosts, remoteS
 import { remoteServing } from '../remote/hostInstance'
 import type { Account, Profile, RemoteFolderList, Space } from '../../shared/contracts'
 import { spaceLinksRepo } from '../db/repositories'
-import { remoteDialogCall, remoteDialogEnd, remoteDialogOpen, remoteOpen, remoteStartOnHost, retryRemoteWatch, setRemoteInline, syncRemoteWatch } from '../remote/watchInstance'
+import { remoteDialogCall, remoteDialogEnd, remoteDialogOpen, remoteOpen, remoteOperators, remoteStartOnHost, retryRemoteWatch, setRemoteInline, syncRemoteWatch } from '../remote/watchInstance'
+import { startOperatorConversationOnHost } from '../remote/operators'
 import { registerGroup } from './registry'
 
 /** Slice 122: the `remote` group. 122c has `serving`; 122d adds the client's methods. Every one is class `local` (`remote:*`). */
@@ -60,6 +61,10 @@ export function registerRemote(): void {
       if (typeof i.profileId !== 'string') throw new Error('Unknown profile.')
       return remoteStartOnHost(hostIdOf(hostId), { spacePath: i.spacePath, profileId: i.profileId, projectPath: i.projectPath })
     },
-    spaceLinks: async () => spaceLinksRepo.list()
+    spaceLinks: async () => spaceLinksRepo.list(),
+    // Slice 215 (decisions 2460-2476): the operators of the other Macs, and a conversation started on one of them.
+    operators: async () => remoteOperators(),
+    startOperatorConversation: async (hostId, operatorId, request) =>
+      startOperatorConversationOnHost({ showsHost: () => remoteStatus().showsHost, open: remoteDialogOpen, call: remoteDialogCall, end: remoteDialogEnd }, hostId, operatorId, request)
   })
 }

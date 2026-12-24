@@ -1,4 +1,5 @@
 import { isChatPath } from '../../../shared/chat'
+import { isAssistantHit } from '../assistant/model'
 import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 import { projectName } from '../overview/sessionTree'
 import type { Account, ArchiveHit, ArchiveProgress, ArchiveSearchQuery, Profile, SessionSummary } from '../../../shared/contracts'
@@ -113,6 +114,8 @@ export interface SearchForm {
   projectPath: string
   /** Slice 30: Claude worktrees of the folder, set by a space's "Show all in Archive"; picking a folder by hand clears it. */
   alsoProjectPaths?: string[]
+  /** Slice 219a: only Dozer's chats, set by Dozer's "Show all in Archive"; picking a folder by hand clears it. */
+  assistantOnly?: boolean
   /** `YYYY-MM-DD` from the date inputs, or empty. */
   from: string
   to: string
@@ -139,13 +142,27 @@ export const EMPTY_RESULT_NOTE = 'Sub-agent and tool-result files are archived b
 export { EXPORT_SECRETS_NOTE } from '../../../shared/archiveNotes'
 
 /** Slice 30: the folder filter a route carries (both keys, defensively read). */
-export function routeArchiveFilter(route: { kind: string; [key: string]: unknown }): { projectPath: string; alsoProjectPaths: string[] } {
-  if (route.kind !== 'archive') return { projectPath: '', alsoProjectPaths: [] }
+export function routeArchiveFilter(route: { kind: string; [key: string]: unknown }): { projectPath: string; alsoProjectPaths: string[]; assistantOnly: boolean } {
+  if (route.kind !== 'archive') return { projectPath: '', alsoProjectPaths: [], assistantOnly: false }
   const also = route['alsoProjectPaths']
   return {
     projectPath: typeof route['projectPath'] === 'string' ? route['projectPath'] : '',
-    alsoProjectPaths: Array.isArray(also) ? also.filter((p): p is string => typeof p === 'string') : []
+    alsoProjectPaths: Array.isArray(also) ? also.filter((p): p is string => typeof p === 'string') : [],
+    assistantOnly: route['assistantOnly'] === true
   }
+}
+
+/** Slice 219a: the note beside the heading while only Dozer's chats are listed. */
+export const ASSISTANT_ONLY_NOTE = "Only Dozer's chats"
+
+/** Slice 219a (B3.4): the hits to show; under the filter only those whose loaded session is an Assistant chat, order kept. */
+export function visibleHits(
+  hits: ArchiveHit[] | null,
+  assistantOnly: boolean | undefined,
+  summaries: readonly Pick<SessionSummary, 'id' | 'assistant'>[]
+): ArchiveHit[] | null {
+  if (assistantOnly !== true || hits === null) return hits
+  return hits.filter((h) => isAssistantHit(h, summaries))
 }
 
 export function worktreesNote(count: number): string | null {

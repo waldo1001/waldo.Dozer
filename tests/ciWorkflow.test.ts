@@ -107,10 +107,20 @@ describe('ci.yml', () => {
     expect(ciX64Yml).not.toContain('gunter-intel-claunes')
   })
 
-  it('keeps the agent bump and every release job that signs or publishes on the Mac Mini; only intel and windows run hosted (decisions 2183, 2247)', () => {
+  it('skips only the test step on x64; ci.yml and the agent bump still run the suite (decision 2484)', () => {
+    expect(action).toMatch(/inputs:\s*\n(?:\s+.*\n)*?\s+skip-tests:\s*\n(?:\s+.*\n)*?\s+default: 'false'/)
+    expect(action).toMatch(/- name: test\s*\n\s+if: \$\{\{ inputs\.skip-tests != 'true' \}\}\s*\n/)
+    // Only the test step is conditional: npm ci, typecheck, build, package, bundle check and smoke always run.
+    expect(action.match(/inputs\.skip-tests/g)).toHaveLength(1)
+    expect(code(ciX64Yml)).toMatch(/uses: \.\/\.github\/actions\/ci-checks\s*\n\s+with:\s*\n\s+arch: x64\s*\n\s+skip-tests: 'true'/)
+    expect(ciYml).not.toContain('skip-tests')
+    expect(bump).not.toContain('skip-tests')
+  })
+
+  it('keeps the agent bump and every release job that signs or publishes on the Mac Mini; verify, promote, intel and windows run hosted (decisions 2183, 2247, slice 229)', () => {
     expect(code(bump)).not.toMatch(/macos-\d|windows-20\d\d|ubuntu-latest|inputs\.runner/)
     const runsOn = [...code(release).matchAll(/^    runs-on: (.*)$/gm)].map((m) => m[1])
-    expect(runsOn).toEqual(['[self-hosted, claunes]', 'macos-26-intel', '[self-hosted, claunes]', 'windows-2025'])
+    expect(runsOn).toEqual(['[self-hosted, claunes]', 'macos-26', 'ubuntu-latest', 'macos-26-intel', '[self-hosted, claunes]', 'windows-2025'])
   })
 
   it('runs the bundled Codex on a fresh CODEX_HOME, here, in ci-x64 and in the release script (slice 65, decision 1404)', () => {

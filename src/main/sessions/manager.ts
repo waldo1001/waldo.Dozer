@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstatSync, realpathSync } from 'node:fs'
+import { lstatSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import type { McpSdkServerConfigWithInstance, Options } from '@anthropic-ai/claude-agent-sdk'
 import {
@@ -38,6 +38,7 @@ import { isChatPath } from '../../shared/chat'
 import { operatorAppend, operatorOfPath } from '../../shared/operators'
 import { MEMORY_SERVER, MEMORY_TOOLS } from '../../shared/operatorMemory'
 import type { OperatorMemoryPort } from '../operators/memory/port'
+import type { OperatorProvidersPort } from '../operators/providers/port'
 import type { OperatorReachPort } from '../operators/reach/port'
 import { OPERATOR_SERVER, OPERATOR_TOOLS, pathKey, spaceNameOf, spacesOf } from '../../shared/operatorReach'
 import { isCodexAccount, isCopilotAccount, isLocalAccount, providerOf, withProvider } from '../../shared/provider'
@@ -83,6 +84,7 @@ import type { ReplayOptions } from '../archive/replay'
 import { codexSetup, type CodexSetup } from './codex/setup'
 import type { UserInput } from './codex/translate'
 import { CHAT_SYSTEM_PROMPT, CHAT_TITLE, CHAT_TOOLS, chatFolder } from './chat'
+import { realOrGiven } from './realPath'
 import { LoginCommandsError, loginCommandBlock, type LoginBlock } from '../mcp/loginCommands'
 import type { SignInNote } from './mcpSignInNote'
 import { CHROME_SKIPPED_TEXT, chromeLaunch, chromeNote, chromeNotConnected, chromeNotConnectedText, withChrome, type ChromeNote } from './chrome'
@@ -99,7 +101,8 @@ import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
 import { ASSISTANT_ACTION_TOOLS, ASSISTANT_MAX_OPEN, ASSISTANT_SERVER, ASSISTANT_TITLE } from '../../shared/assistant'
 import { listProfilesText, listSpacesText, resolveTarget, type TargetDeps } from '../assistant/targets'
 import { ASSISTANT_TOOLS, assistantSystemPrompt } from './assistant'
-import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL, SPACE_TOOLS } from '../sessionLinks/server'
+import { chainOf } from '../sessionLinks/instance'
+import { DONE_TOOL, LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL, SPACE_TOOLS } from '../sessionLinks/server'
 import { CardlessBrake, activityOf, renderMessageNotSent, renderMessageNotice, renderNotDelivered, renderSessionList, splitMessageNotice, type ListRow } from '../sessionLinks/messages'
 import { redact } from '../archive/index/redact'
 import { formatSlot } from '../schedules/format'
@@ -178,7 +181,7 @@ export interface SessionLinksPort {
   /** Slice 121 (B5.10): the sender may read the receiver after an allowed send. True when the grant is new. */
   grantRead(readerId: string, targetId: string): boolean
   /** Slice 78a (B2): the service behind the tools, for a Codex session's `item/tool/call`. Absent where it is not wired. */
-  service?: Pick<LinkService, 'read' | 'wait' | 'start' | 'send' | 'list' | 'listSpaces' | 'listProfiles'>
+  service?: Pick<LinkService, 'read' | 'wait' | 'start' | 'send' | 'list' | 'listSpaces' | 'listProfiles' | 'markDone'>
 }
 
 /** How long a handover waits for the source's `claude` process to end before it gives up. */
@@ -260,6 +263,11 @@ export interface SessionManagerDeps {
    * the memory, the schedule tools of `dozer-links` and the linked start switched off, and the limits of `startFromOperator`. Not for a chat.
    */
   operatorReach?: OperatorReachPort
+  /**
+   * Slice 214a (B2, B4): the operator on a Codex or Copilot profile: its text joins the developer instructions or the system message, its memory and
+   * reach tools ride beside the link tools, the memory folder is readable on Copilot, and a reopened Codex conversation says its tools are off. Not for a chat.
+   */
+  operatorProviders?: OperatorProvidersPort
 }
 
 /** Slice 152d: what the manager needs from the Assistant's actions. Real implementation: `src/main/assistant/instance.ts`. */
@@ -543,12 +551,8 @@ export class SessionManager {
   /** `start`, and the nested start of slice 62 (`nested` is given by `startNested` only). */
   private async startSession(request: NewSessionRequest, nested?: NestedStart, scheduled?: ScheduledStart, started?: AssistantStart | LinkedStart): Promise<SessionSummary> {
     // The chat folder is a real path, so the requested folder is resolved too: a symlink to it is the chat folder as well.
-    let requested = request.projectPath
-    try {
-      requested = realpathSync(requested)
-    } catch {
-      // a folder that does not exist keeps the path as given
-    }
+    // Slice 218 (B1.1): the real path is what the session stores and launches with too; a folder that does not exist keeps the path as given.
+    const requested = realOrGiven(request.projectPath)
     if (isChatPath(requested, this.chatFolderPath())) throw new Error('This folder belongs to chats. Start a chat instead.')
     const profile = this.deps.getProfile(request.profileId)
     // Decision 62/63: refuse early, before a summary exists, when there is no live account to run under. A resume runs
@@ -579,7 +583,7 @@ export class SessionManager {
       id,
       profileId: profile.id,
       accountId: account.id,
-      projectPath: request.projectPath,
+      projectPath: requested,
       title: nested ? nested.title : scheduled ? scheduled.title : started ? started.title : empty ? EMPTY_TITLE : firstMessageTitle(request.firstMessage ?? ''),
       titleSource: nested || scheduled || started ? 'manual' : 'first_message', // P13: a nested session is named by its parent, the title generator is not used; slice 88b (P16): nor is a run's; slice 152d (D3.8): nor is one the Assistant started
       origin: 'dozer',
@@ -978,6 +982,44 @@ export class SessionManager {
     this.publish(live)
     this.settleNotices(live)
     if (live.summary.scheduleId) this.closeRunChildren(id) // slice 167a (B5.2)
+  }
+
+  /**
+   * Slice 232 (B2, B3): a session marks a nested or linked session it started Done. A handover moves the work to a new
+   * session on both sides, so the starter counts with every session it continues, and the target with its newest
+   * continuation. Never throws.
+   */
+  async markStartedDone(starterId: SessionId, targetId: SessionId): Promise<{ text: string; isError: boolean }> {
+    const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
+    const summaryOf = (id: string): SessionSummary | undefined => this.sessions.get(id)?.summary ?? this.deps.repository.get(id)
+    let id = targetId
+    for (let steps = 0; steps < 21; steps++) {
+      const next = this.continuationOf(id)
+      if (!next) break
+      id = next
+    }
+    if (summaryOf(id)?.origin !== 'dozer') return refuse('That session no longer exists in Dozer.')
+    const starters = chainOf(starterId, summaryOf)
+    if (starters.includes(id)) return refuse('That link is this session itself.')
+    const started = chainOf(id, summaryOf).some((t) => {
+      const s = summaryOf(t)
+      return [s?.parentSessionId, s?.linkedFromSessionId].some((by) => typeof by === 'string' && starters.includes(by))
+    })
+    if (!started) return refuse('This session did not start that session. It can mark done only the nested and linked sessions it started.')
+    try {
+      const live = this.require(id)
+      const status = live.summary.status
+      if (status === 'done') return { text: 'That session was already marked done.', isError: false }
+      if (status === 'working') return refuse('That session is working. Wait for it with wait_for_session, then mark it done.')
+      if (status === 'waiting') return refuse('That session waits for the user. Ask the user to answer it or to mark it done.')
+      const title = summaryOf(starterId)?.title || 'Untitled session'
+      this.notice(live, 'info', `Marked done by "${title}" (${sessionLinkOf(starterId)}).`)
+      await this.markDone(id)
+      return { text: `Marked done: "${live.summary.title}".`, isError: false }
+    } catch (error) {
+      log('warn', 'sessions', 'mark started session done failed', { sessionId: id, error: String(error) })
+      return refuse(`Could not mark the session done: ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 
   async markRead(id: SessionId): Promise<void> {
@@ -1652,7 +1694,7 @@ export class SessionManager {
         id: randomUUID(),
         profileId: profile?.id ?? '', // a chat has no profile
         accountId: account.id,
-        projectPath: source.projectPath,
+        projectPath: realOrGiven(source.projectPath), // slice 218 (B1.2)
         title: source.title,
         titleSource: source.titleSource === 'manual' ? 'manual' : 'generated',
         origin: 'dozer',
@@ -2752,7 +2794,7 @@ export class SessionManager {
       ...(links ? { [LINK_SERVER]: links.serverFor(summary.id, { nest, message, ...(assistant ? { readAsk: true } : {}), ...(note ? { chrome: note } : {}), ...(scheduleFlags ? { schedule: scheduleFlags } : {}), ...(chat ? {} : { signIn: { configDir: account.configDir, account: account.label } }) }) } : {}),
       ...(browserOn ? { [BROWSER_SERVER]: browser.serverFor(summary.id, { chat, chrome: chrome === 'on' }) } : {})
     }
-    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL, ...SPACE_TOOLS] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : []), ...(assistantServer ? ASSISTANT_ACTION_TOOLS : []), ...(memoryServer ? MEMORY_TOOL_NAMES : []), ...(reachServer ? OPERATOR_TOOLS : [])]
+    const allowedTools = [...(assistant ? ASSISTANT_TOOLS : chat ? CHAT_TOOLS : []), ...(links ? [...LINK_TOOLS, ...(nest ? [NEST_TOOL, ...SPACE_TOOLS, DONE_TOOL] : []), ...(message ? MESSAGE_TOOLS : []), ...scheduleNames] : []), ...(browserOn ? registeredBrowserTools('read').map(browserToolName) : []), ...(helpServer ? HELP_TOOLS : []), ...(assistantServer ? ASSISTANT_ACTION_TOOLS : []), ...(memoryServer ? MEMORY_TOOL_NAMES : []), ...(reachServer ? OPERATOR_TOOLS : [])]
     // Slice 210 (B3.3, P19): the preset keeps Claude Code's own prompt and tools (docs/SDK-FACTS.md, R1 and R2); the name line and the instructions are appended.
     const operator = chat ? undefined : this.deps.operatorOf?.(summary.projectPath)
     // Slice 211 (B3.5): the operator's own text, a blank line, then the memory read from disk now; an open conversation keeps what it started with (P17).
@@ -2788,7 +2830,7 @@ export class SessionManager {
         // Slice 212 (B2.1): the eleven tools of the operator's own server, by name; each handler raises its own card where one is due.
         if (reachServer && OPERATOR_TOOLS.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         if (memoryPort && memoryServer && toolName === 'Read' && memoryPort.allowsRead(summary.projectPath, String((input as { file_path?: unknown }).file_path ?? ''))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
-        if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && (toolName === NEST_TOOL || (SPACE_TOOLS as readonly string[]).includes(toolName))) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+        if (links && ((LINK_TOOLS as readonly string[]).includes(toolName) || (nest && (toolName === NEST_TOOL || toolName === DONE_TOOL || (SPACE_TOOLS as readonly string[]).includes(toolName))) || (message && (MESSAGE_TOOLS as readonly string[]).includes(toolName)) || scheduleNames.includes(toolName))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 152d (D1): the six tools of the Assistant's own server, by name; each handler raises its own card. Nothing else is let through.
         if (assistantServer && ASSISTANT_ACTION_TOOLS.includes(toolName)) return Promise.resolve({ behavior: 'allow', updatedInput: input })
         // Slice 152c (P15): the Assistant has the guide tools, the link tools and ToolSearch, nothing else: no connector, however it was granted.
@@ -3664,9 +3706,16 @@ export class SessionManager {
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 76a (B1.4)
       onTokens: (cumulative) => this.addTokens(live, this.counterOf(live).cumulative(cumulative)), // slice 97 (B1.3)
       configuredServers: () => this.codexConfiguredServers(live, account),
-      links: this.codexLinks(live) // slice 78a (B2)
+      links: this.codexLinks(live), // slice 78a (B2)
+      ...this.operatorResumeNotice(live)
     })
     return live.codex
+  }
+
+  /** Slice 214a (B4.4, P6): a Codex thread that is resumed has none of Dozer's tools; in an operator's folder the session says so. */
+  private operatorResumeNotice(live: LiveSession): { resumeNotice?: string } {
+    const name = this.isChat(live.summary) ? undefined : this.deps.operatorProviders?.nameOf(live.summary.projectPath)
+    return name === undefined ? {} : { resumeNotice: `${name}'s tools are off in a reopened Codex conversation. Start a new conversation to use them.` }
   }
 
   /**
@@ -3683,12 +3732,15 @@ export class SessionManager {
     const handlers = this.deps.sessionLinks?.schedule ? this.deps.sessionLinks.scheduleHandlers : undefined
     const scheduled = Boolean(live.summary.scheduleId)
     const chat = this.isChat(live.summary)
-    const schedule: ScheduleFlags | undefined = handlers ? { create: !chat && !scheduled, update: !chat, report: scheduled } : undefined
+    // Slice 214a (B4.3): in an operator's folder the operator's own schedule tools replace the two of the links, as on Claude (212 B2.6); `report_run` stays.
+    const calls = chat ? undefined : this.deps.operatorProviders?.callsFor(readerId, live.summary.projectPath, provider)
+    const schedule: ScheduleFlags | undefined = handlers ? { create: !chat && !scheduled && !calls, update: !chat && !calls, report: scheduled } : undefined
     return {
       nest,
       message,
       provider,
       ...(schedule ? { schedule } : {}),
+      ...(calls ? { extra: { specs: calls.specs, names: calls.names, call: (tool: string, args: unknown, signal?: AbortSignal) => calls.call(tool, args, signal) } } : {}),
       call: (tool, args, signal) => {
         const a = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>
         switch (tool) {
@@ -3709,6 +3761,8 @@ export class SessionManager {
             return service.listSpaces(readerId)
           case 'list_profiles':
             return service.listProfiles(readerId)
+          case 'mark_session_done':
+            return service.markDone(readerId, { link: String(a['link']) })
           case 'send_to_session':
             return service.send(readerId, { link: String(a['link']), message: String(a['message']) }, signal)
           case 'list_sessions':
@@ -3759,16 +3813,34 @@ export class SessionManager {
       } catch (error) {
         // Decision 789: a deleted profile means the account alone: nothing of the setup, and the notice of the Claude path.
         log('info', 'sessions', 'codex setup without its profile', { sessionId: summary.id, error: String(error) })
-        return { config: {}, developerInstructions: null, skillRoots: [], notices: [{ level: 'info', text: PROFILE_DELETED_NOTICE }] }
+        return this.withOperatorText({ config: {}, developerInstructions: null, skillRoots: [], notices: [{ level: 'info', text: PROFILE_DELETED_NOTICE }] }, summary, 'codex')
       }
     }
-    return codexSetup({
-      profile,
-      chat,
-      sourceDir: this.deps.setup.sourceDir,
-      readMcpServerConfigs: (names) => this.deps.readMcpServerConfigs([...names]),
-      readAccountServers: () => this.deps.readAccountMcpServers?.(account.id) ?? {}
-    })
+    return this.withOperatorText(
+      codexSetup({
+        profile,
+        chat,
+        sourceDir: this.deps.setup.sourceDir,
+        readMcpServerConfigs: (names) => this.deps.readMcpServerConfigs([...names]),
+        readAccountServers: () => this.deps.readAccountMcpServers?.(account.id) ?? {}
+      }),
+      summary,
+      'codex'
+    )
+  }
+
+  /**
+   * Slice 214a (B2.2, P2): in an operator's folder (never a chat) the operator's text follows the setup's own developer instructions, after a blank
+   * line. `thread/resume` sends the setup's instructions too, so a reopened conversation gets the current text.
+   */
+  private withOperatorText(setup: CodexSetup, summary: SessionSummary, provider: 'codex'): CodexSetup
+  private withOperatorText(setup: CopilotSetup, summary: SessionSummary, provider: 'copilot'): CopilotSetup
+  private withOperatorText(setup: CodexSetup | CopilotSetup, summary: SessionSummary, provider: 'codex' | 'copilot'): CodexSetup | CopilotSetup {
+    const text = this.isChat(summary) ? undefined : this.deps.operatorProviders?.textFor(summary.projectPath, provider)
+    if (text === undefined) return setup
+    const join = (base: string | null | undefined): string => (base ? `${base}\n\n${text}` : text)
+    if ('developerInstructions' in setup) return { ...setup, developerInstructions: join(setup.developerInstructions) }
+    return { ...setup, session: { ...setup.session, systemMessage: { mode: 'append', content: join(setup.session.systemMessage?.content) } } }
   }
 
   /** The turn is already begun (`beginTurn`); the runner starts or resumes the thread and sends it. A failure ends the turn, never throws. */
@@ -3807,7 +3879,12 @@ export class SessionManager {
       onUsage: (windows) => this.usageHook((u) => u.ingest?.(accountId, windows)), // slice 81a (B4.1)
       onTokenDelta: (delta) => this.addTokens(live, this.counterOf(live).add(delta)), // slice 97 (B1.3)
       picturesRoot: paths.copilotPictures(accountId), // slice 85a (B4.3): where Dozer writes the pictures Copilot makes
-      links: this.codexLinks(live, 'copilot') // slice 83a (B2.1): the link tools; nothing in the builder is Codex specific
+      links: this.codexLinks(live, 'copilot'), // slice 83a (B2.1): the link tools; nothing in the builder is Codex specific
+      // Slice 214a (B4.5, P7): the memory folder of an operator is read without a card.
+      extraReadRoots: () => {
+        const dir = chat ? undefined : this.deps.operatorProviders?.memoryDir(live.summary.projectPath)
+        return dir === undefined ? [] : [dir]
+      }
     })
     return live.copilot
   }
@@ -3826,16 +3903,20 @@ export class SessionManager {
         profile = this.deps.getProfile(summary.profileId)
       } catch (error) {
         log('info', 'sessions', 'copilot setup without its profile', { sessionId: summary.id, error: String(error) })
-        return { session: { mcpOAuthTokenStorage: 'in-memory', enableConfigDiscovery: false }, skillRoots: [], notices: [{ level: 'info', text: PROFILE_DELETED_NOTICE }] }
+        return this.withOperatorText({ session: { mcpOAuthTokenStorage: 'in-memory', enableConfigDiscovery: false }, skillRoots: [], notices: [{ level: 'info', text: PROFILE_DELETED_NOTICE }] }, summary, 'copilot')
       }
     }
-    return copilotSetup({
-      profile,
-      chat,
-      sourceDir: this.deps.setup.sourceDir,
-      readMcpServerConfigs: (names) => this.deps.readMcpServerConfigs([...names]),
-      readAccountServers: () => this.deps.readAccountMcpServers?.(account.id) ?? {}
-    })
+    return this.withOperatorText(
+      copilotSetup({
+        profile,
+        chat,
+        sourceDir: this.deps.setup.sourceDir,
+        readMcpServerConfigs: (names) => this.deps.readMcpServerConfigs([...names]),
+        readAccountServers: () => this.deps.readAccountMcpServers?.(account.id) ?? {}
+      }),
+      summary,
+      'copilot'
+    )
   }
 
   /** The turn is already begun (`beginTurn`); the runner starts or resumes the session and sends it. A failure ends the turn, never throws. */

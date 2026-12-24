@@ -118,9 +118,10 @@ function parseEntry(entry) {
   const keptReruns = Array.isArray(reruns) ? reruns.filter((r) => typeof r === 'string') : []
   if (keptReruns.length > 0) out.reruns = keptReruns
   if (typeof judgedHead === 'string' && SHA_RE.test(judgedHead)) out.judgedHead = judgedHead
-  // `mainMerge` (slice 208b): the old and the new head of the watch's merge of main into the PR; only two 40-hex shas.
+  // `mainMerge` (slice 208b): the old and the new head of the watch's merge of main into the PR, only two 40-hex shas; `main` (slice 216) is the sha of main that was merged.
   if (mainMerge && typeof mainMerge === 'object' && !Array.isArray(mainMerge) && typeof mainMerge.from === 'string' && SHA_RE.test(mainMerge.from) && typeof mainMerge.to === 'string' && SHA_RE.test(mainMerge.to)) {
     out.mainMerge = { from: mainMerge.from, to: mainMerge.to }
+    if (typeof mainMerge.main === 'string' && SHA_RE.test(mainMerge.main)) out.mainMerge.main = mainMerge.main
   }
   return out
 }
@@ -547,9 +548,10 @@ export function resolveTableConflict(path, text) {
 /**
  * Rules 4 (P7, P8, P10): which open PRs the watch merges main into. `rows` are `gh pr list --json number,author,baseRefName,isDraft,isCrossRepository,headRefName,headRefOid,mergeStateStatus`;
  * `trusted` says whether a login may be written to (the bump bot counts). Candidates are the numbers of the `DIRTY` PRs of base main, not draft, not cross-repository, of a trusted author, with a
- * branch name the watch pushes to, oldest number first. One whose head is the watch's own last merge (`mainMerge.to`) is skipped: it conflicts again, and the watch does not loop.
+ * branch name the watch pushes to, oldest number first. One whose head is the watch's own last merge (`mainMerge.to`) is skipped while main is still the sha it merged (`mainMerge.main` is
+ * `mainSha`): it conflicts again, and the watch does not loop. Once main moved, or when no main was recorded, it is a candidate again (slice 216).
  */
-export function conflictCandidates(rows, state, trusted) {
+export function conflictCandidates(rows, state, trusted, mainSha) {
   const candidates = []
   const skipped = []
   for (const r of [...rows].sort((a, b) => a.number - b.number)) {
@@ -557,7 +559,7 @@ export function conflictCandidates(rows, state, trusted) {
     if (!BRANCH_RE.test(String(r.headRefName))) continue
     if (!trusted(login(r.author))) continue
     const merged = state.items[itemName('pr', r.number)]?.mainMerge
-    if (merged && merged.to === r.headRefOid) {
+    if (merged && merged.to === r.headRefOid && merged.main === mainSha) {
       skipped.push({ pr: r.number, why: 'still conflicting after the watch merged main' })
       continue
     }
@@ -567,11 +569,11 @@ export function conflictCandidates(rows, state, trusted) {
 }
 
 /**
- * Rule 7 (P4, P5): the ledger entry after the watch's merge of main from head `from` to head `to`. `mainMerge` is always set (it stops a loop); the verdict (`judgedHead`) moves to `to`
+ * Rule 7 (P4, P5): the ledger entry after the watch's merge of main (sha `main`) from head `from` to head `to`. `mainMerge` is always set (it stops a loop); the verdict (`judgedHead`) moves to `to`
  * only when it was judged on `from` and `filesOk` says the PR's diff against main still touches only files of its own diff.
  */
-export function carryOver(entry, from, to, filesOk) {
-  const next = { ...entry, mainMerge: { from, to } }
+export function carryOver(entry, from, to, filesOk, main) {
+  const next = { ...entry, mainMerge: { from, to, main } }
   if (filesOk && entry.judgedHead === from) next.judgedHead = to
   return next
 }

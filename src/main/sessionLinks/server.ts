@@ -13,6 +13,8 @@ export const LINK_TOOLS = ['mcp__dozer-links__read_session', 'mcp__dozer-links__
 export const NEST_TOOL = 'mcp__dozer-links__start_session'
 /** Slice 175 (B1.2): the two tools that go with `start_session`, offered wherever it is: the spaces and profiles a linked session can use. */
 export const SPACE_TOOLS = ['mcp__dozer-links__list_spaces', 'mcp__dozer-links__list_profiles'] as const
+/** Slice 232 (B1.1): goes with `start_session`: marks a session this one started Done. */
+export const DONE_TOOL = 'mcp__dozer-links__mark_session_done'
 /** Slice 121 (B3.1): the two message tools, on the server of a session that has the `message` flag. */
 export const MESSAGE_TOOLS = ['mcp__dozer-links__send_to_session', 'mcp__dozer-links__list_sessions'] as const
 export const SEND_TOOL = MESSAGE_TOOLS[0]
@@ -29,7 +31,9 @@ export function linkInstructions(opts: { nest: boolean; message?: boolean; chrom
   const schedule = `${opts.schedule?.create ? ' Use schedule_prompt when the user asks to run a prompt on a schedule; each run is a new session.' : ''}${opts.schedule?.report ? (opts.nest ? ' This is a scheduled run: wait for your nested sessions with wait_for_session, then call report_run before you finish.' : ' This is a scheduled run: call report_run before you finish.') : ''}`
   // Slice 121 (B3.4): right after the schedule sentence, before the Chrome note.
   const message = opts.message ? ' Use list_sessions to find open sessions and send_to_session to send one a message.' : ''
-  const base = opts.chrome === undefined ? `${INSTRUCTIONS}${schedule}${message}` : `${INSTRUCTIONS}${schedule}${message} ${opts.chrome === 'off' ? CHROME_OFF_NOTE : CHROME_SKIPPED_NOTE}`
+  // Slice 232 (B1.3): after the message sentence, before the Chrome note.
+  const done = opts.nest ? ' Use mark_session_done on a nested or linked session you started once its work is finished.' : ''
+  const base = opts.chrome === undefined ? `${INSTRUCTIONS}${schedule}${message}${done}` : `${INSTRUCTIONS}${schedule}${message}${done} ${opts.chrome === 'off' ? CHROME_OFF_NOTE : CHROME_SKIPPED_NOTE}`
   // Slice 96a (B2.1): the MCP sign-in note comes last, only for a real Claude session.
   return opts.signIn ? `${base} ${mcpSignInNote(opts.signIn)}` : base
 }
@@ -42,6 +46,8 @@ const START_DESCRIPTION =
   'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
 const SPACES_DESCRIPTION = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here."
 const PROFILES_DESCRIPTION = 'List the Claude profiles a linked session can use, with their account.'
+const DONE_DESCRIPTION =
+  'Mark a Dozer session Done, given by its dozer://session/ link: only a nested or linked session this session started. Use it when that session\'s work is finished and you no longer need it. A working or waiting session is refused. Done only hides it; it stays in the archive.'
 
 const SEND_DESCRIPTION =
   'Send a message into another Dozer session, given by its dozer://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
@@ -58,6 +64,8 @@ export interface LinkHandlers {
   /** Slice 175: only on a server built with `nest: true`, beside `start`. */
   listSpaces?(): Promise<LinkResult>
   listProfiles?(): Promise<LinkResult>
+  /** Slice 232: only on a server built with `nest: true`. */
+  markDone?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   /** Slice 88b: only on a server built with the matching schedule flag and handlers. */
   schedule?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   update?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
@@ -94,6 +102,7 @@ export function linkServer(
   const list = (): Promise<LinkResult> => service.list(readerId)
   const listSpaces = (): Promise<LinkResult> => service.listSpaces(readerId)
   const listProfiles = (): Promise<LinkResult> => service.listProfiles(readerId)
+  const markDone = (input: unknown): Promise<LinkResult> => service.markDone(readerId, { link: (input as { link: string }).link })
   // Slice 88b (B4.3): the schedule tools only where the flag is set and the handlers exist; the reader id is fixed here too.
   const scheduleHandlers = opts.schedule && opts.scheduleHandlers ? opts.scheduleHandlers : undefined
   const flags: ScheduleFlags | undefined = opts.schedule && scheduleHandlers ? opts.schedule : undefined
@@ -122,6 +131,9 @@ export function linkServer(
             tool('list_profiles', PROFILES_DESCRIPTION, {}, async () => asContent(await listProfiles()), {
               annotations: { readOnlyHint: true },
               searchHint: 'dozer list profiles linked session'
+            }),
+            tool('mark_session_done', DONE_DESCRIPTION, { link: z.string() }, async (args) => asContent(await markDone(args)), {
+              searchHint: 'dozer mark session done close nested linked'
             })
           ]
         : []),
@@ -142,7 +154,7 @@ export function linkServer(
   handlersByConfig.set(config, {
     read,
     wait,
-    ...(opts.nest ? { start, listSpaces, listProfiles } : {}),
+    ...(opts.nest ? { start, listSpaces, listProfiles, markDone } : {}),
     ...(opts.message ? { send, list } : {}),
     ...(flags?.create && scheduleHandlers ? { schedule: (input: unknown, signal?: AbortSignal) => scheduleHandlers.schedule(readerId, input, signal) } : {}),
     ...(flags?.update && scheduleHandlers ? { update: (input: unknown, signal?: AbortSignal) => scheduleHandlers.update(readerId, input, signal) } : {}),

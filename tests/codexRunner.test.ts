@@ -148,7 +148,7 @@ describe('B3: threads and turns', () => {
     const { fake, threads } = r.first()
     expect(fake.received.filter((m) => m.kind !== 'response').map((m) => m.method)).toEqual(['initialize', 'initialized', 'thread/start', 'turn/start'])
     expect(fake.received.find((m) => m.method === 'initialize')?.params).toMatchObject({ clientInfo: { name: 'dozer', version: '9.9.9' }, capabilities: { experimentalApi: true } })
-    expect(threads.threadStarts[0]).toEqual({ cwd: '/tmp/project', sandbox: 'workspace-write', approvalPolicy: 'on-request' })
+    expect(threads.threadStarts[0]).toEqual({ cwd: '/tmp/project', sandbox: 'workspace-write', approvalPolicy: 'on-request', approvalsReviewer: 'user' })
     expect(r.log.updates[0]).toEqual({ codexThreadId: 'thr-1', model: null })
     expect(threads.turnStarts[0]).toMatchObject({
       threadId: 'thr-1',

@@ -110,7 +110,7 @@ describe('B2: the link tools inside a Codex session', () => {
     const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'go' })
     await until(() => h.fakes[0]!.threads.threadStarts.length === 1, 'thread/start')
     const first = h.fakes[0]!.threads.threadStarts[0]!
-    expect(names(first)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions']) // slice 175b: the space tools
+    expect(names(first)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'mark_session_done', 'send_to_session', 'list_sessions']) // slice 175b: the space tools
     expect(String(first['developerInstructions'])).toContain('dozer://session/<id>')
     expect(s.id).toBeTruthy()
     const chat = await h.manager.startChat({ accountId: 'x1', firstMessage: 'chat' })
@@ -150,7 +150,7 @@ describe('B2: the link tools inside a Codex session', () => {
     const s = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'hello' })
     await until(() => h.current(s.id).status === 'idle' && h.current(s.id).turns === 1, 'the turn')
     expect(starts).toHaveLength(2)
-    expect(names(starts[0])).toHaveLength(7)
+    expect(names(starts[0])).toHaveLength(8)
     expect(starts[1]).not.toHaveProperty('dynamicTools')
     expect(String(starts[1]!['developerInstructions'] ?? '')).not.toContain('dozer://session/<id>')
     expect(h.notices(s.id)).toContain("warning: Codex could not load Dozer' session tools; links from this session are off.")
@@ -193,7 +193,7 @@ describe('B3: a nested Codex session from a Codex parent', () => {
     expect(child).toMatchObject({ title: 'Fix tests', accountId: 'x1', profileId: 'px', projectPath: '/tmp/project', codexMode: 'readOnly', model: 'fake-codex-small', effort: 'high' })
     await until(() => h.fakes[1]?.threads.turnStarts.length === 1, 'the child turn')
     expect(JSON.stringify(h.fakes[1]!.threads.turnStarts[0])).toContain('[Dozer] From parent session')
-    expect(names(h.fakes[1]!.threads.threadStarts[0])).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'send_to_session', 'list_sessions']) // slice 175b: a nested session may start a linked one (a nested start without a space is refused), and message
+    expect(names(h.fakes[1]!.threads.threadStarts[0])).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'mark_session_done', 'send_to_session', 'list_sessions']) // slice 175b: a nested session may start a linked one (a nested start without a space is refused), and message
     expect(h.grants.has(parent.id, child.id)).toBe(true)
 
     // The parent's turn ends first, then the child's: the notice goes out as a new turn of the idle parent, through the Codex send path.

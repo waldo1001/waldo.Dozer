@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 1.3.0 (2026-12-24)
+
+- A session can mark the nested and linked sessions it started Done when their work is finished, so finished helpers no longer pile up.
+- Operators work like spaces in the sidebar: open conversations always show, with a check mark to mark one Done, and the caret shows or hides the Done ones. Dozer too.
+- Fixes for operators: permission cards of Dozer's tools say what they do and name Codex or Copilot in their sessions.
+- A conversation of another Mac's operator is listed once, and the schedule's model menu shows latest and fixed like the others.
+- A reopened or archived Copilot operator conversation hides note texts and prompts in its tool calls again.
+- Operators: reach Dozer with the keyboard, fold a Done group even while one of its conversations is open, and Dozer's Show all in Archive now lists only Dozer's chats.
+- Fixed: a session started through a link to an operator's folder now shows under that operator.
+
+## 1.2.0 (2026-12-23)
+
+- Operators now run on Codex and Copilot profiles too, with the same instructions, memory and tools.
+- Operators on another Mac: operators that live on a Mac under Remote hosts show in your Operators list. Open their conversations and start new ones from here; switch to that Mac to change them.
 - Operators reach into spaces: they start sessions and schedules there behind a card ("Always allow for this space"). Ask one in chat to change its name, instructions, spaces or schedules.
 - Operators remember: each keeps notes, a log and an inbox that it reads at the start of every conversation. See and edit them on the Memory tab of the operator, with a map of how the notes link.
 - Schedules now work in Codex and Copilot sessions too: ask a session to run something on a schedule, and each run is a new session of that kind.

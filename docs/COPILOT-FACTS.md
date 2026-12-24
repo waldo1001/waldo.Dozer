@@ -780,3 +780,9 @@ Probe P-1 (scratch folder under `mktemp`, never the repo; arm64 Mac, Node 24.22.
 - **O2 PASS: nothing of that is cut off.** Asked `What is the word?`, the handler of `fx_tool_30` (the last tool) was called once with `PINEAPPLE` (named in the last line of the system message); no other handler ran, the session went idle, and there was no send or session error.
 - **O3 (informational): with `skipPermission: true` on the tools, no `custom-tool` permission request arrived**, and no permission request of another kind.
 - The mode signed in through the browser (`web`) and signed the scratch home out again (`L-11 logout answered`).
+
+## Operators on Copilot (slice 214a; as built, [not verified live beyond the checks above])
+
+- An operator's text is appended to the setup's `systemMessage.content` (`mode: 'append'`) in `copilotSetupFor`, before the sentence of the link tools; the same configuration is sent on `createSession` and `resumeSession`, so a reopened session has the same text and the same tools.
+- The 20 tools of an operator are SDK `tools` with `skipPermission: true` beside the link tools; their names also pass `copilotPolicy` as `custom-tool` requests (O3 saw none arrive). A call runs the handler of the Claude server (cards included).
+- A `read` inside the memory folder of the operator is allowed without a card in every mode (the runner's `extraReadRoots`, joined with the skill roots).

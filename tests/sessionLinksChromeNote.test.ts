@@ -44,11 +44,11 @@ describe('chromeNote (B1)', () => {
 describe('linkInstructions (B2)', () => {
   it('without a chrome note it is today\'s string, nested or not', () => {
     expect(linkInstructions({ nest: false })).toBe(TODAY)
-    expect(linkInstructions({ nest: true })).toBe(TODAY)
+    expect(linkInstructions({ nest: true })).toBe(`${TODAY} Use mark_session_done on a nested or linked session you started once its work is finished.`)
   })
   it('chrome off: today\'s string, a space and CHROME_OFF_NOTE, which is the literal of B2', () => {
     expect(CHROME_OFF_NOTE).toBe(OFF_LITERAL)
-    expect(linkInstructions({ nest: true, chrome: 'off' })).toBe(`${TODAY} ${CHROME_OFF_NOTE}`)
+    expect(linkInstructions({ nest: true, chrome: 'off' })).toBe(`${TODAY} Use mark_session_done on a nested or linked session you started once its work is finished. ${CHROME_OFF_NOTE}`)
   })
   it('chrome skipped: today\'s string, a space and CHROME_SKIPPED_NOTE, which is the literal of B2', () => {
     expect(CHROME_SKIPPED_NOTE).toBe(SKIPPED_LITERAL)

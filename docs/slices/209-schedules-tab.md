@@ -273,8 +273,8 @@ DOZER_HOME=$S/home DOZER_FAKE_SDK=1 DOZER_TEST_COPY=1 scripts/smoke.sh   # scrat
    with `Schedules`; its body shows the two empty-state sentences and `New schedule`.
 2. Type `check the build` in the message box, press `New schedule`: the box holds `Run this on a schedule: check the build`, the cursor is at
    the end, nothing was sent. Clear the box.
-3. Send `schedule A one|*/30 * * * *|say hi report quiet`, allow the card. The tab label is `Schedules (1)`; the row shows `A one`, a line that
-   starts `Every 30 minutes · Next run`, and `Not run yet`.
+3. Send `schedule A one|*/30 * * * *|say hi report news|hello`, allow the card. The tab label is `Schedules (1)`; the row shows `A one`, a line that
+   starts `Every 30 minutes · Next run`, and `Not run yet`. (slice 218: a quiet run closes by itself, so it would not show as an open run.)
 4. Press `Run now`: a run appears under the row; the last run line starts `Last run:` and ends with ` (run now)` and a date. Click the run: it
    opens. Its own panel has the Schedules tab with the same row and a disabled `New schedule` with `A scheduled run cannot make a schedule.`
 5. Back in the first session press `Pause`: the pill `Paused`, the line `Every 30 minutes · Paused`, the button `Resume`. Press `Resume`.

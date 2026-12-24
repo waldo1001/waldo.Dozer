@@ -5,6 +5,7 @@ import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 import { resolveTarget, type TargetDeps } from '../../assistant/targets'
 import { describeCron } from '../../schedules/cron'
 import type { ScheduleStore } from '../../schedules/store'
+import { providerModeOf } from '../../schedules/providerTools'
 import { nextRun, noteOf, updateSchedule, when, type ScheduleToolDeps } from '../../schedules/tools'
 import { validateSchedule } from '../../schedules/validate'
 import type { LinkResult } from '../../sessionLinks/service'
@@ -120,6 +121,8 @@ export function createReachActions(deps: ReachActionDeps): ReachActions {
         let path: string
         let profile: Profile
         let account: Account
+        // Slice 214a (B5.2): an operator on a Codex or Copilot profile schedules in its own folder with the modes of that provider.
+        let providerMode: string | null = null
         const wanted = text('space')
         if (wanted !== '') {
           const entry = listed(op, wanted)
@@ -130,11 +133,17 @@ export function createReachActions(deps: ReachActionDeps): ReachActions {
           path = target.space.path
         } else {
           const own = profileOf(op)
-          if (!own || isCodexAccount(own.account) || isCopilotAccount(own.account)) return refuse('Profile not found.')
+          if (!own) return refuse('Profile not found.')
           ;({ profile, account } = own)
           path = op.homePath
+          const provider = isCodexAccount(account) ? 'codex' : isCopilotAccount(account) ? 'copilot' : null
+          if (provider) {
+            const picked = providerModeOf(provider, text('mode'), null)
+            if (!picked.ok) return refuse(picked.error)
+            providerMode = picked.mode
+          }
         }
-        const mode = text('mode') !== '' ? text('mode') : 'default'
+        const mode = providerMode !== null ? 'default' : text('mode') !== '' ? text('mode') : 'default'
         const check = (): { ok: true; value: { name: string; prompt: string; cron: string; permissionMode: string } } | { ok: false; error: string } => {
           const checked = validateSchedule({ name: text('name'), prompt: text('prompt'), cron: text('cron'), permissionMode: mode, model: null }, { activeCount: 0, isUpdate: false, now: deps.now() })
           if (!checked.ok) return checked
@@ -148,10 +157,10 @@ export function createReachActions(deps: ReachActionDeps): ReachActions {
         const answer = await deps.ask(
           callerId,
           OPERATOR_SCHEDULE_TOOL,
-          { name: v.name, cron: v.cron, prompt: v.prompt, mode: v.permissionMode, space: path, profile: profile.name },
+          { name: v.name, cron: v.cron, prompt: v.prompt, mode: providerMode ?? v.permissionMode, space: path, profile: profile.name },
           {
             signal,
-            decisionReason: `Creates the schedule "${v.name}" for ${op.name}: ${describeCron(v.cron)} (next run ${when(next)}), in ${v.permissionMode} mode on the profile's model. Each run is a new session on the profile ${profile.name} (${account.label}), ${where}, while Dozer is running.`
+            decisionReason: `Creates the schedule "${v.name}" for ${op.name}: ${describeCron(v.cron)} (next run ${when(next)}), in ${providerMode ?? v.permissionMode} mode on the profile's model. Each run is a new session on the profile ${profile.name} (${account.label}), ${where}, while Dozer is running.`
           }
         )
         if (answer.behavior !== 'allow') return refuse(`The user did not allow this schedule.${noteOf(answer.message)}`)
@@ -177,6 +186,7 @@ export function createReachActions(deps: ReachActionDeps): ReachActions {
           cron: again.value.cron,
           permissionMode: again.value.permissionMode as ScheduleRunMode,
           model: null,
+          ...(providerMode !== null ? { providerMode } : {}),
           operatorId: op.id,
           profileId: profile.id,
           projectPath: path,

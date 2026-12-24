@@ -1,10 +1,14 @@
 import { isChatPath } from '../../../shared/chat'
 import { INSTRUCTIONS_MAX, OPERATOR_NAME_MAX, operatorOfPath } from '../../../shared/operators'
 import type { Account, AccountId, AccountStatus, NewOperator, Operator, Profile, SessionSummary } from '../../../shared/contracts'
-import { runsClaudeCode } from '../../../shared/provider'
+import { CODEX_TAG, COPILOT_TAG, LOCAL_TAG, isCodexAccount, isCopilotAccount, isLocalAccount } from '../../../shared/provider'
 import { authStateOf } from '../shell/store'
+import { startableProfiles } from '../overview/profileFilters'
 
 /** Slice 210b (B5.2, B6, B7): the pure rules of the Operators section, its dialog and its screen; the components only wire them. */
+
+/** Slice 231 (P1): the id of the built-in Dozer block in the expanded set; operator ids are UUIDs. */
+export const DOZER_BLOCK_ID = 'dozer'
 
 /** The Done group of an operator shows this many; the rest is reached through the Archive. */
 export const OPERATOR_DONE_LIMIT = 50
@@ -80,15 +84,37 @@ export function dozerChats(summaries: readonly SessionSummary[], chatFolder: str
   return { live, done: rest.slice(0, OPERATOR_DONE_LIMIT), doneCount: rest.length }
 }
 
-/** B6.1: the profiles an operator can run on: live, on a live Claude or Local model account. Sorted by name. */
+export type DoneGroup = { kind: 'dozer' } | { kind: 'operator'; operatorId: string }
+
+/** Slice 219a (B2.2): the Done group that holds the selection, Dozer's first; null when the selection is in none. Since slice 231 the section expands with `autoExpand`; this is kept (waldo). */
+export function doneGroupOf(
+  activeId: string | null,
+  entries: readonly Pick<OperatorEntry, 'operator' | 'done'>[],
+  dozerDone: readonly Pick<SessionSummary, 'id'>[]
+): DoneGroup | null {
+  if (activeId === null) return null
+  if (dozerDone.some((s) => s.id === activeId)) return { kind: 'dozer' }
+  const entry = entries.find((e) => e.done.some((s) => s.id === activeId))
+  return entry === undefined ? null : { kind: 'operator', operatorId: entry.operator.id }
+}
+
+/** B1.2 of slice 214 (P1): the profiles on a live account (`startableProfiles`: main refuses a conversation on a profile without one), whatever the provider. Sorted by name. */
 export function operatorProfiles(profiles: readonly Profile[], accounts: readonly Account[]): Profile[] {
-  return profiles
-    .filter((p) => {
-      if (p.deletedAt !== null || !p.accountId) return false
-      const account = accounts.find((a) => a.id === p.accountId && a.deletedAt === null)
-      return account !== undefined && runsClaudeCode(account)
-    })
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : 1))
+  return startableProfiles(profiles, accounts).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.id < b.id ? -1 : 1))
+}
+
+/** B1.2: the text of a select row: the profile's name, then its provider tag as the profile lists show it (`Codex`, `Copilot`, `Local`; nothing for Claude). */
+export function operatorProfileLabel(profile: Pick<Profile, 'name' | 'accountId'>, accounts: readonly Account[]): string {
+  const account = profile.accountId ? accounts.find((a) => a.id === profile.accountId && a.deletedAt === null) : undefined
+  const tag = isCodexAccount(account) ? CODEX_TAG : isCopilotAccount(account) ? COPILOT_TAG : isLocalAccount(account) ? LOCAL_TAG : null
+  return tag === null ? profile.name : `${profile.name} · ${tag}`
+}
+
+/** B6.3: true when the profile's account is a Codex one. */
+export function isCodexProfile(profileId: string, profiles: readonly Profile[], accounts: readonly Account[]): boolean {
+  const profile = profiles.find((p) => p.id === profileId)
+  const account = profile?.accountId ? accounts.find((a) => a.id === profile.accountId && a.deletedAt === null) : undefined
+  return isCodexAccount(account)
 }
 
 /** B6.1: the default profile when it is in the list, else the first, else ''. */
@@ -152,7 +178,7 @@ export function openConversationsText(n: number): string {
   return `Mark its ${n} open conversation${n === 1 ? '' : 's'} Done first.`
 }
 
-/** B5.4: the folded operator rows, remembered in renderer localStorage. */
+/** B5.4: the folded operator rows in renderer localStorage. Since slice 231 (P2) the key is no longer read or written. */
 export const foldedKey = 'dozer.sidebar.operatorsFolded'
 
 export function parseFolded(raw: string | null): Set<string> {

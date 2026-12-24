@@ -581,6 +581,22 @@ describe.skipIf(process.platform === 'win32' || !canSandbox)('fix diff and fix p
     expect(cli(fx, ['wt', 'rm', 'pr-5']).code).toBe(0)
   }, 120_000)
 
+  // Slice 216 (P7, P8): the push carries a lease on the head the fix was made on.
+  it('fix push does not recreate a PR branch deleted on origin: exit 13, nothing pushed, no comment, no worktree left', () => {
+    const fx = fixture()
+    started(fx)
+    const hash = hashOf(fx)
+    g(fx.origin, 'update-ref', '-d', 'refs/heads/fix/x')
+    const r = cli(fx, ['fix', 'push', 'pr-5', '--sha256', hash])
+    expect(r.code, r.err).toBe(13)
+    expect(r.err).toContain(`github-watch: the branch of pr-5 moved or is gone since ${fx.pr.slice(0, 7)}: nothing pushed`)
+    expect(g(fx.root, 'ls-remote', 'origin', 'refs/heads/fix/x').trim()).toBe('')
+    expect(calls(fx).filter((c) => c.includes('comment'))).toEqual([])
+    expect(existsSync(join(fx.root, '.dozer-watch/wt/push-pr-5'))).toBe(false)
+    expect(g(fx.root, 'worktree', 'list')).not.toContain('push-pr-5')
+    expect(cli(fx, ['wt', 'rm', 'pr-5']).code).toBe(0)
+  }, 120_000)
+
   it('a failed comment does not undo the push: the output says "comment":"failed"', () => {
     const fx = fixture()
     started(fx)

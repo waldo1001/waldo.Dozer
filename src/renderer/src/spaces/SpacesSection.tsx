@@ -5,9 +5,10 @@ import { shortcutLabel } from '../lib/platformKeys'
 import { NestedRows } from '../nested/NestedRows'
 import { useOverview } from '../overview/OverviewProvider'
 import { startableProfiles } from '../overview/profileFilters'
+import { useRemoteOperators } from '../operators/remote/useRemoteOperators'
 import { openRemoteRow } from '../remote/inlineModel'
 import { offTitle } from '../remote/remoteModel'
-import { selectedRemoteOf } from '../remote/remoteSectionModel'
+import { selectedRemoteOf, withoutOperatorConversations } from '../remote/remoteSectionModel'
 import { mergeRemote, sortWithRemote, type RemoteRow } from '../remote/spaceMatch'
 import { StartOnHostDialog } from '../remote/StartOnHostDialog'
 import { menuItemState } from '../remote/startOnHostModel'
@@ -287,7 +288,8 @@ export function SpacesSection(): React.JSX.Element {
   // Slice 134b (P4, P6, P2): the open chats of another Mac stand in the matching space (only while the window shows This Mac); such a space counts as open and sorts first.
   const remoteStatus = useRemote().status
   const { links } = useSpaceLinks()
-  const { bySpace } = useMemo(() => mergeRemote(spaces, remoteGroups ?? [], remoteStatus.showsHost, links), [spaces, remoteGroups, remoteStatus.showsHost, links])
+  const operatorGroups = useRemoteOperators() // slice 221 (B2): their conversations show under the operator only
+  const { bySpace } = useMemo(() => mergeRemote(spaces, withoutOperatorConversations(remoteGroups ?? [], operatorGroups), remoteStatus.showsHost, links), [spaces, remoteGroups, operatorGroups, remoteStatus.showsHost, links])
   const alsoOpen = useMemo(() => new Set(bySpace.keys()), [bySpace])
   // Slice 145 (P2, P3): folded, only favorites in view stay; after `alsoOpen`, which it reads.
   const fold = useMemo(() => foldFavorites(favorites, { folded: favFolded, query: applied, keepPath, alsoOpen }), [favorites, favFolded, applied, keepPath, alsoOpen])

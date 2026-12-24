@@ -5,6 +5,7 @@
  *   contains "auth"        -> assistant text and an error result with the observed authentication failure
  *   contains "read link <link>", "read id <uuid>", "wait link <link>" -> calls the link tool of this run and shows its result; "say link <link>" -> a reply with the link (slice 48)
  *   contains "nest <title>|<prompt>" -> calls the start_session tool of this run (the card, then the child) and shows its result (slice 62)
+ *   a line starting with "done <link>" -> calls mark_session_done with that link (slice 232)
  *   a line starting with "link <space>|<title>|<prompt>" -> calls start_session with that space (a linked session, slice 175); "list spaces" -> calls list_spaces
  *   contains "usage limit" -> a rejected `rate_limit_event` (5-hour, resets in 2 h), a text and an error result (slice 22)
  *   contains "fail"        -> an error result
@@ -57,7 +58,7 @@ import { memoryHandlersOf } from '../operators/memory/tools'
 import { MEMORY_SERVER } from '../../shared/operatorMemory'
 import { OPERATOR_SERVER } from '../../shared/operatorReach'
 import { reachHandlersOf, type ReachToolName } from '../operators/reach/server'
-import { LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS, linkHandlersOf } from '../sessionLinks/server'
+import { DONE_TOOL, LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SPACE_TOOLS, linkHandlersOf } from '../sessionLinks/server'
 import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
 import { helpHandlersOf } from '../help/server'
 import { assistantHandlersOf } from '../assistant/server'
@@ -569,6 +570,25 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       yield toolResult(sessionId, toolUseId, out.text, out.isError)
       if (signal.aborted) return yield* interrupted()
       yield* streamed('Done with the link (fake).', signal)
+      yield resultSuccess(sessionId)
+      return
+    }
+    // Slice 232 (B5): a line starting with `done <link>` calls mark_session_done.
+    const doneCall = /(?:^|\n)[ \t]*done (dozer:\/\/session\/\S+)/i.exec(text)
+    if (doneCall) {
+      const handler = linkHandlersOf(options.mcpServers?.[LINK_SERVER])?.markDone
+      if (!handler) {
+        yield* streamed('This run cannot mark sessions done (fake).', signal)
+        yield resultSuccess(sessionId)
+        return
+      }
+      const input = { link: doneCall[1] as string }
+      const toolUseId = `toolu_fake_${nextId()}`
+      yield assistantToolUse(sessionId, toolUseId, DONE_TOOL, input, model)
+      const out = await handler(input, signal)
+      yield toolResult(sessionId, toolUseId, out.text, out.isError)
+      if (signal.aborted) return yield* interrupted()
+      yield* streamed(out.text, signal)
       yield resultSuccess(sessionId)
       return
     }

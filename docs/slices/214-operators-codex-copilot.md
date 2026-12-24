@@ -3,7 +3,7 @@ slice: 214
 title: Operators on Codex and Copilot
 parts: 214a, 214b
 depends: 212, 213
-owns.214a: src/main/operators/providers/**, scripts/probe-operator-tools.ts, tests/operatorProviderTools.test.ts, tests/operatorProviderPrompt.test.ts, tests/operatorCodexLaunch.test.ts, tests/operatorCopilotLaunch.test.ts, tests/operatorProviderRules.test.ts
+owns.214a: src/main/operators/providers/**, scripts/probe-operator-tools.ts, tests/operatorProviderTools.test.ts, tests/operatorProviderPrompt.test.ts, tests/operatorCodexLaunch.test.ts, tests/operatorCopilotLaunch.test.ts, tests/operatorProviderRules.test.ts, tests/operatorProviderWorld.ts
 edits.214a: src/main/operators/validate.ts, src/main/operators/service.ts, src/main/operators/memory/store.ts, src/main/operators/memory/instance.ts, src/main/operators/reach/actions.ts, src/main/operators/reach/instance.ts, src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessions/codex/runner.ts, src/main/sessions/codex/linkTools.ts, src/main/sessions/copilot/runner.ts, src/main/sessions/copilot/linkTools.ts, src/main/sessions/copilot/approvals.ts, src/main/sessions/copilot/translate.ts, src/main/codex/devFakeCodex.ts, src/main/copilot/devFakeCopilot.ts, src/shared/operatorMemory.ts, docs/CODEX-FACTS.md, docs/COPILOT-FACTS.md, tests/operatorsValidate.test.ts, tests/operatorsService.test.ts
 owns.214b: tests/operatorProviderDialog.test.ts
 edits.214b: src/renderer/src/operators/NewOperatorDialog.tsx, src/renderer/src/operators/OperatorScreen.tsx, src/renderer/src/operators/model.ts, src/renderer/src/operators/memory/MemoryTab.tsx, tests/operatorsDialog.test.ts, tests/operatorsScreen.test.ts, docs/user/operators.md, docs/user/codex.md, docs/user/copilot.md, CHANGELOG.md

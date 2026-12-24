@@ -1,5 +1,5 @@
-import type { SessionSummary } from '../../shared/contracts'
-import { MAX_ANSWER_BYTES, MAX_FRAME_BYTES, REMOTE_PROTOCOL, type RemoteFrame, type RemoteHostEntry, type RemoteOpenGroup } from '../../shared/remote'
+import type { Operator, SessionSummary } from '../../shared/contracts'
+import { MAX_ANSWER_BYTES, MAX_FRAME_BYTES, REMOTE_PROTOCOL, type RemoteFrame, type RemoteHostEntry, type RemoteOpenGroup, type RemoteOperatorGroup } from '../../shared/remote'
 import type { Device } from '../../shared/device'
 import { EVENT_LISTS } from '../../shared/remoteClasses'
 import type { SshChild } from './client'
@@ -50,6 +50,11 @@ export interface RemoteWatch {
   sync(hosts: readonly RemoteHostEntry[], shownHostId: string | null): void
   /** One group per host in the order of `sync`, the shown host left out. With `thisMac` (the window is attached) a group `This Mac` comes first. No hosts: empty. */
   groups(thisMac: readonly SessionSummary[] | null): RemoteOpenGroup[]
+  /**
+   * Slice 215 (B3.3): one group per configured host that answered `operators:list` at least once, in the order of `sync`, the shown host left
+   * out. The list is kept while the host is unreachable (memory only) and holds no removed operator.
+   */
+  operatorGroups(): RemoteOperatorGroup[]
   /** A try at once (`remote.retryWatch`). Does nothing while a try runs or for an unknown host. */
   retry(hostId: string): void
   /** Every open session of every watched host that is `open` (the dock badge counts them). */
@@ -110,6 +115,8 @@ interface Entry {
   host: RemoteHostEntry
   state: RemoteOpenGroup['state']
   sessions: Map<string, SessionSummary>
+  /** Slice 215: the operators of the last answer (removed ones dropped); null until the host answered once. Kept while unreachable. */
+  operators: Operator[] | null
   /** The host's own `more` of the list taken at hello. */
   baseMore: number
   /** The ids of the list taken at hello and of every summary seen since: a summary of any other id came out of the host's cut. */
@@ -125,6 +132,10 @@ interface Entry {
   full: boolean
   /** The last state told to `onFull` (dedupe), with its error. */
   fullTold: string | null
+}
+
+function isOperator(value: unknown): value is Operator {
+  return typeof value === 'object' && value !== null && typeof (value as { id?: unknown }).id === 'string' && typeof (value as { name?: unknown }).name === 'string'
 }
 
 function isSummary(value: unknown): value is SessionSummary {
@@ -367,6 +378,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
         c.lastSeen = deps.now()
         scheduleTick(e, c)
         write(c, { t: 'invoke', id: c.listId, channel: 'sessions:listOpen', args: [] })
+        askOperators(e, c)
         return
       }
       if (frame.t === 'refused') {
@@ -389,10 +401,14 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
         return
       }
       case 'result-part':
-        if (c.full && frame.id !== c.listId) return onCallPart(e, c, frame)
+        if (frame.id !== c.listId) return onCallPart(e, c, frame) // a call of a full connection, or the operators list (215)
         return onPart(e, c, frame)
       case 'event':
         if (c.full && EVENT_LISTS.forwarded.includes(frame.event)) passFullEvent(e, frame.event, frame.payload)
+        if (frame.event === 'operators:changed') {
+          if (Array.isArray(frame.payload)) setOperators(e, frame.payload)
+          return
+        }
         if (frame.event !== 'session:summary' || !isSummary(frame.payload)) return
         if (c.phase === 'list') c.queued.push(frame.payload)
         else applySummary(e, frame.payload)
@@ -402,6 +418,24 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
       default:
         return connFailed(e, c) // a bye, or a frame a host never sends after the handshake
     }
+  }
+
+  /** Slice 215 (B3.2): the operators of the host, asked beside `sessions:listOpen`; an answer that is not a list, or an error, changes nothing. */
+  function askOperators(e: Entry, c: Conn): void {
+    const id = c.nextId++
+    c.pending.set(id, {
+      parts: null,
+      resolve: (value) => {
+        if (e.conn === c && Array.isArray(value)) setOperators(e, value)
+      },
+      reject: () => undefined
+    })
+    write(c, { t: 'invoke', id, channel: 'operators:list', args: [] })
+  }
+
+  function setOperators(e: Entry, list: unknown[]): void {
+    e.operators = list.filter(isOperator).filter((o) => o.removedAt == null)
+    changed()
   }
 
   function passFullEvent(e: Entry, event: string, payload: unknown): void {
@@ -547,7 +581,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
       for (const e of [...entries.values()]) if (!want.has(e.host.id)) void removeEntry(e)
       for (const host of hosts) {
         if (!want.has(host.id) || entries.has(host.id)) continue
-        const e: Entry = { host, state: 'connecting', sessions: new Map(), baseMore: 0, known: new Set(), conn: null, failures: 0, cancelRetry: null, gaveUp: false, removed: false, full: host.id === fullId, fullTold: null }
+        const e: Entry = { host, state: 'connecting', sessions: new Map(), operators: null, baseMore: 0, known: new Set(), conn: null, failures: 0, cancelRetry: null, gaveUp: false, removed: false, full: host.id === fullId, fullTold: null }
         entries.set(host.id, e)
         tryConnect(e)
       }
@@ -566,6 +600,16 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
         if (e === undefined || host.id === shownId) continue
         const open = e.state === 'open' ? openSessions([...e.sessions.values()]) : { sessions: [], more: 0 }
         out.push({ hostId: host.id, name: host.name, state: e.state, sessions: open.sessions, more: open.more + (e.state === 'open' ? e.baseMore : 0) })
+      }
+      return out
+    },
+
+    operatorGroups() {
+      const out: RemoteOperatorGroup[] = []
+      for (const host of order) {
+        const e = entries.get(host.id)
+        if (e === undefined || host.id === shownId || e.operators === null) continue
+        out.push({ hostId: host.id, name: host.name, state: e.state, operators: [...e.operators] })
       }
       return out
     },

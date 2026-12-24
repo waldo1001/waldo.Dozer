@@ -425,7 +425,7 @@ drop the `scheduleId` exclusion; the test `live excludes ... scheduled runs` mus
 ## Smoke
 
 ```
-S=$(mktemp -d)
+S=$(cd "$(mktemp -d)" && pwd -P)   # the real path: on macOS mktemp gives /var/folders, a link to /private/var/folders (slice 218)
 DOZER_HOME=$S/home DOZER_FAKE_SDK=1 DOZER_TEST_COPY=1 scripts/smoke.sh   # scratch --user-data-dir, TEST COPY banner
 ```
 

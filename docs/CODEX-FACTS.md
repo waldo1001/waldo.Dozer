@@ -47,6 +47,7 @@ All of it was gathered on 2026-11-13. When the pin changes, rerun `scripts/probe
   `clientInfo.name` is what OpenAI's compliance logs identify the client by.
 - [docs] `codex app-server generate-ts --out <dir>` and `generate-json-schema --out <dir>` write the protocol types of that exact version
   (on 0.167: 97 files at the top level, 678 under `v2/`). Fields marked experimental need `capabilities.experimentalApi: true`.
+- [observed 0.178] The pin of these types is `docs/codex-protocol/` (`VERSION`, `files.sha256` of all generated files, `scope.json` and the files in scope: what the method names in `src/main/codex/**`, `src/main/sessions/codex/**` and `src/main/archive/codexReplay.ts` reach, decision 2615 as amended on 2026-12-23; `thread/backgroundTerminals/*` is experimental, so not generated and not covered); `node scripts/codex-protocol.mjs check` (CI `bump-codex-protocol` on a Codex bump) compares it with the current binary, `pin` rewrites it.
 - [source] `app-server-protocol/src/protocol/common.rs`. Client requests used by the planned slices: `thread/start`, `thread/resume`,
   `thread/fork`, `thread/read`, `thread/list`, `thread/turns/list`, `thread/items/list`, `thread/name/set`, `thread/archive`,
   `turn/start`, `turn/steer`, `turn/interrupt`, `model/list`, `skills/list`, `skills/extraRoots/set`, `mcpServerStatus/list`,
@@ -349,6 +350,11 @@ of 0.169.0 for 68a: `turn/started` and `turn/completed` carry `{ threadId, turn 
 `{ item, threadId, turnId }`, `error` carries `{ error: { message, codexErrorInfo }, willRetry, threadId, turnId }`, `thread/name/updated`
 carries `{ threadId, threadName? }`, and a file change item holds `changes: [{ path, kind: { type: add|delete|update }, diff }]`.]
 
+**Approvals reviewer (slice 233).** Since 0.180.0 (#68884) a `workspace-write` thread on the OpenAI endpoint without `approvalsReviewer`
+defaults to `auto_review` (Codex's own reviewer decides approvals, announced as `item/autoApprovalReview/started|completed`);
+`guardian_approval` is on by default (Stable) in 0.178.0 and 0.180.0. Dozer sends `approvalsReviewer: 'user'` on every `thread/start` and
+`thread/resume`; both versions accept it and answer it back. Probe D-16 checks it, D-17 prints Codex's own default.
+
 Slice 68 fix, history of a reopened session: `thread/resume`'s `initialTurnsPage` is `ThreadResumeInitialTurnsPageParams` `{ limit?, sortDirection?, itemsView? }`
 (`sortDirection` defaults to descending) and `itemsView` is `TurnItemsView` `"notLoaded" | "summary" | "full"`, **defaulting to `summary`** [generated types
 0.169.0, `v2/ThreadResumeInitialTurnsPageParams.ts`, `v2/TurnItemsView.ts`, `codex app-server generate-ts --experimental` on a scratch home]. Without `itemsView`
@@ -512,5 +518,12 @@ This is the live check the notes of slice 78a did not have.
 - **T1 PASS: a dynamic tool call comes back and its answer is taken.** `thread/start` with one dynamic tool `fx_report` and the prompt `Call the tool fx_report with news false, then say done.`: one `item/tool/call` arrived with the params `arguments`, `callId`, `namespace`, `supportedResultFormat`, `threadId`, `tool`, `turnId` and the argument `news: false`; the answer `{ contentItems: [{ type: 'inputText', text: 'ok' }], success: true }` was followed by a turn with status `completed`.
 - **O1 PASS: `thread/start` takes 30 dynamic tools and `developerInstructions` of 60,000 characters.**
 - **O2 PASS: nothing of that is cut off.** Asked `What is the word?`, the model called `fx_tool_30` (the last tool) once with `PINEAPPLE` (named in the last line of the instructions), and no other tool.
-- **T2 CALLED (informational): after `thread/resume` on a fresh server without `dynamicTools`, `fx_report` was still called once.** One run; Dozer keeps passing the tools on every start and resume.
+- **T2 CALLED (informational): after `thread/resume` on a fresh server without `dynamicTools`, `fx_report` was still called once.** One run; Dozer passes the tools only on thread/start; a call after a resume is still answered (runner.ts linksOn stays true), but the model is not told the tools (slice 218).
 - The mode signs the scratch home out again after the checks.
+
+## Operators on Codex (slice 214a; as built, [not verified live beyond the checks above])
+
+- An operator's text (its name line and instructions, the memory block, the reach block) is appended to `developerInstructions` through `codexSetupFor`, after the setup's own text and before the sentence of the link tools. `thread/resume` sends the setup's instructions, so a reopened thread gets the current text.
+- The 20 tools of an operator (9 memory, 11 reach) are `dynamicTools` of `thread/start` beside the link tools, under bare names. A call goes to the handlers of the Claude servers (cards included); the answer is `{ contentItems: [{ type: 'inputText', text }], success }` as for the link tools.
+- `thread/resume` is sent without `dynamicTools`, so Dozer tells the user that the tools are off in a reopened conversation (decision P6 of slice 214). The one run of T2 above called a tool after a resume without the list; that is not relied on.
+- Codex sends Dozer no request for a read, so nothing makes the memory folder readable: a file in the inbox that is not text answers `<name> is not text and cannot be read here.`

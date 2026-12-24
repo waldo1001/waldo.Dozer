@@ -29,6 +29,7 @@ import { buildCodexEnv } from '../src/main/codex/env'
 import { startCodexServer, type CodexServer } from '../src/main/codex/process'
 import { codexHandshake, createRpcPeer, RpcError, type RpcPeer } from '../src/main/codex/rpc'
 import { checkCodexScratch, maskEmail } from './probe-codex-common'
+import { threadModeParams } from '../src/main/sessions/codex/threadParams'
 import { ONLY_USAGE, parseOnly, runSessionChecks, type SessionCheckId, type SessionContext, type SignOutHandle } from './probe-codex-sessions'
 import { runToolChecks } from './probe-codex-tool-call'
 import { SETUP_ONLY_USAGE, parseSetupOnly, runSetupChecks, type SetupCheckId, type SetupContext } from './probe-codex-setup'
@@ -409,6 +410,22 @@ async function defaultMode(): Promise<void> {
       check('D-11 thread/list and files under sessions/ (threads, no turn)', true, `thread/list ${threads} threads; ${files} files under codex-home/sessions`, false)
     } catch (e) {
       check('D-11 thread/list and files under sessions/ (threads, no turn)', false, errText(e), false)
+    }
+
+    // D-16 (slice 233): Dozer's Workspace params keep the approvals with the user; D-17 prints Codex's own default for the same thread.
+    const d16 = "D-16 thread/start with Dozer's Workspace params keeps approvals with the user"
+    try {
+      const reviewer = str(obj(await peer.request('thread/start', { cwd: work, ...threadModeParams('workspace') }))['approvalsReviewer'])
+      check(d16, reviewer === 'user', `approvalsReviewer ${reviewer || '(none)'}`, true)
+    } catch (e) {
+      check(d16, false, errText(e), true)
+    }
+    const d17 = "D-17 Codex's own reviewer default for workspace-write (info)"
+    try {
+      const reviewer = str(obj(await peer.request('thread/start', { cwd: work, sandbox: 'workspace-write', approvalPolicy: 'on-request' }))['approvalsReviewer'])
+      check(d17, true, `approvalsReviewer ${reviewer || '(none)'}`, false)
+    } catch (e) {
+      check(d17, false, errText(e), false)
     }
 
     // D-14 (stopped before the folders are compared, so the shutdown writes count too)

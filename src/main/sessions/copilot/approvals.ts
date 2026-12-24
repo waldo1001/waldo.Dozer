@@ -86,15 +86,15 @@ export function outsidePaths(request: Request, folder: string, realpath?: (p: st
 
 /**
  * B5.1: the policy of one request. `folder` is the session's project folder or the chat folder. Autopilot (P1) and Accept edits (P5) allow
- * inside the folder only; a read inside one of `readRoots` (the session's skill roots, slice 82b P13) is allowed in every mode; a chat (P4) reads in its folder and fetches web addresses, and refuses writes and commands with a note to Copilot.
+ * inside the folder only; a read inside one of `readRoots` (the session's skill roots, slice 82b P13, and the memory folder of an operator, slice 214a B4.5) is allowed in every mode; a custom tool named in `extraTools` (an operator's, slice 214a B4.3) is allowed like the link tools; a chat (P4) reads in its folder and fetches web addresses, and refuses writes and commands with a note to Copilot.
  */
-export function copilotPolicy(mode: CopilotRunMode, request: Request, folder: string, realpath?: (p: string) => string, readRoots: readonly string[] = []): CopilotPolicy {
-  const policy = basePolicy(mode, request, folder, realpath, readRoots)
+export function copilotPolicy(mode: CopilotRunMode, request: Request, folder: string, realpath?: (p: string) => string, readRoots: readonly string[] = [], extraTools: readonly string[] = []): CopilotPolicy {
+  const policy = basePolicy(mode, request, folder, realpath, readRoots, extraTools)
   // The SDK marks a request that managed policy wants a person to answer: the host never approves it by itself, whatever the mode says.
   return policy === 'allow' && request['managedApprovalRequired'] === true ? 'card' : policy
 }
 
-function basePolicy(mode: CopilotRunMode, request: Request, folder: string, realpath: ((p: string) => string) | undefined, readRoots: readonly string[]): CopilotPolicy {
+function basePolicy(mode: CopilotRunMode, request: Request, folder: string, realpath: ((p: string) => string) | undefined, readRoots: readonly string[], extraTools: readonly string[]): CopilotPolicy {
   const kind = str(request['kind'])
   switch (kind) {
     case 'read':
@@ -116,7 +116,7 @@ function basePolicy(mode: CopilotRunMode, request: Request, folder: string, real
     case 'custom-tool':
       // Slice 83a (B2.6, P2): Dozer' own session link tools run without a card in every mode, a chat included; any other custom tool is refused.
       // Slice 85 FIX (decision 962): so does the image generation tool, which Dozer switches on itself (decision 918); managed approval still makes it a card.
-      return (LINK_TOOL_NAMES as readonly string[]).includes(str(request['toolName'])) || (SCHEDULE_TOOL_NAMES as readonly string[]).includes(str(request['toolName'])) || str(request['toolName']) === IMAGE_TOOL ? 'allow' : { deny: unhandledText(kind) }
+      return (LINK_TOOL_NAMES as readonly string[]).includes(str(request['toolName'])) || (SCHEDULE_TOOL_NAMES as readonly string[]).includes(str(request['toolName'])) || str(request['toolName']) === IMAGE_TOOL || extraTools.includes(str(request['toolName'])) ? 'allow' : { deny: unhandledText(kind) }
     default:
       return { deny: unhandledText(kind) }
   }

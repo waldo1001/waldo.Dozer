@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { PermissionAnswer, PermissionRequest } from '../../../shared/contracts'
 import { toolSummary } from '../../../shared/toolSummary'
+import { useAgentName } from './agentName'
+import { dozerToolCard } from './dozerToolCard'
 import { useOffline } from './offline'
 
 interface Props {
@@ -37,7 +39,7 @@ function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest
   }
 }
 
-/** Slice 121c (B13.2): the Claude send card names the receiver; the other tools keep the generic title. */
+/** Slice 121c (B13.2): the send card shows the message under its title. */
 const SEND_TOOL = 'mcp__dozer-links__send_to_session'
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
@@ -47,8 +49,9 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
   const [details, setDetails] = useState(false)
   const offline = useOffline() // slice 128b (rule 8): an inline session that is not connected cannot be answered
   const send = request.toolName === SEND_TOOL
-  const sendTitle = text(request.input['title'])
-  const summary = send ? `"${sendTitle}"` : toolSummary(request.toolName, request.input)
+  const agent = useAgentName()
+  const card = dozerToolCard(request.toolName, request.input) // slice 221 (B1): Dozer's own tools in plain words
+  const summary = card ? '' : toolSummary(request.toolName, request.input)
 
   if (answer !== null || !active || readOnly) {
     const label = answer !== null ? answeredLabel(answer, request) : 'Not answered'
@@ -56,8 +59,8 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
     return (
       <div className={`permission resolved ${tone}`}>
         <span className="permission-state">{label}</span>
-        <span className="permission-tool">{request.toolName}</span>
-        <span className="permission-summary">{summary}</span>
+        {card ? null : <span className="permission-tool">{request.toolName}</span>}
+        <span className="permission-summary">{card ? card.answered : summary}</span>
       </div>
     )
   }
@@ -65,11 +68,11 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
   return (
     <div className="permission pending" role="group" aria-label={`Permission for ${request.toolName}`}>
       <div className="permission-title">
-        {send ? (
-          `Claude wants to send a message to "${sendTitle}"`
+        {card ? (
+          `${agent} wants to ${card.action}`
         ) : (
           <>
-            Claude wants to use <strong>{request.toolName}</strong>
+            {agent} wants to use <strong>{request.toolName}</strong>
           </>
         )}
       </div>
@@ -109,8 +112,8 @@ export function PermissionCard({ request, answer, active, readOnly, onAnswer }: 
           <input
             type="text"
             value={note}
-            placeholder="Tell Claude why (optional)"
-            aria-label="Note for Claude when denying"
+            placeholder={`Tell ${agent} why (optional)`}
+            aria-label={`Note for ${agent} when denying`}
             onChange={(event) => setNote(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Escape') setNote('')

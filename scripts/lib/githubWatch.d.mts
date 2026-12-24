@@ -28,7 +28,7 @@ export interface LedgerEntry {
   judgedHead?: string
   fix?: FixState
   fixFor?: string
-  mainMerge?: { from: string; to: string }
+  mainMerge?: { from: string; to: string; main?: string }
 }
 export interface WatchState { version: 1; watermark: string | null; items: Record<string, LedgerEntry>; stubRuns: Record<string, number>; fixRuns: Record<string, number>; mergeRuns?: Record<string, number>; list: string[] }
 export interface GhRow {
@@ -108,8 +108,8 @@ export interface PrListRow {
   mergeStateStatus: string
 }
 export function resolveTableConflict(path: 'DECISIONS.md' | 'docs/slices/STATUS.md' | 'docs/slices/README.md', text: string): string
-export function conflictCandidates(rows: PrListRow[], state: WatchState, trusted: (login: string) => boolean): { candidates: number[]; skipped: { pr: number; why: string }[] }
-export function carryOver(entry: LedgerEntry, from: string, to: string, filesOk: boolean): LedgerEntry
+export function conflictCandidates(rows: PrListRow[], state: WatchState, trusted: (login: string) => boolean, mainSha: string): { candidates: number[]; skipped: { pr: number; why: string }[] }
+export function carryOver(entry: LedgerEntry, from: string, to: string, filesOk: boolean, main: string): LedgerEntry
 export function countMergeRun(state: WatchState, doneAt: string): WatchState
 export function mergeRunsLeft(state: WatchState, doneAt: string): number
 

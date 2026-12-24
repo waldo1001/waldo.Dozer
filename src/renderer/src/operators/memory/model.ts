@@ -45,6 +45,17 @@ export function problemWithNewTitle(title: string, notes: readonly Pick<MemoryNo
   return null
 }
 
+/** Slice 219b (B4.4): what Save of a `New note` sends: main refuses it when a note with this title appeared meanwhile. */
+export function newNoteRequest(title: string, draft: string): { title: string; text: string; createOnly: true } {
+  return { title, text: draft, createOnly: true }
+}
+
+/** Slice 219b (B5): what a Rename does with its answer: a note that changed meanwhile is read again, any other refusal only shows. */
+export function afterRenameResult(result: MemoryResult<object>): 'reread' | 'error' | 'done' {
+  if (result.ok) return 'done'
+  return 'reason' in result ? 'reread' : 'error'
+}
+
 /** B2.2. */
 export function problemWithNoteText(text: string): string | null {
   return text.length > NOTE_MAX ? 'A note can be 20,000 characters at most.' : null

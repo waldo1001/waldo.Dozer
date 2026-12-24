@@ -40,11 +40,11 @@ describe('NewOperatorDialogView (B6)', () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
-  it('the profile select lists the Claude and the Local model profile and not the Codex one', () => {
+  it('the profile select lists the Claude, the Local model and the Codex profile (slice 214b)', () => {
     const out = render()
     expect(out).toContain('Test-Claude')
     expect(out).toContain('Test-Local')
-    expect(out).not.toContain('Test-Codex')
+    expect(out).toContain('Test-Codex')
   })
 
   it('the colour offers the swatches and As the profile, which is selected by default', () => {
@@ -54,16 +54,16 @@ describe('NewOperatorDialogView (B6)', () => {
     expect(out).toMatch(/aria-pressed="true"[^>]*>As the profile|As the profile<\/button>/)
   })
 
-  it('with no fitting profile Create is disabled and the line shows', () => {
-    const out = render({}, [profiles[2]!])
-    expect(out).toContain('Operators run on a Claude or Local model profile.')
+  it('with no profile Create is disabled and the line shows (slice 214b)', () => {
+    const out = render({}, [])
+    expect(out).toContain('Make a profile first.')
     expect(out).not.toContain('Pick a profile.')
     // Even with a name typed, only the one line shows.
-    const named = render({ values: { name: 'Tank', profileId: '', icon: '', color: null, instructions: '', useExisting: false, folder: '' } }, [profiles[2]!])
-    expect(named).toContain('Operators run on a Claude or Local model profile.')
+    const named = render({ values: { name: 'Tank', profileId: '', icon: '', color: null, instructions: '', useExisting: false, folder: '' } }, [])
+    expect(named).toContain('Make a profile first.')
     expect(named).not.toContain('Pick a profile.')
     expect(out).toMatch(/<button[^>]*type="submit"[^>]*disabled=""|<button[^>]*disabled=""[^>]*type="submit"/)
-    expect(render()).not.toContain('Operators run on a Claude or Local model profile.')
+    expect(render()).not.toContain('Make a profile first.')
   })
 
   it('Create is disabled while the name is empty and enabled with a name', () => {
