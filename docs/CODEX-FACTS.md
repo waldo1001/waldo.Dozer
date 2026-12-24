@@ -350,6 +350,11 @@ of 0.169.0 for 68a: `turn/started` and `turn/completed` carry `{ threadId, turn 
 `{ item, threadId, turnId }`, `error` carries `{ error: { message, codexErrorInfo }, willRetry, threadId, turnId }`, `thread/name/updated`
 carries `{ threadId, threadName? }`, and a file change item holds `changes: [{ path, kind: { type: add|delete|update }, diff }]`.]
 
+**Approvals reviewer (slice 233).** Since 0.180.0 (#68884) a `workspace-write` thread on the OpenAI endpoint without `approvalsReviewer`
+defaults to `auto_review` (Codex's own reviewer decides approvals, announced as `item/autoApprovalReview/started|completed`);
+`guardian_approval` is on by default (Stable) in 0.178.0 and 0.180.0. Dozer sends `approvalsReviewer: 'user'` on every `thread/start` and
+`thread/resume`; both versions accept it and answer it back. Probe D-16 checks it, D-17 prints Codex's own default.
+
 Slice 68 fix, history of a reopened session: `thread/resume`'s `initialTurnsPage` is `ThreadResumeInitialTurnsPageParams` `{ limit?, sortDirection?, itemsView? }`
 (`sortDirection` defaults to descending) and `itemsView` is `TurnItemsView` `"notLoaded" | "summary" | "full"`, **defaulting to `summary`** [generated types
 0.169.0, `v2/ThreadResumeInitialTurnsPageParams.ts`, `v2/TurnItemsView.ts`, `codex app-server generate-ts --experimental` on a scratch home]. Without `itemsView`
