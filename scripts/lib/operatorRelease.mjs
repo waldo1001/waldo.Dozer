@@ -106,13 +106,26 @@ export function releaseGate({ files, contents, version, lines }) {
 }
 
 /**
- * `pending`, `success` or `failure` of the newest ci.yml run of that commit, event and branch. With `job`, that job alone decides; its
- * run's `jobs` are `{ name, status, conclusion }`.
+ * Is it a run of this release? A `pull_request` run of the head's commit can belong to a second PR of the branch into another base,
+ * whose workflow is not main's: it must list the release PR `pr`, and only PRs into main (as `counts` in bumpMerge.mjs, which this
+ * job cannot import: it needs an installed package).
  */
-export function runState(runs, { sha, event, branch }, job) {
-  const own = runs.filter((r) => r.path === CI_WORKFLOW && r.head_sha === sha && r.event === event && r.head_branch === branch)
+function counts(run, { event, pr }) {
+  if (event !== 'pull_request') return true
+  const listed = run.pull_requests ?? []
+  return listed.some((p) => p.number === pr) && listed.every((p) => p.base === 'main')
+}
+
+/**
+ * `pending`, `success`, `failure` or `action_required` (GitHub holds the run until someone approves it) of the newest ci.yml run of
+ * that commit, event and branch that counts. With `job`, that job alone decides; its run's `jobs` are `{ name, status, conclusion }`.
+ */
+export function runState(runs, want, job) {
+  const { sha, event, branch } = want
+  const own = runs.filter((r) => r.path === CI_WORKFLOW && r.head_sha === sha && r.event === event && r.head_branch === branch && counts(r, want))
   const run = own.reduce((a, b) => (!a || b.id > a.id ? b : a), undefined)
   if (!run) return 'pending'
+  if (run.conclusion === 'action_required') return 'action_required'
   const found = job ? (run.jobs ?? []).find((j) => j.name === job) : run
   if (found?.status === 'completed') return found.conclusion === 'success' ? 'success' : 'failure'
   return run.status === 'completed' ? 'failure' : 'pending'

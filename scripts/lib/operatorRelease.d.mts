@@ -17,6 +17,7 @@ export interface Run {
   head_sha: string
   status: string
   conclusion: string | null
+  pull_requests?: { number: number; base: string }[]
   jobs?: { name: string; status: string; conclusion: string | null }[]
 }
 export interface Versions { claude?: { sdk: string; cli: string }; codex?: string; copilot?: { sdk: string; runtime: string } }
@@ -29,4 +30,4 @@ export declare function judgeCommits(commits: Commit[], opts: { slug: string; re
 export declare function changelogLines(providers: Provider[], versions: Versions): string[]
 export declare function addUnreleased(text: string, lines: string[]): string
 export declare function releaseGate(facts: { files: string[]; contents: Record<string, { base: string; head: string }>; version: string; lines: string[] }): string[]
-export declare function runState(runs: Run[], want: { sha: string; event: string; branch: string }, job?: string): 'pending' | 'success' | 'failure'
+export declare function runState(runs: Run[], want: { sha: string; event: string; branch: string; pr?: number }, job?: string): 'pending' | 'success' | 'failure' | 'action_required'
