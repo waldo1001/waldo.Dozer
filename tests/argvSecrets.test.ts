@@ -255,8 +255,9 @@ describe('the SDK mapping this model mirrors', () => {
   it('is the version that was read (a bump must re-check docs/SDK-FACTS.md and src/main/setups/argv.ts)', () => {
     const sdkDir = join(__dirname, '..', 'node_modules', '@anthropic-ai', 'claude-agent-sdk')
     const pkg = JSON.parse(readFileSync(join(sdkDir, 'package.json'), 'utf8')) as { version: string }
-    expect(pkg.version).toBe('0.3.355')
+    expect(pkg.version).toBe('0.3.358')
     const code = readFileSync(join(sdkDir, 'sdk.mjs'), 'utf8')
+    // Re-read for 0.3.358 (automated, slice 226): sdk.mjs is the 0.3.355 code apart from version strings, so the seven strings below are unchanged.
     // Re-read for 0.3.355 (slice 206a, 206b): the same mapping again, the minified names moved (bO -> TO, Sie -> Zue, Lu -> tc, ie -> ee); mcpServers is on argv only without mcpServersViaInitialize.
     // mcpServers -> --mcp-config <json> (only with mcpServersDelivery 'argv'); settings object -> JSON; pluginDelivery 'initialize' -> --await-initialize; extraArgs/settings -> --name value
     expect(code).toContain('!this.options.mcpServersViaInitialize)j.push(...TO("--mcp-config",ee({mcpServers:O})))')
