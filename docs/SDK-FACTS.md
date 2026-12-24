@@ -1123,6 +1123,32 @@ The compaction runs have a mock model on 127.0.0.1 only; every child has a scrat
 - [slice 226, 2026-12-23] A re-read may now be written by the automated re-read (skill `bump-reread`, `scripts/bump-reread.mjs`); its heading carries `(automated, slice 226)`, as in `## Re-read for SDK X (bundled CLI Y; automated, slice 226, <date>)`.
 - [slice 225, 2026-12-23] On a Claude bump PR the check `bump-mock-turn` (`scripts/mock-turn.mjs`) does one turn of a packaged test copy through the real SDK and its bundled CLI on a Local model account whose address is a mock on 127.0.0.1: an approval card, Stop, the `/` menu, the Context reading and a resume after a restart; it needs no login and no secret. Observed on 0.3.355: the Context total is the mock's `usage` (32.0k) only when that is above the CLI's own estimate (about 15k), and Stop leaves the session `idle`.
 
+## Re-read for SDK 0.3.358 (bundled CLI 2.1.358; automated, slice 226, 2026-12-24)
+
+Bump PR [#220](https://github.com/waldo1001/waldo.Dozer/pull/220) (branch `agents/claude-0.3.358`, head `d6e7d8a`, base main `2700c68`). Read in a scratch install under the temp dir (`node scripts/bump-reread.mjs prepare 220`, `npm install --save-exact --ignore-scripts`, never in the repo) against the repo's 0.3.355, in this session with waldo (the bump-reread procedure, waldo's choice of route on 2026-12-24).
+
+- [read 0.3.358] **No line needs a change in Dozer code.** The stop rule of slice 206a (rule 6) did not fire: no `ARGV_KEYS` mapping changed, the baseline arguments are the same, all seven pinned strings are present unchanged, `SDK_DELIVERY` does what its comment says, and every probe of `bump-probes` gives the same verdict on both SDKs.
+- **The SDK package is the same code.** `sdk.d.ts`, `sdk-tools.d.ts`, `agentSdkTypes.d.ts`, `core.d.ts`, `bridge.d.ts`, `browser-sdk.d.ts`, `extractFromBunfs.d.ts` and `testing.d.ts` are byte-identical (`cmp`), so `sdk.d.ts.diff` is empty. `sdk.mjs` differs in 5 lines (10 diff lines, `diff` after splitting on `;`), all of them the version string (`// Version:`, `cc_version`, the MCP `clientInfo.version`, `CLAUDE_AGENT_SDK_VERSION` twice); with `0.3.355`/`0.3.358` and the `core-*.mjs` names normalised the diff is 0 lines. The 31 `core-*.mjs` chunks got new hashed names; normalised the same way, their contents hash the same on both versions. `package.json` changes only the version, the eight platform packages' versions, the chunk names and `claudeCodeVersion` (2.1.355 to 2.1.358). All real change is in the bundled CLI binary.
+- **SDK changelog 0.3.356, 0.3.357, 0.3.358:** each "Updated to parity with Claude Code v2.1.35x", nothing else (no Added, Changed, Removed or Deprecated line).
+- **CLI changelog 2.1.356 and 2.1.357:** "Bug fixes and reliability improvements", nothing else.
+- **CLI 2.1.358:** "Windows: Improved auto mode to check an `rm` in Git Bash whose target isn't written out, such as `cd out && rm -rf *`, instead of asking or refusing." Reaches a Claude session of Dozer on Windows (slice 117) in Auto (`permissionMode: 'auto'`). A fewer-asks effect: such an `rm` is now judged by Auto's checker instead of asking. Dozer sets no rule of its own for it (`Git Bash` in `src/main` and `src/shared`: only the comment of `src/main/platform/privateHome.ts:17`, about `whoami`); `probe-bash-permissions` runs on macOS and is equal. `[changelog, not observed]` on Windows: needs a real model in Auto.
+- [read 0.3.358] **The command-line mapping of every option in `ARGV_KEYS` of `src/main/setups/argv.ts` is unchanged** (`settings`, `managedSettings`, `mcpServers`, `strictMcpConfig`, `plugins`, `pluginDelivery`, `extraArgs`, `settingSources`, `additionalDirectories`, `allowedTools`, `disallowedTools`, `tools`, `model`, `fallbackModel`, `permissionMode`, `resume`, `forkSession`, `sessionId`, `persistSession`, `maxTurns`, `includePartialMessages`, `canUseTool`): `argv.json` has `changed: no, exercised: true` for each of the 22, and baseline `--output-format stream-json --verbose --input-format stream-json` on both. The delivery defaults are unchanged: `mcpServersDelivery` `initialize`, `settingsDelivery` without a default, `pluginDelivery`, `managedSettingsDelivery`, `disallowedToolsDelivery`, `additionalDirectoriesDelivery` `argv`; Dozer's `SDK_DELIVERY` of the head gives `settingsDelivery: 'argv'`, `mcpServersDelivery: 'initialize'`. The minified names did not move.
+- The seven strings `tests/argvSecrets.test.ts` pins are the same as on 0.3.355 (each `true` with `String.includes` in the old and the new `sdk.mjs`, `sdk.mjs.strings.json`); the tripwire needed only its version line (the seven strings are listed under 0.3.355 above).
+- [observed in CI, check `bump-probes` of head `d6e7d8a`, [run](https://github.com/waldo1001/waldo.Dozer/actions/runs/51514408016)] Every probe equal on 0.3.355 and 0.3.358:
+
+| probe | old | new | verdict |
+|---|---|---|---|
+| probe-argv-secrets | exit 0, 14 PASS, 0 FAIL | exit 0, 14 PASS, 0 FAIL | equal |
+| probe-sdk-delivery | exit 0, 16 PASS, 0 FAIL | exit 0, 16 PASS, 0 FAIL | equal |
+| probe-auto-unchecked | exit 0, 17 PASS, 0 FAIL | exit 0, 17 PASS, 0 FAIL | equal |
+| probe-bash-permissions | exit 0, 28 PASS, 0 FAIL | exit 0, 28 PASS, 0 FAIL | equal |
+| probe-local-compact | exit 0, 5 PASS, 0 FAIL | exit 0, 5 PASS, 0 FAIL | equal |
+| probe-local-compact-app-env | exit 0, 5 PASS, 0 FAIL | exit 0, 5 PASS, 0 FAIL | equal |
+| probe-models | exit 0, 0 PASS, 0 FAIL | exit 0, 0 PASS, 0 FAIL | equal |
+
+  `bump-mock-turn` (slice 225) passed on the same head.
+- [automated, slice 226, 2026-12-24] **The bump is in the PR.** `package.json` pins `@anthropic-ai/claude-agent-sdk` to exactly 0.3.358; the lock diff (72 lines) holds the SDK and its eight platform packages (`darwin-arm64`, `darwin-x64`, `linux-arm64`, `linux-arm64-musl`, `linux-x64`, `linux-x64-musl`, `win32-arm64`, `win32-x64`), version strings, `resolved` and `integrity` only. The tripwire is green on 0.3.358.
+
 ## Signed-in model rows (slice 207 M1, 2026-12-22)
 
 Observed by waldo with `scripts/probe-models.ts --config-dir` on the config dir of a signed-in `Test-M1` account (a Claude subscription login, scratch test copy), SDK 0.3.355, bundled CLI 2.1.355 (Claude Code), real `HOME`, the real `security` behind `PATH`. `supportedModels()` answered with 16 rows. The picker of the test copy, after one message, showed the same display names in the same order.
