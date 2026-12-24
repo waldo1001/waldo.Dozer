@@ -27,18 +27,20 @@ const newest = (items) => items.reduce((a, b) => (!a || b.id > a.id ? b : a), un
 
 /**
  * Does this run's workflow file come from main or from the head itself? A `pull_request` run takes it from the merge with the PR's base, so
- * every PR the run is listed under must go into main, the judged one among them. `push` and `workflow_dispatch` runs take the head's own.
+ * it must be a run of the PR's own branch, and every PR it is listed under must go into main, the judged one among them. That list shows the
+ * present base, so `mergeVerdict` also refuses a second PR of the branch and a changed base. `push` and `workflow_dispatch` runs take the
+ * head's own files.
  */
-function counts(run, number) {
+function counts(run, pr) {
   if (run.event === 'push' || run.event === 'workflow_dispatch') return true
-  if (run.event !== 'pull_request') return false
-  return run.pull_requests.some((p) => p.number === number) && run.pull_requests.every((p) => p.base === 'main')
+  if (run.event !== 'pull_request' || run.head_branch !== pr.headRefName) return false
+  return run.pull_requests.some((p) => p.number === pr.number) && run.pull_requests.every((p) => p.base === 'main')
 }
 
 /** The newest run that counts of each workflow file that holds a required job, on `sha`. The jobs of these runs are the gates. */
-export function gateRuns(runs, sha, number) {
+export function gateRuns(runs, pr) {
   const paths = new Set(Object.values(REQUIRED_JOBS).flat().map(([path]) => path))
-  return [...paths].flatMap((path) => newest(runs.filter((r) => r.path === path && r.head_sha === sha && counts(r, number))) ?? [])
+  return [...paths].flatMap((path) => newest(runs.filter((r) => r.path === path && r.head_sha === pr.headRefOid && counts(r, pr))) ?? [])
 }
 
 // ---------------------------------------------------------------- content gate
@@ -62,6 +64,7 @@ const FAMILIES = {
     entry: /^@openai\/codex-darwin-(arm64|x64)$/,
     main: null,
     pins: { 'src/main/codex/binary.ts': ['PINNED_CODEX_VERSION'] },
+    packagePin: 'PINNED_CODEX_VERSION',
     version: (spec, name) => new RegExp(`^npm:@openai/codex@(\\d+\\.\\d+\\.\\d+)-${name.slice(CODEX.length + 1)}$`).exec(spec)?.[1] ?? null,
     lockVersion: (name, v) => `${v}-${name.slice(CODEX.length + 1)}`,
     real: () => CODEX
@@ -71,7 +74,9 @@ const FAMILIES = {
     direct: [COPILOT_SDK, `${COPILOT_SDK}-darwin-arm64`, `${COPILOT_SDK}-darwin-x64`],
     entry: /^@github\/copilot-sdk(-(darwin|linux|linuxmusl|win32)-(arm64|x64))?$/,
     main: COPILOT_SDK,
-    pins: { 'src/main/copilot/runtime.ts': ['PINNED_COPILOT_SDK_VERSION', 'PINNED_COPILOT_RUNTIME_VERSION'] }
+    pins: { 'src/main/copilot/runtime.ts': ['PINNED_COPILOT_SDK_VERSION', 'PINNED_COPILOT_RUNTIME_VERSION'] },
+    // The runtime is no package of package.json.
+    packagePin: 'PINNED_COPILOT_SDK_VERSION'
   }
 }
 const PIN_FILES = Object.values(FAMILIES).flatMap((f) => Object.keys(f.pins))
@@ -161,6 +166,16 @@ function pinRefusals(names, { base, head }, file) {
   return blank(base) === blank(head) ? [] : [`${file} changes more than its pinned version`]
 }
 
+/** The provider's constant that names its package's version must say what package.json pins, also when the bump left its file alone. */
+function packagePinRefusals(family, pkg, contents) {
+  const version = pinnedBy(family, pkg)
+  if (!family.packagePin || version === null) return []
+  const [file] = Object.keys(family.pins)
+  if (typeof contents[file]?.head !== 'string') return [`${file} was not read`]
+  const value = new RegExp(`^export const ${family.packagePin} = '([^']*)'$`, 'm').exec(contents[file].head)?.[1]
+  return value === version ? [] : [`${file}: ${family.packagePin} is not ${version}`]
+}
+
 /** `contents[path]` is `{ base, head }`: the text at the merge base with main and at the head. Only the gated files the PR changes are judged. */
 function contentRefusals(provider, files, contents) {
   const family = FAMILIES[provider]
@@ -170,11 +185,12 @@ function contentRefusals(provider, files, contents) {
   if (unread.length > 0) return unread.map((f) => `${f} was not read`)
   try {
     const json = (file) => ({ base: JSON.parse(contents[file].base), head: JSON.parse(contents[file].head) })
-    return gated.flatMap((file) => {
+    const pinned = gated.includes('package.json') ? packagePinRefusals(family, json('package.json').head, contents) : []
+    return [...pinned, ...gated.flatMap((file) => {
       if (file === 'package.json') return packageRefusals(provider, family, json(file).base, json(file).head)
       if (file === 'package-lock.json') return lockRefusals(provider, family, json(file).base, json(file).head, json('package.json').head)
       return pinRefusals(family.pins[file] ?? [], contents[file], file)
-    })
+    })]
   } catch (error) {
     return [`package.json or package-lock.json could not be judged: ${error.message}`]
   }
@@ -185,9 +201,9 @@ function contentRefusals(provider, files, contents) {
 const TITLE = /^Agents: (Claude|Codex|Copilot) \S+ -> \S+$/
 
 /**
- * `pr` is `{ number, state, isCrossRepository, author, title, headRefName, baseRefName, headRefOid, files, argvDiff, contents }`: the author's login, the
+ * `pr` is `{ number, headPulls, baseChanged, state, isCrossRepository, author, title, headRefName, baseRefName, headRefOid, files, argvDiff, contents }`: the author's login, the
  * paths the head changes against main (both names of a rename), the full-context diff of argv.ts (null when it was not read) and the gated
- * files. `runs` are the Actions runs of the head, `{ id, path, event, pull_requests: [{ number, base }], head_sha, status, conclusion, jobs }`,
+ * files. `runs` are the Actions runs of the head, `{ id, path, event, pull_requests: [{ number, base }], head_branch, head_sha, status, conclusion, jobs }`,
  * with `jobs` (`{ name, status, conclusion }`) on those of `gateRuns`; `statuses` `{ id, context, state, creator }` (the login).
  */
 export function mergeVerdict(pr, runs, statuses) {
@@ -202,6 +218,10 @@ export function mergeVerdict(pr, runs, statuses) {
   // It becomes the subject of the squash commit on main.
   if (!TITLE.test(pr.title)) reasons.push('the title is not "Agents: <Claude|Codex|Copilot> <from> -> <to>"')
 
+  // A bump branch has exactly one PR (decision 987), whose base never changes. Another one can run workflow files that are not main's.
+  const others = pr.headPulls.filter((n) => n !== pr.number)
+  if (others.length > 0) reasons.push(`the branch ${pr.headRefName} has another PR: ${others.map((n) => `#${n}`).join(', ')}`)
+  if (pr.baseChanged !== false) reasons.push('the base of the PR was changed')
   if (pr.files.length === 0) reasons.push('the PR changes no file')
   // Without a provider the branch is the reason: no list of files applies.
   if (provider) {
@@ -213,7 +233,7 @@ export function mergeVerdict(pr, runs, statuses) {
     reasons.push(`${ARGV_FILE} changes more than comments`)
   }
 
-  const latest = gateRuns(runs, sha, pr.number)
+  const latest = gateRuns(runs, pr)
   for (const [path, name] of REQUIRED_JOBS[provider] ?? CI_JOBS) {
     const jobs = latest.find((r) => r.path === path)?.jobs?.filter((j) => j.name === name) ?? []
     if (jobs.length === 0 || !jobs.every((j) => j.status === 'completed' && j.conclusion === 'success')) reasons.push(`${name} not green on ${sha}`)
