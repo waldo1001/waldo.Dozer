@@ -55,7 +55,8 @@ Skip to 3b when `gh pr view <n> --json statusCheckRollup` already holds `dozer/c
 1. The re-read installs and runs the bumped package on this Mac, so first judge its content, read-only:
    `node scripts/bump-merge.mjs verdict --pr <n>`. Go on only when every entry of `reasons` is of one of these forms: `<job> not green on <sha>`,
    `<workflow> still <status>`, `dozer/claude-reread not set by waldo1001`. Any other reason, or exit 2: `left`, and run nothing of that PR.
-2. Wait until the runs of the head are finished (3b says how), so the probes of CI exist.
+2. Wait until every run the head has is `completed` (`gh run list --commit <sha> --json workflowName,status,conclusion`). A workflow without a
+   run does not stop the re-read: without `bump-probes` it runs the probes itself, and its push starts the workflows again.
 3. Follow `.claude/skills/bump-reread/SKILL.md` from step 1 to step 6, as it is: `node scripts/bump-reread.mjs prepare <pr>` (exit 3: `left`),
    the re-read in its worktree, `check-push`, the one commit, then start `dozer-reviewer` with the Agent tool (`subagent_type`
    `dozer-reviewer`, model Opus) and `mark` with its verdict only. A `STOP` or a `BLOCK` is `left`.
@@ -65,8 +66,8 @@ Skip to 3b when `gh pr view <n> --json statusCheckRollup` already holds `dozer/c
 1. The head is `gh pr view <n> --json headRefOid,mergeable`. `mergeable` `CONFLICTING`: `waiting` (the GitHub watch merges `main` into it); start no merge.
 2. `gh run list --commit <sha> --limit 50 --json databaseId,workflowName,status,conclusion`. The checks are done when every run is `completed`
    and there is a run of `CI`, `CI x64`, `CI Windows` and `Bump gates`. Ask again every few minutes, at most 90 minutes for the whole run;
-   not done then: `waiting`, the next run goes on. A run still `action_required` after step 2, or a workflow with no run at all on the head,
-   is `left`: say which one. Never close and reopen the PR and never start CI another way.
+   not done then: `waiting`, the next run goes on. A run still `action_required` after step 2, or a workflow that still has no run ten minutes
+   after the head appeared, is `left`: say which one. Never close and reopen the PR and never start CI another way.
 3. Done, whatever the conclusions (a red check makes the workflow say why): no run of `gh run list --workflow bump-merge.yml --limit 5 --json databaseId,status,conclusion,url`
    may be unfinished, because its concurrency group drops a waiting run in the middle. Keep the highest id, then
    `gh workflow run bump-merge.yml -f pr=<n>`.
