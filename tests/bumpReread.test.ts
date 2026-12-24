@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { allowedPush, argvChangeIsCommentOnly, argvKeys, cleanHeadRefusal, isClaudeBump, markArgs, tripwireStrings } from '../scripts/lib/bumpReread.mjs'
+import { rmGitTree } from './fakes/rmGitTree'
 
 // Slice 226: the automated re-read of a Claude bump. Temp dirs, scratch git repos and a fake `gh`; no network, no install, no `claude`.
 const SCRIPT = resolve(__dirname, '../scripts/bump-reread.mjs')
@@ -14,7 +15,7 @@ const temp = (): string => {
   return dir
 }
 afterEach(() => {
-  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
+  for (const dir of made.splice(0)) rmGitTree(dir)
 })
 
 const OLD = `/**
