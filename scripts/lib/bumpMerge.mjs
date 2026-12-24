@@ -5,16 +5,18 @@ import { BUMP_BOT, BUMP_FILES } from './githubWatch.mjs'
 /** Decision 2625: the only login whose `dozer/claude-reread` status counts. */
 export const STATUS_CREATOR = 'waldo1001'
 
-/** The check runs that must be green on the head: CI on the three platforms (decision 2628) and the bump gates of each provider (2614). */
-const CI_CHECKS = ['ci-mac', 'build', 'windows']
-export const REQUIRED_CHECKS = {
-  claude: [...CI_CHECKS, 'bump-probes', 'bump-mock-turn'],
-  codex: [...CI_CHECKS, 'bump-codex-protocol', 'bump-codex-probe'],
-  copilot: [...CI_CHECKS, 'bump-copilot-probe']
+/**
+ * The jobs that must be green on the head, each with the workflow file that runs it: CI on the three platforms (decision 2628) and the bump
+ * gates of each provider (2614). They are read from the Actions API: a check run of any name can be posted by any workflow.
+ */
+const workflow = (file) => `.github/workflows/${file}`
+const CI_JOBS = [[workflow('ci.yml'), 'ci-mac'], [workflow('ci-x64.yml'), 'build'], [workflow('ci-windows.yml'), 'windows']]
+const gate = (name) => [workflow('bump-gates.yml'), name]
+export const REQUIRED_JOBS = {
+  claude: [...CI_JOBS, gate('bump-probes'), gate('bump-mock-turn')],
+  codex: [...CI_JOBS, gate('bump-codex-protocol'), gate('bump-codex-probe')],
+  copilot: [...CI_JOBS, gate('bump-copilot-probe')]
 }
-
-/** Only a check run of GitHub Actions counts as a gate; another app could use the same name. */
-const CHECK_APP = 'github-actions'
 
 export function providerOf(headRefName) {
   return /^agents\/(claude|codex|copilot)-[0-9][0-9A-Za-z.-]*$/.exec(String(headRefName))?.[1] ?? null
@@ -23,12 +25,146 @@ export function providerOf(headRefName) {
 /** The newest item by id, or undefined. */
 const newest = (items) => items.reduce((a, b) => (!a || b.id > a.id ? b : a), undefined)
 
+/** The newest run of each workflow file that holds a required job, on `sha`. The jobs of these runs are the gates. */
+export function gateRuns(runs, sha) {
+  const paths = new Set(Object.values(REQUIRED_JOBS).flat().map(([path]) => path))
+  return [...paths].flatMap((path) => newest(runs.filter((r) => r.path === path && r.head_sha === sha)) ?? [])
+}
+
+// ---------------------------------------------------------------- content gate
+
+const CLAUDE_SDK = '@anthropic-ai/claude-agent-sdk'
+const CODEX = '@openai/codex'
+const COPILOT_SDK = '@github/copilot-sdk'
+const VERSION = /^\d+\.\d+\.\d+$/
+const REGISTRY = 'https://registry.npmjs.org'
+
 /**
- * `pr` is `{ state, isCrossRepository, author, headRefName, baseRefName, headRefOid, files, argvDiff }`: the author's login, the paths the
- * head changes against main (both names of a rename) and the full-context diff of argv.ts (null when it was not read).
- * `checks` are `{ id, name, head_sha, status, conclusion, app }` (app: the slug), `statuses` `{ id, context, state, creator }` (the login).
+ * What a bump of each provider changes (scripts/bump-agents.mjs): the packages package.json names, the lock entries, the SDK entry that
+ * lists its platform packages, and the pinned-version constants. `version(spec)` is the plain version a package.json spec pins, `lockVersion`
+ * what the lock entry of `name` then holds, `real` the package it is downloaded as.
  */
-export function mergeVerdict(pr, checks, statuses) {
+const plain = { version: (spec) => (VERSION.test(spec) ? spec : null), lockVersion: (name, v) => v, real: (name) => name }
+const FAMILIES = {
+  claude: { ...plain, direct: [CLAUDE_SDK], entry: /^@anthropic-ai\/claude-agent-sdk(-(darwin|linux|win32)-(arm64|x64)(-musl)?)?$/, main: CLAUDE_SDK, pins: {} },
+  codex: {
+    direct: [`${CODEX}-darwin-arm64`, `${CODEX}-darwin-x64`],
+    entry: /^@openai\/codex-darwin-(arm64|x64)$/,
+    main: null,
+    pins: { 'src/main/codex/binary.ts': ['PINNED_CODEX_VERSION'] },
+    version: (spec, name) => new RegExp(`^npm:@openai/codex@(\\d+\\.\\d+\\.\\d+)-${name.slice(CODEX.length + 1)}$`).exec(spec)?.[1] ?? null,
+    lockVersion: (name, v) => `${v}-${name.slice(CODEX.length + 1)}`,
+    real: () => CODEX
+  },
+  copilot: {
+    ...plain,
+    direct: [COPILOT_SDK, `${COPILOT_SDK}-darwin-arm64`, `${COPILOT_SDK}-darwin-x64`],
+    entry: /^@github\/copilot-sdk(-(darwin|linux|linuxmusl|win32)-(arm64|x64))?$/,
+    main: COPILOT_SDK,
+    pins: { 'src/main/copilot/runtime.ts': ['PINNED_COPILOT_SDK_VERSION', 'PINNED_COPILOT_RUNTIME_VERSION'] }
+  }
+}
+const PIN_FILES = Object.values(FAMILIES).flatMap((f) => Object.keys(f.pins))
+/** The files whose content is judged, not only their name. */
+export const GATED_FILES = ['package.json', 'package-lock.json', ...PIN_FILES]
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const own = (o, k) => (Object.hasOwn(o, k) ? o[k] : undefined)
+
+/** The paths at which two JSON values differ, each with both values (undefined: not there). */
+function changes(a, b, path = []) {
+  if (JSON.stringify(a) === JSON.stringify(b)) return []
+  if (!isObject(a) || !isObject(b)) return [{ path, from: a, to: b }]
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => changes(own(a, k), own(b, k), [...path, k]))
+}
+
+const spec = (pkg, name) => pkg.dependencies?.[name] ?? pkg.optionalDependencies?.[name]
+
+/** The one version all the provider's packages of the head's package.json pin, or null. */
+function pinnedBy(family, pkg) {
+  const found = new Set(family.direct.map((name) => family.version(String(spec(pkg, name)), name)))
+  return found.size === 1 ? [...found][0] : null
+}
+
+function packageRefusals(provider, family, base, head) {
+  const version = pinnedBy(family, head)
+  const allowed = ({ path: [section, name, ...rest], from, to }) =>
+    (section === 'dependencies' || section === 'optionalDependencies') && rest.length === 0 && family.direct.includes(name) &&
+    typeof from === 'string' && typeof to === 'string' && version !== null && family.version(to, name) === version
+  return changes(base, head).filter((c) => !allowed(c)).map((c) => `package.json changes more than the ${provider} versions: ${c.path.join('/')}`)
+}
+
+function lockRefusals(provider, family, base, head, pkg) {
+  const version = pinnedBy(family, pkg)
+  const refused = new Set()
+  const more = (path) => refused.add(`package-lock.json changes more than the ${provider} versions: ${path.join('/')}`)
+  const touched = new Set()
+  for (const { path, from, to } of changes(base, head)) {
+    const [top, key, field, dep, ...rest] = path
+    if (top !== 'packages' || rest.length > 0) more(path)
+    else if (key === '') {
+      // The root entry mirrors package.json. npm also writes (and drops) a copy of an optional package under `dependencies`.
+      const optional = pkg.optionalDependencies?.[dep]
+      const mirror = field === 'dependencies' && optional !== undefined && ((from === undefined && to === optional) || (to === undefined && from === optional))
+      const bumped = (field === 'dependencies' || field === 'optionalDependencies') && family.direct.includes(dep) && typeof from === 'string' && to !== undefined && to === spec(pkg, dep)
+      if (!mirror && !bumped) more(path)
+    } else {
+      const name = String(key).startsWith('node_modules/') ? key.slice('node_modules/'.length) : ''
+      const both = typeof from === 'string' && typeof to === 'string'
+      if (!family.entry.test(name) || !both) more(path)
+      else if (dep === undefined && ['version', 'resolved', 'integrity'].includes(field)) touched.add(key)
+      else if (field === 'optionalDependencies' && name === family.main && family.entry.test(dep) && to === version) touched.add(key)
+      else more(path)
+    }
+  }
+  for (const key of touched) {
+    const name = key.slice('node_modules/'.length)
+    const entry = head.packages[key]
+    const expected = version === null ? null : family.lockVersion(name, version)
+    const real = family.real(name)
+    if (entry.version !== expected) more(['packages', key, 'version'])
+    else if (entry.resolved !== `${REGISTRY}/${real}/-/${real.split('/').pop()}-${expected}.tgz`) refused.add(`package-lock.json: ${key} is not resolved from its ${REGISTRY}/ tarball`)
+    if (!/^sha512-[A-Za-z0-9+/]+={0,2}$/.test(String(entry.integrity))) more(['packages', key, 'integrity'])
+  }
+  return [...refused]
+}
+
+/** A pinned-version file may differ from main only in the version strings of the bumped provider's own constants. */
+function pinRefusals(names, { base, head }, file) {
+  const blank = (source) => names.reduce((text, name) => text.replace(new RegExp(`^export const ${name} = '\\d+\\.\\d+\\.\\d+'$`, 'm'), () => name), String(source))
+  return blank(base) === blank(head) ? [] : [`${file} changes more than its pinned version`]
+}
+
+/** `contents[path]` is `{ base, head }`: the text at main and at the head. Only the gated files the PR changes are judged. */
+function contentRefusals(provider, files, contents) {
+  const family = FAMILIES[provider]
+  const gated = files.filter((f) => GATED_FILES.includes(f))
+  const needed = gated.includes('package-lock.json') ? [...new Set(['package.json', ...gated])] : gated
+  const unread = needed.filter((f) => typeof contents[f]?.base !== 'string' || typeof contents[f]?.head !== 'string')
+  if (unread.length > 0) return unread.map((f) => `${f} was not read`)
+  try {
+    const json = (file) => ({ base: JSON.parse(contents[file].base), head: JSON.parse(contents[file].head) })
+    return gated.flatMap((file) => {
+      if (file === 'package.json') return packageRefusals(provider, family, json(file).base, json(file).head)
+      if (file === 'package-lock.json') return lockRefusals(provider, family, json(file).base, json(file).head, json('package.json').head)
+      return pinRefusals(family.pins[file] ?? [], contents[file], file)
+    })
+  } catch (error) {
+    return [`package.json or package-lock.json could not be judged: ${error.message}`]
+  }
+}
+
+// ---------------------------------------------------------------- verdict
+
+const TITLE = /^Agents: (Claude|Codex|Copilot) \S+ -> \S+$/
+
+/**
+ * `pr` is `{ state, isCrossRepository, author, title, headRefName, baseRefName, headRefOid, files, argvDiff, contents }`: the author's login, the
+ * paths the head changes against main (both names of a rename), the full-context diff of argv.ts (null when it was not read) and the gated
+ * files. `runs` are the Actions runs of the head, `{ id, path, head_sha, status, conclusion, jobs }`, with `jobs` (`{ name, status,
+ * conclusion }`) on those of `gateRuns`; `statuses` `{ id, context, state, creator }` (the login).
+ */
+export function mergeVerdict(pr, runs, statuses) {
   const sha = pr.headRefOid
   const provider = providerOf(pr.headRefName)
   const reasons = []
@@ -37,21 +173,26 @@ export function mergeVerdict(pr, checks, statuses) {
   if (pr.author !== BUMP_BOT) reasons.push(`author ${pr.author} is not ${BUMP_BOT}`)
   if (provider === null) reasons.push(`branch ${pr.headRefName} is not a bump branch`)
   if (pr.baseRefName !== 'main') reasons.push(`base ${pr.baseRefName} is not main`)
+  // It becomes the subject of the squash commit on main.
+  if (!TITLE.test(pr.title)) reasons.push('the title is not "Agents: <Claude|Codex|Copilot> <from> -> <to>"')
 
   if (pr.files.length === 0) reasons.push('the PR changes no file')
-  const allowed = provider === 'claude' ? [...BUMP_FILES, ...PUSH_FILES] : BUMP_FILES
   // Without a provider the branch is the reason: no list of files applies.
-  for (const file of provider ? pr.files : []) if (!allowed.includes(file)) reasons.push(`${file} is not a file a ${provider} bump may change`)
+  if (provider) {
+    const allowed = provider === 'claude' ? [...BUMP_FILES, ...PUSH_FILES] : BUMP_FILES
+    for (const file of pr.files) if (!allowed.includes(file)) reasons.push(`${file} is not a file a ${provider} bump may change`)
+    reasons.push(...contentRefusals(provider, pr.files, pr.contents))
+  }
   if (provider === 'claude' && pr.files.includes(ARGV_FILE) && !(typeof pr.argvDiff === 'string' && argvChangeIsCommentOnly(pr.argvDiff))) {
     reasons.push(`${ARGV_FILE} changes more than comments`)
   }
 
-  const head = checks.filter((c) => c.head_sha === sha)
-  for (const name of REQUIRED_CHECKS[provider] ?? CI_CHECKS) {
-    const run = newest(head.filter((c) => c.name === name && c.app === CHECK_APP))
-    if (run?.status !== 'completed' || run.conclusion !== 'success') reasons.push(`${name} not green on ${sha}`)
+  const latest = gateRuns(runs, sha)
+  for (const [path, name] of REQUIRED_JOBS[provider] ?? CI_JOBS) {
+    const jobs = latest.find((r) => r.path === path)?.jobs?.filter((j) => j.name === name) ?? []
+    if (jobs.length === 0 || !jobs.every((j) => j.status === 'completed' && j.conclusion === 'success')) reasons.push(`${name} not green on ${sha}`)
   }
-  for (const c of head) if (c.status !== 'completed') reasons.push(`${c.name} still ${c.status}`)
+  for (const r of runs) if (r.head_sha === sha && r.status !== 'completed') reasons.push(`${r.path} still ${r.status}`)
 
   if (provider === 'claude') {
     const status = newest(statuses.filter((s) => s.context === STATUS_CONTEXT))
@@ -61,14 +202,15 @@ export function mergeVerdict(pr, checks, statuses) {
   return { ok: reasons.length === 0, sha, provider, reasons: [...new Set(reasons)] }
 }
 
-const marker = (sha) => `<!-- dozer-bump-merge ${sha} -->`
+// `failed`: the verdict job did not finish, so these are not yet the reasons of that head.
+const marker = (sha, failed) => `<!-- dozer-bump-merge ${sha}${failed ? ' failed' : ''} -->`
 
 /** The one comment of a head that was not merged. An `@` of a file or branch name gets a zero-width space, so it notifies nobody. */
-export function commentBody(sha, reasons) {
-  const why = reasons.join('; ').replaceAll('@', '@\u200b')
-  return `Not merged automatically (decision 2602): ${why}. Waiting for waldo.\n\n${marker(sha)}`
+export function commentBody(sha, reasons, failed = false) {
+  const why = reasons.join('; ').replace(/\s+/g, ' ').replaceAll('@', '@\u200b')
+  return `Not merged automatically (decision 2602): ${why}. Waiting for waldo.\n\n${marker(sha, failed)}`
 }
 
-export function alreadyReported(bodies, sha) {
-  return bodies.some((b) => b.includes(marker(sha)))
+export function alreadyReported(bodies, sha, failed = false) {
+  return bodies.some((b) => b.includes(marker(sha, failed)))
 }

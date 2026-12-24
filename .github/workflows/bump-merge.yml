@@ -24,12 +24,13 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-      checks: read
+      actions: read
       statuses: read
     outputs:
       ok: ${{ steps.verdict.outputs.ok }}
       sha: ${{ steps.verdict.outputs.sha }}
       reasons: ${{ steps.verdict.outputs.reasons }}
+      title: ${{ steps.verdict.outputs.title }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,16 +72,21 @@ jobs:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           PR: ${{ inputs.pr }}
           SHA: ${{ needs.verdict.outputs.sha }}
+          TITLE: ${{ needs.verdict.outputs.title }}
         run: |
           HEAD=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
           if [ "$HEAD" != "$SHA" ]; then echo "::error::the head moved from $SHA to $HEAD, nothing was merged"; exit 1; fi
           if [ "$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then gh pr ready "$PR" --repo "$GITHUB_REPOSITORY"; fi
-          TITLE=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json title --jq .title)
           gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$SHA" --subject "$TITLE (#$PR)"
+      - name: Revoke the token
+        if: always() && steps.token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: gh api -X DELETE installation/token --silent
 
   report:
     needs: [verdict]
-    if: needs.verdict.outputs.ok != 'true'
+    if: always() && needs.verdict.outputs.ok != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -99,4 +105,5 @@ jobs:
           PR: ${{ inputs.pr }}
           SHA: ${{ needs.verdict.outputs.sha }}
           REASONS: ${{ needs.verdict.outputs.reasons }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/bump-merge.mjs report --pr "$PR" --sha "$SHA"

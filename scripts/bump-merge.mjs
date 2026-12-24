@@ -2,7 +2,8 @@
 // Slice 228 (decisions 2600-2602, 2627-2630): the steps of .github/workflows/bump-merge.yml. The merge itself is `gh` in the workflow.
 //
 //   node scripts/bump-merge.mjs verdict --pr <n>                may the App merge it? JSON { ok, sha, provider, reasons }; exit 0, 2 the PR could not be read
-//   node scripts/bump-merge.mjs report --pr <n> --sha <sha>     one comment per head with env REASONS (a JSON array)
+//   node scripts/bump-merge.mjs report --pr <n> --sha <sha>     one comment per head with env REASONS (a JSON array); both empty: the verdict
+//                                                               job did not finish, and the comment links env RUN_URL
 //   node scripts/bump-merge.mjs token                           an installation token of the App (env DOZER_APP_ID, DOZER_APP_PRIVATE_KEY,
 //                                                               GITHUB_REPOSITORY), masked, as the step output `token`
 //   env BUMP_MERGE_GH  the gh binary (tests: a fake; a .mjs file runs through node)
@@ -44,34 +45,43 @@ const prNumber = (args) => option(args, '--pr', /^[1-9]\d*$/)
 /** Reads everything about one head commit. The files and the checks are asked for that commit, not for "the PR now". */
 async function verdict(number) {
   const { ARGV_FILE } = await import('./lib/bumpReread.mjs')
-  const { mergeVerdict } = await import('./lib/bumpMerge.mjs')
-  const pr = JSON.parse(gh(['pr', 'view', number, '--json', 'author,baseRefName,headRefName,headRefOid,isCrossRepository,state']))
+  const { gateRuns, GATED_FILES, mergeVerdict } = await import('./lib/bumpMerge.mjs')
+  const pr = JSON.parse(gh(['pr', 'view', number, '--json', 'author,baseRefName,headRefName,headRefOid,isCrossRepository,state,title']))
   const sha = pr.headRefOid
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`#${number}: no head commit`)
   // `compare` gives at most 300 files, far above what a bump changes; a full list is refused below.
-  const files = lines(gh(['api', `repos/{owner}/{repo}/compare/main...${sha}`, '--jq', '.files[] | .filename, (.previous_filename // empty)']))
+  // One JSON value per file: a name that holds a newline stays one name.
+  const files = list(`repos/{owner}/{repo}/compare/main...${sha}`, '.files[] | [.filename, .previous_filename]').flat().filter((f) => f !== null)
   let argvDiff = null
   if (files.includes(ARGV_FILE)) {
     git(['fetch', '--quiet', 'origin', 'main', `pull/${number}/head`])
     const base = git(['merge-base', 'origin/main', sha]).trim()
     argvDiff = git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--text', '-U1000000', base, sha, '--', ARGV_FILE])
   }
-  const checks = list(`repos/{owner}/{repo}/commits/${sha}/check-runs?per_page=100&filter=all`, '.check_runs[] | {id, name, head_sha, status, conclusion, app: .app.slug}')
+  // The gated files at main and at the head. package.json is also what the lock is judged against.
+  const content = (file, ref) => gh(['api', '-H', 'Accept: application/vnd.github.raw+json', `repos/{owner}/{repo}/contents/${file}?ref=${ref}`])
+  const wanted = GATED_FILES.filter((f) => files.includes(f) || (f === 'package.json' && files.includes('package-lock.json')))
+  const contents = Object.fromEntries(wanted.map((f) => [f, { base: content(f, 'main'), head: content(f, sha) }]))
+  const runs = list(`repos/{owner}/{repo}/actions/runs?head_sha=${sha}&per_page=100`, '.workflow_runs[] | {id, path, head_sha, status, conclusion}')
+  for (const r of gateRuns(runs, sha)) r.jobs = list(`repos/{owner}/{repo}/actions/runs/${r.id}/jobs?per_page=100`, '.jobs[] | {name, status, conclusion}')
   const statuses = list(`repos/{owner}/{repo}/commits/${sha}/statuses?per_page=100`, '.[] | {id, context, state, creator: .creator.login}')
-  const result = mergeVerdict({ ...pr, author: pr.author?.login ?? '', files, argvDiff }, checks, statuses)
+  const result = mergeVerdict({ ...pr, author: pr.author?.login ?? '', files, argvDiff, contents }, runs, statuses)
   if (files.length >= 300) Object.assign(result, { ok: false, reasons: [...result.reasons, 'too many files to judge'] })
-  return result
+  return { result, title: pr.title }
 }
 
-async function report(number, sha) {
+async function report(number, given) {
   const { alreadyReported, commentBody } = await import('./lib/bumpMerge.mjs')
-  const reasons = JSON.parse(process.env.REASONS ?? '[]')
+  // A verdict job that did not finish gave no head and no reason.
+  const failed = given === ''
+  const sha = failed ? JSON.parse(gh(['pr', 'view', number, '--json', 'headRefOid'])).headRefOid : given
+  const reasons = failed ? [`the verdict did not finish, see ${process.env.RUN_URL || 'the run'}`] : JSON.parse(process.env.REASONS ?? '[]')
   if (!Array.isArray(reasons) || reasons.length === 0) throw new Error('REASONS holds no reason')
   const comments = `repos/{owner}/{repo}/issues/${number}/comments`
   // Only the workflow's own comments count: another one with the marker does not silence the report.
   const own = list(`${comments}?per_page=100`, '.[] | select(.user.login == "github-actions[bot]") | .body')
-  if (alreadyReported(own, sha)) return console.log(`#${number}: already reported for ${sha}`)
-  gh(['api', '-X', 'POST', comments, '-f', `body=${commentBody(sha, reasons)}`])
+  if (alreadyReported(own, sha, failed)) return console.log(`#${number}: already reported for ${sha}`)
+  gh(['api', '-X', 'POST', comments, '-f', `body=${commentBody(sha, reasons, failed)}`])
 }
 
 async function token() {
@@ -86,15 +96,18 @@ async function token() {
 async function main([command, ...args]) {
   if (command === 'verdict') {
     const number = prNumber(args)
-    let result
+    let judged
     try {
-      result = await verdict(number)
+      judged = await verdict(number)
     } catch (error) {
       throw new Exit(2, `#${number} could not be read: ${error.stderr || error.message}`)
     }
+    const { result, title } = judged
     console.log(JSON.stringify(result))
-    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `ok=${result.ok}\nsha=${result.sha}\nreasons=${JSON.stringify(result.reasons)}\n`)
-  } else if (command === 'report') await report(prNumber(args), option(args, '--sha', /^[0-9a-f]{40}$/))
+    // The judged title is the one the merge uses; it is written only when it passed its pattern, which holds no newline.
+    const outputs = [`ok=${result.ok}`, `sha=${result.sha}`, `reasons=${JSON.stringify(result.reasons)}`, ...(result.ok ? [`title=${title}`] : [])]
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join('\n')}\n`)
+  } else if (command === 'report') await report(prNumber(args), option(args, '--sha', /^([0-9a-f]{40})?$/))
   else if (command === 'token') await token()
   else throw new Exit(64, USAGE)
 }

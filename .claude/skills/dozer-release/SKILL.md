@@ -95,8 +95,10 @@ decision 2602 holds for its head commit; otherwise it comments `Not merged autom
 - **See them**: the merged PR's `merged_by` is the App's bot (`gh api repos/waldo1001/waldo.Dozer/pulls/<n> --jq .merged_by.login`).
 - **Stop them** (waldo, in the GitHub settings): suspend the App installation, or remove its bypass entry on ruleset 29719454. A stopped App
   leaves bump PRs to waldo as before; no code change is needed.
-- The environment `dozer-app` holds `DOZER_APP_ID` and `DOZER_APP_PRIVATE_KEY` and allows the branch `main` only, so that a changed
-  workflow on another branch never gets the key.
+- **Setting up `dozer-app`** (waldo): set `dozer-app`'s deployment branches to "selected: main" **before** adding the two secrets
+  `DOZER_APP_ID` and `DOZER_APP_PRIVATE_KEY`. Without that rule any workflow on any branch that names the environment gets the key.
+- A green check is not enough: the jobs are read from the Actions runs of their workflow files, and `package.json`, `package-lock.json`
+  and the pinned-version files may change only in the bumped provider's versions.
 
 ## When a run fails
 - `gh run view <id> -R waldo1001/waldo.Dozer --log-failed | tail -80`, then by step:
