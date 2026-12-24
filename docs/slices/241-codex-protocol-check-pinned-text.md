@@ -1,11 +1,11 @@
 ---
-slice: 242
+slice: 241
 title: codex-protocol check compares the pinned text, not only the hashes
-owns.242: tests/codexProtocolPinnedText.test.ts
-edits.242: scripts/lib/codexProtocol.mjs
+owns.241: tests/codexProtocolPinnedText.test.ts
+edits.241: scripts/lib/codexProtocol.mjs
 ---
 
-# Slice 242: codex-protocol check compares the pinned text, not only the hashes
+# Slice 241: codex-protocol check compares the pinned text, not only the hashes
 
 Queued. Depends on: 227 (done). Decisions: 2605, 2615, 2636. Lessons of 24 Dec 2026, written by Neo's spec session.
 

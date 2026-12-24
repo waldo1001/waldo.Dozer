@@ -1,11 +1,11 @@
 ---
-slice: 243
+slice: 242
 title: Bump PR body without the manual checklist
-owns.243: tests/agentsPrBodyLanding.test.ts
-edits.243: scripts/agents-pr.mjs, tests/agentsPrScript.test.ts
+owns.242: tests/agentsPrBodyLanding.test.ts
+edits.242: scripts/agents-pr.mjs, tests/agentsPrScript.test.ts
 ---
 
-# Slice 243: bump PR body without the manual checklist
+# Slice 242: bump PR body without the manual checklist
 
 Queued. Depends on: nothing. Decisions: 2600-2604, 2606, 2614, 2649. Lessons of 24 Dec 2026, written by Neo's spec session.
 

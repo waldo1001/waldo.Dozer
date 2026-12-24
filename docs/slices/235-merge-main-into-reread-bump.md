@@ -10,7 +10,7 @@ edits.235: .claude/skills/github-watch/SKILL.md, .claude/skills/bump-autopilot/S
 **Proposal: waldo decides P1 and P2 before anything is built.** The STATUS row is `proposal`, which `/dev-loop` never starts. After waldo's answers
 the spec session rewrites Behaviour, Tests and Files for the chosen options and sets the row to `todo`.
 
-Queued. Depends on: 208, 226, 228 (done); works with slice 240c (`bump-reread.mjs remark`). Decisions: 2252, 2320-2333, 2602, 2606, 2607, 2625, 2640.
+Queued. Depends on: 208, 226, 228 (done); works with slice 239c (`bump-reread.mjs remark`). Decisions: 2252, 2320-2333, 2602, 2606, 2607, 2625, 2640.
 
 ## Goal
 
@@ -29,7 +29,7 @@ follow it. Out of scope: Codex and Copilot bumps (no re-read status), fixing a b
 | The bump merge reads the status only on the exact head, only from `waldo1001` | `scripts/lib/bumpMerge.mjs:5`, decisions 2602, 2625 | A carried-over status is needed, or a new one. |
 | Ruleset 29719454 does not require branches to be up to date | `strict_required_status_checks_policy: false` (`gh api repos/waldo1001/waldo.Dozer/rulesets/29719454`) | Only a conflict (`mergeable` `CONFLICTING`) forces a merge of main; a branch that is merely behind can land as is. |
 | The autopilot waits on a conflicting PR and leaves the merge to the watch | `.claude/skills/bump-autopilot/SKILL.md` step 3b.1 | Today the watch is the one that merges main. |
-| `bump-reread.mjs mark` posts only on the PR's current head (exit 5 otherwise) | `scripts/bump-reread.mjs:263-280`, `scripts/lib/bumpReread.mjs:72-82` | A new status needs a new reviewer run on the new head (slice 240c adds `remark`). |
+| `bump-reread.mjs mark` posts only on the PR's current head (exit 5 otherwise) | `scripts/bump-reread.mjs:263-280`, `scripts/lib/bumpReread.mjs:72-82` | A new status needs a new reviewer run on the new head (slice 239c adds `remark`). |
 
 ## P1 (open, waldo decides): who may merge main into a Claude bump whose re-read is finished?
 
@@ -43,7 +43,7 @@ follow it. Out of scope: Codex and Copilot bumps (no re-read status), fixing a b
 
 | Option | What happens | Cost |
 |---|---|---|
-| **A. A new reviewer LAND and a new mark, through `remark` (Recommended)** | The autopilot runs `node scripts/bump-reread.mjs remark <pr>` (slice 240c). It refuses unless every commit after the marked one is a merge of a commit of main and the PR's own diff (merge-base to head) is byte-equal to the diff that was reviewed. When it passes, `dozer-reviewer` (Opus) is started on its evidence and only its LAND is posted, by `remark <pr> --verdict LAND`, as a new `dozer/claude-reread` on the new head. When it refuses (for example the lock diff changed), the re-read runs again from step 1. | One reviewer run per merge of main; this is what Neo's lessons ask for. |
+| **A. A new reviewer LAND and a new mark, through `remark` (Recommended)** | The autopilot runs `node scripts/bump-reread.mjs remark <pr>` (slice 239c). It refuses unless every commit after the marked one is a merge of a commit of main and the PR's own diff (merge-base to head) is byte-equal to the diff that was reviewed. When it passes, `dozer-reviewer` (Opus) is started on its evidence and only its LAND is posted, by `remark <pr> --verdict LAND`, as a new `dozer/claude-reread` on the new head. When it refuses (for example the lock diff changed), the re-read runs again from step 1. | One reviewer run per merge of main; this is what Neo's lessons ask for. |
 | B. `remark` without a reviewer | Same mechanical check; the status is carried by the script alone. | Cheaper; but a status that says `LAND by dozer-reviewer` would then be posted without one, against 2606 ("an independent reviewer must return LAND"). |
 | C. A full re-read again | The whole of `bump-reread` from `prepare`, on the new head. | Slow (two installs, probes, changelogs) for a merge that changed nothing of the bump. `prepare` also refuses a head that already holds the re-read files (`cleanHeadRefusal`), so this needs a change there too. |
 
@@ -65,7 +65,7 @@ Follows 2252, 2320-2333, 2602, 2606, 2625, 2640. P1 and P2 above are open.
 
 ## Smoke
 
-None: skill text. The mechanics are tested in slice 240c.
+None: skill text. The mechanics are tested in slice 239c.
 
 ## User guide and changelog
 
@@ -74,7 +74,7 @@ Nothing visible to the user.
 ## Files
 
 Owns `tests/bumpMainMergeRule.test.ts`; edits `.claude/skills/github-watch/SKILL.md` (one sentence), `.claude/skills/bump-autopilot/SKILL.md` (step 3a, hard rules).
-The script side (`remark`) is slice 240c.
+The script side (`remark`) is slice 239c.
 
 ## Done when
 

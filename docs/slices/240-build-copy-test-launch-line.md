@@ -1,11 +1,11 @@
 ---
-slice: 241
+slice: 240
 title: build-app-copy prints a safe test-copy launch line
-owns.241: tests/buildAppCopyLaunchLine.test.ts
-edits.241: scripts/build-app-copy.sh
+owns.240: tests/buildAppCopyLaunchLine.test.ts
+edits.240: scripts/build-app-copy.sh
 ---
 
-# Slice 241: build-app-copy prints a safe test-copy launch line
+# Slice 240: build-app-copy prints a safe test-copy launch line
 
 Queued. Depends on: nothing. Decisions: 258-263 (slice 40, the test copy home guard), 291-293. Lessons of 24 Dec 2026, written by Neo's spec session.
 
