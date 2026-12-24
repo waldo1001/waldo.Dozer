@@ -170,8 +170,8 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   /** The `stops` value a `turn/start` was sent under, while its answer is on its way; null otherwise. */
   let startingUnder: number | null = null
   let rateLimitResetsAt: number | undefined
-  /** Slice 76a: the merged rate-limit snapshot (sparse updates) and the last token report of this thread. */
   let autoReviewWarned = false // slice 233: one notice for the life of the runner
+  /** Slice 76a: the merged rate-limit snapshot (sparse updates) and the last token report of this thread. */
   let rateLimits: unknown
   let tokens: { used: number; max: number; at: string } | null = null
   const fileChanges = new Map<string, FileUpdateChange[]>()
