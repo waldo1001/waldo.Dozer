@@ -7,6 +7,7 @@ import { alreadyReported, commentBody, mergeVerdict, providerOf } from '../scrip
 import type { PrFacts, Run, Status } from '../scripts/lib/bumpMerge.mjs'
 
 const SHA = 'a'.repeat(40)
+const MERGE_BASE = 'c'.repeat(40)
 const OLD = 'b'.repeat(40)
 const SDK = '@anthropic-ai/claude-agent-sdk'
 const ARGV = 'src/main/setups/argv.ts'
@@ -55,6 +56,7 @@ const NEW_CLAUDE = { claude: '0.3.357' }
 const BOTH = ['package.json', 'package-lock.json']
 
 const claude = (over: Partial<PrFacts> = {}): PrFacts => ({
+  number: 7,
   state: 'OPEN',
   isCrossRepository: false,
   author: 'app/github-actions',
@@ -77,7 +79,7 @@ const runsFor = (names: string[], conclusion = 'success'): Run[] => {
     const path = `.github/workflows/${FILES[n] ?? 'bump-gates.yml'}`
     byPath.set(path, [...(byPath.get(path) ?? []), n])
   }
-  return [...byPath].map(([path, jobs]) => ({ id: ++id, path, head_sha: SHA, status: 'completed', conclusion, jobs: jobs.map((name) => ({ name, status: 'completed', conclusion })) }))
+  return [...byPath].map(([path, jobs]) => ({ id: ++id, path, event: 'pull_request', pull_requests: [{ number: 7, base: 'main' }], head_sha: SHA, status: 'completed', conclusion, jobs: jobs.map((name) => ({ name, status: 'completed', conclusion })) }))
 }
 const CI = ['ci-mac', 'build', 'windows']
 const claudeRuns = (): Run[] => runsFor([...CI, 'bump-probes', 'bump-mock-turn'])
@@ -142,12 +144,37 @@ describe('mergeVerdict', () => {
     expect(judge(claude(), claudeRuns().filter((r) => !r.path.endsWith('/ci-windows.yml'))).reasons).toEqual([`windows not green on ${SHA}`])
   })
 
+  describe('which runs count', () => {
+    const as = (event: string, pull_requests: Run['pull_requests']): Run[] => claudeRuns().map((r) => (r.path.endsWith('/ci.yml') ? { ...r, event, pull_requests } : r))
+    const refused = [`ci-mac not green on ${SHA}`]
+
+    it.each([
+      ['whose PR has another base', [{ number: 7, base: 'evil' }]],
+      ['of another PR', [{ number: 8, base: 'main' }]],
+      ['with no PR', []],
+      ['shared with an open PR of another base', [{ number: 7, base: 'main' }, { number: 8, base: 'evil' }]]
+    ])('refuses a passing pull_request run %s', (_, prs) => {
+      expect(judge(claude(), as('pull_request', prs)).reasons).toEqual(refused)
+    })
+
+    it('takes the newest run that counts, not a newer one that does not', () => {
+      const failed = failJob(claudeRuns(), 'ci-mac')
+      const forged = as('pull_request', [{ number: 7, base: 'evil' }]).filter((r) => r.path.endsWith('/ci.yml'))
+      expect(judge(claude(), [...failed, ...forged]).reasons).toEqual(refused)
+    })
+
+    it('counts a workflow_dispatch or push run of the head, and no other event', () => {
+      for (const event of ['workflow_dispatch', 'push']) expect(judge(claude(), as(event, [])).reasons).toEqual([])
+      expect(judge(claude(), as('pull_request_target', [{ number: 7, base: 'main' }])).reasons).toEqual(refused)
+    })
+  })
+
   it('does not count a skipped job', () => {
     expect(judge(claude(), failJob(claudeRuns(), 'build', 'skipped')).reasons).toEqual([`build not green on ${SHA}`])
   })
 
   it('waits while any run of the head is queued or in progress', () => {
-    const extra: Run = { id: ++id, path: '.github/workflows/other.yml', head_sha: SHA, status: 'in_progress', conclusion: null, jobs: [] }
+    const extra: Run = { id: ++id, path: '.github/workflows/other.yml', event: 'push', pull_requests: [], head_sha: SHA, status: 'in_progress', conclusion: null, jobs: [] }
     expect(judge(claude(), [...claudeRuns(), extra]).reasons).toEqual(['.github/workflows/other.yml still in_progress'])
   })
 
@@ -207,6 +234,16 @@ describe('mergeVerdict', () => {
         }
       })
       expect(judge(codex, runsFor([...CI, 'bump-codex-protocol', 'bump-codex-probe']), []).reasons).toEqual([])
+    })
+
+    it('refuses a downgrade, and compares numbers, not text', () => {
+      const down = judge(claude({ contents: contentsOf({ claude: '0.3.354' }) })).reasons
+      expect(down).toContain(`${SDK} does not go up: 0.3.355 -> 0.3.354`)
+      expect(judge(claude({ contents: contentsOf({ claude: '0.3.1000' }) })).reasons).toEqual([])
+      expect(judge(claude({ contents: contentsOf({ claude: '0.10.0' }) })).reasons).toEqual([])
+      const lockOnly = contentsOf({})
+      lockOnly['package-lock.json'].head = contentsOf({ claude: '0.3.354' })['package-lock.json'].head
+      expect(judge(claude({ contents: lockOnly })).ok).toBe(false)
     })
 
     it('refuses a new dependency', () => {
@@ -273,7 +310,7 @@ describe('the report comment', () => {
 // The command line, against a fake gh (BUMP_MERGE_GH, a .mjs file run through node). No network, no token.
 describe('scripts/bump-merge.mjs', () => {
   const script = resolve(__dirname, '../scripts/bump-merge.mjs')
-  const fixture = (opts: { prFails?: boolean; extraFile?: string } = {}) => {
+  const fixture = (opts: { prFails?: boolean; extraFile?: string; mainMoved?: boolean } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), 'bump-merge-'))
     const gh = join(dir, 'gh.mjs')
     const posted = join(dir, 'posted.json')
@@ -282,7 +319,11 @@ describe('scripts/bump-merge.mjs', () => {
     const runs = claudeRuns()
     const contents = contentsOf(NEW_CLAUDE) as Record<string, { base: string; head: string }>
     const files = [...BOTH, ...(opts.extraFile ? [opts.extraFile] : [])]
+    // main went on after the bump branch was cut: a release and a new pin.
+    const moved = Object.fromEntries(Object.entries(contents).map(([f, c]) => [f, c.base.replaceAll('"1.2.0"', '"1.3.0"').replaceAll('"react": "19.3.1"', '"react": "19.3.1", "rolldown": "1.2.16"')]))
     const data = {
+      mergeBase: MERGE_BASE,
+      moved: opts.mainMoved ? moved : {},
       pr,
       files: files.map((f) => JSON.stringify([f, null])).join('\n'),
       runs: runs.map(({ jobs: _jobs, ...r }) => JSON.stringify(r)).join('\n'),
@@ -298,7 +339,8 @@ const a = process.argv.slice(2).join(' ')
 const posted = ${JSON.stringify(posted)}
 const content = /contents\\/(\\S+)\\?ref=(\\S+)/.exec(a)
 if (a.startsWith('pr view')) { if (${opts.prFails ?? false}) { console.error('no such PR'); process.exit(1) } console.log(JSON.stringify(d.pr)) }
-else if (content) process.stdout.write(d.contents[content[1]][content[2] === 'main' ? 'base' : 'head'])
+else if (content) process.stdout.write(content[2] === 'main' ? (d.moved[content[1]] ?? d.contents[content[1]].base) : d.contents[content[1]][content[2] === d.mergeBase ? 'base' : 'head'])
+else if (a.includes('.merge_base_commit.sha')) console.log(d.mergeBase)
 else if (a.includes('/compare/main...${SHA}')) console.log(d.files)
 else if (a.includes('/jobs')) console.log(d.jobs[/runs\\/(\\d+)\\/jobs/.exec(a)[1]])
 else if (a.includes('/actions/runs?head_sha=${SHA}')) console.log(d.runs)
@@ -318,6 +360,11 @@ else { console.error('unexpected ' + a); process.exit(1) }
     const out = join(dir, 'output')
     expect(verdict(gh, out)).toEqual({ ok: true, sha: SHA, provider: 'claude', reasons: [] })
     expect(readFileSync(out, 'utf8')).toBe(`ok=true\nsha=${SHA}\nreasons=[]\ntitle=${title}\n`)
+  })
+
+  it('judges a bump behind main against its merge base, not against main', () => {
+    const { dir, gh } = fixture({ mainMoved: true })
+    expect(verdict(gh, join(dir, 'output'))).toMatchObject({ ok: true, reasons: [] })
   })
 
   it('keeps a file name with a newline one name, and refuses it', () => {
