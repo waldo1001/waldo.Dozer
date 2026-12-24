@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Claude sessions run on Agent SDK 0.3.358 (bundled Claude Code 2.1.358).
+- Codex sessions run on Codex 0.180.0.
+
 ## 1.3.0 (2026-12-24)
 
 - A session can mark the nested and linked sessions it started Done when their work is finished, so finished helpers no longer pile up.
