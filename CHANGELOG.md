@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.3.1 (2026-12-24)
+
 - Claude sessions run on Agent SDK 0.3.358 (bundled Claude Code 2.1.358).
 - Codex sessions run on Codex 0.180.0.
 
