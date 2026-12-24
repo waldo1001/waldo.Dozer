@@ -63,7 +63,8 @@ jobs:
         env:
           DOZER_APP_ID: ${{ secrets.DOZER_APP_ID }}
           DOZER_APP_PRIVATE_KEY: ${{ secrets.DOZER_APP_PRIVATE_KEY }}
-        run: node scripts/bump-merge.mjs token || { echo "::error::operator-release: token failed"; exit 1; }
+        run: |
+          node scripts/bump-merge.mjs token || { echo "::error::operator-release: token failed"; exit 1; }
       - name: Open the release PR
         id: open
         env:
@@ -97,7 +98,8 @@ jobs:
         env:
           DOZER_APP_ID: ${{ secrets.DOZER_APP_ID }}
           DOZER_APP_PRIVATE_KEY: ${{ secrets.DOZER_APP_PRIVATE_KEY }}
-        run: node scripts/bump-merge.mjs token || { echo "::error::operator-release: token failed"; exit 1; }
+        run: |
+          node scripts/bump-merge.mjs token || { echo "::error::operator-release: token failed"; exit 1; }
       - name: Merge the checked commit
         env:
           GH_TOKEN: ${{ steps.merge-token.outputs.token }}
@@ -124,7 +126,8 @@ jobs:
         env:
           DOZER_APP_ID: ${{ secrets.DOZER_APP_ID }}
           DOZER_APP_PRIVATE_KEY: ${{ secrets.DOZER_APP_PRIVATE_KEY }}
-        run: node scripts/bump-merge.mjs token || { echo "::error::operator-release: token failed"; exit 1; }
+        run: |
+          node scripts/bump-merge.mjs token || { echo "::error::operator-release: token failed"; exit 1; }
       - name: Tag the release commit
         env:
           GH_TOKEN: ${{ steps.tag-token.outputs.token }}
