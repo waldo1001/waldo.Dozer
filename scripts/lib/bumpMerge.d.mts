@@ -1,5 +1,6 @@
 export type Provider = 'claude' | 'codex' | 'copilot'
 export interface PrFacts {
+  number: number
   state: string
   isCrossRepository: boolean
   author: string
@@ -19,6 +20,8 @@ export interface Job {
 export interface Run {
   id: number
   path: string
+  event: string
+  pull_requests: { number: number; base: string }[]
   head_sha: string
   status: string
   conclusion: string | null
@@ -34,7 +37,7 @@ export const STATUS_CREATOR: string
 export const REQUIRED_JOBS: Record<Provider, [string, string][]>
 export const GATED_FILES: string[]
 export function providerOf(headRefName: string): Provider | null
-export function gateRuns<T extends { id: number; path: string; head_sha: string }>(runs: T[], sha: string): T[]
+export function gateRuns<T extends Pick<Run, 'id' | 'path' | 'event' | 'pull_requests' | 'head_sha'>>(runs: T[], sha: string, number: number): T[]
 export function mergeVerdict(pr: PrFacts, runs: Run[], statuses: Status[]): { ok: boolean; sha: string; provider: Provider | null; reasons: string[] }
 export function commentBody(sha: string, reasons: string[], failed?: boolean): string
 export function alreadyReported(bodies: string[], sha: string, failed?: boolean): boolean

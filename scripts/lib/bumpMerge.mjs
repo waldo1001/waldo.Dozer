@@ -25,10 +25,20 @@ export function providerOf(headRefName) {
 /** The newest item by id, or undefined. */
 const newest = (items) => items.reduce((a, b) => (!a || b.id > a.id ? b : a), undefined)
 
-/** The newest run of each workflow file that holds a required job, on `sha`. The jobs of these runs are the gates. */
-export function gateRuns(runs, sha) {
+/**
+ * Does this run's workflow file come from main or from the head itself? A `pull_request` run takes it from the merge with the PR's base, so
+ * every PR the run is listed under must go into main, the judged one among them. `push` and `workflow_dispatch` runs take the head's own.
+ */
+function counts(run, number) {
+  if (run.event === 'push' || run.event === 'workflow_dispatch') return true
+  if (run.event !== 'pull_request') return false
+  return run.pull_requests.some((p) => p.number === number) && run.pull_requests.every((p) => p.base === 'main')
+}
+
+/** The newest run that counts of each workflow file that holds a required job, on `sha`. The jobs of these runs are the gates. */
+export function gateRuns(runs, sha, number) {
   const paths = new Set(Object.values(REQUIRED_JOBS).flat().map(([path]) => path))
-  return [...paths].flatMap((path) => newest(runs.filter((r) => r.path === path && r.head_sha === sha)) ?? [])
+  return [...paths].flatMap((path) => newest(runs.filter((r) => r.path === path && r.head_sha === sha && counts(r, number))) ?? [])
 }
 
 // ---------------------------------------------------------------- content gate
@@ -80,6 +90,15 @@ function changes(a, b, path = []) {
 
 const spec = (pkg, name) => pkg.dependencies?.[name] ?? pkg.optionalDependencies?.[name]
 
+/** Is plain version `a` (X.Y.Z, pre-release suffix of a codex platform ignored) higher than `b`? */
+function higher(a, b) {
+  const parts = (v) => /^(\d+)\.(\d+)\.(\d+)/.exec(v)?.slice(1).map(Number)
+  const x = parts(a)
+  const y = parts(b)
+  const i = x && y ? x.findIndex((n, k) => n !== y[k]) : -1
+  return i >= 0 && x[i] > y[i]
+}
+
 /** The one version all the provider's packages of the head's package.json pin, or null. */
 function pinnedBy(family, pkg) {
   const found = new Set(family.direct.map((name) => family.version(String(spec(pkg, name)), name)))
@@ -91,7 +110,12 @@ function packageRefusals(provider, family, base, head) {
   const allowed = ({ path: [section, name, ...rest], from, to }) =>
     (section === 'dependencies' || section === 'optionalDependencies') && rest.length === 0 && family.direct.includes(name) &&
     typeof from === 'string' && typeof to === 'string' && version !== null && family.version(to, name) === version
-  return changes(base, head).filter((c) => !allowed(c)).map((c) => `package.json changes more than the ${provider} versions: ${c.path.join('/')}`)
+  return changes(base, head).flatMap((c) => {
+    if (!allowed(c)) return [`package.json changes more than the ${provider} versions: ${c.path.join('/')}`]
+    const name = c.path[1]
+    const from = family.version(c.from, name)
+    return from !== null && higher(version, from) ? [] : [`${name} does not go up: ${from ?? c.from} -> ${version}`]
+  })
 }
 
 function lockRefusals(provider, family, base, head, pkg) {
@@ -122,6 +146,8 @@ function lockRefusals(provider, family, base, head, pkg) {
     const entry = head.packages[key]
     const expected = version === null ? null : family.lockVersion(name, version)
     const real = family.real(name)
+    const was = base.packages[key].version
+    if (was !== entry.version && !higher(String(entry.version), String(was))) refused.add(`${name} does not go up: ${was} -> ${entry.version}`)
     if (entry.version !== expected) more(['packages', key, 'version'])
     else if (entry.resolved !== `${REGISTRY}/${real}/-/${real.split('/').pop()}-${expected}.tgz`) refused.add(`package-lock.json: ${key} is not resolved from its ${REGISTRY}/ tarball`)
     if (!/^sha512-[A-Za-z0-9+/]+={0,2}$/.test(String(entry.integrity))) more(['packages', key, 'integrity'])
@@ -129,13 +155,13 @@ function lockRefusals(provider, family, base, head, pkg) {
   return [...refused]
 }
 
-/** A pinned-version file may differ from main only in the version strings of the bumped provider's own constants. */
+/** A pinned-version file may differ from its base only in the version strings of the bumped provider's own constants. */
 function pinRefusals(names, { base, head }, file) {
   const blank = (source) => names.reduce((text, name) => text.replace(new RegExp(`^export const ${name} = '\\d+\\.\\d+\\.\\d+'$`, 'm'), () => name), String(source))
   return blank(base) === blank(head) ? [] : [`${file} changes more than its pinned version`]
 }
 
-/** `contents[path]` is `{ base, head }`: the text at main and at the head. Only the gated files the PR changes are judged. */
+/** `contents[path]` is `{ base, head }`: the text at the merge base with main and at the head. Only the gated files the PR changes are judged. */
 function contentRefusals(provider, files, contents) {
   const family = FAMILIES[provider]
   const gated = files.filter((f) => GATED_FILES.includes(f))
@@ -159,10 +185,10 @@ function contentRefusals(provider, files, contents) {
 const TITLE = /^Agents: (Claude|Codex|Copilot) \S+ -> \S+$/
 
 /**
- * `pr` is `{ state, isCrossRepository, author, title, headRefName, baseRefName, headRefOid, files, argvDiff, contents }`: the author's login, the
+ * `pr` is `{ number, state, isCrossRepository, author, title, headRefName, baseRefName, headRefOid, files, argvDiff, contents }`: the author's login, the
  * paths the head changes against main (both names of a rename), the full-context diff of argv.ts (null when it was not read) and the gated
- * files. `runs` are the Actions runs of the head, `{ id, path, head_sha, status, conclusion, jobs }`, with `jobs` (`{ name, status,
- * conclusion }`) on those of `gateRuns`; `statuses` `{ id, context, state, creator }` (the login).
+ * files. `runs` are the Actions runs of the head, `{ id, path, event, pull_requests: [{ number, base }], head_sha, status, conclusion, jobs }`,
+ * with `jobs` (`{ name, status, conclusion }`) on those of `gateRuns`; `statuses` `{ id, context, state, creator }` (the login).
  */
 export function mergeVerdict(pr, runs, statuses) {
   const sha = pr.headRefOid
@@ -187,7 +213,7 @@ export function mergeVerdict(pr, runs, statuses) {
     reasons.push(`${ARGV_FILE} changes more than comments`)
   }
 
-  const latest = gateRuns(runs, sha)
+  const latest = gateRuns(runs, sha, pr.number)
   for (const [path, name] of REQUIRED_JOBS[provider] ?? CI_JOBS) {
     const jobs = latest.find((r) => r.path === path)?.jobs?.filter((j) => j.name === name) ?? []
     if (jobs.length === 0 || !jobs.every((j) => j.status === 'completed' && j.conclusion === 'success')) reasons.push(`${name} not green on ${sha}`)

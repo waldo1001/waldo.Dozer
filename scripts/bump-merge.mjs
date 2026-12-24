@@ -58,14 +58,17 @@ async function verdict(number) {
     const base = git(['merge-base', 'origin/main', sha]).trim()
     argvDiff = git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--text', '-U1000000', base, sha, '--', ARGV_FILE])
   }
-  // The gated files at main and at the head. package.json is also what the lock is judged against.
+  // The gated files where the branch left main and at the head: that difference is what the squash merge applies, also when main went on.
+  // package.json is also what the lock is judged against.
+  const mergeBase = gh(['api', `repos/{owner}/{repo}/compare/main...${sha}`, '--jq', '.merge_base_commit.sha']).trim()
+  if (!/^[0-9a-f]{40}$/.test(mergeBase)) throw new Error(`#${number}: no merge base`)
   const content = (file, ref) => gh(['api', '-H', 'Accept: application/vnd.github.raw+json', `repos/{owner}/{repo}/contents/${file}?ref=${ref}`])
   const wanted = GATED_FILES.filter((f) => files.includes(f) || (f === 'package.json' && files.includes('package-lock.json')))
-  const contents = Object.fromEntries(wanted.map((f) => [f, { base: content(f, 'main'), head: content(f, sha) }]))
-  const runs = list(`repos/{owner}/{repo}/actions/runs?head_sha=${sha}&per_page=100`, '.workflow_runs[] | {id, path, head_sha, status, conclusion}')
-  for (const r of gateRuns(runs, sha)) r.jobs = list(`repos/{owner}/{repo}/actions/runs/${r.id}/jobs?per_page=100`, '.jobs[] | {name, status, conclusion}')
+  const contents = Object.fromEntries(wanted.map((f) => [f, { base: content(f, mergeBase), head: content(f, sha) }]))
+  const runs = list(`repos/{owner}/{repo}/actions/runs?head_sha=${sha}&per_page=100`, '.workflow_runs[] | {id, path, event, head_sha, status, conclusion, pull_requests: [.pull_requests[] | {number, base: .base.ref}]}')
+  for (const r of gateRuns(runs, sha, Number(number))) r.jobs = list(`repos/{owner}/{repo}/actions/runs/${r.id}/jobs?per_page=100`, '.jobs[] | {name, status, conclusion}')
   const statuses = list(`repos/{owner}/{repo}/commits/${sha}/statuses?per_page=100`, '.[] | {id, context, state, creator: .creator.login}')
-  const result = mergeVerdict({ ...pr, author: pr.author?.login ?? '', files, argvDiff, contents }, runs, statuses)
+  const result = mergeVerdict({ ...pr, number: Number(number), author: pr.author?.login ?? '', files, argvDiff, contents }, runs, statuses)
   if (files.length >= 300) Object.assign(result, { ok: false, reasons: [...result.reasons, 'too many files to judge'] })
   return { result, title: pr.title }
 }
