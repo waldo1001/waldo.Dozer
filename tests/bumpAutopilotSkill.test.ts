@@ -76,4 +76,39 @@ describe('the bump autopilot skill', () => {
     expect(watch).toContain('pr-<n> <link>: autopilot')
     expect(watch).toContain('no item session and no verdict')
   })
+
+  /** The text from one heading to the next, on one line. */
+  const between = (from: string, to: string): string => flat.slice(flat.indexOf(from), flat.indexOf(to))
+
+  it('runs the re-read only on the commit the content gate passed, judged again after the wait', () => {
+    const reread = between('### 3a.', '### 3b.')
+    expect(reread.match(/node scripts\/bump-merge\.mjs verdict --pr <n>/g)).toHaveLength(2)
+    expect(reread).toContain('Keep its `sha`')
+    expect(reread).toContain('the same `sha`')
+    expect(reread).toContain('`head` in `versions.json` equals that `sha`')
+    expect(reread).toContain('No `npm ci` and no probe runs here on a commit the content gate has not passed')
+  })
+
+  it('the watch takes a PR as the autopilot\'s only with the autopilot\'s own filter', () => {
+    const watch = read('.claude/skills/github-watch/SKILL.md').split('\n').find((l) => l.includes('**Autopilot PRs**')) ?? ''
+    expect(watch).toContain('`bump: true`')
+    expect(watch).toContain('^agents/(claude|codex|copilot)-')
+    expect(watch).toContain('isCrossRepository')
+    expect(watch).toContain('keeps its need')
+    expect(text).toContain('test("^agents/(claude|codex|copilot)-")')
+  })
+
+  it('follows the release run it started, not an older one', () => {
+    const release = between('## 4. Release', '## 5. Report')
+    const keep = release.indexOf('Keep the highest id')
+    expect(keep).toBeGreaterThan(0)
+    expect(release.indexOf('gh workflow run operator-release.yml')).toBeGreaterThan(keep)
+    expect(release).toContain('a higher id')
+  })
+
+  it('never dispatches again for a head whose verdict run failed', () => {
+    const start = between('## 1. Start', '## 2.')
+    expect(start).toContain('<!-- dozer-bump-merge <sha> failed -->')
+    expect(start).toContain('not dispatched again')
+  })
 })
