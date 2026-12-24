@@ -236,6 +236,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [228 Bump auto-merge through the GitHub App](228-bump-auto-merge.md) | 225, 226, 227; waldo's App setup (M1) | one part: `.github/workflows/bump-merge.yml`, `scripts/bump-merge.mjs`, `scripts/lib/{bumpMerge,appToken}.mjs` and tests |
 | queued | [229 Release as pre-release, smoke, promote](229-release-prerelease-promote.md) | 223, 225 | one part: `scripts/verify-release-asset.sh`, `tests/releasePromote.test.ts`; edits `release.yml`, the release skill |
 | queued | [230 Operator bump autopilot and release trigger](230-operator-release-trigger.md) | 228, 229 | 230a `.github/workflows/operator-release.yml`, `scripts/operator-release.mjs` and tests; 230b the skill `bump-autopilot`, one paragraph of the github-watch skill |
+| now | [233 Codex approvals stay with the user](233-codex-approvals-stay-with-user.md) | nothing; released (decisions 2645-2649); before PR #179 (Codex 0.180.0) merges | one part: owns `tests/codexApprovalsReviewer.test.ts`; edits `sessions/codex/{threadParams,runner}.ts`, `scripts/probe-codex.ts`, `tests/codexRunner.test.ts`, `docs/CODEX-FACTS.md` |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 

@@ -14,7 +14,7 @@ import { connectorViews, contextView, tokenReport } from './panel'
 import { createPictureIndex, pictureRecorder } from './pictures'
 import { enabledSkills, skillInputs, skillRows, type SkillRef } from './skills'
 import type { CodexSetup } from './setup'
-import { paramsForMode, sandboxModeFor, type CodexRunMode } from './threadParams'
+import { paramsForMode, threadModeParams, type CodexRunMode } from './threadParams'
 import { codexWindows, isUnlimited, mergeRateLimits } from './usage'
 import { translateNotification, type FileUpdateChange, type Turn, type UserInput } from './translate'
 
@@ -99,6 +99,8 @@ export const STEER_REFUSED_NOTICE = 'Codex could not take this message into the 
 /** Slice 78a (B2.4, decision 822). */
 export const LINK_TOOLS_OFF_NOTICE = "Codex could not load Dozer' session tools; links from this session are off."
 export const PROCESS_ENDED_NOTICE = 'The Codex process ended before the turn finished.'
+/** Slice 233 (decision 2646): Dozer names the user as reviewer, so this only shows when Codex ignores that. */
+export const AUTO_REVIEW_NOTICE = 'Codex decided an approval by itself instead of asking you. Tell the Dozer developers.'
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -168,6 +170,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
   /** The `stops` value a `turn/start` was sent under, while its answer is on its way; null otherwise. */
   let startingUnder: number | null = null
   let rateLimitResetsAt: number | undefined
+  let autoReviewWarned = false // slice 233: one notice for the life of the runner
   /** Slice 76a: the merged rate-limit snapshot (sparse updates) and the last token report of this thread. */
   let rateLimits: unknown
   let tokens: { used: number; max: number; at: string } | null = null
@@ -384,7 +387,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       return
     }
     const mode = modeOf()
-    const common = { cwd: summary.projectPath, sandbox: sandboxModeFor(mode), approvalPolicy: paramsForMode(mode, '', null).approvalPolicy }
+    const common = { cwd: summary.projectPath, ...threadModeParams(mode) }
     const started = await startThread(p, common, summary.model)
     threadId = started.thread.id
     lastModel = typeof started.model === 'string' ? started.model : null
@@ -423,8 +426,7 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
     const resumed = await p.request<ResumeAnswer>('thread/resume', {
       threadId,
       cwd: summary.projectPath,
-      sandbox: sandboxModeFor(mode),
-      approvalPolicy: paramsForMode(mode, '', null).approvalPolicy,
+      ...threadModeParams(mode),
       ...setupParams(),
       ...(page ? { initialTurnsPage: page } : {})
     })
@@ -696,6 +698,14 @@ export function createCodexRunner(deps: CodexRunnerDeps): CodexRunner {
       }
       case 'thread/name/updated':
         if (typeof params['threadName'] === 'string' && params['threadName'] !== '') host.setTitle(params['threadName'])
+        return
+      case 'item/autoApprovalReview/started':
+      case 'item/autoApprovalReview/completed':
+        if (!autoReviewWarned) {
+          autoReviewWarned = true
+          log('warn', 'codex', 'auto approval review seen', { method })
+          host.notice('warn', AUTO_REVIEW_NOTICE)
+        }
         return
       case 'item/fileChange/patchUpdated':
         recordChanges(params['itemId'], params['changes'])
