@@ -50,6 +50,10 @@ describe('operator-release.yml', () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })
 
+  it('waits for the run of the PR it opened', () => {
+    expect(job('release')).toContain('operator-release.mjs wait-head --sha "$SHA" --version "$VERSION" --pr "$PR"')
+  })
+
   it('mints a fresh App token before each write, since one lives an hour and the waits take longer, and revokes each', () => {
     const r = job('release')
     expect(r.match(/bump-merge\.mjs token/g)).toHaveLength(3)

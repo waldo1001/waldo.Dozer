@@ -4,7 +4,7 @@
 //
 //   node scripts/operator-release.mjs check       exit 0 releasable, 1 not; prints the next version and the changelog lines
 //   node scripts/operator-release.mjs prepare     branch release/X.Y.Z, commit "Release X.Y.Z", push, open the PR (env GH_TOKEN: the App)
-//   node scripts/operator-release.mjs wait-head --sha <sha> --version <v>          wait for ci-mac on the PR head
+//   node scripts/operator-release.mjs wait-head --sha <sha> --version <v> --pr <n>   wait for ci-mac on the PR head
 //   node scripts/operator-release.mjs gate --pr <n> --sha <sha> --base <sha> --version <v>   env LINES: the changelog lines (JSON)
 //   node scripts/operator-release.mjs wait-main --pr <n>                           wait for CI on the merge commit
 //   node scripts/operator-release.mjs tag --version <v> --sha <sha> --base <sha>   create vX.Y.Z (env GH_TOKEN: the App)
@@ -24,7 +24,7 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = process.env.OPERATOR_RELEASE_ROOT || resolve(here, '..')
-const USAGE = 'usage: operator-release.mjs check | prepare | wait-head --sha <sha> --version <v> | gate --pr <n> --sha <sha> --base <sha> --version <v> | wait-main --pr <n> | tag --version <v> --sha <sha> --base <sha>'
+const USAGE = 'usage: operator-release.mjs check | prepare | wait-head --sha <sha> --version <v> --pr <n> | gate --pr <n> --sha <sha> --base <sha> --version <v> | wait-main --pr <n> | tag --version <v> --sha <sha> --base <sha>'
 const SDK = '@anthropic-ai/claude-agent-sdk'
 
 class Usage extends Error {}
@@ -153,10 +153,11 @@ async function waitFor(want, job) {
   const poll = Number(process.env.OPERATOR_RELEASE_POLL_MS || 30_000)
   const until = Date.now() + Number(process.env.OPERATOR_RELEASE_WAIT_MS || 45 * 60_000)
   for (;;) {
-    const runs = list(`repos/{owner}/{repo}/actions/runs?head_sha=${want.sha}&per_page=100`, '.workflow_runs[] | {id, path, event, head_branch, head_sha, status, conclusion}')
+    const runs = list(`repos/{owner}/{repo}/actions/runs?head_sha=${want.sha}&per_page=100`, '.workflow_runs[] | {id, path, event, head_branch, head_sha, status, conclusion, pull_requests: [.pull_requests[] | {number, base: .base.ref}]}')
     if (job) for (const r of runs) r.jobs = list(`repos/{owner}/{repo}/actions/runs/${r.id}/jobs?per_page=100`, '.jobs[] | {name, status, conclusion}')
     const state = runState(runs, want, job)
     if (state === 'success') return
+    if (state === 'action_required') throw new Error(`${job ?? 'CI'} waits for approval (action_required) on ${want.sha}`)
     if (state === 'failure') throw new Error(`${job ?? 'CI'} did not pass on ${want.sha}`)
     if (Date.now() >= until) throw new Error(`${job ?? 'CI'} did not finish on ${want.sha} in time`)
     await new Promise((done) => setTimeout(done, poll))
@@ -210,7 +211,11 @@ function options(args, names) {
 const COMMANDS = {
   check: { options: [], run: check },
   prepare: { options: [], step: 'open PR', run: prepare },
-  'wait-head': { options: ['sha', 'version'], step: 'ci-mac', run: ({ sha, version }) => waitFor({ sha, event: 'pull_request', branch: `release/${version}` }, 'ci-mac') },
+  'wait-head': {
+    options: ['sha', 'version', 'pr'],
+    step: 'ci-mac',
+    run: ({ sha, version, pr }) => waitFor({ sha, event: 'pull_request', branch: `release/${version}`, pr: Number(pr) }, 'ci-mac')
+  },
   gate: { options: ['pr', 'sha', 'base', 'version'], step: 'file gate', run: gate },
   'wait-main': { options: ['pr'], step: 'CI on main', run: ({ pr }) => waitMain(pr) },
   tag: { options: ['version', 'sha', 'base'], step: 'tag', run: tag }

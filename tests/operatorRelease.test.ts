@@ -132,6 +132,8 @@ describe('the release PR file gate', () => {
 describe('the state of a CI run', () => {
   const run = { id: 1, path: '.github/workflows/ci.yml', event: 'push', head_branch: 'main', head_sha: sha('a'), status: 'completed', conclusion: 'success' }
   const want = { sha: sha('a'), event: 'push', branch: 'main' }
+  const head = { sha: sha('a'), event: 'pull_request', branch: 'release/1.2.1', pr: 9 }
+  const headRun = { ...run, event: 'pull_request', head_branch: 'release/1.2.1', pull_requests: [{ number: 9, base: 'main' }], jobs: [{ name: 'ci-mac', status: 'completed', conclusion: 'success' }] }
 
   it('takes the newest ci.yml run of the commit, event and branch', () => {
     expect(runState([], want)).toBe('pending')
@@ -141,6 +143,21 @@ describe('the state of a CI run', () => {
     for (const other of [{ path: '.github/workflows/x.yml' }, { head_sha: sha('b') }, { event: 'pull_request' }, { head_branch: 'x' }]) {
       expect(runState([{ ...run, ...other }], want)).toBe('pending')
     }
+  })
+
+  it('a pull_request run counts only as a run of the release PR, into main', () => {
+    expect(runState([headRun], head, 'ci-mac')).toBe('success')
+    for (const pull_requests of [[], [{ number: 11, base: 'dev' }], [{ number: 9, base: 'main' }, { number: 11, base: 'dev' }], [{ number: 11, base: 'main' }]]) {
+      expect(runState([{ ...headRun, pull_requests }], head, 'ci-mac'), JSON.stringify(pull_requests)).toBe('pending')
+    }
+    // The newer green run of the second PR does not hide the release PR's own red one.
+    const red = { ...headRun, jobs: [{ name: 'ci-mac', status: 'completed', conclusion: 'failure' }] }
+    expect(runState([red, { ...headRun, id: 2, pull_requests: [{ number: 11, base: 'dev' }] }], head, 'ci-mac')).toBe('failure')
+  })
+
+  it('action_required is a wait for approval, not a red run', () => {
+    expect(runState([{ ...headRun, conclusion: 'action_required', jobs: [] }], head, 'ci-mac')).toBe('action_required')
+    expect(runState([{ ...run, conclusion: 'action_required' }], want)).toBe('action_required')
   })
 
   it('with a job, only that job decides', () => {
@@ -158,7 +175,7 @@ describe('the state of a CI run', () => {
 const repoRoot = resolve(__dirname, '..')
 const script = join(repoRoot, 'scripts/operator-release.mjs')
 
-function world(options: { extraCommit?: boolean; merger?: string } = {}) {
+function world(options: { extraCommit?: boolean; merger?: string; runs?: object[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dozer-oprel-'))
   const root = join(dir, 'work')
   const origin = join(dir, 'origin.git')
@@ -193,7 +210,7 @@ function world(options: { extraCommit?: boolean; merger?: string } = {}) {
   git('push', '--quiet', 'origin', 'main', 'v1.2.0')
   git('fetch', '--quiet', 'origin')
 
-  const data = { bump, pull: pull(7, bump, options.merger ? { merged_by: { login: options.merger } } : {}) }
+  const data = { bump, pull: pull(7, bump, options.merger ? { merged_by: { login: options.merger } } : {}), runs: options.runs ?? [] }
   writeFileSync(join(dir, 'data.json'), JSON.stringify(data))
   const calls = join(dir, 'calls.log')
   const gh = join(dir, 'gh.mjs')
@@ -201,7 +218,7 @@ function world(options: { extraCommit?: boolean; merger?: string } = {}) {
 import { appendFileSync, readFileSync } from 'node:fs'
 const args = process.argv.slice(2)
 appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n')
-const { bump, pull } = JSON.parse(readFileSync(${JSON.stringify(join(dir, 'data.json'))}, 'utf8'))
+const { bump, pull, runs } = JSON.parse(readFileSync(${JSON.stringify(join(dir, 'data.json'))}, 'utf8'))
 const path = args.find((a) => a.startsWith('repos/') || a.startsWith('users/'))
 const out = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v))
 if (args[0] === 'pr' && args[1] === 'create') out('https://github.com/${REPO}/pull/9')
@@ -210,6 +227,8 @@ else if (path === 'repos/{owner}/{repo}/commits/' + bump + '/pulls') out([pull])
 else if (/commits\\/[0-9a-f]{40}\\/pulls$/.test(path ?? '')) out([])
 else if (path === 'repos/{owner}/{repo}/pulls/7') out(pull)
 else if (path?.startsWith('users/')) out('12345')
+else if (path?.includes('/actions/runs?head_sha=')) for (const r of runs) out(r)
+else if (/actions\\/runs\\/\\d+\\/jobs/.test(path ?? '')) out('')
 else { console.error('fake gh: unexpected ' + args.join(' ')); process.exit(1) }
 `)
   const npm = join(dir, 'npm.mjs')
@@ -256,6 +275,15 @@ describe('operator-release.mjs check', () => {
     const r = w.run(['check'])
     expect(r.status).toBe(1)
     expect(r.stderr).toContain(`operator-release: ${w.bump} is not a bump merge`)
+  }, 30_000)
+
+  it('wait-head says that a run waits for approval', () => {
+    const run = { id: 1, path: '.github/workflows/ci.yml', event: 'pull_request', head_branch: 'release/1.2.1', head_sha: sha('a'), status: 'completed', conclusion: 'action_required', pull_requests: [{ number: 9, base: 'main' }] }
+    const w = world({ runs: [run] })
+    const r = w.run(['wait-head', '--sha', sha('a'), '--version', '1.2.1', '--pr', '9'], { OPERATOR_RELEASE_WAIT_MS: '0' })
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain(`operator-release: ci-mac waits for approval (action_required) on ${sha('a')}\n`)
+    expect(w.calls()).toContain('pull_requests: [.pull_requests[] | {number, base: .base.ref}]')
   }, 30_000)
 
   it('64 on usage', () => {
