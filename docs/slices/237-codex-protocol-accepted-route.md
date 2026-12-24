@@ -9,7 +9,7 @@ edits.237: scripts/lib/bumpMerge.mjs, scripts/bump-merge.mjs, tests/bumpMerge.te
 
 **Proposal: waldo decides P1 (and P2 for option B) before anything is built.** The STATUS row is `proposal`, which `/dev-loop` never starts.
 
-Queued. Depends on: 227, 228 (done), 242 (the check compares the pinned text, so a pushed pin is proven equal to the binary's). Decisions: 2600-2602, 2605, 2613, 2615, 2636, 2637, 2645-2648.
+Queued. Depends on: 227, 228 (done), 241 (the check compares the pinned text, so a pushed pin is proven equal to the binary's). Decisions: 2600-2602, 2605, 2613, 2615, 2636, 2637, 2645-2648.
 
 ## Goal
 

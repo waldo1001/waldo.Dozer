@@ -1,20 +1,20 @@
 ---
-slice: 240
+slice: 239
 title: bump-reread: own parser, mark waits for GitHub, remark after main moved
-parts: 240a, 240b, 240c
+parts: 239a, 239b, 239c
 depends: 226
-owns.240a: scripts/lib/rereadParser.mjs, tests/bumpRereadParser.test.ts
-edits.240a: scripts/bump-reread.mjs, scripts/lib/bumpReread.mjs, scripts/lib/bumpReread.d.mts
-owns.240b: tests/bumpRereadMarkWait.test.ts
-edits.240b: scripts/bump-reread.mjs, scripts/lib/bumpReread.mjs, scripts/lib/bumpReread.d.mts
-owns.240c: tests/bumpRereadRemark.test.ts
-edits.240c: scripts/bump-reread.mjs, scripts/lib/bumpReread.mjs, scripts/lib/bumpReread.d.mts, .claude/skills/bump-reread/SKILL.md, .claude/skills/bump-autopilot/SKILL.md
+owns.239a: scripts/lib/rereadParser.mjs, tests/bumpRereadParser.test.ts
+edits.239a: scripts/bump-reread.mjs, scripts/lib/bumpReread.mjs, scripts/lib/bumpReread.d.mts
+owns.239b: tests/bumpRereadMarkWait.test.ts
+edits.239b: scripts/bump-reread.mjs, scripts/lib/bumpReread.mjs, scripts/lib/bumpReread.d.mts
+owns.239c: tests/bumpRereadRemark.test.ts
+edits.239c: scripts/bump-reread.mjs, scripts/lib/bumpReread.mjs, scripts/lib/bumpReread.d.mts, .claude/skills/bump-reread/SKILL.md, .claude/skills/bump-autopilot/SKILL.md
 ---
 
-# Slice 240: bump-reread: own parser, mark waits for GitHub, remark after main moved
+# Slice 239: bump-reread: own parser, mark waits for GitHub, remark after main moved
 
 Queued. Depends on: 226 (done). Decisions: 2606, 2607, 2613, 2625, 2626. Lessons of the bump PRs of 24 Dec 2026 (#220), written by Neo's spec
-session. Three parts in order, all in `scripts/bump-reread.mjs` and its lib, so never in parallel: 240a, then 240b, then 240c.
+session. Three parts in order, all in `scripts/bump-reread.mjs` and its lib, so never in parallel: 239a, then 239b, then 239c.
 
 ## Goal
 
@@ -43,7 +43,7 @@ Out of scope: who may merge main into a bump (proposal slice 235), `--sha` for `
 
 ## Behaviour
 
-### 240a: the parser comes with the script
+### 239a: the parser comes with the script
 
 1. New `scripts/lib/rereadParser.mjs`, `export async function loadParser({ repo, cacheRoot, install })`:
    - reads the wanted version from `<repo>/package.json` `devDependencies.rolldown` (must match `^\d+\.\d+\.\d+$`, else throws `package.json does not pin rolldown to an exact version`);
@@ -52,10 +52,10 @@ Out of scope: who may merge main into a bump (proposal slice 235), `--sha` for `
    - prints to stderr `bump-reread: rolldown <version> from <folder>` when it does not use the repo's copy.
 2. `cacheRoot` in the script: `join(tmpdir(), 'dozer-bump-reread-tools')`. `install` is the existing `install` call shape (`npm install --save-exact --ignore-scripts --no-audit --no-fund`, `cwd` the folder). Never writes into the repo or its `node_modules`.
 3. `scripts/lib/bumpReread.mjs`: the static import becomes `let parser = null; try { parser = (await import('rolldown/utils')).parseSync } catch {}` at module top, so `scripts/bump-merge.mjs`, `scripts/lib/bumpMerge.mjs` and the existing tests, which run after `npm ci` (`.github/workflows/bump-merge.yml:42`, `:101`), keep working unchanged. `export function useParser(parseSync)` replaces it; `tripwireStrings` and `codeLines` (so `argvChangeIsCommentOnly`) throw `no parser: call useParser first` when it is null.
-4. `scripts/bump-reread.mjs`: before `prepare` and `check-push`, `useParser(await loadParser({ repo, cacheRoot, install }))`. `mark` (and `remark` of 240c) loads none.
+4. `scripts/bump-reread.mjs`: before `prepare` and `check-push`, `useParser(await loadParser({ repo, cacheRoot, install }))`. `mark` (and `remark` of 239c) loads none.
 5. A failed install: exit 1 with `bump-reread: could not install rolldown <version>: <first line of npm's stderr>`.
 
-### 240b: mark waits while GitHub catches up
+### 239b: mark waits while GitHub catches up
 
 6. `mark <pr> <sha>`: when `headRefOid` differs from `<sha>`, read the branch on GitHub: `git ls-remote origin refs/heads/<headRefName>` in `repo`.
    - The branch is not at `<sha>`: exit 5 at once, `bump-reread: <sha> is not the PR head (<headRefOid>) and not the branch head (<branch sha>)`.
@@ -63,7 +63,7 @@ Out of scope: who may merge main into a bump (proposal slice 235), `--sha` for `
    - Still different after 12: exit 5, `bump-reread: <sha> is not the PR head (<headRefOid>) after 60 s; GitHub has the branch at <sha>`.
 7. The check stays in `markArgs` (it still throws when `sha !== head`); the wait is in the script, a function `waitForHead(number, sha)` that returns the PR once its head is `<sha>`.
 
-### 240c: remark after main moved
+### 239c: remark after main moved
 
 8. Usage: `node scripts/bump-reread.mjs remark <pr>` (check only) and `node scripts/bump-reread.mjs remark <pr> --verdict LAND` (check, then post). No other verdict: `BLOCK` and `STOP` go through `mark` as before.
 9. The script fetches `origin main` and `pull/<pr>/head`, then takes the PR's first-parent chain from the head back to the merge-base with `origin/main`, at most 50 commits, and finds the newest commit `<from>` with a `dozer/claude-reread` status of state `success` whose `creator.login` is `waldo1001` (`gh api repos/{owner}/{repo}/commits/<c>/statuses`, the newest status of that context per commit counts). None: exit 6 `bump-reread: no LAND mark of waldo1001 on this branch`. `<from>` is the head: exit 6 `bump-reread: the head already has its mark`.
@@ -73,7 +73,7 @@ Out of scope: who may merge main into a bump (proposal slice 235), `--sha` for `
     - `diffBefore !== diffAfter`: `the PR's own diff changed: <files>` (the files whose diff differs, comma separated).
 11. `diffBefore` = `git diff --no-ext-diff --no-textconv --binary <merge-base(<from>, origin/main)> <from>`; `diffAfter` = the same for `<head>`. Each diff is cut into per-file sections to name the files of rule 10.
 12. Refused: exit 6 with `bump-reread: remark refused: <reason>`. Passed: print `remark: allowed: carried from <from> over <n> merge(s) of main; the PR's own diff is unchanged`, then the lines `from <from>`, `head <head>`. Without `--verdict`: exit 0.
-13. `--verdict LAND`: `waitForHead` of 240b on `<head>`, then posts the status with `markArgs({ sha: head, head, verdict: 'LAND' })` but the description `LAND by dozer-reviewer (remark of <from 7>: main merged, diff unchanged)`, 140 characters at most. Prints `marked <head>: LAND (remark of <from>)`.
+13. `--verdict LAND`: `waitForHead` of 239b on `<head>`, then posts the status with `markArgs({ sha: head, head, verdict: 'LAND' })` but the description `LAND by dozer-reviewer (remark of <from 7>: main merged, diff unchanged)`, 140 characters at most. Prints `marked <head>: LAND (remark of <from>)`.
 14. `.claude/skills/bump-reread/SKILL.md`, new step 7 "Main moved": when the bump's head has no `dozer/claude-reread` but an older commit has LAND, run `remark <pr>`. Exit 0: start `dozer-reviewer` (Opus) with its output and `git diff <from> <head>`, asking whether the merges brought anything into the bump's files; only its `LAND` is posted with `remark <pr> --verdict LAND`. Exit 6: the full re-read from step 1.
 15. `.claude/skills/bump-autopilot/SKILL.md` step 3a: before "Follow .claude/skills/bump-reread/SKILL.md from step 1", "When `remark <pr>` exits 0, follow its step 7 instead".
 
@@ -98,16 +98,16 @@ env BUMP_REREAD_RETRY_MS   the wait between reads of the PR head (tests: 1)
 
 Follows 2606, 2607, 2613, 2625, 2626. Choices made in Neo's spec session, not yet answered by waldo (he answers by merging the PR, or in its review):
 
-- **P1** (240a) The parser is installed into a cache under the system temp folder, reused across runs, never into the repo. Rejected: `npm ci` in the main checkout (writes waldo's checkout); bundling rolldown (a new committed binary).
-- **P2** (240b) 12 extra reads, 5 s apart (60 s). Rejected: an open-ended wait.
-- **P3** (240b) The wait happens only when the branch on GitHub is already at `<sha>`; any other difference is exit 5 at once, so a real move is never waited out.
-- **P4** (240c) `remark` needs a fresh `dozer-reviewer` LAND before it posts (as proposal 235 P2 A recommends and Neo's lessons ask). If waldo picks 235 P2 B (no reviewer), only rule 14 changes.
-- **P5** (240c) A changed PR diff (for example a lock regenerated by the watch's conflict merge, 2322) refuses; the full re-read runs.
-- **P6** (240c) Exit code 6 for a refused remark.
+- **P1** (239a) The parser is installed into a cache under the system temp folder, reused across runs, never into the repo. Rejected: `npm ci` in the main checkout (writes waldo's checkout); bundling rolldown (a new committed binary).
+- **P2** (239b) 12 extra reads, 5 s apart (60 s). Rejected: an open-ended wait.
+- **P3** (239b) The wait happens only when the branch on GitHub is already at `<sha>`; any other difference is exit 5 at once, so a real move is never waited out.
+- **P4** (239c) `remark` needs a fresh `dozer-reviewer` LAND before it posts (as proposal 235 P2 A recommends and Neo's lessons ask). If waldo picks 235 P2 B (no reviewer), only rule 14 changes.
+- **P5** (239c) A changed PR diff (for example a lock regenerated by the watch's conflict merge, 2322) refuses; the full re-read runs.
+- **P6** (239c) Exit code 6 for a refused remark.
 
 ## Tests (Red first)
 
-240a, `tests/bumpRereadParser.test.ts` (temp dirs only):
+239a, `tests/bumpRereadParser.test.ts` (temp dirs only):
 - a temp repo with `package.json` pinning `rolldown` to the version in this repo's lock and a `node_modules/rolldown` symlink to the real one: `loadParser` returns a function, `install` is never called.
 - a temp repo without `node_modules`, a fake `install` that symlinks the real rolldown into `<folder>/node_modules/rolldown`: `loadParser` calls `install` once with `['rolldown@<version>']`, a second call with the same `cacheRoot` calls it zero times.
 - a temp repo whose `node_modules/rolldown` has another version: `install` is called (the repo copy is not used).
@@ -115,12 +115,12 @@ Follows 2606, 2607, 2613, 2625, 2626. Choices made in Neo's spec session, not ye
 - `tests/bumpReread.test.ts` and `tests/bumpMerge.test.ts` pass unchanged (the lib still finds the repo's rolldown by itself).
 - `useParser(null)`, then `tripwireStrings("expect(code).toContain('x')")`: throws `no parser: call useParser first`; `useParser` with the real `parseSync` afterwards restores it.
 
-240b, `tests/bumpRereadMarkWait.test.ts` (fake gh through `BUMP_REREAD_GH`, a local bare repo as `origin`, `BUMP_REREAD_RETRY_MS=1`):
+239b, `tests/bumpRereadMarkWait.test.ts` (fake gh through `BUMP_REREAD_GH`, a local bare repo as `origin`, `BUMP_REREAD_RETRY_MS=1`):
 - the fake answers the old head twice, then `<sha>`; the branch is at `<sha>`: exit 0, one status call, stderr has `(1/12)` and `(2/12)`.
 - the fake always answers the old head; the branch is at `<sha>`: exit 5, stderr ends with `after 60 s; GitHub has the branch at <sha>`, 13 `pr view` calls, no status call.
 - the branch is at a third commit: exit 5 at once, one `pr view` call, message `and not the branch head`.
 
-240c, `tests/bumpRereadRemark.test.ts`:
+239c, `tests/bumpRereadRemark.test.ts`:
 - `remarkRefusal` with one merge whose second parent is in `mainAncestors` and equal diffs: `null`.
 - a non-merge commit in `commits`: `<sha7> is not a merge of main`.
 - a merge of a commit not in `mainAncestors`: `<sha7> merges a commit that is not on main`.
@@ -142,9 +142,9 @@ Nothing visible to the user.
 
 ## Files
 
-- 240a owns `scripts/lib/rereadParser.mjs`, `tests/bumpRereadParser.test.ts`; edits `scripts/bump-reread.mjs`, `scripts/lib/bumpReread.mjs`, `scripts/lib/bumpReread.d.mts`.
-- 240b owns `tests/bumpRereadMarkWait.test.ts`; edits `scripts/bump-reread.mjs`, `scripts/lib/bumpReread.mjs`, `scripts/lib/bumpReread.d.mts`.
-- 240c owns `tests/bumpRereadRemark.test.ts`; edits `scripts/bump-reread.mjs`, `scripts/lib/bumpReread.mjs`, `scripts/lib/bumpReread.d.mts`, `.claude/skills/bump-reread/SKILL.md` (step 7), `.claude/skills/bump-autopilot/SKILL.md` (one sentence in 3a).
+- 239a owns `scripts/lib/rereadParser.mjs`, `tests/bumpRereadParser.test.ts`; edits `scripts/bump-reread.mjs`, `scripts/lib/bumpReread.mjs`, `scripts/lib/bumpReread.d.mts`.
+- 239b owns `tests/bumpRereadMarkWait.test.ts`; edits `scripts/bump-reread.mjs`, `scripts/lib/bumpReread.mjs`, `scripts/lib/bumpReread.d.mts`.
+- 239c owns `tests/bumpRereadRemark.test.ts`; edits `scripts/bump-reread.mjs`, `scripts/lib/bumpReread.mjs`, `scripts/lib/bumpReread.d.mts`, `.claude/skills/bump-reread/SKILL.md` (step 7), `.claude/skills/bump-autopilot/SKILL.md` (one sentence in 3a).
 
 ## Done when
 

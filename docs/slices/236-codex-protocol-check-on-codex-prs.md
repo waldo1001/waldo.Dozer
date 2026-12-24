@@ -9,7 +9,7 @@ edits.236: .github/workflows/bump-gates.yml, .claude/skills/dev-loop/SKILL.md, .
 
 **Proposal: waldo decides P1 and P2 before anything is built.** The STATUS row is `proposal`, which `/dev-loop` never starts.
 
-Queued. Depends on: 227 (done); best after 242 (the check also compares the pinned text). Decisions: 2156, 2605, 2614, 2615, 2623, 2636.
+Queued. Depends on: 227 (done); best after 241 (the check also compares the pinned text). Decisions: 2156, 2605, 2614, 2615, 2623, 2636.
 
 ## Goal
 
