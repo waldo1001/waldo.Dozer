@@ -57,6 +57,8 @@ const BOTH = ['package.json', 'package-lock.json']
 
 const claude = (over: Partial<PrFacts> = {}): PrFacts => ({
   number: 7,
+  headPulls: [7],
+  baseChanged: false,
   state: 'OPEN',
   isCrossRepository: false,
   author: 'app/github-actions',
@@ -73,13 +75,13 @@ const claude = (over: Partial<PrFacts> = {}): PrFacts => ({
 const FILES: Record<string, string> = { 'ci-mac': 'ci.yml', build: 'ci-x64.yml', windows: 'ci-windows.yml' }
 let id = 0
 /** One run per workflow file, each holding its jobs. */
-const runsFor = (names: string[], conclusion = 'success'): Run[] => {
+const runsFor = (names: string[], conclusion = 'success', branch = 'agents/claude-0.3.357'): Run[] => {
   const byPath = new Map<string, string[]>()
   for (const n of names) {
     const path = `.github/workflows/${FILES[n] ?? 'bump-gates.yml'}`
     byPath.set(path, [...(byPath.get(path) ?? []), n])
   }
-  return [...byPath].map(([path, jobs]) => ({ id: ++id, path, event: 'pull_request', pull_requests: [{ number: 7, base: 'main' }], head_sha: SHA, status: 'completed', conclusion, jobs: jobs.map((name) => ({ name, status: 'completed', conclusion })) }))
+  return [...byPath].map(([path, jobs]) => ({ id: ++id, path, event: 'pull_request', pull_requests: [{ number: 7, base: 'main' }], head_branch: branch, head_sha: SHA, status: 'completed', conclusion, jobs: jobs.map((name) => ({ name, status: 'completed', conclusion })) }))
 }
 const CI = ['ci-mac', 'build', 'windows']
 const claudeRuns = (): Run[] => runsFor([...CI, 'bump-probes', 'bump-mock-turn'])
@@ -115,7 +117,7 @@ describe('mergeVerdict', () => {
 
   it('refuses the re-read files on a codex bump', () => {
     const pr = claude({ title: 'Agents: Codex 0.178.0 -> 0.180.0', headRefName: 'agents/codex-0.180.0', files: ['docs/SDK-FACTS.md'] })
-    const runs = runsFor([...CI, 'bump-codex-protocol', 'bump-codex-probe'])
+    const runs = runsFor([...CI, 'bump-codex-protocol', 'bump-codex-probe'], 'success', 'agents/codex-0.180.0')
     expect(judge(pr, runs, []).reasons).toEqual(['docs/SDK-FACTS.md is not a file a codex bump may change'])
   })
 
@@ -174,12 +176,12 @@ describe('mergeVerdict', () => {
   })
 
   it('waits while any run of the head is queued or in progress', () => {
-    const extra: Run = { id: ++id, path: '.github/workflows/other.yml', event: 'push', pull_requests: [], head_sha: SHA, status: 'in_progress', conclusion: null, jobs: [] }
+    const extra: Run = { id: ++id, path: '.github/workflows/other.yml', event: 'push', pull_requests: [], head_branch: 'x', head_sha: SHA, status: 'in_progress', conclusion: null, jobs: [] }
     expect(judge(claude(), [...claudeRuns(), extra]).reasons).toEqual(['.github/workflows/other.yml still in_progress'])
   })
 
   it('refuses a fork, another author, another base, a closed PR and a branch that is no bump', () => {
-    const check = (over: Partial<PrFacts>): string[] => judge(claude(over)).reasons
+    const check = (over: Partial<PrFacts>): string[] => judge(claude(over), runsFor([...CI, 'bump-probes', 'bump-mock-turn'], 'success', over.headRefName)).reasons
     expect(check({ isCrossRepository: true })).toEqual(['the PR comes from another repository'])
     expect(check({ author: 'waldo1001' })).toEqual(['author waldo1001 is not app/github-actions'])
     expect(check({ baseRefName: 'dev' })).toEqual(['base dev is not main'])
@@ -210,8 +212,8 @@ describe('mergeVerdict', () => {
   })
 
   it('wants the probe of a Copilot bump', () => {
-    expect(judge(copilot(), runsFor([...CI, 'bump-copilot-probe']), []).reasons).toEqual([])
-    expect(judge(copilot(), runsFor(CI), []).reasons).toEqual([`bump-copilot-probe not green on ${SHA}`])
+    expect(judge(copilot(), runsFor([...CI, 'bump-copilot-probe'], 'success', 'agents/copilot-1.0.35'), []).reasons).toEqual([])
+    expect(judge(copilot(), runsFor(CI, 'success', 'agents/copilot-1.0.35'), []).reasons).toEqual([`bump-copilot-probe not green on ${SHA}`])
   })
 
   describe('content gate', () => {
@@ -233,7 +235,7 @@ describe('mergeVerdict', () => {
           [BINARY]: { base: "export const PINNED_CODEX_VERSION = '0.178.0'\n", head: "export const PINNED_CODEX_VERSION = '0.180.0'\n" }
         }
       })
-      expect(judge(codex, runsFor([...CI, 'bump-codex-protocol', 'bump-codex-probe']), []).reasons).toEqual([])
+      expect(judge(codex, runsFor([...CI, 'bump-codex-protocol', 'bump-codex-probe'], 'success', 'agents/codex-0.180.0'), []).reasons).toEqual([])
     })
 
     it('refuses a downgrade, and compares numbers, not text', () => {
@@ -244,6 +246,25 @@ describe('mergeVerdict', () => {
       const lockOnly = contentsOf({})
       lockOnly['package-lock.json'].head = contentsOf({ claude: '0.3.354' })['package-lock.json'].head
       expect(judge(claude({ contents: lockOnly })).ok).toBe(false)
+    })
+
+    it('refuses a downgrade of package.json alone', () => {
+      const contents = contentsOf({})
+      contents['package.json'].head = contentsOf({ claude: '0.3.354' })['package.json'].head
+      expect(judge(claude({ files: ['package.json'], contents })).reasons).toEqual([`${SDK} does not go up: 0.3.355 -> 0.3.354`])
+    })
+
+    it('wants the pinned constant of Codex and Copilot to be the version package.json pins', () => {
+      const contents = { ...copilot().contents, [RUNTIME]: runtime('1.0.36', '1.0.113') }
+      expect(judge(copilot({ contents }), runsFor([...CI, 'bump-copilot-probe'], 'success', 'agents/copilot-1.0.35'), []).reasons).toEqual([`${RUNTIME}: PINNED_COPILOT_SDK_VERSION is not 1.0.35`])
+      const codex = claude({
+        title: 'Agents: Codex 0.178.0 -> 0.180.0',
+        headRefName: 'agents/codex-0.180.0',
+        files: BOTH,
+        contents: { ...contentsOf({ codex: '0.180.0' }), [BINARY]: { base: "export const PINNED_CODEX_VERSION = '0.178.0'\n", head: "export const PINNED_CODEX_VERSION = '0.178.0'\n" } }
+      })
+      const runs = runsFor([...CI, 'bump-codex-protocol', 'bump-codex-probe'], 'success', 'agents/codex-0.180.0')
+      expect(judge(codex, runs, []).reasons).toEqual([`${BINARY}: PINNED_CODEX_VERSION is not 0.180.0`])
     })
 
     it('refuses a new dependency', () => {
@@ -287,7 +308,7 @@ describe('mergeVerdict', () => {
 
     it('refuses code in a pinned-version file, and the file of another provider', () => {
       const contents = { ...copilot().contents, [RUNTIME]: { base: runtime('1.0.35', '1.0.113').base, head: `${runtime('1.0.35', '1.0.113').head}process.exit(1)\n` } }
-      expect(judge(copilot({ contents }), runsFor([...CI, 'bump-copilot-probe']), []).reasons).toEqual([`${RUNTIME} changes more than its pinned version`])
+      expect(judge(copilot({ contents }), runsFor([...CI, 'bump-copilot-probe'], 'success', 'agents/copilot-1.0.35'), []).reasons).toEqual([`${RUNTIME} changes more than its pinned version`])
       const other = claude({ files: [...BOTH, RUNTIME], contents: { ...contentsOf(NEW_CLAUDE), [RUNTIME]: runtime('1.0.35', '1.0.113') } })
       expect(judge(other).reasons).toEqual([`${RUNTIME} changes more than its pinned version`])
     })
@@ -310,19 +331,26 @@ describe('the report comment', () => {
 // The command line, against a fake gh (BUMP_MERGE_GH, a .mjs file run through node). No network, no token.
 describe('scripts/bump-merge.mjs', () => {
   const script = resolve(__dirname, '../scripts/bump-merge.mjs')
-  const fixture = (opts: { prFails?: boolean; extraFile?: string; mainMoved?: boolean } = {}) => {
+  const fixture = (opts: { prFails?: boolean; extraFile?: string; mainMoved?: boolean; otherPr?: number; events?: string[]; runBranch?: string } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), 'bump-merge-'))
     const gh = join(dir, 'gh.mjs')
     const posted = join(dir, 'posted.json')
     const title = 'Agents: Claude 0.3.355 -> 0.3.357'
     const pr = { state: 'OPEN', isCrossRepository: false, author: { login: 'app/github-actions' }, title, headRefName: 'agents/claude-0.3.357', headRefOid: SHA, baseRefName: 'main' }
-    const runs = claudeRuns()
-    const contents = contentsOf(NEW_CLAUDE) as Record<string, { base: string; head: string }>
+    const runs = claudeRuns().map((r) => (opts.runBranch && r.path.endsWith('/ci.yml') ? { ...r, head_branch: opts.runBranch } : r))
+    const pin = (line: string) => ({ base: line, head: line })
+    const contents: Record<string, { base: string; head: string }> = {
+      ...contentsOf(NEW_CLAUDE),
+      [BINARY]: pin("export const PINNED_CODEX_VERSION = '0.178.0'\n"),
+      [RUNTIME]: pin("export const PINNED_COPILOT_SDK_VERSION = '1.0.34'\n")
+    }
     const files = [...BOTH, ...(opts.extraFile ? [opts.extraFile] : [])]
     // main went on after the bump branch was cut: a release and a new pin.
     const moved = Object.fromEntries(Object.entries(contents).map(([f, c]) => [f, c.base.replaceAll('"1.2.0"', '"1.3.0"').replaceAll('"react": "19.3.1"', '"react": "19.3.1", "rolldown": "1.2.16"')]))
     const data = {
       mergeBase: MERGE_BASE,
+      pulls: [7, ...(opts.otherPr ? [opts.otherPr] : [])].join('\n'),
+      events: (opts.events ?? ['labeled']).map((e) => JSON.stringify(e)).join('\n'),
       moved: opts.mainMoved ? moved : {},
       pr,
       files: files.map((f) => JSON.stringify([f, null])).join('\n'),
@@ -344,6 +372,8 @@ else if (a.includes('.merge_base_commit.sha')) console.log(d.mergeBase)
 else if (a.includes('/compare/main...${SHA}')) console.log(d.files)
 else if (a.includes('/jobs')) console.log(d.jobs[/runs\\/(\\d+)\\/jobs/.exec(a)[1]])
 else if (a.includes('/actions/runs?head_sha=${SHA}')) console.log(d.runs)
+else if (a.includes('/pulls?head={owner}:agents%2Fclaude-0.3.357&state=all')) console.log(d.pulls)
+else if (a.includes('/issues/7/events')) console.log(d.events)
 else if (a.includes('/statuses')) console.log(d.statuses)
 else if (a.includes('-X POST') && a.includes('/issues/7/comments')) appendFileSync(posted, JSON.stringify(process.argv.at(-1).slice('body='.length)) + '\\n')
 else if (a.includes('/issues/7/comments')) process.stdout.write(existsSync(posted) ? readFileSync(posted, 'utf8') : '')
@@ -360,6 +390,23 @@ else { console.error('unexpected ' + a); process.exit(1) }
     const out = join(dir, 'output')
     expect(verdict(gh, out)).toEqual({ ok: true, sha: SHA, provider: 'claude', reasons: [] })
     expect(readFileSync(out, 'utf8')).toBe(`ok=true\nsha=${SHA}\nreasons=[]\ntitle=${title}\n`)
+  })
+
+  const refusal = (opts: Parameters<typeof fixture>[0]): unknown => {
+    const { dir, gh } = fixture(opts)
+    return verdict(gh, join(dir, 'output'))
+  }
+
+  it('refuses when the head branch has another PR, also a closed one', () => {
+    expect(refusal({ otherPr: 5 })).toMatchObject({ ok: false, reasons: ['the branch agents/claude-0.3.357 has another PR: #5'] })
+  })
+
+  it.each(['base_ref_changed', 'automatic_base_change_succeeded'])('refuses a PR whose base changed (%s)', (event) => {
+    expect(refusal({ events: [event] })).toMatchObject({ ok: false, reasons: ['the base of the PR was changed'] })
+  })
+
+  it('does not count a pull_request run from another head branch at the same commit', () => {
+    expect(refusal({ runBranch: 'agents/claude-evil' })).toMatchObject({ ok: false, reasons: [`ci-mac not green on ${SHA}`] })
   })
 
   it('judges a bump behind main against its merge base, not against main', () => {

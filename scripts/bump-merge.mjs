@@ -59,16 +59,19 @@ async function verdict(number) {
     argvDiff = git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--text', '-U1000000', base, sha, '--', ARGV_FILE])
   }
   // The gated files where the branch left main and at the head: that difference is what the squash merge applies, also when main went on.
-  // package.json is also what the lock is judged against.
   const mergeBase = gh(['api', `repos/{owner}/{repo}/compare/main...${sha}`, '--jq', '.merge_base_commit.sha']).trim()
   if (!/^[0-9a-f]{40}$/.test(mergeBase)) throw new Error(`#${number}: no merge base`)
   const content = (file, ref) => gh(['api', '-H', 'Accept: application/vnd.github.raw+json', `repos/{owner}/{repo}/contents/${file}?ref=${ref}`])
-  const wanted = GATED_FILES.filter((f) => files.includes(f) || (f === 'package.json' && files.includes('package-lock.json')))
-  const contents = Object.fromEntries(wanted.map((f) => [f, { base: content(f, mergeBase), head: content(f, sha) }]))
-  const runs = list(`repos/{owner}/{repo}/actions/runs?head_sha=${sha}&per_page=100`, '.workflow_runs[] | {id, path, event, head_sha, status, conclusion, pull_requests: [.pull_requests[] | {number, base: .base.ref}]}')
-  for (const r of gateRuns(runs, sha, Number(number))) r.jobs = list(`repos/{owner}/{repo}/actions/runs/${r.id}/jobs?per_page=100`, '.jobs[] | {name, status, conclusion}')
+  // All of them: a provider's pinned-version file is checked against package.json also when the PR left it alone.
+  const contents = Object.fromEntries(GATED_FILES.map((f) => [f, { base: content(f, mergeBase), head: content(f, sha) }]))
+  const runs = list(`repos/{owner}/{repo}/actions/runs?head_sha=${sha}&per_page=100`, '.workflow_runs[] | {id, path, event, head_branch, head_sha, status, conclusion, pull_requests: [.pull_requests[] | {number, base: .base.ref}]}')
+  // Every PR this branch ever had, open or closed, and whether this one was ever retargeted (by hand, or because its base was deleted).
+  const headPulls = list(`repos/{owner}/{repo}/pulls?head={owner}:${encodeURIComponent(pr.headRefName)}&state=all&per_page=100`, '.[] | .number')
+  const baseChanged = list(`repos/{owner}/{repo}/issues/${number}/events?per_page=100`, '.[] | .event').some((e) => e === 'base_ref_changed' || e === 'automatic_base_change_succeeded')
+  const facts = { ...pr, number: Number(number), author: pr.author?.login ?? '', headPulls, baseChanged, files, argvDiff, contents }
+  for (const r of gateRuns(runs, facts)) r.jobs = list(`repos/{owner}/{repo}/actions/runs/${r.id}/jobs?per_page=100`, '.jobs[] | {name, status, conclusion}')
   const statuses = list(`repos/{owner}/{repo}/commits/${sha}/statuses?per_page=100`, '.[] | {id, context, state, creator: .creator.login}')
-  const result = mergeVerdict({ ...pr, number: Number(number), author: pr.author?.login ?? '', files, argvDiff, contents }, runs, statuses)
+  const result = mergeVerdict(facts, runs, statuses)
   if (files.length >= 300) Object.assign(result, { ok: false, reasons: [...result.reasons, 'too many files to judge'] })
   return { result, title: pr.title }
 }
