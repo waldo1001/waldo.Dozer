@@ -35,8 +35,10 @@ One run. The repo operator on the Dynex account runs it on Sonnet (decision 2618
 gh pr list --state open --json number,url,headRefName,headRefOid,isCrossRepository,author,mergeable --jq '[.[] | select(.author.login=="app/github-actions" and .isCrossRepository==false and (.headRefName|test("^agents/(claude|codex|copilot)-")))]'
 ```
 
-A PR whose head has a comment with `<!-- dozer-bump-merge <sha> -->`, `<sha>` its current head
-(`gh pr view <n> --json comments`, author `github-actions`), was judged and refused: it is `left`, with the comment's reasons. Start nothing for it.
+A PR whose head has a comment of the workflow (`gh pr view <n> --json comments`, author `github-actions`) with
+`<!-- dozer-bump-merge <sha> -->`, `<sha>` its current head, was judged and refused: it is `left`, with the comment's reasons. The same
+holds for `<!-- dozer-bump-merge <sha> failed -->`: the verdict run of that head did not finish. It counts as handled: that `sha` is not
+dispatched again, the PR is `left` to waldo, and the report says that the run failed, with its link from the comment. Start nothing for either.
 
 ## 2. Release the bot's CI
 
@@ -52,14 +54,20 @@ One PR at a time, Claude first, then Codex, then Copilot, oldest first. Finish a
 
 Skip to 3b when `gh pr view <n> --json statusCheckRollup` already holds `dozer/claude-reread`: `SUCCESS` goes on, `FAILURE` is `left`.
 
-1. The re-read installs and runs the bumped package on this Mac, so first judge its content, read-only:
-   `node scripts/bump-merge.mjs verdict --pr <n>`. Go on only when every entry of `reasons` is of one of these forms: `<job> not green on <sha>`,
-   `<workflow> still <status>`, `dozer/claude-reread not set by waldo1001`. Any other reason, or exit 2: `left`, and run nothing of that PR.
+The re-read installs and runs the bumped package on this Mac. No `npm ci` and no probe runs here on a commit the content gate has not
+passed (decision 2637):
+
+1. Judge the content, read-only: `node scripts/bump-merge.mjs verdict --pr <n>`. Keep its `sha`. Go on only when every entry of `reasons` is of
+   one of these forms: `<job> not green on <sha>`, `<workflow> still <status>`, `dozer/claude-reread not set by waldo1001`. Any other reason,
+   or exit 2: `left`, and run nothing of that PR.
 2. Wait until every run the head has is `completed` (`gh run list --commit <sha> --json workflowName,status,conclusion`). A workflow without a
    run does not stop the re-read: without `bump-probes` it runs the probes itself, and its push starts the workflows again.
-3. Follow `.claude/skills/bump-reread/SKILL.md` from step 1 to step 6, as it is: `node scripts/bump-reread.mjs prepare <pr>` (exit 3: `left`),
-   the re-read in its worktree, `check-push`, the one commit, then start `dozer-reviewer` with the Agent tool (`subagent_type`
-   `dozer-reviewer`, model Opus) and `mark` with its verdict only. A `STOP` or a `BLOCK` is `left`.
+3. Judge again, since the head may have moved while waiting: `node scripts/bump-merge.mjs verdict --pr <n>`. Go on only when it gives the same `sha`
+   and the reasons still pass step 1; otherwise `left`.
+4. Follow `.claude/skills/bump-reread/SKILL.md` from step 1 to step 6, as it is: `node scripts/bump-reread.mjs prepare <pr>` (exit 3: `left`).
+   Before its step 2, check that `head` in `versions.json` equals that `sha`; if not, `left`, and make no worktree, no `npm ci`, no probe. Then
+   the re-read in its worktree (whose `HEAD` must be that commit), `check-push`, the one commit, `dozer-reviewer` started with the Agent tool
+   (`subagent_type` `dozer-reviewer`, model Opus) and `mark` with its verdict only. A `STOP` or a `BLOCK` is `left`.
 
 ### 3b. Wait, then start the merge
 
@@ -86,9 +94,12 @@ left by a failed release stops the next one: waldo deletes it). Then:
 `node scripts/operator-release.mjs check`
 
 Exit 1: no release; keep its line for the report (`nothing to release`, or the commit that is not a bump merge, decision 2608).
-Exit 0: it prints the next version `X.Y.Z` and the changelog lines. Then `gh workflow run operator-release.yml` and follow it:
+Exit 0: it prints the next version `X.Y.Z` and the changelog lines. Keep the highest id of
+`gh run list --workflow operator-release.yml --limit 5 --json databaseId,status,conclusion,url` (none: 0). Then
+`gh workflow run operator-release.yml` and follow it:
 
-1. `gh run list --workflow operator-release.yml --limit 1 --json databaseId,status,conclusion,url`, then `gh run watch <id>`.
+1. Ask the same `gh run list` until it shows a run with a higher id (that is this one; never follow an older run), then `gh run watch <id>`.
+   No higher id after ten minutes: report it and stop; do not start it again.
    Failed: `gh run view <id> --log-failed` for the line `operator-release: <step> failed`. Report it with the url. Do not start it again.
    A release PR whose runs ended `action_required` (the log says `waits for approval (action_required)`) is approved by nothing here: say
    that waldo closes the release PR, deletes `release/X.Y.Z` and starts the workflow again, or releases by hand (`dozer-release`).
