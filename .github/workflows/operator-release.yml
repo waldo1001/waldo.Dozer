@@ -1,0 +1,138 @@
+name: Operator release
+
+# Slice 230a (decisions 2608, 2609, 2613, 2630, 2631): releases without waldo, only when every commit on main since the last v* tag is a
+# bump merge by the Dozer GitHub App. `check` judges with the job token (read only). `release` runs in the protected environment
+# `dozer-app`, opens the release PR, merges it, waits for CI on main and creates the tag, which starts release.yml (slice 229).
+# The job token only reads; every write uses a token of the App, minted just before it (one lives an hour, the two waits can take
+# longer). The job installs no npm package. Nothing is retried: a failed run leaves the rest to waldo.
+
+on:
+  workflow_dispatch:
+
+concurrency: operator-release
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - name: Is everything since the last tag a bump?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOZER_APP_SLUG: ${{ vars.DOZER_APP_SLUG }}
+        run: node scripts/operator-release.mjs check
+
+  release:
+    needs: check
+    environment: dozer-app
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    env:
+      DOZER_APP_SLUG: ${{ vars.DOZER_APP_SLUG }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      # scripts/bump-version.sh is zsh, which the hosted Ubuntu image lacks. Installed before any step meets the App's key.
+      - name: zsh
+        run: command -v zsh >/dev/null || { sudo apt-get update && sudo apt-get install -y zsh; }
+
+      - name: Token to open the PR
+        id: open-token
+        env:
+          DOZER_APP_ID: ${{ secrets.DOZER_APP_ID }}
+          DOZER_APP_PRIVATE_KEY: ${{ secrets.DOZER_APP_PRIVATE_KEY }}
+        run: node scripts/bump-merge.mjs token || { echo "::error::operator-release: token failed"; exit 1; }
+      - name: Open the release PR
+        id: open
+        env:
+          GH_TOKEN: ${{ steps.open-token.outputs.token }}
+        run: node scripts/operator-release.mjs prepare
+      - name: Revoke the token
+        if: always() && steps.open-token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.open-token.outputs.token }}
+        run: gh api -X DELETE installation/token --silent
+
+      - name: Wait for ci-mac on the head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.open.outputs.sha }}
+          VERSION: ${{ steps.open.outputs.version }}
+        run: node scripts/operator-release.mjs wait-head --sha "$SHA" --version "$VERSION"
+      - name: File gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.open.outputs.pr }}
+          SHA: ${{ steps.open.outputs.sha }}
+          BASE: ${{ steps.open.outputs.base }}
+          VERSION: ${{ steps.open.outputs.version }}
+          LINES: ${{ steps.open.outputs.lines }}
+        run: node scripts/operator-release.mjs gate --pr "$PR" --sha "$SHA" --base "$BASE" --version "$VERSION"
+
+      - name: Token to merge
+        id: merge-token
+        env:
+          DOZER_APP_ID: ${{ secrets.DOZER_APP_ID }}
+          DOZER_APP_PRIVATE_KEY: ${{ secrets.DOZER_APP_PRIVATE_KEY }}
+        run: node scripts/bump-merge.mjs token || { echo "::error::operator-release: token failed"; exit 1; }
+      - name: Merge the checked commit
+        env:
+          GH_TOKEN: ${{ steps.merge-token.outputs.token }}
+          PR: ${{ steps.open.outputs.pr }}
+          SHA: ${{ steps.open.outputs.sha }}
+          VERSION: ${{ steps.open.outputs.version }}
+        run: |
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --match-head-commit "$SHA" --subject "Release $VERSION (#$PR)" || { echo "::error::operator-release: merge failed"; exit 1; }
+      - name: Revoke the token
+        if: always() && steps.merge-token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.merge-token.outputs.token }}
+        run: gh api -X DELETE installation/token --silent
+
+      - name: Wait for CI on main
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.open.outputs.pr }}
+        run: node scripts/operator-release.mjs wait-main --pr "$PR"
+
+      - name: Token to tag
+        id: tag-token
+        env:
+          DOZER_APP_ID: ${{ secrets.DOZER_APP_ID }}
+          DOZER_APP_PRIVATE_KEY: ${{ secrets.DOZER_APP_PRIVATE_KEY }}
+        run: node scripts/bump-merge.mjs token || { echo "::error::operator-release: token failed"; exit 1; }
+      - name: Tag the release commit
+        env:
+          GH_TOKEN: ${{ steps.tag-token.outputs.token }}
+          SHA: ${{ steps.main.outputs.sha }}
+          BASE: ${{ steps.open.outputs.base }}
+          VERSION: ${{ steps.open.outputs.version }}
+        run: node scripts/operator-release.mjs tag --version "$VERSION" --sha "$SHA" --base "$BASE"
+      - name: Revoke the token
+        if: always() && steps.tag-token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.tag-token.outputs.token }}
+        run: gh api -X DELETE installation/token --silent
