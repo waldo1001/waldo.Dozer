@@ -23,7 +23,7 @@ describe('bump-merge.yml', () => {
   it('judges with read permissions and no secret', () => {
     const v = job('verdict')
     expect(v).toContain('runs-on: ubuntu-latest')
-    expect(v).toContain('permissions:\n      contents: read\n      pull-requests: read\n      checks: read\n      statuses: read\n')
+    expect(v).toContain('permissions:\n      contents: read\n      pull-requests: read\n      actions: read\n      statuses: read\n')
     expect(v).toContain('node scripts/bump-merge.mjs verdict --pr "$PR"')
     expect(v).not.toContain('secrets.')
     expect(v).not.toContain('environment:')
@@ -46,10 +46,20 @@ describe('bump-merge.yml', () => {
     expect(m).toContain('GH_TOKEN: ${{ steps.token.outputs.token }}')
   })
 
+  it('merges with the judged title and revokes the token whatever happened', () => {
+    const m = job('merge')
+    expect(m).toContain('TITLE: ${{ needs.verdict.outputs.title }}')
+    expect(m).not.toContain('--json title')
+    const revoke = m.slice(m.indexOf('- name: Revoke'))
+    expect(revoke).toContain("if: always() && steps.token.outputs.token != ''")
+    expect(revoke).toContain('gh api -X DELETE installation/token')
+    expect(m.indexOf('- name: Revoke')).toBeGreaterThan(m.indexOf('gh pr merge'))
+  })
+
   it('reports a gate that does not hold, with the job token', () => {
     const r = job('report')
     expect(r).toContain('needs: [verdict]')
-    expect(r).toContain("if: needs.verdict.outputs.ok != 'true'")
+    expect(r).toContain("if: always() && needs.verdict.outputs.ok != 'true'")
     expect(r).toContain('permissions:\n      pull-requests: write\n')
     expect(r).toContain('node scripts/bump-merge.mjs report --pr "$PR" --sha "$SHA"')
     expect(r).not.toContain('environment:')

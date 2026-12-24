@@ -8,14 +8,21 @@ export interface PrFacts {
   headRefOid: string
   files: string[]
   argvDiff: string | null
+  title: string
+  contents: Record<string, { base: string; head: string }>
 }
-export interface CheckRun {
-  id: number
+export interface Job {
   name: string
+  status: string
+  conclusion: string | null
+}
+export interface Run {
+  id: number
+  path: string
   head_sha: string
   status: string
   conclusion: string | null
-  app: string
+  jobs: Job[]
 }
 export interface Status {
   id: number
@@ -24,8 +31,10 @@ export interface Status {
   creator: string
 }
 export const STATUS_CREATOR: string
-export const REQUIRED_CHECKS: Record<Provider, string[]>
+export const REQUIRED_JOBS: Record<Provider, [string, string][]>
+export const GATED_FILES: string[]
 export function providerOf(headRefName: string): Provider | null
-export function mergeVerdict(pr: PrFacts, checks: CheckRun[], statuses: Status[]): { ok: boolean; sha: string; provider: Provider | null; reasons: string[] }
-export function commentBody(sha: string, reasons: string[]): string
-export function alreadyReported(bodies: string[], sha: string): boolean
+export function gateRuns<T extends { id: number; path: string; head_sha: string }>(runs: T[], sha: string): T[]
+export function mergeVerdict(pr: PrFacts, runs: Run[], statuses: Status[]): { ok: boolean; sha: string; provider: Provider | null; reasons: string[] }
+export function commentBody(sha: string, reasons: string[], failed?: boolean): string
+export function alreadyReported(bodies: string[], sha: string, failed?: boolean): boolean
