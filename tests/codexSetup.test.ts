@@ -215,6 +215,7 @@ describe('B2: the runner hands the setup over', () => {
       cwd: '/tmp/project',
       sandbox: 'workspace-write',
       approvalPolicy: 'on-request',
+      approvalsReviewer: 'user',
       config: SETUP.config,
       developerInstructions: 'be kind\n'
     })
@@ -242,7 +243,7 @@ describe('B2: the runner hands the setup over', () => {
     await r.runner.send(text('hello'))
     const { fake, threads } = r.first()
     expect(fake.received.some((m) => m.method === 'skills/extraRoots/set')).toBe(false)
-    expect(threads.threadStarts[0]).toEqual({ cwd: '/tmp/project', sandbox: 'workspace-write', approvalPolicy: 'on-request' })
+    expect(threads.threadStarts[0]).toEqual({ cwd: '/tmp/project', sandbox: 'workspace-write', approvalPolicy: 'on-request', approvalsReviewer: 'user' })
     await r.runner.close()
   })
 
@@ -257,7 +258,7 @@ describe('B2: the runner hands the setup over', () => {
   it('a runner without a setup works as before', async () => {
     const r = rig()
     await r.runner.send(text('hello'))
-    expect(r.first().threads.threadStarts[0]).toEqual({ cwd: '/tmp/project', sandbox: 'workspace-write', approvalPolicy: 'on-request' })
+    expect(r.first().threads.threadStarts[0]).toEqual({ cwd: '/tmp/project', sandbox: 'workspace-write', approvalPolicy: 'on-request', approvalsReviewer: 'user' })
     await r.runner.close()
   })
 })
@@ -477,7 +478,7 @@ describe('FIX 5: a Codex session whose profile was deleted', () => {
     profiles.splice(0, profiles.length) // the profile is deleted before the session sends
     await h.manager.send(s.id, 'hello')
     for (let i = 0; i < 400 && threads[0]?.threadStarts.length !== 1; i++) await new Promise((resolve) => setTimeout(resolve, 5))
-    expect(threads[0]!.threadStarts[0]).toEqual({ cwd: '/tmp/project', sandbox: 'workspace-write', approvalPolicy: 'on-request' })
+    expect(threads[0]!.threadStarts[0]).toEqual({ cwd: '/tmp/project', sandbox: 'workspace-write', approvalPolicy: 'on-request', approvalsReviewer: 'user' })
     expect(threads[0]!.extraRoots).toEqual([])
     const notices = h.events(s.id).filter((e) => e.type === 'notice')
     expect(notices).toContainEqual(expect.objectContaining({ level: 'info', text: 'The profile of this session was deleted. It resumes with the account only: no shared skills, agents, commands, memory or MCP servers.' }))

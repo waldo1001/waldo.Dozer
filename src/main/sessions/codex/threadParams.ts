@@ -37,3 +37,20 @@ export function paramsForMode(mode: CodexRunMode, model: string, effort: string 
 export function sandboxModeFor(mode: CodexRunMode): 'workspace-write' | 'read-only' {
   return mode === 'workspace' ? 'workspace-write' : 'read-only'
 }
+
+/**
+ * Slice 233 (decision 2645): the user answers every approval request, so Codex's own auto reviewer never does. Without this, Codex 0.180.0
+ * (#68884) reviews the approvals of a `workspace-write` thread itself.
+ */
+export const CODEX_APPROVALS_REVIEWER = 'user' as const
+
+export interface ThreadModeParams {
+  sandbox: 'workspace-write' | 'read-only'
+  approvalPolicy: 'on-request' | 'never'
+  approvalsReviewer: typeof CODEX_APPROVALS_REVIEWER
+}
+
+/** What `thread/start` and `thread/resume` say about a mode. */
+export function threadModeParams(mode: CodexRunMode): ThreadModeParams {
+  return { sandbox: sandboxModeFor(mode), approvalPolicy: paramsForMode(mode, '', null).approvalPolicy, approvalsReviewer: CODEX_APPROVALS_REVIEWER }
+}
