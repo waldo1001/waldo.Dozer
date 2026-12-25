@@ -7,7 +7,7 @@ edits.242: scripts/agents-pr.mjs, tests/agentsPrScript.test.ts
 
 # Slice 242: bump PR body without the manual checklist
 
-Queued. Depends on: nothing. Decisions: 2600-2604, 2606, 2614, 2649. Lessons of 24 Dec 2026, written by Neo's spec session.
+Queued. Depends on: nothing. Decisions: 2600-2604, 2606, 2614, 2649, 2670-2672. Lessons of 24 Dec 2026, written by Neo's spec session.
 
 ## Goal
 
@@ -56,11 +56,11 @@ None beyond the body text.
 
 ## Decisions
 
-Follows 2600-2604, 2606, 2614, 2649. Choices made in Neo's spec session, not yet answered by waldo (he answers by merging the PR, or in its review):
+Follows 2600-2604, 2606, 2614, 2649. Recommended by Neo's spec session, accepted as written by waldo, 2026-12-25:
 
-- **P1** The links are fixed URLs on `main` of `waldo1001/waldo.Dozer`, not built from `GITHUB_REPOSITORY`: the PR body is read on GitHub and must point at the real files.
-- **P2** The tripwire note stays (it explains a red `test` row on a Claude bump) but names the automated re-read.
-- **P3** No checklist of any kind remains, also not for Codex and Copilot (2614).
+- **P1** (decision 2670) The links are fixed URLs on `main` of `waldo1001/waldo.Dozer`, not built from `GITHUB_REPOSITORY`: the PR body is read on GitHub and must point at the real files.
+- **P2** (decision 2671) The tripwire note stays (it explains a red `test` row on a Claude bump) but names the automated re-read.
+- **P3** (decision 2672) No checklist of any kind remains, also not for Codex and Copilot (2614).
 
 ## Tests (Red first)
 
@@ -96,6 +96,6 @@ README rules, the STATUS row, the review by `dozer-reviewer`, then land.
 - [x] The spec says "Nothing visible to the user."
 - [x] Every claim about existing code has a file:line or command.
 - [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
-- [ ] Every choice is a `P<n>` with waldo's answer. **P1-P3 are Neo's recommendations; waldo answers by merging the PR or in its review.**
+- [x] Every choice is a `P<n>` with waldo's answer.
 - [x] Nothing needs SDK, CLI or Electron behaviour that is not recorded.
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.

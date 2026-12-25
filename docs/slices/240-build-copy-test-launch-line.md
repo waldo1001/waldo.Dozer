@@ -7,7 +7,7 @@ edits.240: scripts/build-app-copy.sh
 
 # Slice 240: build-app-copy prints a safe test-copy launch line
 
-Queued. Depends on: nothing. Decisions: 258-263 (slice 40, the test copy home guard), 291-293. Lessons of 24 Dec 2026, written by Neo's spec session.
+Queued. Depends on: nothing. Decisions: 258-263 (slice 40, the test copy home guard), 291-293, 2665-2667. Lessons of 24 Dec 2026, written by Neo's spec session.
 
 ## Goal
 
@@ -52,11 +52,11 @@ None beyond the printed text.
 
 ## Decisions
 
-Follows 258-263, 291-293. Choices made in Neo's spec session, not yet answered by waldo (he answers by merging the PR, or in its review):
+Follows 258-263, 291-293. Recommended by Neo's spec session, accepted as written by waldo, 2026-12-25:
 
-- **P1** Two lines, one for a session (smoke, hidden) and one for waldo (visible). Rejected: only the smoke line (waldo cannot look at a hidden window); only the visible line (an agent launch must hide its window, CLAUDE.md).
-- **P2** The script creates the scratch folder itself with `mktemp -d -t dozer-test-copy`, so the printed line has no `$(...)` and can be copied as it is.
-- **P3** Port 9333, the smoke default.
+- **P1** (decision 2665) Two lines, one for a session (smoke, hidden) and one for waldo (visible). Rejected: only the smoke line (waldo cannot look at a hidden window); only the visible line (an agent launch must hide its window, CLAUDE.md).
+- **P2** (decision 2666) The script creates the scratch folder itself with `mktemp -d -t dozer-test-copy`, so the printed line has no `$(...)` and can be copied as it is.
+- **P3** (decision 2667) Port 9333, the smoke default.
 
 ## Tests (Red first)
 
@@ -92,6 +92,6 @@ README rules, the STATUS row, the review by `dozer-reviewer`, then land.
 - [x] The spec says "Nothing visible to the user."
 - [x] Every claim about existing code has a file:line or command.
 - [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
-- [ ] Every choice is a `P<n>` with waldo's answer. **P1-P3 are Neo's recommendations; waldo answers by merging the PR or in its review.**
+- [x] Every choice is a `P<n>` with waldo's answer.
 - [x] Nothing needs SDK, CLI or Electron behaviour that is not recorded.
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.

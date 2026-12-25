@@ -7,7 +7,7 @@ edits.241: scripts/lib/codexProtocol.mjs
 
 # Slice 241: codex-protocol check compares the pinned text, not only the hashes
 
-Queued. Depends on: 227 (done). Decisions: 2605, 2615, 2636. Lessons of 24 Dec 2026, written by Neo's spec session.
+Queued. Depends on: 227 (done). Decisions: 2605, 2615, 2636, 2668-2669. Lessons of 24 Dec 2026, written by Neo's spec session.
 
 ## Goal
 
@@ -45,10 +45,10 @@ export function pinnedTextProblems(input: { files: string[], pinnedTexts: Record
 
 ## Decisions
 
-Follows 2605, 2615, 2636. Choices made in Neo's spec session, not yet answered by waldo (he answers by merging the PR, or in its review):
+Follows 2605, 2615, 2636. Recommended by Neo's spec session, accepted as written by waldo, 2026-12-25:
 
-- **P1** A pin problem is exit 1 (a change for waldo), not exit 2: it is a fact about the repo, not a failure of the generator.
-- **P2** Only the in-scope files are text-checked; the other generated files have only hashes in the pin (2615) and stay hash-only.
+- **P1** (decision 2668) A pin problem is exit 1 (a change for waldo), not exit 2: it is a fact about the repo, not a failure of the generator.
+- **P2** (decision 2669) Only the in-scope files are text-checked; the other generated files have only hashes in the pin (2615) and stay hash-only.
 
 ## Tests (Red first)
 
@@ -84,6 +84,6 @@ README rules, the STATUS row, the review by `dozer-reviewer`, then land.
 - [x] The spec says "Nothing visible to the user."
 - [x] Every claim about existing code has a file:line or command.
 - [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
-- [ ] Every choice is a `P<n>` with waldo's answer. **P1-P2 are Neo's recommendations; waldo answers by merging the PR or in its review.**
+- [x] Every choice is a `P<n>` with waldo's answer.
 - [x] Nothing needs SDK, CLI or Electron behaviour that is not recorded.
 - [x] The smoke section never touches `~/.claude`, `~/.clauth`, a real account, `/Applications` or the running app.
