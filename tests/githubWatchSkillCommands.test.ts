@@ -405,7 +405,7 @@ describe('the GitHub watch skill commands', () => {
     expect(skill('issue-flow.md')).toContain('fix-flow.md')
   })
 
-  it('.claude/settings.json has exactly the Edit rules of 202b and the Bash and MCP rules of 2634-2635 (test 23)', () => {
+  it('.claude/settings.json has exactly the Edit rules of 202b and the Bash and MCP rules of 2634-2635 and 2673 (test 23)', () => {
     const edits = allow.filter((r) => r.startsWith('Edit('))
     expect(edits).toEqual([
       'Edit(/.dozer-watch/items/*/*.md)',
@@ -478,6 +478,10 @@ describe('the GitHub watch skill commands', () => {
       'Bash(node scripts/slice-queue.mjs next *)',
       'Bash(node scripts/slice-queue.mjs validate)',
       'Bash(node scripts/slice-queue.mjs validate *)',
+      'Bash(ls ../waldo.Dozer-wt)',
+      'Bash(ls ../waldo.Dozer-wt/)',
+      'Bash(git worktree add -b spec/* ../waldo.Dozer-wt/neo-* origin/main)',
+      'Bash(git worktree remove ../waldo.Dozer-wt/neo-*)',
       'mcp__dozer-links__read_session',
       'mcp__dozer-links__wait_for_session',
       'mcp__dozer-links__list_sessions',

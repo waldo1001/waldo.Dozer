@@ -52,6 +52,10 @@
       "Bash(node scripts/slice-queue.mjs next *)",
       "Bash(node scripts/slice-queue.mjs validate)",
       "Bash(node scripts/slice-queue.mjs validate *)",
+      "Bash(ls ../waldo.Dozer-wt)",
+      "Bash(ls ../waldo.Dozer-wt/)",
+      "Bash(git worktree add -b spec/* ../waldo.Dozer-wt/neo-* origin/main)",
+      "Bash(git worktree remove ../waldo.Dozer-wt/neo-*)",
       "mcp__dozer-links__read_session",
       "mcp__dozer-links__wait_for_session",
       "mcp__dozer-links__list_sessions",
@@ -74,6 +78,10 @@
       "Edit(/.dozer-watch/wt/issue-*/docs/user/*.md)",
       "Edit(/.dozer-watch/wt/pr-*/CHANGELOG.md)",
       "Edit(/.dozer-watch/wt/issue-*/CHANGELOG.md)"
+    ],
+    "ask": [
+      "Bash(git worktree remove ../waldo.Dozer-wt/neo-*/*)",
+      "Bash(git worktree remove ../waldo.Dozer-wt/neo-* *)"
     ]
   }
 }
