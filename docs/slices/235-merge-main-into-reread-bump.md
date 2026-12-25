@@ -1,23 +1,23 @@
 ---
 slice: 235
-title: Proposal: who may merge main into a Claude bump after its re-read
+title: Who may merge main into a Claude bump after its re-read
+depends: 208, 226, 228, 239c
 owns.235: tests/bumpMainMergeRule.test.ts
-edits.235: .claude/skills/github-watch/SKILL.md, .claude/skills/bump-autopilot/SKILL.md
+edits.235: .claude/skills/github-watch/SKILL.md, .claude/skills/bump-autopilot/SKILL.md, tests/bumpAutopilotSkill.test.ts
 ---
 
-# Slice 235: who may merge main into a Claude bump after its re-read (proposal; extends slice 208)
+# Slice 235: who may merge main into a Claude bump after its re-read (extends slice 208)
 
-**Proposal: waldo decides P1 and P2 before anything is built.** The STATUS row is `proposal`, which `/dev-loop` never starts. After waldo's answers
-the spec session rewrites Behaviour, Tests and Files for the chosen options and sets the row to `todo`.
-
-Queued. Depends on: 208, 226, 228 (done); works with slice 239c (`bump-reread.mjs remark`). Decisions: 2252, 2320-2333, 2602, 2606, 2607, 2625, 2640.
+Queued. Depends on: 208, 226, 228 (done), 239c (`bump-reread.mjs remark`). Decisions: 2252, 2320-2333, 2602, 2606, 2607, 2625, 2640, 2652, 2653.
+Written by Neo's spec session on 2026-12-24; answered by waldo on 2026-12-25.
 
 ## Goal
 
 The re-read of a Claude bump ends with the commit status `dozer/claude-reread` on one exact commit (decision 2625), and `bump-merge.yml` trusts it only
 on the PR's current head (2602). Any merge of main into the bump branch after that makes a new head without the status, so the bump stops at the
-gate as `dozer/claude-reread not set by waldo1001`, and nothing says what happens next. This proposal sets who may make that merge and what must
-follow it. Out of scope: Codex and Copilot bumps (no re-read status), fixing a bump (2252 stays).
+gate as `dozer/claude-reread not set by waldo1001`, and nothing says what happens next. After this slice only the watch's `conflicts` makes that
+merge, and the autopilot renews the mark after it. Out of scope: Codex and Copilot bumps (no re-read status), fixing a bump (2252 stays), the script
+side of `remark` (239c).
 
 ## Verified against the code (2026-12-24, origin/main 8756782)
 
@@ -30,38 +30,41 @@ follow it. Out of scope: Codex and Copilot bumps (no re-read status), fixing a b
 | Ruleset 29719454 does not require branches to be up to date | `strict_required_status_checks_policy: false` (`gh api repos/waldo1001/waldo.Dozer/rulesets/29719454`) | Only a conflict (`mergeable` `CONFLICTING`) forces a merge of main; a branch that is merely behind can land as is. |
 | The autopilot waits on a conflicting PR and leaves the merge to the watch | `.claude/skills/bump-autopilot/SKILL.md` step 3b.1 | Today the watch is the one that merges main. |
 | `bump-reread.mjs mark` posts only on the PR's current head (exit 5 otherwise) | `scripts/bump-reread.mjs:263-280`, `scripts/lib/bumpReread.mjs:72-82` | A new status needs a new reviewer run on the new head (slice 239c adds `remark`). |
+| The watch reads GitHub without `gh api`, and after the merge `gh pr view` shows only the new head | `.claude/skills/github-watch/SKILL.md` (Hard rules, "No `gh api` to read") | Which bumps carry a mark is read before `conflicts` runs. |
+| A test holds the autopilot to a list of helper commands without `remark` | `tests/bumpAutopilotSkill.test.ts` ("runs only these helper commands") | That test gets `remark` in the same change. |
 
-## P1 (open, waldo decides): who may merge main into a Claude bump whose re-read is finished?
+## Behaviour
 
-| Option | What happens | Cost |
-|---|---|---|
-| **A. Only the watch's `conflicts`, only on a conflict (Recommended)** | As today, and nobody else: not the autopilot, not "Update branch". A branch that is only behind is never updated (the ruleset does not need it). After the watch's merge the bump is not safe until P2 holds. | No new actor. The watch's merge stays the one way, already capped (2328) and leased (216). |
-| B. Also the autopilot, when behind | The autopilot merges main into a behind bump before it starts `bump-merge.yml`. | A new GitHub write for the autopilot (2613, 2634 do not allow it today); every behind bump needs a new review. No gain: behind is not a blocker. |
-| C. Nobody | A conflicting re-read Claude bump is left to waldo; the next morning's bump run opens a fresh PR for the next version anyway. | Bumps conflict mostly in `package-lock.json` (2322); each conflict costs waldo a manual step. |
-
-## P2 (open, waldo decides): what makes the merged head safe again?
-
-| Option | What happens | Cost |
-|---|---|---|
-| **A. A new reviewer LAND and a new mark, through `remark` (Recommended)** | The autopilot runs `node scripts/bump-reread.mjs remark <pr>` (slice 239c). It refuses unless every commit after the marked one is a merge of a commit of main and the PR's own diff (merge-base to head) is byte-equal to the diff that was reviewed. When it passes, `dozer-reviewer` (Opus) is started on its evidence and only its LAND is posted, by `remark <pr> --verdict LAND`, as a new `dozer/claude-reread` on the new head. When it refuses (for example the lock diff changed), the re-read runs again from step 1. | One reviewer run per merge of main; this is what Neo's lessons ask for. |
-| B. `remark` without a reviewer | Same mechanical check; the status is carried by the script alone. | Cheaper; but a status that says `LAND by dozer-reviewer` would then be posted without one, against 2606 ("an independent reviewer must return LAND"). |
-| C. A full re-read again | The whole of `bump-reread` from `prepare`, on the new head. | Slow (two installs, probes, changelogs) for a merge that changed nothing of the bump. `prepare` also refuses a head that already holds the re-read files (`cleanHeadRefusal`), so this needs a change there too. |
-
-## Behaviour (P1 A, P2 A, to be confirmed)
-
-1. `.claude/skills/github-watch/SKILL.md`: the `conflicts` paragraph adds: after a merge into a Claude bump whose old head had `dozer/claude-reread` SUCCESS, the report line says `main merged into pr-<n>: the re-read mark must be renewed (bump-autopilot)`.
-2. `.claude/skills/bump-autopilot/SKILL.md` step 3a: when `statusCheckRollup` has no `dozer/claude-reread` on the head, first `node scripts/bump-reread.mjs remark <pr>`: exit 0 starts `dozer-reviewer` on its output and `git diff <from>..<head>`, and a LAND is posted with `remark <pr> --verdict LAND`; exit 6 runs the re-read as today.
-3. Nobody but the watch's `conflicts` merges main into an `agents/claude-*` branch: the autopilot skill says it in its hard rules; `dozer-release` and the dev loop never touch `agents/*`.
+1. `.claude/skills/github-watch/SKILL.md`, "Turn 1: the run", step 1, right before `conflicts`: list the Claude bumps that carry the mark:
+   `gh pr list --state open --json number,headRefName,statusCheckRollup --jq '[.[] | select(.headRefName|startswith("agents/claude-")) | select(any(.statusCheckRollup[]; .context=="dozer/claude-reread" and .state=="SUCCESS")) | .number]'`.
+   For each `merged` PR of `conflicts` that is in this list, the line under `## Done without you` gets a second one:
+   `- main merged into pr-<n>: the re-read mark must be renewed (bump-autopilot)`.
+2. `.claude/skills/bump-autopilot/SKILL.md` step 3a, between its step 1 (the content gate) and its step 2 (the wait): `node scripts/bump-reread.mjs remark <pr>`.
+   - exit 0: start `dozer-reviewer` (Agent tool, Opus) on its output and `git diff <from>..<head>`, as step 7 of the bump-reread skill says. `LAND`: post it with
+     `node scripts/bump-reread.mjs remark <pr> --verdict LAND` and go to 3b. Any other verdict: `left`.
+   - exit 6 (no older mark, or the PR's own diff changed): go on with step 2 of 3a, the full re-read.
+   - any other exit: `left`.
+   The sentence that 239c put before "Follow .claude/skills/bump-reread/SKILL.md from step 1" goes: this step replaces it.
+3. The same skill, "Hard rules": `Never merge main into an agents/ branch: only the GitHub watch's conflicts does, and only on a conflict (decision 2652).`,
+   and in the list of its writes "the status that `mark` posts" becomes "the status that `mark` or `remark` posts". A bump that is only behind main is
+   never updated: the ruleset does not need it.
+4. `tests/bumpAutopilotSkill.test.ts`: the pattern of "runs only these helper commands" also allows `bump-reread.mjs remark <pr>`.
 
 ## Decisions
 
-Follows 2252, 2320-2333, 2602, 2606, 2625, 2640. P1 and P2 above are open.
+Follows 2252, 2320-2333, 2602, 2606, 2625, 2640. Answered by waldo, 2026-12-25 ("all recommended"):
 
-## Tests (P1 A, P2 A)
+- **P1** (decision 2652) Only the watch's `conflicts` merges main into a Claude bump whose re-read is finished, and only on a conflict. Rejected: also the
+  autopilot when the branch is behind (a new write, and behind is no blocker); nobody (each conflict would cost waldo a manual step).
+- **P2** (decision 2653) The merged head is safe again only after `remark` passes and a fresh `dozer-reviewer` returns LAND on it (slice 239c). Rejected:
+  `remark` without a reviewer (against 2606); a full re-read every time (slow, for a merge that changed nothing of the bump).
 
-- `tests/bumpMainMergeRule.test.ts`: reads the github-watch skill, asserts it holds `the re-read mark must be renewed (bump-autopilot)`.
-- same file: reads the bump-autopilot skill, asserts step 3a names `bump-reread.mjs remark` before `prepare` and the hard rules hold `Never merge main into an agents/ branch`.
-- Mutation: remove the `remark` line from the autopilot skill; the second test fails.
+## Tests (Red first)
+
+- `tests/bumpMainMergeRule.test.ts`: reads the github-watch skill, asserts it holds `the re-read mark must be renewed (bump-autopilot)` and that `dozer/claude-reread` stands before `node scripts/github-watch.mjs conflicts --run <doneAt>` in "Turn 1".
+- same file: reads the bump-autopilot skill, asserts step 3a names `node scripts/bump-reread.mjs remark <pr>` before `node scripts/bump-reread.mjs prepare <pr>`.
+- same file: asserts the hard rules of the bump-autopilot skill hold `Never merge main into an agents/ branch`.
+- Mutation: remove the `remark` step from the autopilot skill; the second test fails.
 
 ## Smoke
 
@@ -73,12 +76,11 @@ Nothing visible to the user.
 
 ## Files
 
-Owns `tests/bumpMainMergeRule.test.ts`; edits `.claude/skills/github-watch/SKILL.md` (one sentence), `.claude/skills/bump-autopilot/SKILL.md` (step 3a, hard rules).
-The script side (`remark`) is slice 239c.
+Owns `tests/bumpMainMergeRule.test.ts`; edits `.claude/skills/github-watch/SKILL.md` (one read, one report line), `.claude/skills/bump-autopilot/SKILL.md` (step 3a, hard rules), `tests/bumpAutopilotSkill.test.ts` (one pattern).
 
 ## Done when
 
-waldo has answered P1 and P2; the README rules, the STATUS row, `dozer-reviewer` LAND, then land.
+README rules, the STATUS row, the review by `dozer-reviewer`, then land.
 
 ## Sonnet-codeable checklist
 
@@ -87,6 +89,6 @@ waldo has answered P1 and P2; the README rules, the STATUS row, `dozer-reviewer`
 - [x] The spec says "Nothing visible to the user."
 - [x] Every claim about existing code has a file:line or command.
 - [x] Every test is one line; the mutation names the test it breaks.
-- [ ] Every choice is a `P<n>` with waldo's answer. **P1 and P2 are open: this is a proposal.**
+- [x] Every choice is a `P<n>` with waldo's answer.
 - [x] Nothing needs SDK or CLI behaviour.
 - [x] The smoke section touches nothing real.

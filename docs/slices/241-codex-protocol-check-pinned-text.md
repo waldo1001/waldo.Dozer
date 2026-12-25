@@ -14,7 +14,7 @@ Queued. Depends on: 227 (done). Decisions: 2605, 2615, 2636. Lessons of 24 Dec 2
 `node scripts/codex-protocol.mjs check` compares the generated hashes with `docs/codex-protocol/files.sha256` only. The pinned `.ts` files beside it are
 never read by `check`: they can be edited, or left stale by a hand edit of `files.sha256`, and the gate stays green. After this slice `check` also
 proves that each pinned `.ts` file is the text its hash says and the text the binary generates now, so the files a reviewer reads in the pin are
-the files the gate compared. Out of scope: the scope rules (2615, 2636), where the check runs (proposal 236).
+the files the gate compared. Out of scope: the scope rules (2615, 2636), where the check runs (slice 236).
 
 ## Verified against the code (2026-12-24, origin/main 8756782)
 

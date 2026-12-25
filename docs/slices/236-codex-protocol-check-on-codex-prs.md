@@ -1,22 +1,22 @@
 ---
 slice: 236
-title: Proposal: the Codex protocol check on every PR that touches Codex code
+title: The Codex protocol check on every PR that touches Codex code
+depends: 227, 241
 owns.236: tests/codexProtocolPrGate.test.ts
 edits.236: .github/workflows/bump-gates.yml, .claude/skills/dev-loop/SKILL.md, .claude/skills/dozer-slice/SKILL.md
 ---
 
-# Slice 236: the Codex protocol check on every PR that touches Codex code (proposal; widens 2605, 2615)
+# Slice 236: the Codex protocol check on every PR that touches Codex code (widens 2605, 2615)
 
-**Proposal: waldo decides P1 and P2 before anything is built.** The STATUS row is `proposal`, which `/dev-loop` never starts.
-
-Queued. Depends on: 227 (done); best after 241 (the check also compares the pinned text). Decisions: 2156, 2605, 2614, 2615, 2623, 2636.
+Queued. Depends on: 227 (done), 241 (the check also compares the pinned text). Decisions: 2156, 2605, 2614, 2615, 2623, 2636, 2654, 2655. Written by Neo's
+spec session on 2026-12-24; answered by waldo on 2026-12-25.
 
 ## Goal
 
 `node scripts/codex-protocol.mjs check` runs only on a Codex bump PR (`agents/codex-*`). The scope of the pin is computed from the method names the app
 uses (`src/main/codex/**`, `src/main/sessions/codex/**`, `src/main/archive/codexReplay.ts`, decision 2636). A normal PR that starts using a new method,
 or that edits the pin, changes what the check compares, and nobody sees it until the next Codex bump turns red for a reason that is not the bump.
-After this slice such a PR shows the result itself. Out of scope: the content of the pin, Copilot.
+After this slice such a PR shows the result itself. Out of scope: the content of the pin, Copilot, a required check.
 
 ## Verified against the code (2026-12-24, origin/main 8756782)
 
@@ -28,43 +28,50 @@ After this slice such a PR shows the result itself. Out of scope: the content of
 | `check` exits 0 no change, 1 changed, 2 could not generate | `scripts/codex-protocol.mjs:5-7`, `scripts/lib/codexProtocol.mjs:176-196` | The job's result maps directly. |
 | `check` needs the installed Codex package of the pin version (`npm ci`) | `scripts/codex-protocol.mjs:33-41` | The job needs `npm ci` like the bump job. |
 | The only required check on main is `ci-mac` | ruleset 29719454 (`gh api`) | A new job only reports unless waldo makes it required. |
+| The `yaml` package is not a dependency; the workflow tests read the text and cut a job out of it | `tests/bumpGatesWorkflow.test.ts` (`job`), `tests/bumpMergeWorkflow.test.ts:5` | The new test does the same. |
+| A landing waits only for the `CI` entry of `gh pr checks` | `.claude/skills/dozer-slice/SKILL.md` step 7.4, `.claude/skills/dev-loop/SKILL.md` (row `reviewer LAND`) | P2 A adds `codex-protocol` to that wait, only for a PR that touches one of the five paths. |
 
-## P1 (open, waldo decides): where does the check run?
+## Behaviour
 
-| Option | What happens | Cost |
-|---|---|---|
-| **A. A job `codex-protocol` in `bump-gates.yml` (Recommended)** | On every same-repo PR to main that is not `agents/*`: a first step lists the PR's files (`git diff --name-only <base>...<head>`, checkout with `fetch-depth: 0`) and the job runs `npm ci` and `check` only when one is under `src/main/codex/`, `src/main/sessions/codex/`, `src/main/archive/codexReplay.ts`, `docs/codex-protocol/` or `scripts/lib/codexProtocol.mjs`; otherwise it ends green with `codex-protocol: no Codex file changed`. | About 3-5 min of hosted macOS on such PRs only; no third-party paths action. |
-| B. A step in `ci-mac` (`ci.yml`) | Every PR runs it inside the required check. | Runs the real Codex binary on the self-hosted Mac Mini (decision 2247 keeps PR code of that kind on hosted runners); every PR pays for it. |
-| C. In `npm test` | A test runs `check`. | Every local `npm test` runs the Codex binary; slow and needs the package everywhere (Windows CI has no darwin Codex). |
-
-## P2 (open, waldo decides): report or block?
-
-| Option | What happens | Cost |
-|---|---|---|
-| **A. Report, and the dev loop waits for it (Recommended)** | Not a required check. The `dev-loop` and `dozer-slice` landing step treats a red `codex-protocol` like a red `ci-mac`: the coder runs `pin` in its worktree, commits the pin, and the reviewer reads the pin diff. | Collaborator PRs that ignore it can still land; waldo sees it on the PR. |
-| B. Required | waldo adds `codex-protocol` to ruleset 29719454. | Every PR waits for the job, also those that skip it in its first step (a few seconds then). |
-
-## Behaviour (P1 A, P2 A, to be confirmed)
-
-1. `.github/workflows/bump-gates.yml`, new job `codex-protocol`: `if: github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.head_ref, 'agents/')`,
-   `runs-on: macos-26`, `timeout-minutes: 20`, the same pinned `actions/checkout` and `actions/setup-node` as `bump-codex-protocol` (`persist-credentials: false`, `fetch-depth: 0`).
-2. Step `files`: `git diff --name-only ${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}`; a match of the five paths of P1 A sets `run=true`.
-3. `run=true`: `npm ci`, then `node scripts/codex-protocol.mjs check`. Else one line `codex-protocol: no Codex file changed` and success.
-4. `.claude/skills/dev-loop/SKILL.md` and `.claude/skills/dozer-slice/SKILL.md`: a red `codex-protocol` means `node scripts/codex-protocol.mjs pin` in the worktree and a commit `Codex protocol pin for <slice>`.
+1. `.github/workflows/bump-gates.yml`, new job `codex-protocol`: `if: "!startsWith(github.head_ref, 'agents/') && github.event.pull_request.head.repo.full_name == github.repository"`,
+   `runs-on: macos-26`, `timeout-minutes: 20`, the same pinned `actions/checkout` and `actions/setup-node` as `bump-codex-protocol`, checkout with
+   `ref: ${{ github.event.pull_request.head.sha }}`, `fetch-depth: 0`, `persist-credentials: false`. The header comment of the file gets one line for it.
+2. First step after the checkout, `id: files`, with `env` `BASE: ${{ github.event.pull_request.base.sha }}` and `HEAD: ${{ github.event.pull_request.head.sha }}` (no expression inside the script):
+   `git diff --name-only --no-renames "$BASE...$HEAD"`; a line that matches
+   `^(src/main/codex/|src/main/sessions/codex/|src/main/archive/codexReplay\.ts$|docs/codex-protocol/|scripts/lib/codexProtocol\.mjs$)` writes `run=true` to `$GITHUB_OUTPUT`;
+   none prints `codex-protocol: no Codex file changed`. A failing `git diff` fails the step.
+3. The steps `actions/setup-node`, `npm ci` and `node scripts/codex-protocol.mjs check` carry `if: steps.files.outputs.run == 'true'`. Without it the job ends green after step 2.
+4. `.claude/skills/dozer-slice/SKILL.md` step 7.4: when the PR changes one of the five paths of rule 2, the entry named `codex-protocol` of
+   `gh pr checks <n> --json name,bucket` must be `pass` too. `fail`: read the job's log. `codex-protocol: the protocol changed`: run `node scripts/codex-protocol.mjs pin` in
+   the worktree, commit only `docs/codex-protocol/` as `Codex protocol pin for <slice>`, push the branch and stop for review of that diff. Any other failure:
+   report `landing failed: codex-protocol on PR <url>` and stop.
+5. `.claude/skills/dev-loop/SKILL.md`, row `reviewer LAND`: a red `codex-protocol` is treated like a red `CI`: the coder pins (dozer-slice step 7.4), and
+   `dozer-reviewer` reads the pin diff before the part lands.
 
 ## Decisions
 
-Follows 2156, 2605, 2615, 2623, 2636. P1 and P2 above are open.
+Follows 2156, 2605, 2615, 2623, 2636. Answered by waldo, 2026-12-25 ("all recommended"):
 
-## Tests (P1 A)
+- **P1** (decision 2654) A job `codex-protocol` in `bump-gates.yml` on hosted `macos-26`, for every same-repo PR that is not `agents/*`, that runs the check only when
+  one of the five paths changed. Rejected: a step in `ci-mac` (the real Codex binary on the Mac Mini, and every PR pays); a test in `npm test` (every
+  local run needs the binary, Windows has none).
+- **P2** (decision 2655) It reports and is not a required check; the dev loop waits for it and pins again on red. Rejected: a required check in ruleset 29719454
+  (every PR waits for the job).
 
-- `tests/codexProtocolPrGate.test.ts`: parses `.github/workflows/bump-gates.yml` (the `yaml` dev dependency, as `tests/bumpMergeWorkflow.test.ts` does), asserts a job `codex-protocol` with `runs-on: macos-26`, the `if` of rule 1 and the five paths of P1 A in its `files` step.
-- same file: asserts no step of that job has `env` with `secrets.` and the job has no `permissions` beyond the workflow's `contents: read`.
-- Mutation: drop `src/main/sessions/codex/` from the path list; the first test fails.
+## Tests (Red first)
+
+- `tests/codexProtocolPrGate.test.ts`: reads `.github/workflows/bump-gates.yml` as text and cuts out the job (the `job` helper of `tests/bumpGatesWorkflow.test.ts`), asserts `runs-on: macos-26`, the `if` of rule 1, `fetch-depth: 0`, `persist-credentials: false` and the five paths of rule 2 in its `files` step.
+- same file: asserts that `npm ci` and `node scripts/codex-protocol.mjs check` stand under `if: steps.files.outputs.run == 'true'`.
+- same file: asserts the job holds no `secrets.`, no `permissions:` of its own and no `${{` inside a `run:` script.
+- same file: takes the pattern of rule 2 from the YAML and tests it: `src/main/sessions/codex/runner.ts`, `src/main/archive/codexReplay.ts` and `docs/codex-protocol/VERSION` match, `src/main/copilot/runtime.ts` and `src/main/archive/codexReplay.tsx` do not.
+- same file: the dozer-slice and dev-loop skills hold `codex-protocol`, the first also `node scripts/codex-protocol.mjs pin`.
+- `tests/bumpGatesWorkflow.test.ts` passes unchanged.
+- Mutation: drop `src/main/sessions/codex/` from the pattern; the first and the fourth test fail.
 
 ## Smoke
 
-None locally; manual step for waldo: the first PR that touches `src/main/codex/` shows `codex-protocol`.
+None locally: the job runs on the slice's own PR, which changes none of the five paths, so it must end green with `codex-protocol: no Codex file changed`.
+Manual step for waldo: the first PR that touches `src/main/codex/` runs the check.
 
 ## User guide and changelog
 
@@ -72,11 +79,11 @@ Nothing visible to the user.
 
 ## Files
 
-Owns `tests/codexProtocolPrGate.test.ts`; edits `.github/workflows/bump-gates.yml` (one job), `.claude/skills/dev-loop/SKILL.md` and `.claude/skills/dozer-slice/SKILL.md` (one sentence each).
+Owns `tests/codexProtocolPrGate.test.ts`; edits `.github/workflows/bump-gates.yml` (one job), `.claude/skills/dozer-slice/SKILL.md` (step 7.4) and `.claude/skills/dev-loop/SKILL.md` (one sentence).
 
 ## Done when
 
-waldo has answered P1 and P2; the README rules, the STATUS row, `dozer-reviewer` LAND, then land.
+README rules, the STATUS row, the review by `dozer-reviewer`, then land.
 
 ## Sonnet-codeable checklist
 
@@ -85,6 +92,6 @@ waldo has answered P1 and P2; the README rules, the STATUS row, `dozer-reviewer`
 - [x] The spec says "Nothing visible to the user."
 - [x] Every claim about existing code has a file:line or command.
 - [x] Every test is one line; the mutation names the test it breaks.
-- [ ] Every choice is a `P<n>` with waldo's answer. **P1 and P2 are open: this is a proposal.**
+- [x] Every choice is a `P<n>` with waldo's answer.
 - [x] Nothing needs SDK or CLI behaviour.
 - [x] The smoke section touches nothing real.
