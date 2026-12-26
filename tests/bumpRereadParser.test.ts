@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { parseSync } from 'rolldown/utils'
@@ -13,8 +13,11 @@ import { rmGitTree } from './fakes/rmGitTree'
 const root = resolve(__dirname, '..')
 const REAL = join(root, 'node_modules', 'rolldown')
 const VERSION: string = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages['node_modules/rolldown'].version
+/** What this checkout's rolldown holds, read before any test links to it. */
+const REAL_FILES = readdirSync(REAL, { recursive: true, encoding: 'utf8' })
 
 const made: string[] = []
+const links: string[] = []
 const temp = (): string => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'bump-reread-parser-')))
   made.push(dir)
@@ -28,8 +31,34 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.restoreAllMocks()
-  for (const dir of made.splice(0)) rmGitTree(dir)
+  removeTemps()
 })
+
+/** Every link under `dir`; none is followed. */
+function linksIn(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name)
+    if (entry.isSymbolicLink()) return [path]
+    return entry.isDirectory() ? linksIn(path) : []
+  })
+}
+
+/**
+ * The links first, only the links, then the trees: the recursive removal of Electron's Node takes a Windows junction for a folder and
+ * empties what it points at, here this checkout's `node_modules/rolldown`. A tree that still holds a link is left where it is.
+ */
+function removeTemps(): void {
+  try {
+    for (const link of links.splice(0)) unlinkSync(link)
+    for (const dir of made.splice(0)) {
+      expect(linksIn(dir), 'a link is still in a temp tree that is about to be removed').toEqual([])
+      rmGitTree(dir)
+    }
+  } finally {
+    const gone = REAL_FILES.filter((file) => !existsSync(join(REAL, file)))
+    expect(gone, "the cleanup deleted from this checkout's node_modules/rolldown: run npm ci").toEqual([])
+  }
+}
 
 /** A repo of which only `package.json` matters. */
 function repoWith(pin?: string): string {
@@ -40,8 +69,10 @@ function repoWith(pin?: string): string {
 
 /** `<base>/node_modules/rolldown` is this repo's one. A junction needs no privilege on Windows, and POSIX ignores the type. */
 function linkRolldown(base: string): void {
-  mkdirSync(join(base, 'node_modules'), { recursive: true })
-  symlinkSync(REAL, join(base, 'node_modules', 'rolldown'), 'junction')
+  const link = join(base, 'node_modules', 'rolldown')
+  mkdirSync(dirname(link), { recursive: true })
+  symlinkSync(REAL, link, 'junction')
+  links.push(link)
 }
 
 describe('loadParser', () => {
