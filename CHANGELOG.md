@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A session that a session or an operator in Auto starts in one of your spaces now runs in Auto too, instead of asking for each step.
+
 ## 1.3.1 (2026-12-24)
 
 - Claude sessions run on Agent SDK 0.3.358 (bundled Claude Code 2.1.358).

@@ -476,6 +476,11 @@ function assertOffered(mode: PermissionMode): void {
   if (mode === 'bypassPermissions') throw new Error('The bypassPermissions mode is not offered by Dozer')
 }
 
+/** Slice 243 (B1): a linked or operator-started session takes Auto over from its starter, and no other mode. A Codex or Copilot starter stores `default` here. */
+function startedMode(starter: Pick<SessionSummary, 'permissionMode'>): 'auto' | 'default' {
+  return starter.permissionMode === 'auto' ? 'auto' : 'default'
+}
+
 /**
  * Decision 65: `~/.claude` is the setup source, never a session or login target. A config dir that is `~/.claude` (or inside
  * it) is refused whatever record points at it, so an old profile record or a bad account can never start a session there.
@@ -2032,7 +2037,8 @@ export class SessionManager {
 
     const crossAccount = target.account.id !== (starter.summary.accountId ?? '')
     const cardInput = { title, space: target.space.path, profile: target.profile.name, prompt }
-    const decisionReason = `Starts the linked session "${title}" on the profile ${target.profile.name} (${target.account.label}), in ${target.space.path}, in default mode. It runs on that subscription, and this session may read it afterwards.`
+    const shown = startedMode(starter.summary) // slice 243 (B1.3): the mode the card says; read again at the start
+    const decisionReason = `Starts the linked session "${title}" on the profile ${target.profile.name} (${target.account.label}), in ${target.space.path}, in ${shown} mode. It runs on that subscription, and this session may read it afterwards.`
     // Slice 100 (B3): inside one account the session grant wins over the account switch and either skips the card, leaving a resolved line; another account always asks.
     const by: 'session' | 'account' | null = crossAccount
       ? null
@@ -2082,7 +2088,7 @@ export class SessionManager {
         {
           profileId: again.profile.id,
           projectPath: again.space.path,
-          permissionMode: 'default',
+          permissionMode: shown === 'auto' ? startedMode(starter.summary) : 'default',
           firstMessage: `${nestedHeader({ direction: 'peer', sessionId: starterId, title: starter.summary.title })}\n${prompt}`
         },
         undefined,
@@ -2157,7 +2163,8 @@ export class SessionManager {
     if (limitReached()) return refuse(limitText())
 
     const cardInput = { title, space: target.space.path, profile: target.profile.name, prompt }
-    const decisionReason = `Starts the session "${title}" for ${op.name} on the profile ${target.profile.name} (${target.account.label}), in ${target.space.path}, in default mode. It runs on that subscription, and ${op.name} may read it afterwards.`
+    const shown = startedMode(starter.summary) // slice 243 (B1.3): the mode the card says; read again at the start
+    const decisionReason = `Starts the session "${title}" for ${op.name} on the profile ${target.profile.name} (${target.account.label}), in ${target.space.path}, in ${shown} mode. It runs on that subscription, and ${op.name} may read it afterwards.`
     if (entry.alwaysAllow) {
       const request: PermissionRequest = {
         id: randomUUID(),
@@ -2210,7 +2217,7 @@ export class SessionManager {
         {
           profileId: again.profile.id,
           projectPath: again.space.path,
-          permissionMode: 'default',
+          permissionMode: shown === 'auto' ? startedMode(starter.summary) : 'default',
           firstMessage: `${nestedHeader({ direction: 'peer', sessionId: starterId, title: starter.summary.title })}\n${prompt}`
         },
         undefined,

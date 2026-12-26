@@ -168,6 +168,19 @@ describe('T14: Codex and Copilot starters start linked sessions', () => {
     await until(() => h.events(target.id).some((e) => e.type === 'user_message' && e.text.includes('ping from the run')), 'the message in the target')
   })
 
+  it('slice 243 (P5): a Copilot starter in Autopilot starts a linked session in default mode', async () => {
+    const h = setup()
+    const starter = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/project', copilotMode: 'autopilot', firstMessage: 'main task' })
+    await until(() => h.fake.sessions.length === 1, 'the Copilot session')
+    expect(h.current(starter.id).copilotMode).toBe('autopilot')
+    const call = h.fake.sessions[0]!.callTool('start_session', { title: 'From autopilot', prompt: 'hello', space: spaceB })
+    await until(() => cardOf(h, starter.id) !== undefined, 'the linked card')
+    expect(cardOf(h, starter.id)!.decisionReason).toContain(', in default mode. ')
+    await h.manager.answer(starter.id, cardOf(h, starter.id)!.id, { kind: 'allow_once' })
+    expect(text(await call)).toMatch(/^Started linked session "From autopilot": /)
+    expect(linkedOf(h, starter.id)[0]).toMatchObject({ permissionMode: 'default', accountId: 'c1' })
+  })
+
   it('a run that starts a linked session counts nothing against the cap and its linked session stays open', async () => {
     const h = setup()
     const run = await h.manager.startScheduledRun(schedule('pk'), null, SLOT)
