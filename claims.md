@@ -10,6 +10,6 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 158b | blocked (Mac half waits for probe M1 (waldo, Mac); Windows half landed in #121 (decision 2179)) |
 | 199a | blocked (Gunter's: he codes it on PR #143 (P22); he runs unblock and claim from his PC) |
 | 234 | blocked (landing failed: CI on PR #230 (run 51934195726), one timeout in tests/githubWatchFix.test.ts (test 16), not a file of this part; reviewed LAND; waldo decides on a rerun) |
+| 236 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-236) |
 | 239b | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-239b) |
-| 241 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-241) |
 | 242 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-242) |
