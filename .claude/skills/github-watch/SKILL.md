@@ -61,8 +61,13 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    - each `skipped` PR (it conflicts again after the watch's own merge, and main has not moved since) gets a `question` need with the text `Still conflicting with main after the watch merged main. Resolve it, or ask <author>.`;
    - each `waiting` PR (the cap of 5 was reached) goes under `## Waiting` as `- pr-<n> <link>: main not merged yet (cap of 5 per run), the next run goes on`;
    - each `merged` PR goes under `## Done without you` as `- main merged into pr-<n> (<files>): <pr url>; verdict <carried|none>, approval <carried|none>`.
-   The helper clears a conflict need by itself once the PR no longer conflicts. Keep `merge auto`'s `enabled` and `failed` for the report too. No items, no follow-up whose fix merged, `merged` empty and
-   `enabled` empty: `node scripts/github-watch.mjs done --at <doneAt>`, then `report_run(news=false, "Nothing new on GitHub")`, and end (a run whose only news is a conflict merge is news: step 5 reports it).
+   The helper clears a conflict need by itself once the PR no longer conflicts. Keep `merge auto`'s `enabled` and `failed` for the report too.
+   **Main on Windows** (slice 234, decision 2651), after `merge auto`, in every run: a bump merges only with the job `windows` of `CI Windows` green on its head (decision 2628), and the head holds main's code, so a red `windows` on main blocks every bump.
+   - `gh run list --workflow ci-windows.yml --branch main --event push --status completed --limit 20 --json databaseId,headSha,url,conclusion`. Only a run whose `conclusion` is `success` or `failure` counts (a cancelled run says nothing), newest first.
+   - For the newest of them: `gh run view <databaseId> --json jobs --jq '.jobs[] | select(.name=="windows") | .conclusion'`. `failure` means main is red on Windows; anything else means no line. The run's own `conclusion` never says this: the job has `continue-on-error: true`, so a run whose tests failed still ends `success`.
+   - Red: ask the same of the older runs, one by one, until one is not `failure`, at most 5 runs in all. `<sha7>` (the first 7 characters of `headSha`) and `<run url>` are those of the oldest run of that unbroken row.
+   - Red: `node scripts/github-watch.mjs main-failures --workflow ci-windows.yml --limit 1`; `<n>` is the length of `failures`. Keep these for the report's first lines (see "The report" below). A red main is news: such a run does not end here with `Nothing new on GitHub`, it goes on to step 5.
+   No items, no follow-up whose fix merged, `merged` empty, `enabled` empty and main not red on Windows: `node scripts/github-watch.mjs done --at <doneAt>`, then `report_run(news=false, "Nothing new on GitHub")`, and end (a run whose only news is a conflict merge is news: step 5 reports it).
    **Autopilot PRs** (slice 230b, decision 2618, the skill `bump-autopilot`), before any item session: read `.dozer-watch/autopilot.md`. When its `date:` line is at most 4 days old, an item is the autopilot's when all of this holds, the autopilot's own filter: it is `bump: true`, its branch matches `^agents/(claude|codex|copilot)-` and it is not cross-repository (`gh pr view <n> --json headRefName,isCrossRepository`), and the file has no `pr-<n> left` line. Any other item is judged as before and keeps its need. An item of the autopilot gets no item session and no verdict, no `ci release` from this run, and `node scripts/github-watch.mjs ledger needs pr-<n> --clear`. So that a later run sees when the autopilot leaves it, `node scripts/github-watch.mjs ledger set pr-<n> --verdict "WAIT CI (autopilot)"`. List it under `## Waiting` as `- pr-<n> <link>: autopilot`. It counts as no item: a run with nothing else ends as in step 1. With no such file or an older one, or a `left` line, the PR is judged like any bump PR (decision 2112).
 2. **Per item: one nested session, which does the whole flow** (decision 2021), at most 3 items at a time, oldest first:
    1. First `node scripts/github-watch.mjs item archive-verdict <name> --run <doneAt>`: when `.dozer-watch/items/<name>/verdict.md` exists from an earlier run, it renames it to `verdict-<doneAt>.md`
@@ -171,7 +176,8 @@ stays independent without a second session in the sidebar. A `DISPUTED` item's d
 
 It starts with everything that waits for waldo, old items too (decision 2258). Run `node scripts/github-watch.mjs needs-you` after every
 `ledger needs` of the run and before you write the details, and paste its output as the first section, unchanged: its numbers are the only numbers
-there are (`approve 1`, `merge 2`, `post 3`, `change 3: ...`, `drop 3`, posting.md). Then:
+there are (`approve 1`, `merge 2`, `post 3`, `change 3: ...`, `drop 3`, posting.md).
+One thing goes above that output: while main is red on Windows (step 1, **Main on Windows**), the report starts with `main: CI Windows red since <sha7> (<run url>): <n> failing tests` and one line per failure `  <file> > <name>`, and the line comes back in every run until the job `windows` of the newest run is no longer `failure`. Then:
 
 ```
 ## Done without you
