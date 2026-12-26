@@ -11,3 +11,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 199a | blocked (Gunter's: he codes it on PR #143 (P22); he runs unblock and claim from his PC) |
 | 234 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-234) |
 | 238 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-238) |
+| 239a | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-239a) |
