@@ -25,8 +25,10 @@ import {
   markArgs,
   sdkDelivery,
   tripwireStrings,
+  useParser,
   VERDICTS
 } from './lib/bumpReread.mjs'
+import { loadParser } from './lib/rereadParser.mjs'
 
 const self = fileURLToPath(import.meta.url)
 const repo = resolve(dirname(self), '..')
@@ -59,6 +61,12 @@ function pullRequest(number, fields) {
   return pr
 }
 
+/** `npm install` into a folder of its own, running no install script. */
+const npmInstall = (folder, packages) => run('npm', ['install', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', ...packages], { cwd: folder })
+
+/** Slice 239a: this checkout may lack the pinned rolldown, so `prepare` and `check-push` bring the parser first. `mark` needs none. */
+const bringParser = async () => useParser(await loadParser({ repo, cacheRoot: join(tmpdir(), 'dozer-bump-reread-tools'), install: npmInstall }))
+
 // ---------------------------------------------------------------- prepare
 
 /** The exact SDK version of a commit and what to install for it (the SDK and its peers as the lock of that commit has them). */
@@ -77,7 +85,7 @@ function install(scratch, side, packages) {
   mkdirSync(folder)
   writeFileSync(join(folder, 'package.json'), '{ "private": true }\n')
   console.error(`installing ${packages[0]} ...`)
-  run('npm', ['install', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', ...packages], { cwd: folder })
+  npmInstall(folder, packages)
   return join(folder, 'node_modules', SDK)
 }
 
@@ -283,9 +291,13 @@ function mark(args) {
 
 const [command, ...rest] = process.argv.slice(2)
 try {
-  if (command === 'prepare' && rest.length === 1) prepare(rest[0])
-  else if (command === 'check-push' && rest.length === 1) checkPush(resolve(rest[0]))
-  else if (command === 'mark') mark(rest)
+  if (command === 'prepare' && rest.length === 1) {
+    await bringParser()
+    prepare(rest[0])
+  } else if (command === 'check-push' && rest.length === 1) {
+    await bringParser()
+    checkPush(resolve(rest[0]))
+  } else if (command === 'mark') mark(rest)
   else if (command === '__capture' && rest.length === 3) await captureArgs(rest[0], rest[1], JSON.parse(rest[2]))
   else throw new Exit(64, USAGE)
 } catch (error) {

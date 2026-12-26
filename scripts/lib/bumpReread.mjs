@@ -1,6 +1,23 @@
 // Slice 226 (decisions 2606, 2607, 2625): the rules of the automated re-read of a Claude SDK bump. Pure: no files, no processes.
-import { parseSync } from 'rolldown/utils' // pinned in package.json; the same parser the build uses
 import { BUMP_BOT, BUMP_FILES } from './githubWatch.mjs'
+
+// The parser is rolldown's, pinned in package.json: the same one the build uses. A checkout without it (the re-read runs from waldo's,
+// which may be behind) gets it from scripts/lib/rereadParser.mjs through useParser (slice 239a).
+let parser = null
+try {
+  parser = (await import('rolldown/utils')).parseSync
+} catch {
+  // no rolldown here: the caller brings one
+}
+
+export function useParser(parseSync) {
+  parser = parseSync
+}
+
+function parse(file, source) {
+  if (!parser) throw new Error('no parser: call useParser first')
+  return parser(file, source)
+}
 
 /** Decision 2607: the only files the re-read may change; in ARGV_FILE only comments. */
 export const ARGV_FILE = 'src/main/setups/argv.ts'
@@ -43,7 +60,7 @@ function sides(diff) {
 
 /** The lines of TypeScript source without its comments and blank lines, or null when it does not parse. */
 function codeLines(source) {
-  const { comments, errors } = parseSync('argv.ts', source)
+  const { comments, errors } = parse('argv.ts', source)
   if (errors.length > 0) return null
   let code = ''
   let at = 0
@@ -83,7 +100,7 @@ export function markArgs({ sha, head, verdict, reason }) {
 
 /** The strings the tripwire test pins: the literal of every `expect(code).toContain(...)`. */
 export function tripwireStrings(testSource) {
-  const { program, errors } = parseSync('tripwire.test.ts', testSource)
+  const { program, errors } = parse('tripwire.test.ts', testSource)
   if (errors.length > 0) return []
   const found = []
   const walk = (node) => {
