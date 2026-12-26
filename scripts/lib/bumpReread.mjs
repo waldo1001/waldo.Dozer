@@ -98,6 +98,30 @@ export function markArgs({ sha, head, verdict, reason }) {
   ]
 }
 
+/** The sections of a `git diff`, keyed by their `diff --git` line. */
+const fileSections = (diff) => new Map(diff.split(/^(?=diff --git )/m).map((section) => [section.split('\n', 1)[0], section]))
+
+/** Which files two diffs hold differently: the `b/` name of each such section, as git writes it (quoted characters stay escaped). */
+function changedFiles(before, after) {
+  const a = fileSections(before)
+  const b = fileSections(after)
+  const headers = [...new Set([...a.keys(), ...b.keys()])].filter((h) => a.get(h) !== b.get(h))
+  return [...new Set(headers.map((h) => h.replace(/^.* "?b\//, '').replace(/"$/, '')))]
+}
+
+/**
+ * Why a LAND may not be carried from an older commit of the PR to its head, or null (slice 239c, decisions 2653 and 2663): every commit
+ * since must be a merge of main, and the PR's own diff must be the same text. `commits` are those of `<from>..<head>` that are not on
+ * main, newest first; `mainAncestors` are those of their parents that are on main.
+ */
+export function remarkRefusal({ commits, mainAncestors, diffBefore, diffAfter }) {
+  for (const { sha, parents } of commits) {
+    if (parents.length < 2) return `${sha.slice(0, 7)} is not a merge of main`
+    if (!parents.slice(1).every((p) => mainAncestors.has(p))) return `${sha.slice(0, 7)} merges a commit that is not on main`
+  }
+  return diffBefore === diffAfter ? null : `the PR's own diff changed: ${changedFiles(diffBefore, diffAfter).join(', ')}`
+}
+
 /** The strings the tripwire test pins: the literal of every `expect(code).toContain(...)`. */
 export function tripwireStrings(testSource) {
   const { program, errors } = parse('tripwire.test.ts', testSource)
