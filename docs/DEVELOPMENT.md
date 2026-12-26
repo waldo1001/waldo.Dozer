@@ -936,4 +936,6 @@ Operator release trigger (slice 230a, decisions 2608, 2631): `operator-release.y
 
 Bump autopilot (slice 230b, decisions 2618, 2632): the skill `bump-autopilot` takes each open bump PR through CI, the Claude re-read and `bump-merge.yml`, one at a time, then starts `operator-release.yml` when everything since the last tag is a bump, and reports. The GitHub watch lists those PRs as `autopilot`. To try: nothing runs until waldo creates the schedule (the skill, "Setting the schedule up").
 
+Bump PR body (slice 242, decisions 2670-2672): the body of a bump PR no longer ends with a manual checklist. Under `## How this lands` it says that nothing is checked by hand and links `bump-merge.yml`, on a Claude bump also the `bump-reread` skill. To try (fake `gh`): `npm test -- tests/agentsPrBodyLanding.test.ts`.
+
 Codex approvals stay with the user (slice 233, decisions 2645-2649): every Codex `thread/start` and `thread/resume` names the reviewer `user`, so Codex 0.180.0 cannot review a Workspace approval itself; a warn notice shows once if it ever does, and the no-login probe checks it (D-16 fatal, D-17 info). To try: in a Codex session, an approval still comes up as Dozer's card.
