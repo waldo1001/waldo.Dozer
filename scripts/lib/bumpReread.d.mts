@@ -8,6 +8,12 @@ export function cleanHeadRefusal(files: string[]): string | null
 export function allowedPush(files: string[]): { ok: boolean; refused: string[] }
 export function argvChangeIsCommentOnly(diff: string): boolean
 export function markArgs(input: { sha: string; head: string; verdict: string; reason?: string }): string[]
+export function remarkRefusal(input: {
+  commits: { sha: string; parents: string[] }[]
+  mainAncestors: Set<string>
+  diffBefore: string
+  diffAfter: string
+}): string | null
 export function tripwireStrings(testSource: string): string[]
 export function argvKeys(argvSource: string): string[]
 export function sdkDelivery(argvSource: string): Record<string, string> | null

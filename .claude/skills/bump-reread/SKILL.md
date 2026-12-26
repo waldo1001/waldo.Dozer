@@ -87,9 +87,28 @@ No force, no other ref. A refused push is a stop.
 The operator starts `dozer-reviewer` (Opus) on the pushed commit, giving it rules 1-6 and 11 of slice 206a, the scratch folder, `git diff <head>..HEAD`
 and the output of `check-push`. It returns LAND, FIX or BLOCK.
 
-- `LAND`: `node scripts/bump-reread.mjs mark <pr> <sha> --verdict LAND`, `<sha>` the pushed commit (exit 5: the head moved; the review is void, stop).
+- `LAND`: `node scripts/bump-reread.mjs mark <pr> <sha> --verdict LAND`, `<sha>` the pushed commit (exit 5: the head moved; the review is void,
+  stop. Exit 1: GitHub could not be read or written; the LAND still stands, run `mark` again, and stop when it fails again).
 - `FIX`: one more round (steps 3, 5 and 6, a second commit); a FIX again is BLOCK.
 - `BLOCK`: `node scripts/bump-reread.mjs mark <pr> <sha> --verdict BLOCK --reason "<reason>"`.
 
 `mark` posts the commit status `dozer/claude-reread` with the operator's `gh`. Only the reviewer's verdict is marked LAND, never your own.
 Report the verdict, the commit and every stop reason. The worktree and the scratch folder stay.
+
+## 7. Main moved (decisions 2653, 2662, 2663)
+
+When the bump's head has no `dozer/claude-reread` but an older commit of its branch has LAND (main was merged into the bump after the
+re-read), renew the mark instead of reading again: `node scripts/bump-reread.mjs remark <pr>`. It posts nothing. It proves that every commit
+since `<from>`, the newest marked one, is a merge of main and that the PR's own diff is the same text.
+
+- Exit 0, with the lines `from <from>` and `head <head>`: the operator starts `dozer-reviewer` (Opus), giving it that output and
+  `git diff <from> <head>` and asking whether the merges brought anything into the bump's files. It returns LAND, FIX or BLOCK.
+  - `LAND`, and only that: run `remark <pr>` once more; a `head` other than the reviewed one needs a new review. Then
+    `node scripts/bump-reread.mjs remark <pr> --verdict LAND`.
+  - `FIX` or `BLOCK`: `node scripts/bump-reread.mjs mark <pr> <head> --verdict BLOCK --reason "<reason>"`.
+- Exit 6 (`remark refused: <reason>`, or no LAND to carry): the full re-read from step 1.
+- Exit 3: not a Claude bump; say why and stop.
+
+`--verdict LAND` exit 5: the head moved; the review is void, stop. Exit 1, with or without `--verdict`: GitHub could not be read or written,
+or another command failed. That says nothing about the branch and a LAND already given still stands: run the same command again, and stop
+when it fails again.

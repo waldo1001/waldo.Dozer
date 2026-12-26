@@ -5,6 +5,7 @@
 //   node scripts/bump-reread.mjs prepare <pr>            prints the scratch folder; exit 0, 3 not a Claude bump on a clean head
 //   node scripts/bump-reread.mjs check-push <worktree>   exit 0 the changes may be pushed, 4 refused (one line per file)
 //   node scripts/bump-reread.mjs mark <pr> <sha> --verdict LAND|BLOCK|STOP [--reason <text>]   exit 0, 5 sha is not the head, 3 not a Claude bump
+//   node scripts/bump-reread.mjs remark <pr> [--verdict LAND]   exit 0 allowed (and marked), 3 not a Claude bump, 5 head moved, 6 refused
 //   env BUMP_REREAD_GH  the gh binary (tests: a fake; a .mjs file runs through node)
 //   env BUMP_REREAD_RETRY_MS  the wait between reads of the PR head while GitHub is behind the branch (default 5000; tests: 1)
 //   exit 1 anything else that failed, 64 usage
@@ -24,7 +25,9 @@ import {
   cleanHeadRefusal,
   isClaudeBump,
   markArgs,
+  remarkRefusal,
   sdkDelivery,
+  STATUS_CONTEXT,
   tripwireStrings,
   useParser,
   VERDICTS
@@ -36,7 +39,8 @@ const repo = resolve(dirname(self), '..')
 const SDK = '@anthropic-ai/claude-agent-sdk'
 const TRIPWIRE_FILE = 'tests/argvSecrets.test.ts'
 const PROBE_CHECK = 'bump-probes'
-const USAGE = 'usage: bump-reread.mjs prepare <pr> | check-push <worktree> | mark <pr> <sha> --verdict LAND|BLOCK|STOP [--reason <text>]'
+const USAGE =
+  'usage: bump-reread.mjs prepare <pr> | check-push <worktree> | mark <pr> <sha> --verdict LAND|BLOCK|STOP [--reason <text>] | remark <pr> [--verdict LAND]'
 
 class Exit extends Error {
   constructor(code, message) {
@@ -65,7 +69,7 @@ function pullRequest(number, fields) {
 /** `npm install` into a folder of its own, running no install script. */
 const npmInstall = (folder, packages) => run('npm', ['install', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', ...packages], { cwd: folder })
 
-/** Slice 239a: this checkout may lack the pinned rolldown, so `prepare` and `check-push` bring the parser first. `mark` needs none. */
+/** Slice 239a: this checkout may lack the pinned rolldown, so `prepare` and `check-push` bring the parser first. `mark` and `remark` need none. */
 const bringParser = async () => useParser(await loadParser({ repo, cacheRoot: join(tmpdir(), 'dozer-bump-reread-tools'), install: npmInstall }))
 
 // ---------------------------------------------------------------- prepare
@@ -314,6 +318,68 @@ function mark(args) {
   console.log(`marked ${sha}: ${flags['--verdict']}`)
 }
 
+// ---------------------------------------------------------------- remark
+
+/** How many first-parent commits of the PR are searched for the mark. */
+const CHAIN = 50
+
+/** Is the newest re-read status of `sha` a success of `creator`? GitHub can hold several of one context; the highest id is the newest. */
+function hasLand(sha, creator) {
+  const statuses = JSON.parse(gh(['api', `repos/{owner}/{repo}/commits/${sha}/statuses`])).filter((s) => s.context === STATUS_CONTEXT)
+  const newest = statuses.reduce((a, b) => (!a || b.id > a.id ? b : a), undefined)
+  return newest?.state === 'success' && newest.creator?.login === creator
+}
+
+/** What the PR changes at `commit`: its diff against where it left main. The prefixes are fixed, whatever the user's git config says. */
+const ownDiff = (commit) => {
+  const base = git(['merge-base', commit, 'origin/main']).trim()
+  return git(['diff', '--no-ext-diff', '--no-textconv', '--binary', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', base, commit])
+}
+
+function onMain(sha) {
+  try {
+    git(['merge-base', '--is-ancestor', sha, 'origin/main'])
+    return true
+  } catch (error) {
+    if (error.status === 1) return false
+    throw error
+  }
+}
+
+/** Slice 239c (decisions 2653, 2662-2664): main was merged into the bump after its re-read; carry the reviewer's LAND to the head. */
+async function remark(args) {
+  const [number, ...rest] = args
+  if (rest.length > 0 && !(rest.length === 2 && rest[0] === '--verdict' && rest[1] === 'LAND')) throw new Exit(64, USAGE)
+  // Imported here: `mark` runs without the merge's own rules. Decision 2625: the one login whose status counts.
+  const { STATUS_CREATOR } = await import('./lib/bumpMerge.mjs')
+  const head = pullRequest(number, []).headRefOid
+  git(['fetch', '--quiet', 'origin', 'main', `pull/${number}/head`])
+  // Not the commits of main: the mark of an earlier bump may sit there.
+  const chain = git(['rev-list', '--first-parent', `--max-count=${CHAIN}`, head, '^origin/main']).split('\n').filter(Boolean)
+  const from = chain.find((sha) => hasLand(sha, STATUS_CREATOR))
+  if (!from) throw new Exit(6, `no LAND mark of ${STATUS_CREATOR} on this branch`)
+  if (from === head) throw new Exit(6, 'the head already has its mark')
+
+  const commits = git(['rev-list', '--parents', `${from}..${head}`, '^origin/main'])
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [sha, ...parents] = line.split(' ')
+      return { sha, parents }
+    })
+  const mainAncestors = new Set(commits.flatMap((c) => c.parents).filter(onMain))
+  const refusal = remarkRefusal({ commits, mainAncestors, diffBefore: ownDiff(from), diffAfter: ownDiff(head) })
+  if (refusal) throw new Exit(6, `remark refused: ${refusal}`)
+  console.log(`remark: allowed: carried from ${from} over ${commits.length} merge(s) of main; the PR's own diff is unchanged`)
+  console.log(`from ${from}\nhead ${head}`)
+  if (rest.length === 0) return
+
+  const pr = waitForHead(number, head)
+  const description = `LAND by dozer-reviewer (remark of ${from.slice(0, 7)}: main merged, diff unchanged)`.slice(0, 140)
+  gh(markArgs({ sha: head, head: pr.headRefOid, verdict: 'LAND' }).map((a) => (a.startsWith('description=') ? `description=${description}` : a)))
+  console.log(`marked ${head}: LAND (remark of ${from})`)
+}
+
 // ----------------------------------------------------------------
 
 const [command, ...rest] = process.argv.slice(2)
@@ -325,6 +391,7 @@ try {
     await bringParser()
     checkPush(resolve(rest[0]))
   } else if (command === 'mark') mark(rest)
+  else if (command === 'remark') await remark(rest)
   else if (command === '__capture' && rest.length === 3) await captureArgs(rest[0], rest[1], JSON.parse(rest[2]))
   else throw new Exit(64, USAGE)
 } catch (error) {
