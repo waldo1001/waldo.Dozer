@@ -68,9 +68,9 @@ passed (decision 2637):
    run does not stop the re-read: without `bump-probes` it runs the probes itself, and its push starts the workflows again.
 3. Judge again, since the head may have moved while waiting: `node scripts/bump-merge.mjs verdict --pr <n>`. Go on only when it gives the same `sha`
    and the reasons still pass step 1; otherwise `left`.
-4. When `remark <pr>` exits 0 and its `head` line is that `sha`, follow its step 7 instead (main was merged after the re-read; the status it
-   posts is the one `mark` posts). Otherwise follow `.claude/skills/bump-reread/SKILL.md` from step 1 to step 6, as it is:
-   `node scripts/bump-reread.mjs prepare <pr>` (exit 3: `left`).
+4. When `remark <pr>` exits 0 and its `head` line is that `sha`, follow step 7 of `.claude/skills/bump-reread/SKILL.md` instead (main was
+   merged after the re-read; the status it posts is the one `mark` posts). Otherwise follow `.claude/skills/bump-reread/SKILL.md` from step 1
+   to step 6, as it is: `node scripts/bump-reread.mjs prepare <pr>` (exit 3: `left`).
    Before its step 2, check that `head` in `versions.json` equals that `sha`; if not, `left`, and make no worktree, no `npm ci`, no probe. Then
    the re-read in its worktree (whose `HEAD` must be that commit), `check-push`, the one commit, `dozer-reviewer` started with the Agent tool
    (`subagent_type` `dozer-reviewer`, model Opus) and `mark` with its verdict only. A `STOP` or a `BLOCK` is `left`.
