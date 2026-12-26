@@ -6,6 +6,7 @@
 //   node scripts/bump-reread.mjs check-push <worktree>   exit 0 the changes may be pushed, 4 refused (one line per file)
 //   node scripts/bump-reread.mjs mark <pr> <sha> --verdict LAND|BLOCK|STOP [--reason <text>]   exit 0, 5 sha is not the head, 3 not a Claude bump
 //   env BUMP_REREAD_GH  the gh binary (tests: a fake; a .mjs file runs through node)
+//   env BUMP_REREAD_RETRY_MS  the wait between reads of the PR head while GitHub is behind the branch (default 5000; tests: 1)
 //   exit 1 anything else that failed, 64 usage
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -268,6 +269,39 @@ function checkPush(worktree) {
 
 // ---------------------------------------------------------------- mark
 
+/** Decision 2660: the reads of the PR head after the first one, 5 s apart, so 60 s. */
+const READS = 12
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+
+/** The commit the branch is at on GitHub; else the words that say why there is none, for the refusal. */
+function branchHead(name) {
+  const ref = `refs/heads/${name}`
+  try {
+    const found = git(['ls-remote', 'origin', ref]).split('\n').map((l) => l.split('\t')).find(([, at]) => at === ref)
+    return found ? found[0] : 'no such branch'
+  } catch (error) {
+    return `could not be read: ${String(error.stderr || error.message).trim().split('\n')[0]}`
+  }
+}
+
+/**
+ * The PR once its head is `sha`. Right after a push GitHub can still answer the old head, so this waits, but only when the branch itself
+ * is already at `sha` (decision 2661): any other difference is a head that really moved.
+ */
+function waitForHead(number, sha) {
+  let pr = pullRequest(number, [])
+  if (pr.headRefOid === sha) return pr
+  const branch = branchHead(pr.headRefName)
+  if (branch !== sha) throw new Exit(5, `${sha} is not the PR head (${pr.headRefOid}) and not the branch head (${branch})`)
+  for (let read = 1; read <= READS; read++) {
+    console.error(`bump-reread: waiting for GitHub: the PR head is still ${pr.headRefOid.slice(0, 7)}, the branch is ${sha.slice(0, 7)} (${read}/${READS})`)
+    sleep(Number(process.env.BUMP_REREAD_RETRY_MS) || 5000)
+    pr = pullRequest(number, [])
+    if (pr.headRefOid === sha) return pr
+  }
+  throw new Exit(5, `${sha} is not the PR head (${pr.headRefOid}) after 60 s; GitHub has the branch at ${sha}`)
+}
+
 function mark(args) {
   const [number, sha, ...rest] = args
   const flags = {}
@@ -276,14 +310,8 @@ function mark(args) {
     flags[rest[i]] = rest[i + 1]
   }
   if (!sha || !VERDICTS.includes(flags['--verdict'])) throw new Exit(64, USAGE)
-  const pr = pullRequest(number, [])
-  let call
-  try {
-    call = markArgs({ sha, head: pr.headRefOid, verdict: flags['--verdict'], reason: flags['--reason'] })
-  } catch (error) {
-    throw new Exit(5, error.message)
-  }
-  gh(call)
+  const pr = waitForHead(number, sha)
+  gh(markArgs({ sha, head: pr.headRefOid, verdict: flags['--verdict'], reason: flags['--reason'] }))
   console.log(`marked ${sha}: ${flags['--verdict']}`)
 }
 
