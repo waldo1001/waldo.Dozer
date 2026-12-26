@@ -273,15 +273,14 @@ function checkPush(worktree) {
 const READS = 12
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
-/** The commit the branch is at on GitHub; else the words that say why there is none, for the refusal. */
+/**
+ * The commit the branch is at on GitHub, or 'no such branch' for the refusal. A git that cannot read `origin` throws, so `mark` exits 1
+ * and can be run again: exit 5 would say the head moved, which voids the review.
+ */
 function branchHead(name) {
   const ref = `refs/heads/${name}`
-  try {
-    const found = git(['ls-remote', 'origin', ref]).split('\n').map((l) => l.split('\t')).find(([, at]) => at === ref)
-    return found ? found[0] : 'no such branch'
-  } catch (error) {
-    return `could not be read: ${String(error.stderr || error.message).trim().split('\n')[0]}`
-  }
+  const found = git(['ls-remote', 'origin', ref]).split('\n').map((l) => l.split('\t')).find(([, at]) => at === ref)
+  return found ? found[0] : 'no such branch'
 }
 
 /**
