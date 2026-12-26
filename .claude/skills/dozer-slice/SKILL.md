@@ -100,6 +100,11 @@ back to you as a relaunch; fix, commit, push the branch, stop again.
 4. Wait for the check of the workflow named `CI` (the Mac mini; `CI x64` and `CI Windows` are not waited for, and never select by the job name
    `build`, all three have one): `gh pr checks <n> --json workflow,bucket` until the entry whose `workflow` is `CI` has `bucket` `pass`.
    No `CI` entry yet (`gh pr checks` exits non-zero or prints nothing) or `bucket` `pending`: wait and poll again. Only `bucket` `fail` or `cancel` is a failure: report `landing failed: CI on PR <url>` and stop.
+   A PR that changes `src/main/codex/`, `src/main/sessions/codex/`, `src/main/archive/codexReplay.ts`, `docs/codex-protocol/` or
+   `scripts/lib/codexProtocol.mjs` (decision 2655) also needs the entry named `codex-protocol` of `gh pr checks <n> --json name,bucket`
+   to be `pass` (no such entry yet or `pending`: wait and poll again). `fail`: read the job's log. `codex-protocol: the protocol changed`:
+   run `node scripts/codex-protocol.mjs pin` in the worktree, commit only `docs/codex-protocol/` as `Codex protocol pin for <slice>`,
+   push the branch and stop for review of that diff. Any other failure: report `landing failed: codex-protocol on PR <url>` and stop.
 5. Check your role: `gh repo view --json viewerPermission --jq .viewerPermission`.
    - `ADMIN` (waldo; he bypasses the ruleset on main, decision 2030): do not merge yourself (the auto-mode check denies an agent
      `gh pr merge --admin`). Report `ready to merge` with the PR URL and stop; the parent session (waldo's, or the `/dev-loop` session)
