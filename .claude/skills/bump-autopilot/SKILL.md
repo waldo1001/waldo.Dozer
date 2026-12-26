@@ -105,6 +105,12 @@ Then, `<wt>` being `../waldo.Dozer-wt/pin-<to>` and `<to>` the version in the br
 git fetch origin <branch>
 git worktree add --track -b pin-<to> <wt> origin/<branch>
 git -C <wt> rev-parse HEAD
+```
+
+`rev-parse` must print `<sha>`; if not, the PR is `left` and this step stops here, with no `npm ci`, no pin and no push: the branch moved, and
+nothing runs here from a commit the content gate has not passed (decision 2637). Only when it prints `<sha>`:
+
+```
 npm ci --prefix <wt>
 node <wt>/scripts/codex-protocol.mjs pin
 git -C <wt> add docs/codex-protocol
@@ -113,9 +119,10 @@ git -C <wt> commit -m "Codex protocol pin <to>"
 git -C <wt> -c core.hooksPath=/dev/null push --force-with-lease=refs/heads/<branch>:<sha> origin HEAD:refs/heads/<branch>
 ```
 
-`rev-parse` must print `<sha>`; `status` must list only files under `docs/codex-protocol/`, and at least one; otherwise `left`, and nothing is
-pushed. A refused push is `left`. The push starts the workflows by itself. Then 3b with the new head. The worktree stays. A Codex PR that
-waldo did not approve stays `left`.
+`status` must list only files under `docs/codex-protocol/`, and at least one; otherwise `left`, and nothing is pushed. A refused push is
+`left`. The push starts the workflows by itself. After the pin push the report tells waldo that his approval now shows as dismissed, that this
+is expected, and that he must not approve again. Then 3b with the new head. The worktree stays. A Codex PR that waldo did not approve stays
+`left`.
 
 ## 4. Release
 

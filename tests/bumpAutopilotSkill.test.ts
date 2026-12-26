@@ -134,6 +134,21 @@ describe('the bump autopilot skill', () => {
     expect(between('## Hard rules', '## 1. Start')).toContain('the one commit of 3c on a Codex bump branch, only in `docs/codex-protocol/`, after waldo\'s approval (decision 2656)')
   })
 
+  it('stops before npm ci when the worktree is not on the judged commit (decision 2637)', () => {
+    const pin = between('### 3c.', '## 4. Release')
+    const head = pin.indexOf('git -C <wt> rev-parse HEAD')
+    const stop = pin.indexOf('`rev-parse` must print `<sha>`; if not, the PR is `left` and this step stops here, with no `npm ci`, no pin and no push')
+    expect(head).toBeGreaterThan(0)
+    expect(stop).toBeGreaterThan(head)
+    expect(pin.indexOf('npm ci --prefix <wt>')).toBeGreaterThan(stop)
+  })
+
+  it('tells waldo not to approve again after the pin push', () => {
+    expect(between('### 3c.', '## 4. Release')).toContain(
+      'After the pin push the report tells waldo that his approval now shows as dismissed, that this is expected, and that he must not approve again.'
+    )
+  })
+
   it('never dispatches again for a head whose verdict run failed', () => {
     const start = between('## 1. Start', '## 2.')
     expect(start).toContain('<!-- dozer-bump-merge <sha> failed -->')
