@@ -43,7 +43,7 @@ const READ_DESCRIPTION =
 const WAIT_DESCRIPTION =
   'Wait until another Dozer session, given by its dozer://session/ link, finishes, needs the user or fails, for up to 10 minutes. Call again to keep waiting.'
 const START_DESCRIPTION =
-  'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
+  'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in Auto mode when this session is in Auto, else in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
 const SPACES_DESCRIPTION = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here."
 const PROFILES_DESCRIPTION = 'List the Claude profiles a linked session can use, with their account.'
 const DONE_DESCRIPTION =

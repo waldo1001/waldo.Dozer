@@ -44,7 +44,7 @@ describe('start_session on the link server (slice 62, B2-B4)', () => {
     const withNest = instance({ nest: true })._registeredTools
     expect(Object.keys(withNest).sort()).toEqual(['list_profiles', 'list_spaces', 'mark_session_done', 'read_session', 'start_session', 'wait_for_session'])
     expect(withNest['start_session']!.description).toBe(
-      'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
+      'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in Auto mode when this session is in Auto, else in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
     )
     expect(Object.keys(instance({ nest: false })._registeredTools).sort()).toEqual(['read_session', 'wait_for_session'])
   })
