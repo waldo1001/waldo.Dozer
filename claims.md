@@ -11,5 +11,5 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 199a | blocked (Gunter's: he codes it on PR #143 (P22); he runs unblock and claim from his PC) |
 | 234 | blocked (landing failed: CI on PR #230 (run 51934195726), one timeout in tests/githubWatchFix.test.ts (test 16), not a file of this part; reviewed LAND; waldo decides on a rerun) |
 | 239a | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-239a) |
-| 240 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-240) |
 | 241 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-241) |
+| 242 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-242) |
