@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Slice 86b (decisions 6, 444; P1-P20 of docs/slices/86-agent-cli-bump.md): the pull-request half of the weekly agent bump workflow
 // (.github/workflows/agents-bump.yml). `pending` drops the providers whose newest version already has an open PR; `open` writes the PR
-// body (versions, changelog links, every check with its result, the checklist) and opens the PR, as a draft when a check, the probe or
+// body (versions, changelog links, every check with its result, the landing note) and opens the PR, as a draft when a check, the probe or
 // (claude) the tripwire did not pass, then closes the older bump PRs of the same provider. It never merges and never touches a secret: the only credential
 // is the GH_TOKEN of the workflow, read by `gh` itself.
 //
@@ -22,10 +22,14 @@ const USAGE =
 const CI_KEYS = ['npm ci', 'typecheck', 'test', 'build', 'package', 'bundle check', 'smoke']
 
 const TRIPWIRE =
-  '**Tripwire (P17):** tests/argvSecrets.test.ts "the SDK mapping this model mirrors" fails on every Claude bump by design (decision 80). Re-read sdk.mjs, re-check src/main/setups/argv.ts and docs/SDK-FACTS.md, then update the version and the five strings in that test.'
+  '**Tripwire (P17):** tests/argvSecrets.test.ts "the SDK mapping this model mirrors" fails on every Claude bump by design (decision 80); the automated re-read updates it (decision 2606).'
 
-const probeLine = (cli, mode) => `\`node out/probe/${cli}.cjs ${mode ? `${mode} ` : ''}"$S"\``
-const SCRATCH = ' (from a normal Terminal, scratch $S under /tmp)'
+// Fixed links to main (decision 2670): the body is read on GitHub and must point at the real files.
+const REPO_URL = 'https://github.com/waldo1001/waldo.Dozer'
+
+// Slice 242 (decisions 2600-2604, 2606, 2614, 2672): no checklist, only how the PR lands.
+const LANDS = `Nothing to check by hand (decisions 2600-2604, 2614). When every gate holds on the head, the bump autopilot starts the [bump merge workflow](${REPO_URL}/blob/main/.github/workflows/bump-merge.yml), which merges it with the Dozer App. A gate that fails leaves the PR for waldo, with the reasons in a comment of that workflow.`
+const REREAD = `The SDK is re-read first by the [bump-reread skill](${REPO_URL}/blob/main/.claude/skills/bump-reread/SKILL.md): one commit on this branch, then the status \`dozer/claude-reread\`.`
 
 const PROVIDERS = {
   claude: {
@@ -35,22 +39,19 @@ const PROVIDERS = {
       `https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk/v/${to}`,
       'https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md'
     ],
-    tripwire: true,
-    checklist: ['On a test copy (scripts/build-app-copy.sh, scratch DOZER_HOME, Test-* profile): one turn, an approval card, Stop, a resume after a restart, the / menu, the usage meter.']
+    tripwire: true
   },
   codex: {
     label: 'Codex',
     probe: 'codex (default mode)',
     links: (to) => [`https://www.npmjs.com/package/@openai/codex/v/${to}`, 'https://github.com/openai/codex/releases'],
-    tripwire: false,
-    checklist: ['--live', '--live-sessions', '--live-setup'].map((m) => probeLine('codex', m) + SCRATCH)
+    tripwire: false
   },
   copilot: {
     label: 'Copilot',
     probe: 'copilot (default mode)',
     links: (to) => [`https://www.npmjs.com/package/@github/copilot-sdk/v/${to}`],
-    tripwire: false,
-    checklist: ['--live', '--live-sessions', '--live-setup', '--live-handover', '--live-image'].map((m) => probeLine('copilot', m) + SCRATCH)
+    tripwire: false
   }
 }
 
@@ -134,9 +135,10 @@ function buildBody(bump, meta, done, flags) {
   }
   out.push(`| probe ${meta.probe} | ${probeResult(flags['--probe'])} |`, '')
   if (meta.tripwire) out.push(TRIPWIRE, '')
-  out.push('## Before you merge (test copy, Test-* profile, normal Terminal)', '')
-  for (const item of meta.checklist) out.push(`- [ ] ${item}`)
-  out.push('', 'Decision 6: nothing here reaches the app until this is merged and released.', '')
+  out.push('## How this lands', '', LANDS, '')
+  // Only the Claude bump has a tripwire, and the re-read that updates it.
+  if (meta.tripwire) out.push(REREAD, '')
+  out.push('Decision 6: nothing here reaches the app until this is merged and released.', '')
   return out.join('\n')
 }
 
