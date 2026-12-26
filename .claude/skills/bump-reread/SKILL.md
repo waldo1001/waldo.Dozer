@@ -95,18 +95,21 @@ and the output of `check-push`. It returns LAND, FIX or BLOCK.
 `mark` posts the commit status `dozer/claude-reread` with the operator's `gh`. Only the reviewer's verdict is marked LAND, never your own.
 Report the verdict, the commit and every stop reason. The worktree and the scratch folder stay.
 
-## 7. Main moved (decisions 2653, 2662, 2663)
+## 7. Main moved (decisions 2606, 2653, 2662, 2663)
 
 When the bump's head has no `dozer/claude-reread` but an older commit of its branch has LAND (main was merged into the bump after the
-re-read), renew the mark instead of reading again: `node scripts/bump-reread.mjs remark <pr>`. It posts nothing. It proves that every commit
-since `<from>`, the newest marked one, is a merge of main and that the PR's own diff is the same text.
+re-read), renew the mark instead of reading again: `node scripts/bump-reread.mjs remark <pr>`. It posts nothing. The newest commit of the
+branch that has a `dozer/claude-reread` status decides: its newest status must be a success of `waldo1001`, so a BLOCK or a STOP is never
+passed by an older LAND or marked over. From that commit, `<from>`, it proves that every commit since is a merge of main and that the PR's
+own diff is the same text.
 
 - Exit 0, with the lines `from <from>` and `head <head>`: the operator starts `dozer-reviewer` (Opus), giving it that output and
   `git diff <from> <head>` and asking whether the merges brought anything into the bump's files. It returns LAND, FIX or BLOCK.
   - `LAND`, and only that: run `remark <pr>` once more; a `head` other than the reviewed one needs a new review. Then
     `node scripts/bump-reread.mjs remark <pr> --verdict LAND`.
   - `FIX` or `BLOCK`: `node scripts/bump-reread.mjs mark <pr> <head> --verdict BLOCK --reason "<reason>"`.
-- Exit 6 (`remark refused: <reason>`, or no LAND to carry): the full re-read from step 1.
+- Exit 6 (`remark refused: <reason>`, or `no LAND mark of waldo1001 on this branch`: no commit is marked, or the newest marked one is not his
+  LAND): the full re-read from step 1.
 - Exit 3: not a Claude bump; say why and stop.
 
 `--verdict LAND` exit 5: the head moved; the review is void, stop. Exit 1, with or without `--verdict`: GitHub could not be read or written,

@@ -114,10 +114,11 @@ function setup() {
     git(work, 'checkout', '-q', BRANCH)
     return sha
   }
-  /** Merges `ref` into the bump and pushes it; `extra` goes into the merge commit itself. */
-  const merge = (ref = 'main', extra: Record<string, string> = {}): string => {
+  /** Merges `ref` into the bump and pushes it; `extra` goes into the merge commit itself, and so does a submodule `sub` at `gitlink`. */
+  const merge = (ref = 'main', extra: Record<string, string> = {}, gitlink?: string): string => {
     git(work, 'merge', '-q', '--no-ff', '--no-commit', ref)
     write(extra)
+    if (gitlink) git(work, 'update-index', '--add', '--cacheinfo', `160000,${gitlink},sub`)
     git(work, 'commit', '-q', '-m', `merge ${ref}`)
     return push()
   }
@@ -145,9 +146,13 @@ if (a[0] === 'pr') {
   const heads = ${JSON.stringify(heads)}
   process.stdout.write(JSON.stringify({ ...${JSON.stringify(pr)}, headRefOid: heads[Math.min(n, heads.length) - 1] }))
 } else if (!a.includes('POST')) {
-  const sha = /^repos\\/\\{owner\\}\\/\\{repo\\}\\/commits\\/([0-9a-f]{40})\\/statuses$/.exec(a[1])?.[1]
-  if (!sha) process.exit(1)
-  process.stdout.write(JSON.stringify(${JSON.stringify(statuses)}[sha] ?? []))
+  // Newest first, in pages as GitHub gives them: 30 unless asked, all of them only with --paginate. --jq prints one line per status.
+  const asked = /^repos\\/\\{owner\\}\\/\\{repo\\}\\/commits\\/([0-9a-f]{40})\\/statuses(?:\\?per_page=(\\d+))?$/.exec(a.find((x) => x.startsWith('repos/')))
+  if (!asked) process.exit(1)
+  const all = ${JSON.stringify(statuses)}[asked[1]] ?? []
+  const items = a.includes('--paginate') ? all : all.slice(0, Number(asked[2] ?? 30))
+  const line = (s) => JSON.stringify({ id: s.id, context: s.context, state: s.state, creator: s.creator.login }) + '\\n'
+  process.stdout.write(a.includes('--jq') ? items.map(line).join('') : JSON.stringify(items))
 }
 `
     )
@@ -158,7 +163,7 @@ if (a[0] === 'pr') {
     const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]) : []
     return { status: r.status, out: r.stdout, err: r.stderr, calls, posts: calls.filter((c) => c.includes('POST')) }
   }
-  return { origin, work, base, tip, commit, push, moveMain, merge, remark }
+  return { origin, work, checkout, base, tip, commit, push, moveMain, merge, remark }
 }
 
 const allowed = (from: string, head: string, merges = 1): string =>
@@ -210,6 +215,63 @@ describe('remark', () => {
     }
   })
 
+  it('never carries an older LAND past a BLOCK or STOP on a newer merge', () => {
+    const repo = setup()
+    repo.moveMain({ 'other.txt': 'b\n' })
+    const first = repo.merge()
+    repo.moveMain({ 'other.txt': 'c\n' })
+    repo.merge()
+    const got = repo.remark(['--verdict', 'LAND'], { [repo.tip]: [status()], [first]: [status('waldo1001', 'failure')] })
+    expect(got).toMatchObject({ status: 6, err: NO_MARK, posts: [] })
+  })
+
+  it('never marks over a BLOCK or STOP on the head itself', () => {
+    const repo = setup()
+    repo.moveMain({ 'other.txt': 'b\n' })
+    const head = repo.merge()
+    const got = repo.remark(['--verdict', 'LAND'], { [repo.tip]: [status()], [head]: [status('waldo1001', 'failure')] })
+    expect(got).toMatchObject({ status: 6, err: NO_MARK, posts: [] })
+  })
+
+  it('is not fooled by another login posting on top of a BLOCK, or instead of a mark', () => {
+    const repo = setup()
+    repo.moveMain({ 'other.txt': 'b\n' })
+    const first = repo.merge()
+    repo.moveMain({ 'other.txt': 'c\n' })
+    repo.merge()
+    for (const newer of [
+      [status('someone-else', 'success', 2), status('waldo1001', 'failure', 1)],
+      [status('someone-else', 'success', 2)]
+    ]) {
+      const got = repo.remark(['--verdict', 'LAND'], { [repo.tip]: [status()], [first]: newer })
+      expect(got).toMatchObject({ status: 6, err: NO_MARK, posts: [] })
+    }
+  })
+
+  it('reads every page of the statuses, so a BLOCK under many others still counts', () => {
+    const repo = setup()
+    repo.moveMain({ 'other.txt': 'b\n' })
+    const first = repo.merge()
+    repo.moveMain({ 'other.txt': 'c\n' })
+    const head = repo.merge()
+    const others = Array.from({ length: 120 }, (_, i) => ({ ...status('someone-else', 'success', 121 - i), context: 'other' }))
+    const got = repo.remark(['--verdict', 'LAND'], { [repo.tip]: [status()], [first]: [...others, status('waldo1001', 'failure', 1)] })
+    expect(got).toMatchObject({ status: 6, err: NO_MARK, posts: [] })
+    expect(got.calls.find((c) => c[0] === 'api')).toEqual([
+      'api', '--paginate', `repos/{owner}/{repo}/commits/${head}/statuses?per_page=100`,
+      '--jq', '.[] | {id, context, state, creator: .creator.login} | @json'
+    ])
+  })
+
+  it('takes the newest mark: a LAND after a BLOCK of an earlier commit or of the same one', () => {
+    const repo = setup()
+    const before = git(repo.work, 'rev-parse', 'HEAD^')
+    repo.moveMain({ 'other.txt': 'b\n' })
+    const head = repo.merge()
+    const statuses = { [repo.tip]: [status('waldo1001', 'success', 3), status('waldo1001', 'failure', 2)], [before]: [status('waldo1001', 'failure', 1)] }
+    expect(repo.remark([], statuses)).toMatchObject({ status: 0, out: allowed(repo.tip, head) })
+  })
+
   it('has nothing to carry when the head already has its mark', () => {
     const repo = setup()
     expect(repo.remark(['--verdict', 'LAND'], { [repo.tip]: [status()] })).toMatchObject({
@@ -242,6 +304,29 @@ describe('remark', () => {
       repo.merge('main', { [file]: text })
       expect(repo.remark([], { [repo.tip]: [status()] })).toMatchObject(refused(`the PR's own diff changed: ${file}`))
     }
+  })
+
+  // A plain `git fetch origin`, as the autopilot runs, brings the tag along, and git resolves the short name `origin/main` to it.
+  it('is not fooled by a tag named origin/main on a branch nobody reviewed', () => {
+    const repo = setup()
+    git(repo.work, 'checkout', '-q', '-b', 'side', repo.base)
+    const side = repo.commit({ 'side.txt': 'x\n' })
+    git(repo.work, 'push', '-q', 'origin', `${side}:refs/tags/origin/main`)
+    git(repo.work, 'checkout', '-q', BRANCH)
+    const head = repo.merge('side')
+    git(repo.checkout, 'fetch', '-q', 'origin')
+    expect(git(repo.checkout, 'rev-parse', 'refs/tags/origin/main')).toBe(side)
+    const got = repo.remark(['--verdict', 'LAND'], { [repo.tip]: [status()] })
+    expect(got).toMatchObject(refused(`${head.slice(0, 7)} merges a commit that is not on main`))
+  })
+
+  it("sees a submodule the merge added, also when the operator's git config hides submodules", () => {
+    const repo = setup()
+    git(repo.checkout, 'config', 'diff.ignoreSubmodules', 'all')
+    repo.moveMain({ 'other.txt': 'b\n' })
+    repo.merge('main', {}, repo.base)
+    const got = repo.remark(['--verdict', 'LAND'], { [repo.tip]: [status()] })
+    expect(got).toMatchObject(refused("the PR's own diff changed: sub"))
   })
 
   // Decision 2663: the text of the diff is compared, so a file main changed too is read again, even where the two changes do not touch.
@@ -284,6 +369,8 @@ describe('the skills that run remark', () => {
     expect(check).toBeGreaterThan(-1)
     expect(review).toBeGreaterThan(check)
     expect(post).toBeGreaterThan(review)
+    expect(step).toContain('The newest commit of the branch that has a `dozer/claude-reread` status decides')
+    expect(step).toContain('a BLOCK or a STOP is never passed by an older LAND or marked over')
     expect(step).toContain('`git diff <from> <head>`')
     expect(step).toContain('the full re-read from step 1')
   })
@@ -293,5 +380,7 @@ describe('the skills that run remark', () => {
     const instead = part.indexOf('When `remark <pr>` exits 0')
     expect(instead).toBeGreaterThan(part.indexOf('node scripts/bump-merge.mjs verdict --pr <n>'))
     expect(part.indexOf('from step 1 to step 6')).toBeGreaterThan(instead)
+    // The skill is named where the sentence sends the reader to its step 7.
+    expect(part.slice(instead)).toMatch(/^When `remark <pr>` exits 0 [^.]*, follow step 7 of `\.claude\/skills\/bump-reread\/SKILL\.md` instead/)
   })
 })

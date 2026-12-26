@@ -322,23 +322,39 @@ function mark(args) {
 
 /** How many first-parent commits of the PR are searched for the mark. */
 const CHAIN = 50
+/** The full name: a tag `origin/main`, which a plain `git fetch origin` brings along, would win over the short one. */
+const MAIN = 'refs/remotes/origin/main'
 
-/** Is the newest re-read status of `sha` a success of `creator`? GitHub can hold several of one context; the highest id is the newest. */
-function hasLand(sha, creator) {
-  const statuses = JSON.parse(gh(['api', `repos/{owner}/{repo}/commits/${sha}/statuses`])).filter((s) => s.context === STATUS_CONTEXT)
-  const newest = statuses.reduce((a, b) => (!a || b.id > a.id ? b : a), undefined)
-  return newest?.state === 'success' && newest.creator?.login === creator
+/** The re-read statuses of a commit, from all pages (as `list` in scripts/bump-merge.mjs reads them): any login can post many. */
+function rereadStatuses(sha) {
+  const path = `repos/{owner}/{repo}/commits/${sha}/statuses?per_page=100`
+  const out = gh(['api', '--paginate', path, '--jq', '.[] | {id, context, state, creator: .creator.login} | @json'])
+  return out.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((s) => s.context === STATUS_CONTEXT)
 }
 
-/** What the PR changes at `commit`: its diff against where it left main. The prefixes are fixed, whatever the user's git config says. */
+/**
+ * The commit of `chain` (newest first) whose LAND may be carried, or null. The newest commit that holds any re-read status decides, and
+ * its newest status (the highest id) must be a success of `creator`: a BLOCK or STOP is never passed by an older LAND, and a status of
+ * another login on top of one does not hide it (decision 2606).
+ */
+function markedCommit(chain, creator) {
+  for (const sha of chain) {
+    const newest = rereadStatuses(sha).reduce((a, b) => (!a || b.id > a.id ? b : a), undefined)
+    if (newest) return newest.state === 'success' && newest.creator === creator ? sha : null
+  }
+  return null
+}
+
+/** What the PR changes at `commit`: its diff against where it left main, with nothing left to the user's git config that could hide some. */
 const ownDiff = (commit) => {
-  const base = git(['merge-base', commit, 'origin/main']).trim()
-  return git(['diff', '--no-ext-diff', '--no-textconv', '--binary', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', base, commit])
+  const base = git(['merge-base', commit, MAIN]).trim()
+  const fixed = ['--no-ext-diff', '--no-textconv', '--ignore-submodules=none', '--binary', '--no-color', '--src-prefix=a/', '--dst-prefix=b/']
+  return git(['diff', ...fixed, base, commit])
 }
 
 function onMain(sha) {
   try {
-    git(['merge-base', '--is-ancestor', sha, 'origin/main'])
+    git(['merge-base', '--is-ancestor', sha, MAIN])
     return true
   } catch (error) {
     if (error.status === 1) return false
@@ -353,14 +369,14 @@ async function remark(args) {
   // Imported here: `mark` runs without the merge's own rules. Decision 2625: the one login whose status counts.
   const { STATUS_CREATOR } = await import('./lib/bumpMerge.mjs')
   const head = pullRequest(number, []).headRefOid
-  git(['fetch', '--quiet', 'origin', 'main', `pull/${number}/head`])
+  git(['fetch', '--quiet', 'origin', `+refs/heads/main:${MAIN}`, `pull/${number}/head`])
   // Not the commits of main: the mark of an earlier bump may sit there.
-  const chain = git(['rev-list', '--first-parent', `--max-count=${CHAIN}`, head, '^origin/main']).split('\n').filter(Boolean)
-  const from = chain.find((sha) => hasLand(sha, STATUS_CREATOR))
+  const chain = git(['rev-list', '--first-parent', `--max-count=${CHAIN}`, head, `^${MAIN}`]).split('\n').filter(Boolean)
+  const from = markedCommit(chain, STATUS_CREATOR)
   if (!from) throw new Exit(6, `no LAND mark of ${STATUS_CREATOR} on this branch`)
   if (from === head) throw new Exit(6, 'the head already has its mark')
 
-  const commits = git(['rev-list', '--parents', `${from}..${head}`, '^origin/main'])
+  const commits = git(['rev-list', '--parents', `${from}..${head}`, `^${MAIN}`])
     .split('\n')
     .filter(Boolean)
     .map((line) => {
