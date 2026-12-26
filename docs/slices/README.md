@@ -246,6 +246,7 @@ Read before any slice: `DECISIONS.md` (the rules), `docs/SDK-FACTS.md` (verified
 | queued | [240 build-app-copy prints a safe test-copy launch line](240-build-copy-test-launch-line.md) | nothing; released (decisions 2665-2667) | one part: owns `tests/buildAppCopyLaunchLine.test.ts`; edits `scripts/build-app-copy.sh` |
 | queued | [241 codex-protocol check compares the pinned text](241-codex-protocol-check-pinned-text.md) | 227 (done); released (decisions 2668-2669) | one part: owns `tests/codexProtocolPinnedText.test.ts`; edits `scripts/lib/codexProtocol.mjs` |
 | queued | [242 Bump PR body without the manual checklist](242-bump-pr-body-no-checklist.md) | nothing; released (decisions 2670-2672) | one part: owns `tests/agentsPrBodyLanding.test.ts`; edits `scripts/agents-pr.mjs`, `tests/agentsPrScript.test.ts` |
+| queued | [243 Auto passes on to linked and operator-started sessions](243-auto-passes-on-to-started-sessions.md) | 175, 212 (done); released (decisions 2674-2682) | one part: owns `tests/startedSessionsAuto.test.ts`; edits `sessions/manager.ts`, `sessionLinks/server.ts`, `tests/{linkedSessionsServer,nestedServer,linkedSessionsProviders}.test.ts`, `linking-sessions.md`, `operators.md`, `CHANGELOG.md` |
 
 Shared files any slice may touch, each with a one-line rule so parallel merges stay trivial:
 
