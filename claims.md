@@ -12,3 +12,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 234 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-234) |
 | 238 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-238) |
 | 239a | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-239a) |
+| 240 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-240) |
