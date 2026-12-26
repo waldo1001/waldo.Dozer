@@ -94,6 +94,21 @@ const readTree = (root) => Object.fromEntries(filesUnder(root).filter((p) => p.e
 const sha256 = (text) => createHash('sha256').update(text).digest('hex')
 const hashTree = (tree) => Object.fromEntries(Object.entries(tree).map(([path, text]) => [path, sha256(text)]))
 
+/**
+ * Slice 241 (decisions 2668, 2669): each pinned scope file must be the text its hash says and, while still in the new scope (it is
+ * then in `generatedTexts`), the text the binary generates now. A missing file has the text `undefined`.
+ */
+export function pinnedTextProblems({ files, pinnedTexts, pinnedHashes, generatedTexts }) {
+  return sorted(files).flatMap((path) => {
+    const text = pinnedTexts[path]
+    if (text === undefined) return [`${path}: missing in the pin`]
+    const problems = []
+    if (sha256(text) !== pinnedHashes[path]) problems.push(`${path}: pinned text does not match files.sha256`)
+    if (path in generatedTexts && text !== generatedTexts[path]) problems.push(`${path}: pinned text differs from the generated text`)
+    return problems
+  })
+}
+
 /** `codex app-server generate-ts`, on a scratch HOME and CODEX_HOME that are removed afterwards (decision 624). */
 export function generate({ binary, out, buildEnv }) {
   const scratch = mkdtempSync(join(tmpdir(), 'dozer-codex-protocol-'))
@@ -154,13 +169,20 @@ function check(deps, scratch) {
   const now = generated(deps, scratch)
   const only = (hashes, paths) => Object.fromEntries(paths.map((p) => [p, hashes[p]]))
   const result = compareTrees(only(pinnedHashes, pinned.files), only(now.hashes, now.scope.files))
+  const read = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined)
+  const problems = pinnedTextProblems({
+    files: pinned.files,
+    pinnedTexts: Object.fromEntries(pinned.files.map((path) => [path, read(join(deps.pinDir, path))])),
+    pinnedHashes,
+    generatedTexts: Object.fromEntries(now.scope.files.map((path) => [path, now.tree[path]]))
+  })
   const gone = pinned.names.filter((name) => !now.scope.names.includes(name))
   const versions = `(${version} -> ${deps.version})`
-  if (gone.length === 0 && result.added.length + result.removed.length + result.changed.length === 0) {
+  if (gone.length === 0 && problems.length === 0 && result.added.length + result.removed.length + result.changed.length === 0) {
     deps.log(`codex-protocol: no change ${versions}`)
     return 0
   }
-  const lists = Object.entries({ 'methods gone': gone, ...result })
+  const lists = Object.entries({ 'methods gone': gone, ...result, 'pinned text': problems })
     .filter(([, list]) => list.length > 0)
     .map(([label, list]) => `${label}:\n${list.map((item) => `  ${item}`).join('\n')}`)
   const diff = diffOf(deps, scratch, result.changed)
