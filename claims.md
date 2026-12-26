@@ -12,4 +12,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 234 | blocked (landing failed: CI on PR #230 (run 51934195726), one timeout in tests/githubWatchFix.test.ts (test 16), not a file of this part; reviewed LAND; waldo decides on a rerun) |
 | 236 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-236) |
 | 239b | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-239b) |
-| 242 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-242) |
+| 243 | in progress (since 2026-12-26, waldo@waldoMacMini1, branch feat/loop-243) |
