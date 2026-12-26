@@ -113,6 +113,7 @@ Exit 0: it prints the next version `X.Y.Z` and the changelog lines. Keep the hig
 
 Write `.dozer-watch/autopilot.md` (the GitHub watch reads it): a line `date: <YYYY-MM-DD>` of today, then one line per bump PR that is still
 open: `pr-<n> left <reason>` or `pr-<n> waiting <why>`. A `left` line gives the PR back to the watch (decision 2112).
+When the reason of a `left` line names `windows`, ask whether `main` is red on Windows too, with the two commands of the GitHub watch (slice 234): `gh run list --workflow ci-windows.yml --branch main --event push --status completed --limit 20 --json databaseId,headSha,url,conclusion`, then, for the newest run whose `conclusion` is `success` or `failure`, `gh run view <databaseId> --json jobs --jq '.jobs[] | select(.name=="windows") | .conclusion'`; when that prints `failure`, the reason ends in ` (main is red on Windows too)`.
 
 Then one message to waldo, the run's last reply, and `report_run` with one line of it (`news` false when there was no bump PR and no release):
 
