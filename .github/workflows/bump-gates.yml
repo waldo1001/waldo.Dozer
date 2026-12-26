@@ -5,6 +5,7 @@ name: Bump gates
 # `bump-mock-turn` (slice 225) runs one real turn of a packaged test copy (scripts/mock-turn.mjs).
 # `bump-codex-protocol` (slice 227, decisions 2605, 2615) compares the Codex protocol types with the pin in docs/codex-protocol/;
 # `bump-codex-probe` and `bump-copilot-probe` (slice 227, decision 2614) run the no-login probe of agents-bump.yml on the PR head.
+# `codex-protocol` (slice 236, decisions 2654, 2655) runs the protocol check on a PR that is not a bump, when it changes Codex code or the pin; not required.
 # GitHub-hosted runner only, never our own: this runs the code of the PR. No login, no secret, no token in any step.
 
 on:
@@ -75,6 +76,39 @@ jobs:
           node-version: 24
       - run: npm ci
       - name: Protocol types against the pin
+        run: node scripts/codex-protocol.mjs check
+
+  # Slice 236 (decisions 2654, 2655): a PR that is not a bump can change what the pin covers (2636). Without a Codex change it ends green.
+  codex-protocol:
+    if: "!startsWith(github.head_ref, 'agents/') && github.event.pull_request.head.repo.full_name == github.repository"
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Codex files changed?
+        id: files
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=$(git diff --name-only --no-renames "$BASE...$HEAD")
+          if grep -qE '^(src/main/codex/|src/main/sessions/codex/|src/main/archive/codexReplay\.ts$|docs/codex-protocol/|scripts/lib/codexProtocol\.mjs$)' <<<"$changed"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "codex-protocol: no Codex file changed"
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.files.outputs.run == 'true'
+        with:
+          node-version: 24
+      - run: npm ci
+        if: steps.files.outputs.run == 'true'
+      - name: Protocol types against the pin
+        if: steps.files.outputs.run == 'true'
         run: node scripts/codex-protocol.mjs check
 
   bump-codex-probe:
