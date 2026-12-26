@@ -201,7 +201,7 @@ function contentRefusals(provider, files, contents) {
 const TITLE = /^Agents: (Claude|Codex|Copilot) \S+ -> \S+$/
 
 /**
- * `pr` is `{ number, headPulls, baseChanged, state, isCrossRepository, author, title, headRefName, baseRefName, headRefOid, files, argvDiff, contents }`: the author's login, the
+ * `pr` is `{ number, headPulls, baseChanged, state, isCrossRepository, author, title, headRefName, baseRefName, headRefOid, files, argvDiff, contents, autoMergeRequest }`: the author's login, the
  * paths the head changes against main (both names of a rename), the full-context diff of argv.ts (null when it was not read) and the gated
  * files. `runs` are the Actions runs of the head, `{ id, path, event, pull_requests: [{ number, base }], head_branch, head_sha, status, conclusion, jobs }`,
  * with `jobs` (`{ name, status, conclusion }`) on those of `gateRuns`; `statuses` `{ id, context, state, creator }` (the login).
@@ -222,6 +222,8 @@ export function mergeVerdict(pr, runs, statuses) {
   const others = pr.headPulls.filter((n) => n !== pr.number)
   if (others.length > 0) reasons.push(`the branch ${pr.headRefName} has another PR: ${others.map((n) => `#${n}`).join(', ')}`)
   if (pr.baseChanged !== false) reasons.push('the base of the PR was changed')
+  // GitHub's auto-merge would wait for `ci-mac` alone and land the PR past the gates of 2602. waldo turns it off.
+  if (pr.autoMergeRequest !== null && pr.autoMergeRequest !== undefined) reasons.push('auto-merge is on; only the bump merge workflow merges a bump PR (decision 2601)')
   if (pr.files.length === 0) reasons.push('the PR changes no file')
   // Without a provider the branch is the reason: no list of files applies.
   if (provider) {
