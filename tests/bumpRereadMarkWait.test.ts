@@ -120,7 +120,7 @@ describe('mark while GitHub is behind', () => {
     expect(got.statuses).toEqual([])
   })
 
-  it('does not wait when the branch is not on GitHub or cannot be read', () => {
+  it('does not wait: exit 5 when the branch is not on GitHub, exit 1 when it cannot be read', () => {
     const { old, pushed, checkout, mark } = setup()
     git(checkout, 'push', '-q', 'origin', `:refs/heads/${BRANCH}`)
     const gone = mark([old])
@@ -130,8 +130,11 @@ describe('mark while GitHub is behind', () => {
 
     git(checkout, 'remote', 'set-url', 'origin', join(checkout, 'no-such-repo'))
     const unreadable = mark([old])
-    expect(unreadable.status).toBe(5)
-    expect(unreadable.err).toMatch(new RegExp(`^bump-reread: ${pushed} is not the PR head \\(${old}\\) and not the branch head \\(could not be read: .+\\)\n$`))
+    // Not exit 5: that says the head moved and voids the review, but nothing is known about the branch. `mark` can be run again.
+    expect(unreadable.status).toBe(1)
+    expect(unreadable.err).toMatch(/^bump-reread: /)
+    expect(unreadable.err).toContain('no-such-repo') // git's own message, not a refusal of the sha
+    expect(unreadable.err).not.toContain('is not the PR head')
     expect(unreadable.views).toHaveLength(1)
     expect([...gone.statuses, ...unreadable.statuses]).toEqual([])
   })

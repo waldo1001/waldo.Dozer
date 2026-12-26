@@ -218,7 +218,12 @@ describe('mark', () => {
       gh,
       `import { appendFileSync } from 'node:fs'\nconst a = process.argv.slice(2)\nappendFileSync(${JSON.stringify(log)}, JSON.stringify(a) + '\\n')\nif (a[0] === 'pr') process.stdout.write(${JSON.stringify(JSON.stringify(pr))})\n`
     )
-    const r = spawnSync(process.execPath, [SCRIPT, 'mark', ...args], { encoding: 'utf8', env: { ...process.env, BUMP_REREAD_GH: gh, GIT_ALLOW_PROTOCOL: 'file' } }) // slice 239b: no real origin
+    // Slice 239b: for a sha that is not the head `mark` asks `origin` for the branch. GIT_DIR gives it a bare repo that is its own origin,
+    // so it answers "no such branch" (exit 5) and the real remote of this checkout is never asked.
+    const origin = join(dir, 'origin.git')
+    for (const git of [['init', '-q', '--bare', origin], ['-C', origin, 'remote', 'add', 'origin', origin]]) expect(spawnSync('git', git).status).toBe(0)
+    const env = { ...process.env, BUMP_REREAD_GH: gh, GIT_DIR: origin, GIT_ALLOW_PROTOCOL: 'file' }
+    const r = spawnSync(process.execPath, [SCRIPT, 'mark', ...args], { encoding: 'utf8', env })
     const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]) : []
     return { status: r.status, calls }
   }
