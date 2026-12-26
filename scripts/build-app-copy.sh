@@ -120,3 +120,12 @@ echo
 echo "Open the new copy (quit the running app first; your sessions resume):"
 echo "  open \"$APP\""
 echo "Open it from Terminal, Finder or Dock: from a Dozer terminal tab it refuses to start without a window (P7)."
+
+# Slice 240 (decisions 2665-2667): two ready lines that start this bundle as a test copy on scratch data. Only printed, never run.
+SCRATCH=$(mktemp -d -t dozer-test-copy)
+echo
+echo "Try it as a test copy first (scratch data, TEST COPY banner, your real app keeps running):"
+echo "  from a session (hidden window, debugging port 9333):"
+echo "    DOZER_HOME=\"$SCRATCH\" SMOKE_APP=\"$APP\" SMOKE_KEEP=1 scripts/smoke.sh 9333"
+echo "  from Terminal (visible window):"
+echo "    DOZER_HOME=\"$SCRATCH\" DOZER_TEST_COPY=1 \"$APP/Contents/MacOS/Dozer\" --user-data-dir=\"$SCRATCH/electron-user-data\""
