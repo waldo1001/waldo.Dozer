@@ -218,7 +218,7 @@ describe('mark', () => {
       gh,
       `import { appendFileSync } from 'node:fs'\nconst a = process.argv.slice(2)\nappendFileSync(${JSON.stringify(log)}, JSON.stringify(a) + '\\n')\nif (a[0] === 'pr') process.stdout.write(${JSON.stringify(JSON.stringify(pr))})\n`
     )
-    const r = spawnSync(process.execPath, [SCRIPT, 'mark', ...args], { encoding: 'utf8', env: { ...process.env, BUMP_REREAD_GH: gh } })
+    const r = spawnSync(process.execPath, [SCRIPT, 'mark', ...args], { encoding: 'utf8', env: { ...process.env, BUMP_REREAD_GH: gh, GIT_ALLOW_PROTOCOL: 'file' } }) // slice 239b: no real origin
     const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as string[]) : []
     return { status: r.status, calls }
   }
