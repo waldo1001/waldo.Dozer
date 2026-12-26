@@ -73,6 +73,8 @@ Nothing visible to the user.
 
 Owns `tests/codexProtocolPinnedText.test.ts`; edits `scripts/lib/codexProtocol.mjs` (`check`, the new function).
 
+P3 (coder, accepted in review): `scripts/lib/codexProtocol.d.mts` also gets the declaration line of `pinnedTextProblems`: typecheck needs it, as in slice 227 (its P1).
+
 ## Done when
 
 README rules, the STATUS row, the review by `dozer-reviewer`, then land.
