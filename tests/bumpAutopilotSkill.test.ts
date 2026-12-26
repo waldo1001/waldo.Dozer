@@ -17,6 +17,17 @@ const commands = [
 
 const starting = (word: string): string[] => commands.filter((c) => c.startsWith(`${word} `))
 
+// Slice 237, rule 5: the one push of the skill, and the git commands of 3c. Beside `git fetch` and `git ls-remote` there is no other.
+const PIN_PUSH = 'git -C <wt> -c core.hooksPath=/dev/null push --force-with-lease=refs/heads/<branch>:<sha> origin HEAD:refs/heads/<branch>'
+const PIN_GIT = [
+  'git worktree add --track -b pin-<to> <wt> origin/<branch>',
+  'git -C <wt> rev-parse HEAD',
+  'git -C <wt> add docs/codex-protocol',
+  'git -C <wt> status --porcelain',
+  'git -C <wt> commit -m "Codex protocol pin <to>"',
+  PIN_PUSH
+]
+
 describe('the bump autopilot skill', () => {
   it('has the frontmatter name', () => {
     const m = /^---\n([\s\S]*?)\n---/.exec(text)
@@ -35,18 +46,23 @@ describe('the bump autopilot skill', () => {
 
   it('runs only these helper commands, ci release the one write of the watch helper', () => {
     const allowed =
-      /^node scripts\/(github-watch\.mjs ci release pr-<n>|bump-merge\.mjs verdict --pr <n>|operator-release\.mjs check|bump-reread\.mjs (prepare <pr>|check-push|mark))/
+      /^node (scripts\/(github-watch\.mjs ci release pr-<n>|bump-merge\.mjs verdict --pr <n>|operator-release\.mjs check|bump-reread\.mjs (prepare <pr>|check-push|mark))|<wt>\/scripts\/codex-protocol\.mjs pin$)/
     const helpers = starting('node')
     expect(helpers).toContain('node scripts/github-watch.mjs ci release pr-<n>')
+    expect(helpers).toContain('node <wt>/scripts/codex-protocol.mjs pin')
     for (const c of helpers) expect(c).toMatch(allowed)
+    // The only install: of the bump branch's worktree (the other `npm ci` is the sentence that forbids it before the content gate).
+    expect(starting('npm').filter((c) => c !== 'npm ci')).toEqual(['npm ci --prefix <wt>'])
     expect(flat).not.toMatch(/github-watch\.mjs (?!ci release)/)
   })
 
-  it('never holds gh pr merge, --admin, --auto or a push of its own', () => {
+  it('never holds gh pr merge, --admin or --auto, and pushes only the pin commit, with a lease', () => {
     expect(text).not.toContain('gh pr merge')
     expect(text).not.toContain('--admin')
     expect(text).not.toContain('--auto')
-    expect(starting('git').filter((c) => !/^git (fetch|ls-remote) /.test(c))).toEqual([])
+    expect(starting('git').filter((c) => !/^git (fetch|ls-remote) /.test(c))).toEqual(PIN_GIT)
+    expect(text.split('\n').filter((l) => /\bgit\b.*\bpush\b/.test(l)).map((l) => l.trim())).toEqual([PIN_PUSH])
+    expect(text).not.toMatch(/--force(?!-with-lease)/)
     expect(flat).toContain('Never merge, approve, tag, rerun, close or comment, and never dispatch any other workflow')
   })
 
@@ -104,6 +120,18 @@ describe('the bump autopilot skill', () => {
     expect(keep).toBeGreaterThan(0)
     expect(release.indexOf('gh workflow run operator-release.yml')).toBeGreaterThan(keep)
     expect(release).toContain('a higher id')
+  })
+
+  it('pins only the Codex diff waldo approved, the one exception to a refused head', () => {
+    expect(between('## 1. Start', '## 2.')).toContain('except the Codex PR of 3c')
+    expect(between('## 2.', '## 3.')).toContain('a Codex PR whose head holds the pin')
+    const pin = between('### 3c.', '## 4. Release')
+    expect(pin).toContain('exactly one reason, `bump-codex-protocol not green on <sha>`')
+    expect(pin).toContain('gh pr view <n> --json headRefOid,reviews')
+    expect(pin).toContain('the newest review of `waldo1001` that is not `COMMENTED` or `PENDING` is `APPROVED` with `commit.oid` equal to that `<sha>`')
+    expect(pin).toContain('`rev-parse` must print `<sha>`')
+    expect(pin).toContain('A Codex PR that waldo did not approve stays `left`')
+    expect(between('## Hard rules', '## 1. Start')).toContain('the one commit of 3c on a Codex bump branch, only in `docs/codex-protocol/`, after waldo\'s approval (decision 2656)')
   })
 
   it('never dispatches again for a head whose verdict run failed', () => {

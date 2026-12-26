@@ -14,6 +14,14 @@ export interface PrFacts {
   title: string
   contents: Record<string, { base: string; head: string }>
   autoMergeRequest?: unknown
+  pin?: PinFacts | null
+}
+export interface PinFacts {
+  headParents: string[]
+  headFiles: string[]
+  pinVersion: string | null
+  binaryVersion: string | null
+  approvedParent: boolean
 }
 export interface Job {
   name: string
@@ -40,6 +48,14 @@ export interface Status {
 export const STATUS_CREATOR: string
 export const REQUIRED_JOBS: Record<Provider, [string, string][]>
 export const GATED_FILES: string[]
+export const PIN_DIR: string
+export function acceptedPinRefusal(input: PinFacts & { provider: Provider | null }): string | null
+export function approvedBeforePin(input: {
+  reviews: { id: number; login: string; state: string; commit_id: string; submitted_at: string }[]
+  dismissals: { review_id: number; state: string; dismissal_commit_id: string | null }[]
+  parent: string
+  head: string
+}): boolean
 export function providerOf(headRefName: string): Provider | null
 export function gateRuns<T extends Pick<Run, 'id' | 'path' | 'event' | 'pull_requests' | 'head_branch' | 'head_sha'>>(runs: T[], pr: Pick<PrFacts, 'number' | 'headRefName' | 'headRefOid'>): T[]
 export function mergeVerdict(pr: PrFacts, runs: Run[], statuses: Status[]): { ok: boolean; sha: string; provider: Provider | null; reasons: string[] }
