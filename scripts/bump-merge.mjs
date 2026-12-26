@@ -45,7 +45,7 @@ const prNumber = (args) => option(args, '--pr', /^[1-9]\d*$/)
 /** Reads everything about one head commit. The files and the checks are asked for that commit, not for "the PR now". */
 async function verdict(number) {
   const { ARGV_FILE } = await import('./lib/bumpReread.mjs')
-  const { gateRuns, GATED_FILES, mergeVerdict } = await import('./lib/bumpMerge.mjs')
+  const { approvedBeforePin, gateRuns, GATED_FILES, mergeVerdict, PIN_DIR, providerOf } = await import('./lib/bumpMerge.mjs')
   const pr = JSON.parse(gh(['pr', 'view', number, '--json', 'author,autoMergeRequest,baseRefName,headRefName,headRefOid,isCrossRepository,state,title']))
   const sha = pr.headRefOid
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`#${number}: no head commit`)
@@ -69,6 +69,17 @@ async function verdict(number) {
   const headPulls = list(`repos/{owner}/{repo}/pulls?head={owner}:${encodeURIComponent(pr.headRefName)}&state=all&per_page=100`, '.[] | .number')
   const baseChanged = list(`repos/{owner}/{repo}/issues/${number}/events?per_page=100`, '.[] | .event').some((e) => e === 'base_ref_changed' || e === 'automatic_base_change_succeeded')
   const facts = { ...pr, number: Number(number), author: pr.author?.login ?? '', headPulls, baseChanged, files, argvDiff, contents }
+  // A Codex bump with a protocol pin (decision 2657): what the head commit itself is, and whether waldo approved the commit before it.
+  if (providerOf(pr.headRefName) === 'codex' && files.some((f) => f.startsWith(PIN_DIR))) {
+    const commit = `repos/{owner}/{repo}/commits/${sha}`
+    const headParents = lines(gh(['api', commit, '--jq', '.parents[].sha']))
+    const headFiles = list(commit, '.files[] | [.filename, .previous_filename]').flat().filter((f) => f !== null)
+    const pinVersion = content(`${PIN_DIR}VERSION`, sha).trim() || null
+    const binaryVersion = /^export const PINNED_CODEX_VERSION = '([^']+)'$/m.exec(contents['src/main/codex/binary.ts'].head)?.[1] ?? null
+    const reviews = list(`repos/{owner}/{repo}/pulls/${number}/reviews?per_page=100`, '.[] | {id, login: .user.login, state, commit_id, submitted_at}')
+    const dismissals = list(`repos/{owner}/{repo}/issues/${number}/events?per_page=100`, '.[] | select(.event == "review_dismissed") | .dismissed_review | {review_id, state, dismissal_commit_id}')
+    facts.pin = { headParents, headFiles, pinVersion, binaryVersion, approvedParent: approvedBeforePin({ reviews, dismissals, parent: headParents[0], head: sha }) }
+  }
   for (const r of gateRuns(runs, facts)) r.jobs = list(`repos/{owner}/{repo}/actions/runs/${r.id}/jobs?per_page=100`, '.jobs[] | {name, status, conclusion}')
   const statuses = list(`repos/{owner}/{repo}/commits/${sha}/statuses?per_page=100`, '.[] | {id, context, state, creator: .creator.login}')
   const result = mergeVerdict(facts, runs, statuses)

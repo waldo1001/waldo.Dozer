@@ -1,6 +1,6 @@
 // Slice 228 (decisions 2600-2602, 2614, 2627, 2628): may the Dozer App merge this bump PR without waldo? Pure: no files, no processes.
 import { ARGV_FILE, argvChangeIsCommentOnly, PUSH_FILES, STATUS_CONTEXT } from './bumpReread.mjs'
-import { BUMP_BOT, BUMP_FILES } from './githubWatch.mjs'
+import { approvedOnHead, BUMP_BOT, BUMP_FILES } from './githubWatch.mjs'
 
 /** Decision 2625: the only login whose `dozer/claude-reread` status counts. */
 export const STATUS_CREATOR = 'waldo1001'
@@ -196,6 +196,36 @@ function contentRefusals(provider, files, contents) {
   }
 }
 
+// ---------------------------------------------------------------- the accepted Codex protocol diff
+
+/** Decision 2657: the only folder a Codex bump may change beside `BUMP_FILES`, and only by the one commit waldo's approval covers. */
+export const PIN_DIR = 'docs/codex-protocol/'
+
+/**
+ * Why the head commit of a Codex bump is not that commit, or null. `headParents` and `headFiles` (both names of a rename) are the head's own,
+ * `pinVersion` and `binaryVersion` what the head's VERSION and binary.ts say, `approvedParent` whether waldo approved the head's parent.
+ */
+export function acceptedPinRefusal({ provider, headParents, headFiles, pinVersion, binaryVersion, approvedParent }) {
+  if (provider !== 'codex') return `only a codex bump may change ${PIN_DIR}`
+  if (headParents.length !== 1) return 'the pin commit is not a commit with one parent'
+  const outside = headFiles.filter((f) => !f.startsWith(PIN_DIR))
+  if (outside.length > 0) return `the pin commit also changes ${outside.join(', ')}`
+  if (headFiles.length === 0) return 'the pin commit changes no file'
+  if (pinVersion === null || binaryVersion === null || pinVersion !== binaryVersion) return `${PIN_DIR}VERSION is ${pinVersion}, PINNED_CODEX_VERSION is ${binaryVersion}`
+  if (approvedParent !== true) return 'waldo did not approve the commit before the pin'
+  return null
+}
+
+/**
+ * Did waldo approve `parent`? The push of the pin commit `head` dismisses that approval (dismiss_stale_reviews_on_push), so a review that
+ * exactly `head` dismissed while it was an approval still counts. One waldo dismissed by hand, or another push dismissed, does not.
+ */
+export function approvedBeforePin({ reviews, dismissals, parent, head }) {
+  const byPin = (id) => dismissals.some((d) => d.review_id === id && d.state === 'approved' && d.dismissal_commit_id === head)
+  const read = reviews.map((r) => (r.state === 'DISMISSED' && byPin(r.id) ? { ...r, state: 'APPROVED' } : r))
+  return approvedOnHead(read, STATUS_CREATOR, parent)
+}
+
 // ---------------------------------------------------------------- verdict
 
 const TITLE = /^Agents: (Claude|Codex|Copilot) \S+ -> \S+$/
@@ -203,7 +233,8 @@ const TITLE = /^Agents: (Claude|Codex|Copilot) \S+ -> \S+$/
 /**
  * `pr` is `{ number, headPulls, baseChanged, state, isCrossRepository, author, title, headRefName, baseRefName, headRefOid, files, argvDiff, contents, autoMergeRequest }`: the author's login, the
  * paths the head changes against main (both names of a rename), the full-context diff of argv.ts (null when it was not read) and the gated
- * files. `runs` are the Actions runs of the head, `{ id, path, event, pull_requests: [{ number, base }], head_branch, head_sha, status, conclusion, jobs }`,
+ * files; on a Codex bump with a protocol pin also `pin`, what `acceptedPinRefusal` needs of the head commit.
+ * `runs` are the Actions runs of the head, `{ id, path, event, pull_requests: [{ number, base }], head_branch, head_sha, status, conclusion, jobs }`,
  * with `jobs` (`{ name, status, conclusion }`) on those of `gateRuns`; `statuses` `{ id, context, state, creator }` (the login).
  */
 export function mergeVerdict(pr, runs, statuses) {
@@ -228,7 +259,13 @@ export function mergeVerdict(pr, runs, statuses) {
   // Without a provider the branch is the reason: no list of files applies.
   if (provider) {
     const allowed = provider === 'claude' ? [...BUMP_FILES, ...PUSH_FILES] : BUMP_FILES
-    for (const file of pr.files) if (!allowed.includes(file)) reasons.push(`${file} is not a file a ${provider} bump may change`)
+    // A protocol pin on a Codex bump is judged by its commit (decision 2657), not by the list of files.
+    const pinned = provider === 'codex' ? pr.files.filter((f) => f.startsWith(PIN_DIR)) : []
+    for (const file of pr.files) if (!allowed.includes(file) && !pinned.includes(file)) reasons.push(`${file} is not a file a ${provider} bump may change`)
+    if (pinned.length > 0) {
+      const refusal = pr.pin ? acceptedPinRefusal({ provider, ...pr.pin }) : 'the pin commit was not read'
+      if (refusal !== null) reasons.push(refusal)
+    }
     reasons.push(...contentRefusals(provider, pr.files, pr.contents))
   }
   if (provider === 'claude' && pr.files.includes(ARGV_FILE) && !(typeof pr.argvDiff === 'string' && argvChangeIsCommentOnly(pr.argvDiff))) {

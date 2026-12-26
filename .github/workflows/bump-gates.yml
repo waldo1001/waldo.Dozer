@@ -61,7 +61,7 @@ jobs:
       - name: Mock turn
         run: node scripts/mock-turn.mjs --app "$(ls -d builds/*/mac*/Dozer.app | head -1)"
 
-  # A difference in the pinned protocol files sends the PR to waldo, who runs `pin` on the bump branch (decision 2605).
+  # A difference in the pinned protocol files sends the PR to waldo: he approves the PR to accept the diff, and the autopilot pins it (decisions 2605, 2656, slice 237).
   bump-codex-protocol:
     if: startsWith(github.head_ref, 'agents/codex-') && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: macos-26
