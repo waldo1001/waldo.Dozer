@@ -183,38 +183,33 @@ describe('agents-pr.mjs open', () => {
     expect(c.body).toContain('| smoke | not run |')
   })
 
-  it('writes the exact body layout for claude, with the tripwire note and the checklist', () => {
+  it('writes the exact body layout for claude, with the tripwire note and the landing note', () => {
     const body = created(open('claude'))!.body!
     expect(body.startsWith('## Claude 0.3.318 -> 0.3.327\n\n| Package | From | To |\n|---|---|---|\n| `@anthropic-ai/claude-agent-sdk` | 0.3.318 | 0.3.327 |\n\nbundled CLI: 2.1.318 -> 2.1.327\n\n')).toBe(true)
     expect(body).toContain(
       'Changelog: https://www.npmjs.com/package/@anthropic-ai/claude-agent-sdk/v/0.3.327 · https://github.com/anthropics/claude-agent-sdk-typescript/blob/main/CHANGELOG.md'
     )
     expect(body).toContain(`## Checks ([run](${RUN_URL}))`)
-    expect(body).toContain('**Tripwire (P17):** tests/argvSecrets.test.ts "the SDK mapping this model mirrors" fails on every Claude bump by design (decision 80).')
-    expect(body).toContain('## Before you merge (test copy, Test-* profile, normal Terminal)')
-    expect(body).toContain('- [ ] On a test copy (scripts/build-app-copy.sh, scratch DOZER_HOME, Test-* profile): one turn, an approval card, Stop, a resume after a restart, the / menu, the usage meter.')
+    expect(body).toContain('**Tripwire (P17):** tests/argvSecrets.test.ts "the SDK mapping this model mirrors" fails on every Claude bump by design (decision 80); the automated re-read updates it (decision 2606).')
+    expect(body).toContain('## How this lands')
     expect(body.trimEnd().endsWith('Decision 6: nothing here reaches the app until this is merged and released.')).toBe(true)
   })
 
-  it('has no tripwire note for codex and lists three live probe items', () => {
+  it('has no tripwire note for codex and no live probe line', () => {
     const body = created(open('codex'))!.body!
     expect(body).not.toContain('Tripwire')
-    const live = body.split('\n').filter((l) => l.startsWith('- [ ] ') && l.includes('--live'))
-    expect(live).toEqual([
-      '- [ ] `node out/probe/codex.cjs --live "$S"` (from a normal Terminal, scratch $S under /tmp)',
-      '- [ ] `node out/probe/codex.cjs --live-sessions "$S"` (from a normal Terminal, scratch $S under /tmp)',
-      '- [ ] `node out/probe/codex.cjs --live-setup "$S"` (from a normal Terminal, scratch $S under /tmp)'
-    ])
+    expect(body).toContain('## How this lands')
+    expect(body.split('\n').filter((l) => l.includes('--live'))).toEqual([])
     expect(body).toContain('| probe codex (default mode) | pass |')
     expect(body).toContain('Changelog: https://www.npmjs.com/package/@openai/codex/v/0.170.0 · https://github.com/openai/codex/releases')
     expect(body).not.toContain('bundled CLI')
   })
 
-  it('lists five live probe items and both packages for copilot', () => {
+  it('lists both packages for copilot and no live probe line', () => {
     const body = created(open('copilot'))!.body!
     expect(body).not.toContain('Tripwire')
-    const live = body.split('\n').filter((l) => l.startsWith('- [ ] ') && l.includes('--live'))
-    expect(live.map((l) => /--live[a-z-]*/.exec(l)![0])).toEqual(['--live', '--live-sessions', '--live-setup', '--live-handover', '--live-image'])
+    expect(body).toContain('## How this lands')
+    expect(body.split('\n').filter((l) => l.includes('--live'))).toEqual([])
     expect(body).toContain('| `@github/copilot-sdk` | 1.0.34 | 1.0.35 |')
     expect(body).toContain('| `@github/copilot-sdk-darwin-arm64` | 1.0.34 | 1.0.35 |')
     expect(body).toContain('runtime: 1.0.112 -> 1.0.113')
