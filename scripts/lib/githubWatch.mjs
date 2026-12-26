@@ -720,6 +720,8 @@ export function ciMacSucceeded(rollup) {
  * `isTrusted` of the author's permission. waldo's own newest review that is not a comment must be an approval of exactly `headRefOid`.
  */
 export function autoMergeReady(pr, reviews, self, trusted) {
+  // Decision 2601: a bump PR is merged only by the bump merge workflow, never by auto-merge, which would wait for `ci-mac` alone.
+  if (pr.author === BUMP_BOT) return false
   if (pr.author === self || !trusted || pr.isDraft || pr.isCrossRepository || pr.baseRefName !== 'main') return false
   if (pr.reviewDecision !== 'APPROVED' || pr.autoMergeRequest) return false
   if (ciMacFailed(pr.statusCheckRollup ?? [])) return false

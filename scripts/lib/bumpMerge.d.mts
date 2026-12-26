@@ -13,6 +13,7 @@ export interface PrFacts {
   argvDiff: string | null
   title: string
   contents: Record<string, { base: string; head: string }>
+  autoMergeRequest?: unknown
 }
 export interface Job {
   name: string

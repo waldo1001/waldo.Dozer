@@ -46,7 +46,7 @@ const prNumber = (args) => option(args, '--pr', /^[1-9]\d*$/)
 async function verdict(number) {
   const { ARGV_FILE } = await import('./lib/bumpReread.mjs')
   const { gateRuns, GATED_FILES, mergeVerdict } = await import('./lib/bumpMerge.mjs')
-  const pr = JSON.parse(gh(['pr', 'view', number, '--json', 'author,baseRefName,headRefName,headRefOid,isCrossRepository,state,title']))
+  const pr = JSON.parse(gh(['pr', 'view', number, '--json', 'author,autoMergeRequest,baseRefName,headRefName,headRefOid,isCrossRepository,state,title']))
   const sha = pr.headRefOid
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`#${number}: no head commit`)
   // `compare` gives at most 300 files, far above what a bump changes; a full list is refused below.
