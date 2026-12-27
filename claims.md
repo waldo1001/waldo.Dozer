@@ -9,4 +9,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 154c | blocked (Gunter's, on Windows: he unblocks and claims it from his PC (spec routing note)) |
 | 158b | blocked (Mac half waits for probe M1 (waldo, Mac); Windows half landed in #121 (decision 2179)) |
 | 199a | blocked (Gunter's: he codes it on PR #143 (P22); he runs unblock and claim from his PC) |
-| 235 | blocked (landing failed: CI on PR #242: the CI runner on the Mac mini waits on a macOS permission dialog since the node@22 upgrade of 2026-12-27; waldo restarts pm2, then rerun CI; reviewed LAND at 2f0d3185) |
+| 244 | in progress (since 2026-12-27, waldo@waldoMacMini1, branch feat/loop-244) |
