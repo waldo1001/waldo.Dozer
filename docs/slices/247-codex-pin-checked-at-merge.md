@@ -63,6 +63,9 @@ branch that misses anything other than a foreign entry; the comment of `bump-mer
    `left` with `the merge run failed` and the run url, and start no further merge in this run.
    ```
 
+8. **The same skill, 3c, the conditions of the step** (review round 1). The list after `when all of this holds:` gets a third condition:
+   `the head has no `failed` comment of the workflow (step 1, decision 2707).` Without it 3c pins and pushes on top of a head whose merge run crashed, once waldo approved it.
+
 ## Interfaces
 
 ```ts
@@ -106,6 +109,8 @@ version the version reason comes first.
 `tests/bumpAutopilotSkill.test.ts` (existing): the paragraph of 3c with rule 6; new: step 1 holds the sentence of rule 5, 3b.4 the text of rule 7.
 
 `tests/codexPinUnknownFiles.test.ts`, `tests/codexProtocol.test.ts`, `tests/codexProtocolPinnedText.test.ts` (existing): the list lines get `  - ` instead of `  `. No other assertion changes.
+
+(review round 1) `tests/bumpAutopilotSkill.test.ts`: the conditions of 3c, between `when all of this holds:` and `Then,`, hold the one of rule 8.
 
 Mutation: in `foreignPinEntries`, drop the condition on the mode; the test with a known path as `120000` fails.
 

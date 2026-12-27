@@ -109,7 +109,8 @@ A Codex PR takes this step, also one that step 1 found refused, when all of this
 - `node scripts/bump-merge.mjs verdict --pr <n>` gives exactly one reason, `bump-codex-protocol not green on <sha>` (so the content gate and
   every other check hold, decision 2637);
 - `gh pr view <n> --json headRefOid,reviews`: the newest review of `waldo1001` that is not `COMMENTED` or `PENDING` is `APPROVED` with
-  `commit.oid` equal to that `<sha>`.
+  `commit.oid` equal to that `<sha>`;
+- the head has no `failed` comment of the workflow (step 1, decision 2707).
 
 Then, `<to>` being the version in the branch name: `<sha7>` is the first 7 characters of `<sha>`; `<wt>` is
 `../waldo.Dozer-wt/pin-<to>-<sha7>` and the branch `pin-<to>-<sha7>`:
