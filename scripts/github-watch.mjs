@@ -1378,6 +1378,7 @@ function archiveVerdict(args) {
 // --- Slice 208b: main into a conflicting PR, carried verdicts and approvals (decisions 2320-2330) ---
 
 const CONFLICT_PR_FIELDS = 'number,author,baseRefName,isDraft,isCrossRepository,headRefName,headRefOid,mergeStateStatus'
+
 /** The commit identity of the repo itself, as the environment of a commit made with no other configuration (OWN_CONFIG_ONLY); an identity already in the environment wins. */
 function identityEnv() {
   const env = {}

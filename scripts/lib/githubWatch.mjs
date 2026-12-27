@@ -107,18 +107,22 @@ function parseFix(v) {
 }
 
 /** The keys of a ledger entry that came with slices 202a, 202b and 250; a malformed value is dropped, the other keys stay as they are. */
-function parseEntry(entry) {
+function parseEntry(entry, name) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry
   const { needs, conflict, reruns, judgedHead, fix, fixFor, mainMerge, ...rest } = entry
   const out = { ...rest }
   const keptFix = parseFix(fix)
   if (keptFix) out.fix = keptFix
   if (typeof fixFor === 'string' && /^issue-[1-9][0-9]{0,6}$/.test(fixFor)) out.fixFor = fixFor
-  if (isConflict(conflict)) out.conflict = { text: conflict.text, since: conflict.since, ...(conflict.skipped === true ? { skipped: true } : {}) }
+  // Slice 250 (rule 1): only a PR has a conflict question. A regex, not `parseItemName`: a throw here would make `parseState` give an empty state.
+  const isPr = /^pr-[1-9][0-9]{0,6}$/.test(name)
+  if (isPr && isConflict(conflict)) out.conflict = { text: conflict.text, since: conflict.since, ...(conflict.skipped === true ? { skipped: true } : {}) }
   if (isNeed(needs)) {
-    // Slice 250 (rule 1): a conflict question of an old state file sits in `needs`; it is read as `conflict`, so it is not reported again. A `conflict` that is there already wins.
-    if (needs.kind !== 'question' || !isConflictText(needs.text)) out.needs = { kind: needs.kind, text: needs.text, since: needs.since }
-    else out.conflict ??= { text: needs.text, since: needs.since }
+    // A conflict question of an old state file sits in `needs`: with no `conflict` stored it is read as that, so it is not reported again. With one stored
+    // it stays a need (a question that only starts like one must not get lost), unless it is the stored text.
+    const asConflict = isPr && needs.kind === 'question' && isConflictText(needs.text)
+    if (asConflict && !out.conflict) out.conflict = { text: needs.text, since: needs.since }
+    else if (!(asConflict && needs.text === out.conflict.text)) out.needs = { kind: needs.kind, text: needs.text, since: needs.since }
   }
   const keptReruns = Array.isArray(reruns) ? reruns.filter((r) => typeof r === 'string') : []
   if (keptReruns.length > 0) out.reruns = keptReruns
@@ -132,7 +136,7 @@ function parseEntry(entry) {
 }
 
 function parseItems(items) {
-  return Object.fromEntries(Object.entries(items).map(([name, entry]) => [name, parseEntry(entry)]))
+  return Object.fromEntries(Object.entries(items).map(([name, entry]) => [name, parseEntry(entry, name)]))
 }
 
 /** Parses the state file text; unreadable or foreign content gives an empty state rather than a crash. */
