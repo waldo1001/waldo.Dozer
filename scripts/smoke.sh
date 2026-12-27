@@ -71,11 +71,28 @@ DOZER_TEST_COPY=1 "$APP" --remote-debugging-port="$PORT" --user-data-dir="$USER_
 PID=$!
 
 # Hide the window (System Events, by this pid only). The window appears a moment after launch, so retry for up to 10 seconds.
+# One call gets at most 10 s (decision 2711): a macOS permission dialog holds `osascript` open until someone answers it. After
+# that the script stops that `osascript`, its own process, and tries no more.
 hidden=0
+answered=1
+HIDE_OUT=$(mktemp -t dozer-smoke-hide)
 for ((i = 0; i < 20; i++)); do
   kill -0 "$PID" 2>/dev/null || break
-  if [ "$(osascript -e "tell application \"System Events\" to set visible of (first process whose unix id is $PID) to false" \
-        -e "tell application \"System Events\" to get visible of (first process whose unix id is $PID)" 2>/dev/null || true)" = "false" ]; then
+  osascript -e "tell application \"System Events\" to set visible of (first process whose unix id is $PID) to false" \
+    -e "tell application \"System Events\" to get visible of (first process whose unix id is $PID)" >"$HIDE_OUT" 2>/dev/null &
+  HIDE=$!
+  for ((j = 0; j < 100; j++)); do
+    kill -0 "$HIDE" 2>/dev/null || break
+    sleep 0.1
+  done
+  if kill -0 "$HIDE" 2>/dev/null; then
+    kill "$HIDE" 2>/dev/null || true
+    answered=0
+    echo "smoke: System Events did not answer within 10 s; a macOS permission dialog may be open on this Mac (docs/ci-runner.md). The window of pid $PID was not hidden." >&2
+    break
+  fi
+  wait "$HIDE" 2>/dev/null || true
+  if [ "$(cat "$HIDE_OUT")" = "false" ]; then
     hidden=1
     break
   fi
@@ -90,7 +107,7 @@ if ! kill -0 "$PID" 2>/dev/null; then
   cat "$APP_ERR" >&2
   echo "smoke: the app exited at once with code $code" >&2
   [ "$code" = "0" ] || exit "$code"
-elif [ "$hidden" != "1" ]; then
+elif [ "$hidden" != "1" ] && [ "$answered" = "1" ]; then
   echo "warning: could not hide the window of pid $PID (System Events); it shows the TEST COPY banner" >&2
 fi
 
