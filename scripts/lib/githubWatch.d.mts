@@ -109,6 +109,8 @@ export interface PrListRow {
 }
 export function resolveTableConflict(path: 'DECISIONS.md' | 'docs/slices/STATUS.md' | 'docs/slices/README.md', text: string): string
 export function conflictCandidates(rows: PrListRow[], state: WatchState, trusted: (login: string) => boolean, mainSha: string): { candidates: number[]; skipped: { pr: number; why: string }[] }
+/** Why this npm may not rebuild package-lock.json, or null. `version` is what `npm --version` printed. */
+export function lockNpmRefusal(version: string): string | null
 export function carryOver(entry: LedgerEntry, from: string, to: string, filesOk: boolean, main: string): LedgerEntry
 export function countMergeRun(state: WatchState, doneAt: string): WatchState
 export function mergeRunsLeft(state: WatchState, doneAt: string): number

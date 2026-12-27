@@ -548,7 +548,7 @@ export function resolveTableConflict(path, text) {
 /**
  * Rules 4 (P7, P8, P10): which open PRs the watch merges main into. `rows` are `gh pr list --json number,author,baseRefName,isDraft,isCrossRepository,headRefName,headRefOid,mergeStateStatus`;
  * `trusted` says whether a login may be written to (the bump bot counts). Candidates are the numbers of the `DIRTY` PRs of base main, not draft, not cross-repository, of a trusted author, with a
- * branch name the watch pushes to, oldest number first. One whose head is the watch's own last merge (`mainMerge.to`) is skipped while main is still the sha it merged (`mainMerge.main` is
+ * branch name the watch pushes to, oldest number first. A Claude bump of the bot (`agents/claude-*`) is passed over: only a person merges main into it (decision 2683). One whose head is the watch's own last merge (`mainMerge.to`) is skipped while main is still the sha it merged (`mainMerge.main` is
  * `mainSha`): it conflicts again, and the watch does not loop. Once main moved, or when no main was recorded, it is a candidate again (slice 216).
  */
 export function conflictCandidates(rows, state, trusted, mainSha) {
@@ -558,6 +558,8 @@ export function conflictCandidates(rows, state, trusted, mainSha) {
     if (r.mergeStateStatus !== 'DIRTY' || r.baseRefName !== 'main' || r.isDraft === true || r.isCrossRepository === true) continue
     if (!BRANCH_RE.test(String(r.headRefName))) continue
     if (!trusted(login(r.author))) continue
+    // Slice 235: only a person merges main into a Claude bump. No `skipped` entry: that one would ask waldo a question.
+    if (login(r.author) === BUMP_BOT && String(r.headRefName).startsWith('agents/claude-')) continue
     const merged = state.items[itemName('pr', r.number)]?.mainMerge
     if (merged && merged.to === r.headRefOid && merged.main === mainSha) {
       skipped.push({ pr: r.number, why: 'still conflicting after the watch merged main' })
@@ -566,6 +568,17 @@ export function conflictCandidates(rows, state, trusted, mainSha) {
     candidates.push(r.number)
   }
   return { candidates, skipped }
+}
+
+/**
+ * Slice 235 (decision 2685): why this npm may not rebuild package-lock.json, or null. `version` is what `npm --version` printed. npm 10 drops the `libc` lines
+ * of the Linux packages, and the bump merge gate refuses that lock.
+ */
+export function lockNpmRefusal(version) {
+  const v = String(version).trim()
+  const major = v.split('.')[0]
+  if (/^\d+$/.test(major) && Number(major) >= 11) return null
+  return `npm 11 or newer is needed to rebuild package-lock.json (found ${v || 'no version'}; install Node 24)`
 }
 
 /**

@@ -97,9 +97,9 @@ Report the verdict, the commit and every stop reason. The worktree and the scrat
 
 ## 7. Main moved (decisions 2606, 2653, 2662, 2663)
 
-When the bump's head has no `dozer/claude-reread` but an older commit of its branch has LAND (main was merged into the bump after the
-re-read), renew the mark instead of reading again: `node scripts/bump-reread.mjs remark <pr>`. It posts nothing. The newest commit of the
-branch that has a `dozer/claude-reread` status decides: its newest status must be a success of `waldo1001`, so a BLOCK or a STOP is never
+When the bump's head has no `dozer/claude-reread` but an older commit of its branch has LAND (a person merged main into the bump after the
+re-read; nothing else does), renew the mark instead of reading again: `node scripts/bump-reread.mjs remark <pr>`. It posts nothing. The newest
+commit of the branch that has a `dozer/claude-reread` status decides: its newest status must be a success of `waldo1001`, so a BLOCK or a STOP is never
 passed by an older LAND or marked over. From that commit, `<from>`, it proves that every commit since is a merge of main and that the PR's
 own diff is the same text.
 
@@ -109,7 +109,7 @@ own diff is the same text.
     `node scripts/bump-reread.mjs remark <pr> --verdict LAND`.
   - `FIX` or `BLOCK`: `node scripts/bump-reread.mjs mark <pr> <head> --verdict BLOCK --reason "<reason>"`.
 - Exit 6 (`remark refused: <reason>`, or `no LAND mark of waldo1001 on this branch`: no commit is marked, or the newest marked one is not his
-  LAND): the full re-read from step 1.
+  LAND): the full re-read from step 1 (on a branch that already holds one, `prepare` stops with exit 3 and the PR waits for waldo).
 - Exit 3: not a Claude bump; say why and stop.
 
 `--verdict LAND` exit 5: the head moved; the review is void, stop. Exit 1, with or without `--verdict`: GitHub could not be read or written,

@@ -52,7 +52,7 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
 1. **Scan.** `node scripts/github-watch.mjs scan`. Keep `doneAt`. `items` are the work; `followUps` are issues whose fix may have
    landed; `skipped` explains the rest. `truncated: true` only means more is waiting for the next run. Then, always, first
    `node scripts/github-watch.mjs conflicts --run <doneAt>` (decisions 2320 to 2330) and after it `node scripts/github-watch.mjs merge auto` (decision 2255): the order matters, so a
-   carried approval gets auto-merge in the same run. `conflicts` looks at every open PR, not only the run's items: it merges main into each trusted author's PR that conflicts with it (the bump bot's too),
+   carried approval gets auto-merge in the same run. `conflicts` looks at every open PR, not only the run's items: it merges main into each trusted author's PR that conflicts with it (the bump bot's Codex and Copilot PRs too, never a Claude bump),
    at most 5 per run, in `DECISIONS.md`, `docs/slices/STATUS.md`, `docs/slices/README.md` and `package-lock.json` only, with main's `.gitattributes` and a push that carries a lease on the head it read, never overwriting a branch. When the PR's files stay its own, the verdict of an earlier
    run and waldo's approval carry over to the new head (the helper posts that approval itself, as waldo, without a card). It prints
    `{"merged":[{"pr","from","to","files","verdict","approval"}],"refused":[{"pr","files","why","retry"}],"waiting":[<n>],"skipped":[{"pr","why"}],"cleared":[<n>]}`; `cleared` needs nothing from you. Keep them for the report, and:
