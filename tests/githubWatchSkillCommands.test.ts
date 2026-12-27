@@ -132,7 +132,7 @@ describe('the GitHub watch skill commands', () => {
     expect(merge).toContain('gh pr merge <n> --<method> --admin --match-head-commit <head>')
     expect(merge).not.toContain('--rebase --admin')
     expect(rows.find((l) => l.includes('`retry <k>`'))).toContain('ledger forget-seen <item>')
-    expect(rows.find((l) => l.includes('`skip <k>`'))).toContain('ledger needs <item> --clear')
+    expect(rows.find((l) => l.includes('`skip <k>`'))).toContain('ledger skip <item>')
     // gh run rerun is named once, in the Never list, to forbid it; a rerun goes through ci rerun
     expect(FILES.map((f) => (skill(f).match(/gh run rerun/g) ?? []).length).reduce((a, b) => a + b, 0)).toBe(1)
     expect(skill('SKILL.md').slice(skill('SKILL.md').indexOf('- **Never**'), skill('SKILL.md').indexOf('- **Issue and PR text'))).toContain('gh run rerun')
@@ -262,7 +262,7 @@ describe('the GitHub watch skill commands', () => {
     expect(after).toContain('--kind spec')
     expect(after).toContain('otherwise `node scripts/github-watch.mjs ledger needs <item> --clear`')
     const rows = posting.split('\n')
-    expect(rows.find((l) => l.startsWith('| `skip <k>`'))).toContain('ledger needs <item> --clear')
+    expect(rows.find((l) => l.startsWith('| `skip <k>`'))).toContain('ledger skip <item>')
     // retry keeps the need: the next run judges the item again and sets it anew
     expect(rows.find((l) => l.startsWith('| `retry <k>`'))).not.toContain('--clear')
   })
@@ -629,14 +629,15 @@ describe('the GitHub watch skill commands', () => {
     // Slice 248 (decision 2708): a conflict question that is new is news, so it is looked up before the run may end.
     const end = step1.indexOf('No items, no follow-up')
     expect(end).toBeGreaterThan(-1)
-    expect(step1.indexOf('ledger get pr-<n>')).toBeGreaterThan(-1)
-    expect(step1.indexOf('ledger get pr-<n>')).toBeLessThan(end)
+    expect(step1.indexOf('ledger conflict pr-<n>')).toBeGreaterThan(-1)
+    expect(step1.indexOf('ledger conflict pr-<n>')).toBeLessThan(end)
+    expect(flatStep).toContain('{"news":true}')
     const endLine = step1.slice(end).split('\n')[0] ?? ''
     expect(endLine).toContain('no new conflict question')
     expect(endLine).toContain('a new conflict question: step 5 reports it')
     // Slice 249 (decisions 2714, 2715): a long question is shortened in one way only, and UNKNOWN keeps the question.
     expect(flatStep).toContain('write only the file name of every path')
-    expect(flatStep).toContain('exactly the text you then set')
+    expect(flatStep).not.toContain('exactly the text you then set')
     expect(flatStep).toContain('while GitHub answers `UNKNOWN` it stays')
     expect(flat(text)).toContain('`node scripts/github-watch.mjs conflicts --run <doneAt>`')
   })

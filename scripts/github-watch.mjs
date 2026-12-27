@@ -16,6 +16,8 @@
 //   node scripts/github-watch.mjs main-failures --workflow <file.yml> [--limit <n>]   the failing tests of main's last finished push runs (default 20, max 50), as JSON; read-only
 //   node scripts/github-watch.mjs stub open <issue-<n>|pr-<n>|flake-<key>> --run <doneAt> --source <https://github.com/...>   opens the item's stub.md as a slice stub PR
 //   node scripts/github-watch.mjs ledger needs <name> --kind <approve|merge|question|post|spec> --text <1 to 200 characters> | --clear   what the item needs from waldo (slice 202a)
+//   node scripts/github-watch.mjs ledger conflict pr-<n> --text <1 to 200 characters>   the conflict question of a PR, kept apart from its other need; prints {"news":true|false} (slice 250)
+//   node scripts/github-watch.mjs ledger skip <name>   waldo's `skip`: clears the need; the conflict question stays away until its text changes or the conflict ended
 //   node scripts/github-watch.mjs needs-you [--item <k>]   the markdown list of everything that waits for waldo; --item prints the item name of a number of the last list
 //   node scripts/github-watch.mjs ci release pr-<n>   the bump bot's PR (agents/*, only the four pin files): approve its CI runs that wait (`action_required`), as JSON
 //   node scripts/github-watch.mjs ci rerun pr-<n> --workflow <ci.yml|ci-x64.yml>   rerun the failed jobs of a failed run once per workflow and head, when no failing test file is in the diff
@@ -65,6 +67,7 @@ import {
   autoMergeReady,
   carryOver,
   ciMacSucceeded,
+  clearConflict,
   conflictCandidates,
   containedEnv,
   countFixRun,
@@ -106,7 +109,9 @@ import {
   scanSince,
   selectItems,
   selectRechecks,
+  setConflict,
   setNeed,
+  skipItem,
   stubSlug,
   stubsLeft
 } from './lib/githubWatch.mjs'
@@ -951,7 +956,10 @@ function mergeCheck(args) {
   process.stdout.write(JSON.stringify({ head, method }) + '\n')
 }
 
-/** Rule 4: every item with `needs`, read from GitHub: an item that is no longer open drops out (and its need is cleared); one that cannot be read stays. */
+/**
+ * Rule 4: every item with `needs` or an open (not skipped) conflict question, read from GitHub: what is no longer open drops out (and is cleared); what cannot be
+ * read stays. A `spec` need waits for its stub's PR, so the conflict question beside it is checked on the PR itself (slice 250).
+ */
 function needsYou(args) {
   const item = option(args, '--item')
   if (item !== undefined) {
@@ -962,28 +970,50 @@ function needsYou(args) {
   }
   const now = new Date().toISOString()
   const rows = []
-  const dropped = []
+  const needGone = []
+  const conflictGone = []
   for (const [name, entry] of Object.entries(readState().items)) {
-    if (!entry.needs) continue
-    // A spec item waits for its stub's PR, not for the issue itself.
-    const stub = entry.needs.kind === 'spec' ? /\/pull\/([1-9][0-9]{0,6})$/.exec(String(entry.note ?? '')) : null
-    const target = entry.needs.kind === 'spec' ? (stub ? { kind: 'pr', number: Number(stub[1]) } : null) : ['pr', 'issue'].includes(parseItemName(name).kind) ? parseItemName(name) : undefined
+    const conflict = entry.conflict?.skipped ? undefined : entry.conflict
+    let need = entry.needs
+    if (!need && !conflict) continue
+    const parsed = parseItemName(name)
+    const self = ['pr', 'issue'].includes(parsed.kind) ? parsed : undefined
     let unread = false
-    if (target === null) unread = true
-    else if (target !== undefined) {
+    // What cannot be read counts as open, and the line says so.
+    const isOpen = (target) => {
       try {
-        if (ghOrThrow([target.kind, 'view', String(target.number), '--json', 'state', '--jq', '.state']).trim() !== 'OPEN') {
-          dropped.push(name)
-          continue
-        }
+        return ghOrThrow([target.kind, 'view', String(target.number), '--json', 'state', '--jq', '.state']).trim() === 'OPEN'
       } catch {
         unread = true
+        return true
       }
     }
-    rows.push({ name, need: entry.needs, unread })
+    // A spec item waits for its stub's PR, not for the issue itself.
+    const stub = need?.kind === 'spec' ? /\/pull\/([1-9][0-9]{0,6})$/.exec(String(entry.note ?? '')) : null
+    const target = need?.kind === 'spec' ? (stub ? { kind: 'pr', number: Number(stub[1]) } : null) : need ? self : undefined
+    if (target === null) unread = true
+    else if (target && !isOpen(target)) {
+      needGone.push(name)
+      // A PR that is not open loses both, a skipped question too.
+      if (target === self) {
+        conflictGone.push(name)
+        continue
+      }
+      need = undefined
+    }
+    let question = conflict
+    if (question && self && target !== self && !isOpen(self)) {
+      conflictGone.push(name)
+      question = undefined
+    }
+    if (need) rows.push({ name, need, unread, conflict: question?.text })
+    else if (question) rows.push({ name, need: { kind: 'question', text: question.text, since: question.since }, unread })
   }
   const { text, list } = needsList(rows, now)
-  updateState((s) => ({ ...dropped.reduce((acc, n) => setNeed(acc, n, null, now), s), list }))
+  updateState((s) => {
+    const cleared = needGone.reduce((acc, n) => setNeed(acc, n, null, now), s)
+    return { ...conflictGone.reduce((acc, n) => clearConflict(acc, n), cleared), list }
+  })
   process.stdout.write(text + '\n')
 }
 
@@ -1348,9 +1378,6 @@ function archiveVerdict(args) {
 // --- Slice 208b: main into a conflicting PR, carried verdicts and approvals (decisions 2320-2330) ---
 
 const CONFLICT_PR_FIELDS = 'number,author,baseRefName,isDraft,isCrossRepository,headRefName,headRefOid,mergeStateStatus'
-// The texts of the question needs the run sets for a PR it could not merge (SKILL.md); `conflicts` clears them when the PR is no longer DIRTY. While GitHub answers UNKNOWN they stay (decision 2714).
-const CONFLICT_NEED_PREFIXES = ['Conflicts with main in ', 'Still conflicting with main', 'Could not merge main into this PR: ']
-
 /** The commit identity of the repo itself, as the environment of a commit made with no other configuration (OWN_CONFIG_ONLY); an identity already in the environment wins. */
 function identityEnv() {
   const env = {}
@@ -1557,17 +1584,14 @@ function conflicts(args) {
     if (result.merged) merged.push(result.merged)
     else refused.push(result.refused)
   }
-  // A question need the run set for a PR that conflicts no longer (resolved by its author, or merged just now) goes. While GitHub answers
-  // UNKNOWN it stays (decision 2714): cleared then, the next run would take it for a new question.
+  // A conflict question of a PR that conflicts no longer (resolved by its author, or merged just now) goes, a skipped one too. While GitHub answers
+  // UNKNOWN it stays (decision 2714): cleared then, the next run would take it for a new question. Another need of the PR is not touched (slice 250).
   const dirty = new Set(rows.filter((r) => r.mergeStateStatus === 'DIRTY' || r.mergeStateStatus === 'UNKNOWN').map((r) => r.number))
   for (const m of merged) dirty.delete(m.pr)
   const cleared = Object.entries(readState().items)
-    .filter(([name, e]) => /^pr-[1-9][0-9]{0,6}$/.test(name) && e.needs?.kind === 'question' && CONFLICT_NEED_PREFIXES.some((p) => e.needs.text.startsWith(p)) && !dirty.has(Number(name.slice(3))))
+    .filter(([name, e]) => /^pr-[1-9][0-9]{0,6}$/.test(name) && e.conflict && !dirty.has(Number(name.slice(3))))
     .map(([name]) => name)
-  if (cleared.length > 0) {
-    const now = new Date().toISOString()
-    updateState((s) => cleared.reduce((acc, name) => setNeed(acc, name, null, now), s))
-  }
+  if (cleared.length > 0) updateState((s) => cleared.reduce((acc, name) => clearConflict(acc, name), s))
   process.stdout.write(JSON.stringify({ merged, refused, waiting, skipped, cleared: cleared.map((n) => Number(n.slice(3))) }) + '\n')
 }
 
@@ -1674,7 +1698,23 @@ switch (command) {
         }
       }
       process.stdout.write(JSON.stringify(readState().items[name] ?? null) + '\n')
-    } else fail('ledger get|set|forget-seen|stuck|needs')
+    } else if (sub === 'conflict') {
+      const text = option(rest, '--text') ?? fail('ledger conflict pr-<n> needs --text <1 to 200 characters>')
+      let news
+      try {
+        updateState((st) => {
+          const result = setConflict(st, name, text, new Date().toISOString())
+          news = result.news
+          return result.state
+        })
+      } catch (e) {
+        fail(e.message)
+      }
+      process.stdout.write(JSON.stringify({ news }) + '\n')
+    } else if (sub === 'skip') {
+      const next = updateState((st) => skipItem(st, name, new Date().toISOString()))
+      process.stdout.write(JSON.stringify(next.items[name] ?? null) + '\n')
+    } else fail('ledger get|set|forget-seen|stuck|needs|conflict|skip')
     break
   }
   case 'wt': {
@@ -1701,6 +1741,6 @@ switch (command) {
   }
   default:
     fail(
-      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen|stuck|needs <name> | needs-you [--item <k>] | ci release|rerun pr-<n> | merge auto|check | conflicts --run <doneAt> | approve check pr-<n> | item archive-verdict <name> --run <doneAt> | fix start|diff|push|reset|block <item> | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
+      'usage: scan | trust-check | done --at <iso> | ledger get|set|forget-seen|stuck|needs|conflict|skip <name> | needs-you [--item <k>] | ci release|rerun pr-<n> | merge auto|check | conflicts --run <doneAt> | approve check pr-<n> | item archive-verdict <name> --run <doneAt> | fix start|diff|push|reset|block <item> | main-failures --workflow <file.yml> | stub open <item> --run <doneAt> --source <url> | wt add|test|typecheck|reset|rm|list <name>'
     )
 }

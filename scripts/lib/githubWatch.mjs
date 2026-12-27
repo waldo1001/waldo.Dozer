@@ -106,15 +106,20 @@ function parseFix(v) {
   return out
 }
 
-/** The keys of a ledger entry that came with slices 202a and 202b; a malformed value is dropped, the other keys stay as they are. */
+/** The keys of a ledger entry that came with slices 202a, 202b and 250; a malformed value is dropped, the other keys stay as they are. */
 function parseEntry(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry
-  const { needs, reruns, judgedHead, fix, fixFor, mainMerge, ...rest } = entry
+  const { needs, conflict, reruns, judgedHead, fix, fixFor, mainMerge, ...rest } = entry
   const out = { ...rest }
   const keptFix = parseFix(fix)
   if (keptFix) out.fix = keptFix
   if (typeof fixFor === 'string' && /^issue-[1-9][0-9]{0,6}$/.test(fixFor)) out.fixFor = fixFor
-  if (isNeed(needs)) out.needs = { kind: needs.kind, text: needs.text, since: needs.since }
+  if (isConflict(conflict)) out.conflict = { text: conflict.text, since: conflict.since, ...(conflict.skipped === true ? { skipped: true } : {}) }
+  if (isNeed(needs)) {
+    // Slice 250 (rule 1): a conflict question of an old state file sits in `needs`; it is read as `conflict`, so it is not reported again. A `conflict` that is there already wins.
+    if (needs.kind !== 'question' || !isConflictText(needs.text)) out.needs = { kind: needs.kind, text: needs.text, since: needs.since }
+    else out.conflict ??= { text: needs.text, since: needs.since }
+  }
   const keptReruns = Array.isArray(reruns) ? reruns.filter((r) => typeof r === 'string') : []
   if (keptReruns.length > 0) out.reruns = keptReruns
   if (typeof judgedHead === 'string' && SHA_RE.test(judgedHead)) out.judgedHead = judgedHead
@@ -170,7 +175,7 @@ export function doneAtAllowed(at, now) {
   return !Number.isNaN(t) && t <= now.getTime() + DONE_FUTURE_SLACK_MS
 }
 
-const LEDGER_KEYS = ['verdict', 'seenUpdatedAt', 'fixPr', 'slice', 'loop', 'note', 'needs', 'reruns', 'judgedHead', 'fix', 'fixFor', 'mainMerge']
+const LEDGER_KEYS = ['verdict', 'seenUpdatedAt', 'fixPr', 'slice', 'loop', 'note', 'needs', 'conflict', 'reruns', 'judgedHead', 'fix', 'fixFor', 'mainMerge']
 
 /** Returns a new state with the patch merged into one item's ledger entry. Unknown keys are refused. */
 export function applyLedger(state, name, patch) {
@@ -787,6 +792,46 @@ export function setNeed(state, name, need, now) {
   return { ...state, items: { ...state.items, [name]: { ...before, needs: { kind: need.kind, text: need.text, since } } } }
 }
 
+/** The starts of the conflict questions of a run (SKILL.md, Turn 1 step 1; decisions 2330, 2487, 2715). */
+const CONFLICT_PREFIXES = ['Conflicts with main in ', 'Still conflicting with main', 'Could not merge main into this PR: ']
+
+function isConflictText(text) {
+  return CONFLICT_PREFIXES.some((p) => text.startsWith(p))
+}
+
+function isConflict(v) {
+  return !!v && typeof v === 'object' && isNeed({ kind: 'question', text: v.text, since: v.since }) && isConflictText(v.text)
+}
+
+/**
+ * Slice 250 (rule 2, decision 2719): stores the conflict question of a PR, kept apart from `needs`, and returns `{ state, news }`. `news` is false, and the state
+ * unchanged, while the same text is there (also a skipped one). A new text keeps `since` and is no longer skipped. Throws on a text that is not a conflict question.
+ */
+export function setConflict(state, name, text, now) {
+  if (parseItemName(name).kind !== 'pr') throw new Error(`${name}: only a pr- item has a conflict question`)
+  setNeed(state, name, { kind: 'question', text }, now) // the same checks of the text; its result is not used
+  if (!isConflictText(text)) throw new Error(`text starts with one of: ${CONFLICT_PREFIXES.map((p) => JSON.stringify(p)).join(', ')}`)
+  const before = state.items[name] ?? {}
+  if (before.conflict?.text === text) return { state, news: false }
+  return { state: { ...state, items: { ...state.items, [name]: { ...before, conflict: { text, since: before.conflict?.since ?? now } } } }, news: true }
+}
+
+/** The state without the conflict question of that item; the same state when it has none. */
+export function clearConflict(state, name) {
+  const entry = state.items[name]
+  if (!entry?.conflict) return state
+  const { conflict: _gone, ...rest } = entry
+  return { ...state, items: { ...state.items, [name]: rest } }
+}
+
+/** waldo's `skip` (decision 2721): clears the need, and marks a conflict question as skipped (it stays away until its text changes or the conflict ended). */
+export function skipItem(state, name, now) {
+  const next = setNeed(state, name, null, now)
+  const entry = next.items[name]
+  if (!entry?.conflict) return next
+  return { ...next, items: { ...next.items, [name]: { ...entry, conflict: { ...entry.conflict, skipped: true } } } }
+}
+
 const REPLY = { approve: (k) => `approve ${k}`, merge: (k) => `merge ${k}`, post: (k) => `post ${k}`, spec: () => 'grill it with dozer-spec' }
 
 function ageText(since, now) {
@@ -797,7 +842,7 @@ function ageText(since, now) {
 /**
  * Rule 4: the markdown of `needs-you` and the item name of each number. Sorted by kind (approve, merge, question, post, spec), then the oldest `since`.
  * A line is `[k] <kind> <name>: <text>`, ` (<n> days)` from one day on (before a closing full stop of the text), ` (could not be read)` for an `unread` item,
- * and ` Reply: <reply>` for the kinds that have one.
+ * and ` Reply: <reply>` for the kinds that have one. A `conflict` text stands behind the text of the need, which then ends in a full stop; it has no age of its own (slice 250, decision 2720).
  */
 export function needsList(rows, now) {
   const sorted = [...rows].sort((a, b) => NEED_KINDS.indexOf(a.need.kind) - NEED_KINDS.indexOf(b.need.kind) || Date.parse(a.need.since) - Date.parse(b.need.since))
@@ -806,7 +851,8 @@ export function needsList(rows, now) {
     const age = ageText(row.need.since, now)
     const stop = row.need.text.endsWith('.')
     const body = stop ? row.need.text.slice(0, -1) : row.need.text
-    const text = `${body}${age ? ` (${age})` : ''}${stop ? '.' : ''}${row.unread ? ' (could not be read)' : ''}`
+    const tail = row.conflict ? `. ${row.conflict}` : stop ? '.' : ''
+    const text = `${body}${age ? ` (${age})` : ''}${tail}${row.unread ? ' (could not be read)' : ''}`
     const reply = REPLY[row.need.kind]
     return `[${k}] ${row.need.kind} ${row.name}: ${text}${reply ? ` Reply: ${reply(k)}` : ''}`
   })

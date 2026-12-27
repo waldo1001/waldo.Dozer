@@ -16,6 +16,7 @@ export const STUB_CAP: number
 export type ItemKind = 'pr' | 'issue' | 'stub' | 'flake'
 export type NeedKind = 'approve' | 'merge' | 'question' | 'post' | 'spec'
 export interface Need { kind: NeedKind; text: string; since: string }
+export interface ConflictQuestion { text: string; since: string; skipped?: true }
 export interface LedgerEntry {
   verdict?: string
   seenUpdatedAt?: string
@@ -24,6 +25,7 @@ export interface LedgerEntry {
   loop?: string
   note?: string
   needs?: Need
+  conflict?: ConflictQuestion
   reruns?: string[]
   judgedHead?: string
   fix?: FixState
@@ -147,7 +149,10 @@ export function autoMergeReady(
   trusted: boolean
 ): boolean
 export function setNeed(state: WatchState, name: string, need: { kind: NeedKind; text: string } | null, now: string): WatchState
-export function needsList(rows: { name: string; need: Need; unread?: boolean }[], now: string): { text: string; list: string[] }
+export function setConflict(state: WatchState, name: string, text: string, now: string): { state: WatchState; news: boolean }
+export function clearConflict(state: WatchState, name: string): WatchState
+export function skipItem(state: WatchState, name: string, now: string): WatchState
+export function needsList(rows: { name: string; need: Need; conflict?: string; unread?: boolean }[], now: string): { text: string; list: string[] }
 export function parseJsonArrays(text: string): unknown[]
 
 // Slice 202b
