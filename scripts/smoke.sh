@@ -76,6 +76,8 @@ stop_own() {
     if [ -n "$own" ]; then kill "$own" 2>/dev/null || true; fi
   done
 }
+# zsh runs a trap only after the foreground command has ended, and read-window.mjs has no time limit of its own: TRAPS_ASYNC runs it at once.
+setopt TRAPS_ASYNC
 trap 'stop_own; exit 130' INT
 trap 'stop_own; exit 143' TERM
 APP_ERR=$(mktemp -t dozer-smoke)
