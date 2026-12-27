@@ -59,7 +59,7 @@ Until someone answers, `scripts/smoke.sh` cannot hide its window and says `Syste
 In Terminal.app on the Mini, when no job runs. It stops every pm2 service for about a minute:
 
 ```bash
-grep -c 'Cellar/node' ~/.pm2/dump.pm2    # 0, or see below
+grep -c 'Cellar/node' ~/.pm2/dump.pm2    # must print 0; if not, stop here and read below
 pm2 kill
 launchctl bootout gui/$(id -u)/com.waldo.jarvis.pm2
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.waldo.jarvis.pm2.plist

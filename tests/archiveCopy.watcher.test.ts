@@ -49,6 +49,30 @@ describe('startArchiveWatcher', { timeout: 60_000 }, () => {
     await w.stop()
   })
 
+  // Slice 248 (review round 1): the one test with no rescan in reach, so only a file event can copy here; it proves that the live copy
+  // reacts to events. A line every second: one lost event then does no harm.
+  it('copies a written file from the file events alone, with no rescan in reach', async () => {
+    const base = join(s.dir(), `w${++n}`)
+    const cfg = join(base, 'cfg')
+    mkdirSync(join(cfg, 'projects', 'slug'), { recursive: true })
+    const archive = join(base, 'archive')
+    const manifest = await Manifest.load(join(archive, 'manifest.json'))
+    const w = startArchiveWatcher({
+      roots: () => [{ profileId: 'p1', configDir: cfg }], manifest, archiveRoot: archive, debounceMs: 100, rescanMs: 600_000
+    })
+    await w.ready
+    const src = join(cfg, 'projects', 'slug', 'a.jsonl')
+    const dest = join(archive, 'p1', 'projects', 'slug', 'a.jsonl')
+    write(src, line(1))
+    const ticker = setInterval(() => append(src, line(2)), 1_000)
+    try {
+      await until(() => existsSync(dest)) // before stop(), which sweeps and would copy the file without any event
+    } finally {
+      clearInterval(ticker)
+      await w.stop()
+    }
+  })
+
   it('a steadily written file is still copied within maxWait', async () => {
     const base = join(s.dir(), `w${++n}`)
     const cfg = join(base, 'cfg')
