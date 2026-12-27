@@ -392,8 +392,8 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => 
     expect(wtLeft(fx)).toEqual([])
   })
 
-  // Slice 235 (decision 2685): npm 10 would push a lock without the libc lines, which the merge gate refuses. The check is after the platform check.
-  it.skipIf(process.platform !== 'darwin')('refuses a package-lock.json conflict when the npm on PATH is older than 11: nothing pushed, no worktree left', () => {
+  /** A PR whose only conflict is package-lock.json, and `conflicts` run with a folder first on PATH that holds this `npm` and no `node`. */
+  function lockConflictWithNpm(script: string) {
     const fx = fixture()
     const head = commitOn(fx, 'fix/b5', () => file(fx, 'package-lock.json', LOCK('1.0.1')))
     pull(fx, 5, head)
@@ -401,9 +401,14 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => 
     routes(fx, baseRoutes([prRow(5, head)]))
     const bin = join(fx.top, 'bin')
     mkdirSync(bin)
-    writeFileSync(join(bin, 'npm'), '#!/bin/sh\necho 10.9.9\n')
+    writeFileSync(join(bin, 'npm'), script)
     chmodSync(join(bin, 'npm'), 0o755)
-    const r = cli(fx, ['conflicts', '--run', RUN], { PATH: `${bin}${delimiter}${process.env.PATH}` })
+    return { fx, head, r: cli(fx, ['conflicts', '--run', RUN], { PATH: `${bin}${delimiter}${process.env.PATH}` }) }
+  }
+
+  // Slice 235 (decision 2685): npm 10 would push a lock without the libc lines, which the merge gate refuses. The check is after the platform check.
+  it.skipIf(process.platform !== 'darwin')('refuses a package-lock.json conflict when the npm on PATH is older than 11: nothing pushed, no worktree left', () => {
+    const { fx, head, r } = lockConflictWithNpm('#!/bin/sh\necho 10.9.9\n')
     expect(r.code, r.err).toBe(0)
     const out = JSON.parse(r.out)
     expect(out.merged).toEqual([])
@@ -412,6 +417,19 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => 
     expect(wtLeft(fx)).toEqual([])
     expect(g(fx.root, 'worktree', 'list').trim().split('\n')).toHaveLength(1)
     expect(state(fx).mergeRuns ?? {}).toEqual({})
+  })
+
+  // Review round 1: the npm whose version passed is the one that runs. In the sandbox node's folder comes first on PATH, so a bare `npm` would be node's.
+  it.skipIf(!canSandbox)('rebuilds the lock with the very npm it asked for the version, not the one beside node: this one fails, so the PR is refused', () => {
+    const { fx, head, r } = lockConflictWithNpm('#!/bin/sh\nif [ "$1" = --version ]; then echo 11.0.0; else echo "fake npm ran: $1" >&2; exit 1; fi\n')
+    expect(r.code, r.err).toBe(0)
+    const out = JSON.parse(r.out)
+    expect(out.merged).toEqual([])
+    expect(out.refused).toEqual([{ pr: 5, files: ['package-lock.json'], why: 'npm could not regenerate package-lock.json', retry: false }])
+    expect(r.err).toContain('fake npm ran: install')
+    expect(g(fx.origin, 'rev-parse', 'fix/b5').trim()).toBe(head)
+    expect(wtLeft(fx)).toEqual([])
+    expect(g(fx.root, 'worktree', 'list').trim().split('\n')).toHaveLength(1)
   })
 
   it('carries the verdict and waldo\'s approval to the new head: the ledger judgedHead moves, one APPROVE review is posted on the new head, with its body', () => {

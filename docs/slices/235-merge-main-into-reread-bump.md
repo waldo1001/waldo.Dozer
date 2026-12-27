@@ -72,6 +72,10 @@ into them), the npm that `wt add` uses in the watch's checkouts.
 10. **`.claude/skills/bump-reread/SKILL.md`, step 7.** `(main was merged into the bump after the re-read)` becomes
     `(a person merged main into the bump after the re-read; nothing else does)`, and the exit 6 item ends in
     `the full re-read from step 1 (on a branch that already holds one, `prepare` stops with exit 3 and the PR waits for waldo).`
+11. **github-watch skill, "Autopilot PRs"** (review round 1). `ledger needs pr-<n> --clear` leaves the question of step 1 on a PR this run's `conflicts` refused
+    with `retry: false` or put in `skipped` (decision 2487).
+12. **`conflictMerge`** (review round 1). The `npm` whose version was checked is the one `contained` runs, by its absolute path, not a bare `npm` (decision 2685).
+13. **bump-autopilot skill, step 3a.3** (review round 1). After the second verdict `mergeable` is read again: `CONFLICTING` is `waiting`, and no re-read runs (decision 2684).
 
 ## Interfaces
 

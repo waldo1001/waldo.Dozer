@@ -72,7 +72,7 @@ passed (decision 2637):
 2. Wait until every run the head has is `completed` (`gh run list --commit <sha> --json workflowName,status,conclusion`). A workflow without a
    run does not stop the re-read: without `bump-probes` it runs the probes itself, and its push starts the workflows again.
 3. Judge again, since the head may have moved while waiting: `node scripts/bump-merge.mjs verdict --pr <n>`. Go on only when it gives the same `sha`
-   and the reasons still pass step 1; otherwise `left`.
+   and the reasons still pass step 1; otherwise `left`. Read `mergeable` again too: `CONFLICTING` is `waiting` with the reason above, and no re-read runs.
 4. When `remark <pr>` exits 0 and its `head` line is that `sha`, follow step 7 of `.claude/skills/bump-reread/SKILL.md` instead (main was
    merged after the re-read; the status it posts is the one `mark` posts). Otherwise follow `.claude/skills/bump-reread/SKILL.md` from step 1
    to step 6, as it is: `node scripts/bump-reread.mjs prepare <pr>` (exit 3: `left`).
