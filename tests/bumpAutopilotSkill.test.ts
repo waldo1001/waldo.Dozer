@@ -178,6 +178,13 @@ describe('the bump autopilot skill', () => {
     )
   })
 
+  // Slice 247, review round 1 (decision 2707).
+  it('takes 3c only for a head without a failed comment of the workflow', () => {
+    const pin = between('### 3c.', '## 4. Release')
+    const conditions = pin.slice(pin.indexOf('when all of this holds:'), pin.indexOf('Then, `<to>`'))
+    expect(conditions).toContain('; - the head has no `failed` comment of the workflow (step 1, decision 2707).')
+  })
+
   it('never dispatches again for a head whose verdict run failed', () => {
     const start = between('## 1. Start', '## 2.')
     expect(start).toContain('<!-- dozer-bump-merge <sha> failed -->')
