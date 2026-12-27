@@ -32,8 +32,8 @@ into them), the npm that `wt add` uses in the watch's checkouts.
 | npm 10.9.9 removes the `libc` lines of the Linux packages when it rebuilds main's lock; npm 11.21.3 keeps them | `npm install --package-lock-only --ignore-scripts` on origin/main in a scratch clone: 55 lines removed with 10.9.9, 1 with 11.21.3 | The npm version decides what the watch pushes. |
 | The merge gate refuses the lock of npm 10 and accepts the one of npm 11 | `mergeVerdict` on #220 plus a Codex bump, lock rebuilt with each: 18 reasons `package-lock.json changes more than the claude versions: ...` against none | Rebuild only with npm 11 or newer. |
 | waldo's shell has Node 22.23.4 with npm 10.9.9 first on `PATH`; CI uses Node 24; the guide asks for Node 24 | `~/.zprofile:1`, `.github/workflows/ci.yml:86`, `docs/DEVELOPMENT.md:539` | Manual step M1. |
-| The watch takes `npm` from `PATH` | `scripts/github-watch.mjs:374` (`which`), `:432`, `:1458` | The check asks the same `npm`. |
-| A refusal with empty `files` and `retry: false` becomes the question `Could not merge main into this PR: <why>. Resolve it, or ask <author>.`, cleared when the PR no longer conflicts | `.claude/skills/github-watch/SKILL.md` step 1, `scripts/github-watch.mjs:1351` | No new text is needed in the skill for the npm refusal. |
+| The watch takes `npm` from `PATH` | `scripts/github-watch.mjs:374` (`which`), `:432`, `:1458`; `contained`, `pathDirs` | A bare `npm` in the sandbox was not always the checked one: node's folder comes first on the sandbox `PATH` (review round 1). Rule 12 runs the checked `npm` by its absolute path. |
+| A refusal with empty `files` and `retry: false` becomes the question `Could not merge main into this PR: <why>. Resolve it, or ask <author>.`, cleared when the PR no longer conflicts | `.claude/skills/github-watch/SKILL.md` step 1 and "Autopilot PRs", `scripts/github-watch.mjs:1351` | No new question text is needed, but "Autopilot PRs" cleared this question for a bump of the autopilot, so the npm refusal reached nobody (review round 1). Rule 11 keeps it. |
 | `prepare` refuses a branch that already holds a re-read (exit 3) | `scripts/lib/bumpReread.mjs`, `cleanHeadRefusal` | "The full re-read" after a refused `remark` ends there; the skill must say so. |
 
 ## Behaviour
@@ -116,6 +116,8 @@ Answered by waldo, 2026-12-27:
 - the autopilot skill, between `### 3a.` and `### 3b.`: the reason of rule 6 stands before `node scripts/bump-merge.mjs verdict --pr <n>`.
 - the autopilot skill, 3b: holds both texts of rule 7 and no longer `` `waiting` (the GitHub watch merges `main` into it) ``; its hard rules hold rule 8.
 - the github-watch skill holds `never a Claude bump`; step 7 of the bump-reread skill holds `a person merged main into the bump`.
+- (review round 1) the autopilot skill, 3a: the sentence of rule 13 stands after the second `bump-merge.mjs verdict --pr <n>` and before `bump-reread.mjs prepare <pr>`.
+- (review round 1) the "Autopilot PRs" line of the github-watch skill holds the exception of rule 11 after the `--clear` command.
 
 `tests/githubWatchConflicts.test.ts` (existing):
 
@@ -124,6 +126,8 @@ Answered by waldo, 2026-12-27:
 - new, macOS only: a conflict in `package-lock.json` with a folder first on `PATH` that holds an executable `npm` (`#!/bin/sh`, `echo 10.9.9`): exit 0, `merged` empty,
   `refused` is `[{ pr: 5, files: [], why: <the text with 10.9.9>, retry: false }]`, the branch on origin is unchanged, no worktree is left. `cli` gets an optional third argument with extra env.
 - the existing lock test (`a conflict in package-lock.json only`) also skips when `lockNpmRefusal` refuses the `npm` on `PATH`; CI has Node 24 and runs it.
+- (review round 1) new, macOS sandbox only: a fake `npm` first on `PATH`, in a folder without `node`, that prints `11.0.0` for `--version` and fails anything else:
+  refused with `npm could not regenerate package-lock.json`, files `['package-lock.json']`, the fake's own line on stderr, origin unchanged, no worktree left.
 
 Mutation: remove the Claude line from `conflictCandidates`; the first test fails.
 
