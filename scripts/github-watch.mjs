@@ -21,7 +21,7 @@
 //   node scripts/github-watch.mjs ci rerun pr-<n> --workflow <ci.yml|ci-x64.yml>   rerun the failed jobs of a failed run once per workflow and head, when no failing test file is in the diff
 //   node scripts/github-watch.mjs merge auto   turn on auto-merge (rebase, bound to the head) of every open PR of a trusted author that waldo approved on its head
 //   node scripts/github-watch.mjs merge check pr-<n>   prints the head and the merge method (rebase, or squash for a PR GitHub cannot rebase) when the PR was judged LAND or READY on it and ci-mac succeeded; else exit 13
-//   node scripts/github-watch.mjs conflicts --run <doneAt>   merges main into every open conflicting PR of a trusted author, only in DECISIONS.md, the two slice tables and package-lock.json, with main's .gitattributes and a push that carries a lease on the head it read (never overwriting a branch); carries a verdict and waldo's approval over the merge when the PR's files stay its own (slice 208b); prints {"merged","refused","waiting","skipped","cleared"}
+//   node scripts/github-watch.mjs conflicts --run <doneAt>   merges main into every open conflicting PR of a trusted author but a Claude bump, only in DECISIONS.md, the two slice tables and package-lock.json, with main's .gitattributes and a push that carries a lease on the head it read (never overwriting a branch); carries a verdict and waldo's approval over the merge when the PR's files stay its own (slice 208b); prints {"merged","refused","waiting","skipped","cleared"}
 //   node scripts/github-watch.mjs approve check pr-<n>   prints the head when the PR was judged LAND on it (the commit an approval card is bound to); else exit 13 (slice 202b)
 //   node scripts/github-watch.mjs item archive-verdict <name> --run <doneAt>   renames an old items/<name>/verdict.md to verdict-<doneAt>.md (never overwrites, deletes nothing); prints the new name or none
 //   node scripts/github-watch.mjs fix start <pr-<n>|issue-<n>> --run <doneAt>   counts an attempt (at most 3 per item, 2 starts per run), makes the checkout, prints {"attempt","of","dir"}
@@ -82,6 +82,7 @@ import {
   isFolderTrusted,
   isTrusted,
   isWorktreeCopy,
+  lockNpmRefusal,
   markStuck,
   mergeMethod,
   mergeRunsLeft,
@@ -1453,6 +1454,9 @@ function conflictMerge(pr, doneAt) {
       const lock = join(wt, 'package-lock.json')
       const failed = () => refuse('npm could not regenerate package-lock.json', ['package-lock.json'])
       if (process.platform !== 'darwin') return failed()
+      // Slice 235: npm 10 drops the libc lines, and the merge gate refuses that lock. Asked from the repo root, never from the PR's checkout.
+      const npmRefusal = lockNpmRefusal(runOrThrow(which('npm'), ['--version']))
+      if (npmRefusal) return refuse(npmRefusal)
       gitM(wt, ['checkout', '--theirs', '--', 'package-lock.json'])
       if (!isPlainFile(lock)) return failed()
       const status = contained({ dir: wt, gitDir: gitM(wt, ['rev-parse', '--absolute-git-dir']).trim() }, name, 'npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { network: true, toStderr: true })
