@@ -712,6 +712,18 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', { time
     expect(ledger(fx, 'pr-7').needs).toBeDefined()
   })
 
+  // Slice 249 (decision 2714): a question that goes while GitHub answers UNKNOWN comes back as a new one in the next run.
+  it('keeps a conflict need while GitHub answers UNKNOWN, clears it for CLEAN and for a PR that is no longer in the list', () => {
+    const fx = fixture()
+    const need = { kind: 'question', text: 'Conflicts with main in src/a.ts: not a file the watch resolves. Resolve it, or ask PunkyGP.', since: '2026-12-21T00:00:00.000Z' }
+    setLedger(fx, { 'pr-5': { verdict: 'LAND', needs: need }, 'pr-6': { verdict: 'LAND', needs: need }, 'pr-7': { verdict: 'LAND', needs: need } })
+    routes(fx, baseRoutes([prRow(5, HEAD, { mergeStateStatus: 'UNKNOWN' }), prRow(6, HEAD, { mergeStateStatus: 'CLEAN' })]))
+    const r = conflicts(fx)
+    expect(r.code, r.err).toBe(0)
+    expect(JSON.parse(r.out).cleared).toEqual([6, 7])
+    expect(ledger(fx, 'pr-5').needs).toEqual(need)
+  })
+
   it('needs --run <time>, an untrusted or draft PR is never touched, and an empty list prints the empty result', () => {
     const fx = fixture()
     expect(cli(fx, ['conflicts']).code).toBe(1)
