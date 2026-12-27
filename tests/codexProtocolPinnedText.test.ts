@@ -93,7 +93,7 @@ describe.skipIf(process.platform === 'win32')('codex protocol check: the pinned 
     const text = d.out.join('\n')
     expect(d.out[0]).toBe('codex-protocol: the protocol changed (1.0.0 -> 1.0.0)')
     expect(text).toContain('pinned text:')
-    expect(text).toContain(`  ${PATH}: pinned text does not match files.sha256`)
+    expect(text).toContain(`  - ${PATH}: pinned text does not match files.sha256`)
   })
 
   it('exits 0 on the pin as `pin` wrote it', () => {
@@ -107,7 +107,7 @@ describe.skipIf(process.platform === 'win32')('codex protocol check: the pinned 
     rmSync(join(pinDir, PATH))
     const d = deps(tree(), pinDir)
     expect(runCli(['check'], d)).toBe(1)
-    expect(d.out.join('\n')).toContain(`pinned text:\n  ${PATH}: missing in the pin`)
+    expect(d.out.join('\n')).toContain(`pinned text:\n  - ${PATH}: missing in the pin`)
   })
 
   it('lists a changed file under changed and under pinned text, both before the diff, in the log and the step summary', () => {
@@ -115,8 +115,8 @@ describe.skipIf(process.platform === 'win32')('codex protocol check: the pinned 
     const d = { ...deps(tree('number'), pinned()), env: { GITHUB_STEP_SUMMARY: summary } }
     expect(runCli(['check'], d)).toBe(1)
     for (const text of [d.out.join('\n'), readFileSync(summary, 'utf8')]) {
-      expect(text).toContain(`changed:\n  ${PATH}`)
-      expect(text).toContain(`pinned text:\n  ${PATH}: pinned text differs from the generated text`)
+      expect(text).toContain(`changed:\n  - ${PATH}`)
+      expect(text).toContain(`pinned text:\n  - ${PATH}: pinned text differs from the generated text`)
       expect(text.indexOf('pinned text:')).toBeLessThan(text.indexOf(`--- a/${PATH}`))
     }
   })

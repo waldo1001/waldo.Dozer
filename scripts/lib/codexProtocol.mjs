@@ -3,7 +3,7 @@
  * `scripts/codex-protocol.mjs` is the command; everything it needs from outside (binary, folders, env builder, log) is passed in.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, posix, relative, sep } from 'node:path'
@@ -185,8 +185,7 @@ function check(deps, scratch) {
     generatedTexts: Object.fromEntries(now.scope.files.map((path) => [path, now.tree[path]]))
   })
   const gone = pinned.names.filter((name) => !now.scope.names.includes(name))
-  // Escaped: a line break in a file name must not start a line of its own.
-  const unknown = unknownPinFiles(filesUnder(deps.pinDir), pinned.files).map((path) => JSON.stringify(path).slice(1, -1))
+  const unknown = unknownPinFiles(filesUnder(deps.pinDir), pinned.files)
   const versions = `(${version} -> ${deps.version})`
   if (gone.length === 0 && problems.length === 0 && unknown.length === 0 && result.added.length + result.removed.length + result.changed.length === 0) {
     deps.log(`codex-protocol: no change ${versions}`)
@@ -194,10 +193,16 @@ function check(deps, scratch) {
   }
   const lists = Object.entries({ 'methods gone': gone, ...result, 'pinned text': problems, 'unknown files': unknown })
     .filter(([, list]) => list.length > 0)
-    .map(([label, list]) => `${label}:\n${list.map((item) => `  ${item}`).join('\n')}`)
+    // Slice 247 (decision 2706): a list item, escaped, so that a name closes no block and starts no line of its own.
+    .map(([label, list]) => `${label}:\n${list.map((item) => `  - ${JSON.stringify(item).slice(1, -1)}`).join('\n')}`)
   const diff = diffOf(deps, scratch, result.changed)
   const head = `codex-protocol: the protocol changed ${versions}`
-  for (const line of [head, ...lists, ...diff]) deps.log(line)
+  deps.log(head)
+  // The runner reads `##[command]` anywhere in a line, so a list item alone does not keep a name from being a command.
+  const stop = deps.env.GITHUB_ACTIONS === 'true' ? randomUUID() : undefined
+  if (stop) deps.log(`::stop-commands::${stop}`)
+  for (const line of [...lists, ...diff]) deps.log(line)
+  if (stop) deps.log(`::${stop}::`)
   if (deps.env.GITHUB_STEP_SUMMARY) {
     const block = ['~~~text', ...lists, '~~~', ...(diff.length > 0 ? ['~~~diff', ...diff, '~~~'] : [])]
     appendFileSync(deps.env.GITHUB_STEP_SUMMARY, `### ${head}\n\n${block.join('\n')}\n`)

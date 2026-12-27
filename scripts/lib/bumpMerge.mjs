@@ -202,16 +202,29 @@ function contentRefusals(provider, files, contents) {
 export const PIN_DIR = 'docs/codex-protocol/'
 
 /**
- * Why the head commit of a Codex bump is not that commit, or null. `headParents` and `headFiles` (both names of a rename) are the head's own,
- * `pinVersion` and `binaryVersion` what the head's VERSION and binary.ts say, `approved` whether waldo's approval covers it (`approvedForPin`).
+ * Slice 247 (decision 2704): what git's own tree of the pin folder holds beside the pin. `entries` have their path relative to the folder,
+ * `files` are those of its scope.json. Only a plain file (100644) whose name is, letter for letter, one of the pin is part of it: a nested
+ * repo, a link, a name in another case and a `.DS_Store` are not.
  */
-export function acceptedPinRefusal({ provider, headParents, headFiles, pinVersion, binaryVersion, approved }) {
+export function foreignPinEntries(entries, files) {
+  const known = new Set(['VERSION', 'files.sha256', 'scope.json', ...files])
+  return entries.filter((e) => e.type !== 'tree' && !(e.mode === '100644' && known.has(e.path))).map((e) => e.path).sort()
+}
+
+/**
+ * Why the head commit of a Codex bump is not that commit, or null. `headParents` and `headFiles` (both names of a rename) are the head's own,
+ * `pinVersion` and `binaryVersion` what the head's VERSION and binary.ts say, `foreign` what `foreignPinEntries` found in the head's pin
+ * folder, `approved` whether waldo's approval covers it (`approvedForPin`).
+ */
+export function acceptedPinRefusal({ provider, headParents, headFiles, pinVersion, binaryVersion, foreign, approved }) {
   if (provider !== 'codex') return `only a codex bump may change ${PIN_DIR}`
   if (headParents.length !== 1) return 'the pin commit is not a commit with one parent'
   const outside = headFiles.filter((f) => !f.startsWith(PIN_DIR))
   if (outside.length > 0) return `the pin commit also changes ${outside.join(', ')}`
   if (headFiles.length === 0) return 'the pin commit changes no file'
   if (pinVersion === null || binaryVersion === null || pinVersion !== binaryVersion) return `${PIN_DIR}VERSION is ${pinVersion}, PINNED_CODEX_VERSION is ${binaryVersion}`
+  // Before the approval, so waldo reads it before he approves.
+  if (foreign.length > 0) return `${PIN_DIR} holds what is not part of the pin: ${foreign.join(', ')}`
   if (approved !== true) return 'waldo approved neither the pin commit nor the commit before it'
   return null
 }

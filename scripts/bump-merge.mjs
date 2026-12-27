@@ -45,7 +45,7 @@ const prNumber = (args) => option(args, '--pr', /^[1-9]\d*$/)
 /** Reads everything about one head commit. The files and the checks are asked for that commit, not for "the PR now". */
 async function verdict(number) {
   const { ARGV_FILE } = await import('./lib/bumpReread.mjs')
-  const { approvedForPin, gateRuns, GATED_FILES, mergeVerdict, PIN_DIR, providerOf } = await import('./lib/bumpMerge.mjs')
+  const { approvedForPin, foreignPinEntries, gateRuns, GATED_FILES, mergeVerdict, PIN_DIR, providerOf } = await import('./lib/bumpMerge.mjs')
   const pr = JSON.parse(gh(['pr', 'view', number, '--json', 'author,autoMergeRequest,baseRefName,headRefName,headRefOid,isCrossRepository,state,title']))
   const sha = pr.headRefOid
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`#${number}: no head commit`)
@@ -78,7 +78,13 @@ async function verdict(number) {
     const binaryVersion = /^export const PINNED_CODEX_VERSION = '([^']+)'$/m.exec(contents['src/main/codex/binary.ts'].head)?.[1] ?? null
     const reviews = list(`repos/{owner}/{repo}/pulls/${number}/reviews?per_page=100`, '.[] | {id, login: .user.login, state, commit_id, submitted_at}')
     const dismissals = list(`repos/{owner}/{repo}/issues/${number}/events?per_page=100`, '.[] | select(.event == "review_dismissed") | .dismissed_review | {review_id, state, dismissal_commit_id}')
-    facts.pin = { headParents, headFiles, pinVersion, binaryVersion, approved: approvedForPin({ reviews, dismissals, parent: headParents[0], head: sha }) }
+    // Git's own list of the pin folder (decision 2704): the CI check reads the disk, and runs the code of the PR's branch.
+    const tree = JSON.parse(gh(['api', `repos/{owner}/{repo}/git/trees/${sha}:${PIN_DIR.slice(0, -1)}?recursive=1`]))
+    if (tree.truncated !== false) throw new Error(`#${number}: GitHub cut off the list of ${PIN_DIR}`)
+    const scope = JSON.parse(content(`${PIN_DIR}scope.json`, sha))
+    if (!Array.isArray(scope?.files)) throw new Error(`#${number}: ${PIN_DIR}scope.json lists no files`)
+    const foreign = foreignPinEntries(tree.tree, scope.files)
+    facts.pin = { headParents, headFiles, pinVersion, binaryVersion, foreign, approved: approvedForPin({ reviews, dismissals, parent: headParents[0], head: sha }) }
   }
   for (const r of gateRuns(runs, facts)) r.jobs = list(`repos/{owner}/{repo}/actions/runs/${r.id}/jobs?per_page=100`, '.jobs[] | {name, status, conclusion}')
   const statuses = list(`repos/{owner}/{repo}/commits/${sha}/statuses?per_page=100`, '.[] | {id, context, state, creator: .creator.login}')

@@ -42,7 +42,7 @@ A PR whose head has a comment of the workflow (`gh pr view <n> --json comments`,
 `<!-- dozer-bump-merge <sha> -->`, `<sha>` its current head, was judged and refused: it is `left`, with the comment's reasons. The same
 holds for `<!-- dozer-bump-merge <sha> failed -->`: the verdict run of that head did not finish. It counts as handled: that `sha` is not
 dispatched again, the PR is `left` to waldo, and the report says that the run failed, with its link from the comment. Start nothing for either,
-except the Codex PR of 3c: the one exception to a refused head.
+except the Codex PR of 3c: the one exception to a refused head, and only when that head has no `failed` comment.
 
 ## 2. Release the bot's CI
 
@@ -96,6 +96,9 @@ passed (decision 2637):
    `gh pr view <n> --json state,mergedBy,comments`:
    - `MERGED`: `merged`. Go on with the next PR; its `mergeable` is read again, the merge moved `main`.
    - still open with the workflow's comment: `left`, with the reasons of the comment.
+     When that comment was there before this run (the PR came from the last paragraph of 3c), the workflow writes no second one: `left` with the
+     `reasons` that `node scripts/bump-merge.mjs verdict --pr <n>` gives now and the run url. When it gives `ok` true, the merge itself failed:
+     `left` with `the merge run failed` and the run url, and start no further merge in this run.
    - anything else (the run failed, for example the App or the environment `dozer-app` is not set up): `left`, with the run url. Start no further merge in this run.
 
 ### 3c. Codex only: the protocol diff waldo accepted
@@ -140,9 +143,9 @@ git -C <wt> -c core.hooksPath=/dev/null push --force-with-lease=refs/heads/<bran
 is expected, and that he need not approve again (an approval of the pin commit counts too). Then 3b with the new head. The worktree stays. A
 Codex PR that waldo did not approve stays `left`.
 
-A Codex PR whose head already holds a pin commit and that step 1 found refused goes to 3b again when `node scripts/bump-merge.mjs verdict --pr <n>`
-gives `ok` true and the newest review of `waldo1001` that is not `COMMENTED` or `PENDING` is `APPROVED` with `commit.oid` equal to its `sha`: waldo
-approved the pin commit after the refusal. Nothing is pinned or pushed for it.
+A Codex PR whose head already holds a pin commit and that step 1 found refused, without a `failed` comment on that head, goes to 3b again when
+`node scripts/bump-merge.mjs verdict --pr <n>` gives `ok` true and the newest review of `waldo1001` that is not `COMMENTED` or `PENDING` is
+`APPROVED` with `commit.oid` equal to its `sha`: waldo approved the pin commit after the refusal. Nothing is pinned or pushed for it.
 
 ## 4. Release
 

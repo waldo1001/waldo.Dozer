@@ -161,9 +161,21 @@ describe('the bump autopilot skill', () => {
   it('sends a refused head with a pin that waldo approved afterwards to the merge again, as the last paragraph of 3c', () => {
     const pin = between('### 3c.', '## 4. Release').trim()
     const again =
-      'A Codex PR whose head already holds a pin commit and that step 1 found refused goes to 3b again when `node scripts/bump-merge.mjs verdict --pr <n>` gives `ok` true and the newest review of `waldo1001` that is not `COMMENTED` or `PENDING` is `APPROVED` with `commit.oid` equal to its `sha`: waldo approved the pin commit after the refusal. Nothing is pinned or pushed for it.'
+      'A Codex PR whose head already holds a pin commit and that step 1 found refused, without a `failed` comment on that head, goes to 3b again when `node scripts/bump-merge.mjs verdict --pr <n>` gives `ok` true and the newest review of `waldo1001` that is not `COMMENTED` or `PENDING` is `APPROVED` with `commit.oid` equal to its `sha`: waldo approved the pin commit after the refusal. Nothing is pinned or pushed for it.'
     expect(pin).toContain(again)
     expect(pin.endsWith(again)).toBe(true)
+  })
+
+  // Slice 247 (decision 2707).
+  it('makes no exception to a refused head that has a failed comment', () => {
+    expect(between('## 1. Start', '## 2.')).toContain('except the Codex PR of 3c: the one exception to a refused head, and only when that head has no `failed` comment.')
+  })
+
+  // Slice 247 (decision 2705).
+  it('reports the reasons of now when the comment on a refused head was there before the run', () => {
+    expect(between('### 3b.', '### 3c.')).toContain(
+      "still open with the workflow's comment: `left`, with the reasons of the comment. When that comment was there before this run (the PR came from the last paragraph of 3c), the workflow writes no second one: `left` with the `reasons` that `node scripts/bump-merge.mjs verdict --pr <n>` gives now and the run url. When it gives `ok` true, the merge itself failed: `left` with `the merge run failed` and the run url, and start no further merge in this run."
+    )
   })
 
   it('never dispatches again for a head whose verdict run failed', () => {
