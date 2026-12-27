@@ -1,82 +1,144 @@
 ---
 slice: 235
-title: Who may merge main into a Claude bump after its re-read
+title: A Claude bump that conflicts with main, and the npm that rebuilds the lock
 depends: 208, 226, 228, 239c
 owns.235: tests/bumpMainMergeRule.test.ts
-edits.235: .claude/skills/github-watch/SKILL.md, .claude/skills/bump-autopilot/SKILL.md, tests/bumpAutopilotSkill.test.ts
+edits.235: scripts/lib/githubWatch.mjs, scripts/lib/githubWatch.d.mts, scripts/github-watch.mjs, .claude/skills/github-watch/SKILL.md, .claude/skills/bump-autopilot/SKILL.md, .claude/skills/bump-reread/SKILL.md, tests/githubWatchConflicts.test.ts
 ---
 
-# Slice 235: who may merge main into a Claude bump after its re-read (extends slice 208)
+# Slice 235: a Claude bump that conflicts with main (extends slices 208 and 230)
 
-Queued. Depends on: 208, 226, 228 (done), 239c (`bump-reread.mjs remark`). Decisions: 2252, 2320-2333, 2602, 2606, 2607, 2625, 2640, 2652, 2653.
-Written by Neo's spec session on 2026-12-24; answered by waldo on 2026-12-25.
+Queued. Depends on: 208, 226, 228, 239c (all done). Decisions: 2252, 2320-2333, 2602, 2606, 2625, 2640, 2652, 2653, 2662, 2663, 2683-2686.
+Written by Neo's spec session on 2026-12-24, answered by waldo on 2026-12-25; revised with waldo on 2026-12-27 after the review of 239c.
 
 ## Goal
 
-The re-read of a Claude bump ends with the commit status `dozer/claude-reread` on one exact commit (decision 2625), and `bump-merge.yml` trusts it only
-on the PR's current head (2602). Any merge of main into the bump branch after that makes a new head without the status, so the bump stops at the
-gate as `dozer/claude-reread not set by waldo1001`, and nothing says what happens next. After this slice only the watch's `conflicts` makes that
-merge, and the autopilot renews the mark after it. Out of scope: Codex and Copilot bumps (no re-read status), fixing a bump (2252 stays), the script
-side of `remark` (239c).
+A Claude bump that conflicts with main gets one clear outcome: nothing merges main into it by itself, no re-read is spent on it, and the autopilot
+reports it with what waldo can do. The GitHub watch no longer rebuilds `package-lock.json` with an npm that breaks it. Out of scope: carrying a
+re-read over a merge of main by itself (dropped, P3), a change of `bump-reread.mjs` (P6), Codex and Copilot bumps (the watch keeps merging main
+into them), the npm that `wt add` uses in the watch's checkouts.
 
-## Verified against the code (2026-12-24, origin/main 8756782)
+## Verified against the code (2026-12-27, origin/main e070948e)
 
-| Fact | Where | Consequence |
+| Fact | Where (file:line, command) | Consequence |
 |---|---|---|
-| The watch's `conflicts` merges main into every conflicting PR of a trusted author, the bump bot included | `scripts/github-watch.mjs:24`, `:1541` (`login === BUMP_BOT \|\| trustedAuthor`); decision 2329 | It can move the head of a re-read Claude bump. |
-| `conflicts` carries a verdict and waldo's approval over its merge, not the `dozer/claude-reread` status | `scripts/github-watch.mjs:24` (help text), slice 208b | After its merge the bump has no re-read status on its head. |
-| `conflicts` resolves `package-lock.json` by regenerating main's lock (`npm install --package-lock-only`) | decision 2322 | The PR's own lock diff can change in that merge. |
-| The bump merge reads the status only on the exact head, only from `waldo1001` | `scripts/lib/bumpMerge.mjs:5`, decisions 2602, 2625 | A carried-over status is needed, or a new one. |
-| Ruleset 29719454 does not require branches to be up to date | `strict_required_status_checks_policy: false` (`gh api repos/waldo1001/waldo.Dozer/rulesets/29719454`) | Only a conflict (`mergeable` `CONFLICTING`) forces a merge of main; a branch that is merely behind can land as is. |
-| The autopilot waits on a conflicting PR and leaves the merge to the watch | `.claude/skills/bump-autopilot/SKILL.md` step 3b.1 | Today the watch is the one that merges main. |
-| `bump-reread.mjs mark` posts only on the PR's current head (exit 5 otherwise) | `scripts/bump-reread.mjs:263-280`, `scripts/lib/bumpReread.mjs:72-82` | A new status needs a new reviewer run on the new head (slice 239c adds `remark`). |
-| The watch reads GitHub without `gh api`, and after the merge `gh pr view` shows only the new head | `.claude/skills/github-watch/SKILL.md` (Hard rules, "No `gh api` to read") | Which bumps carry a mark is read before `conflicts` runs. |
-| A test holds the autopilot to a list of helper commands without `remark` | `tests/bumpAutopilotSkill.test.ts` ("runs only these helper commands") | That test gets `remark` in the same change. |
+| `conflictCandidates` skips every draft and takes the bump bot as trusted | `scripts/lib/githubWatch.mjs:554-570`, `scripts/github-watch.mjs:1541` | A Claude bump is merged with main only when somebody marked it ready. |
+| A Claude bump always opens as a draft (its tripwire fails by design) and stays one until `bump-merge.yml` marks it ready and merges it | `scripts/agents-pr.mjs:159`, `.github/workflows/bump-merge.yml:79`, decision 2640; `gh pr view` of #104, #141, #155, #178: draft, #220: marked ready by waldo1001 | "The watch merges main into it" is almost never true for a Claude bump. |
+| The autopilot calls every conflicting bump `waiting (the GitHub watch merges main into it)` | `.claude/skills/bump-autopilot/SKILL.md` step 3b.1 | For a Claude bump that wait never ends; the reason must say so. |
+| The autopilot runs the re-read before it looks at `mergeable` | same file, 3a before 3b.1 | A conflicting bump costs a Sonnet run and an Opus review for nothing. |
+| A `left` line gives a PR back to the watch, which then judges it; a `waiting` line does not | same file, step 5; `.claude/skills/github-watch/SKILL.md` "Autopilot PRs"; decision 2112 | A conflicting Claude bump is `waiting`: else the red tripwire gives `BREAKS` and a stub PR. |
+| Of the Claude bumps #104, #141, #155, #178, #220 only #104 met a conflict in `package-lock.json` alone | replay with `git merge-tree` against every later commit of main that changes the lock | The automatic route would run almost never. |
+| The bump bot closes the older PR of a provider when it opens a newer one | `scripts/agents-pr.mjs`, `open`, `Superseded by #` | A conflicting Claude bump is replaced by the next SDK version. |
+| npm 10.9.9 removes the `libc` lines of the Linux packages when it rebuilds main's lock; npm 11.21.3 keeps them | `npm install --package-lock-only --ignore-scripts` on origin/main in a scratch clone: 55 lines removed with 10.9.9, 1 with 11.21.3 | The npm version decides what the watch pushes. |
+| The merge gate refuses the lock of npm 10 and accepts the one of npm 11 | `mergeVerdict` on #220 plus a Codex bump, lock rebuilt with each: 18 reasons `package-lock.json changes more than the claude versions: ...` against none | Rebuild only with npm 11 or newer. |
+| waldo's shell has Node 22.23.4 with npm 10.9.9 first on `PATH`; CI uses Node 24; the guide asks for Node 24 | `~/.zprofile:1`, `.github/workflows/ci.yml:86`, `docs/DEVELOPMENT.md:539` | Manual step M1. |
+| The watch takes `npm` from `PATH` | `scripts/github-watch.mjs:374` (`which`), `:432`, `:1458` | The check asks the same `npm`. |
+| A refusal with empty `files` and `retry: false` becomes the question `Could not merge main into this PR: <why>. Resolve it, or ask <author>.`, cleared when the PR no longer conflicts | `.claude/skills/github-watch/SKILL.md` step 1, `scripts/github-watch.mjs:1351` | No new text is needed in the skill for the npm refusal. |
+| `prepare` refuses a branch that already holds a re-read (exit 3) | `scripts/lib/bumpReread.mjs`, `cleanHeadRefusal` | "The full re-read" after a refused `remark` ends there; the skill must say so. |
 
 ## Behaviour
 
-1. `.claude/skills/github-watch/SKILL.md`, "Turn 1: the run", step 1, right before `conflicts`: list the Claude bumps that carry the mark:
-   `gh pr list --state open --json number,headRefName,statusCheckRollup --jq '[.[] | select(.headRefName|startswith("agents/claude-")) | select(any(.statusCheckRollup[]; .context=="dozer/claude-reread" and .state=="SUCCESS")) | .number]'`.
-   For each `merged` PR of `conflicts` that is in this list, the line under `## Done without you` gets a second one:
-   `- main merged into pr-<n>: the re-read mark must be renewed (bump-autopilot)`.
-2. `.claude/skills/bump-autopilot/SKILL.md` step 3a, between its step 1 (the content gate) and its step 2 (the wait): `node scripts/bump-reread.mjs remark <pr>`.
-   - exit 0: start `dozer-reviewer` (Agent tool, Opus) on its output and `git diff <from>..<head>`, as step 7 of the bump-reread skill says. `LAND`: post it with
-     `node scripts/bump-reread.mjs remark <pr> --verdict LAND` and go to 3b. Any other verdict: `left`.
-   - exit 6 (no older mark, or the PR's own diff changed): go on with step 2 of 3a, the full re-read.
-   - any other exit: `left`.
-   The sentence that 239c put before "Follow .claude/skills/bump-reread/SKILL.md from step 1" goes: this step replaces it.
-3. The same skill, "Hard rules": `Never merge main into an agents/ branch: only the GitHub watch's conflicts does, and only on a conflict (decision 2652).`,
-   and in the list of its writes "the status that `mark` posts" becomes "the status that `mark` or `remark` posts". A bump that is only behind main is
-   never updated: the ruleset does not need it.
-4. `tests/bumpAutopilotSkill.test.ts`: the pattern of "runs only these helper commands" also allows `bump-reread.mjs remark <pr>`.
+1. **`conflictCandidates`, `scripts/lib/githubWatch.mjs`.** A row whose author is `BUMP_BOT` and whose `headRefName` starts with `agents/claude-` is
+   passed over, draft or not: not in `candidates` and not in `skipped` (a `skipped` PR gets a question for waldo). It stands right after the
+   `trusted` check. A branch of that name by another author is judged as before.
+2. **`lockNpmRefusal`, `scripts/lib/githubWatch.mjs`** (new, pure). The major version is the number before the first dot. 11 or higher: `null`.
+   Anything else: `npm 11 or newer is needed to rebuild package-lock.json (found <version>; install Node 24)`, `<version>` the trimmed input, or
+   `no version` when that is empty.
+3. **`conflictMerge`, `scripts/github-watch.mjs`.** When `package-lock.json` conflicts, after the check of the platform and before
+   `checkout --theirs`: the version is `runOrThrow(which('npm'), ['--version'])` (its folder is the repo root, never the PR's checkout). A refusal of
+   rule 2 returns `refuse(<that text>)`: empty `files`, `retry` false. Nothing is pushed, and the worktree goes as after every refusal.
+4. **The help line of `conflicts`** in the header of `scripts/github-watch.mjs`: `every open conflicting PR of a trusted author,` becomes `every open conflicting PR of a trusted author but a Claude bump,`.
+5. **`.claude/skills/github-watch/SKILL.md`, Turn 1 step 1.** `(the bump bot's too)` becomes
+   `(the bump bot's Codex and Copilot PRs too, never a Claude bump)`.
+6. **`.claude/skills/bump-autopilot/SKILL.md`, step 3a**, directly after the paragraph that starts `Skip to 3b when`:
+
+   ```
+   Then `gh pr view <n> --json mergeable`. `UNKNOWN`: ask again after a minute, at most 5 times, then go on. `CONFLICTING`: the PR is `waiting`
+   with the reason `conflicts with main: merge main into it, or wait for the PR of the next SDK version`, and nothing below runs for it. Nothing
+   merges `main` into a Claude bump by itself.
+   ```
+
+7. **The same skill, step 3b.1.** The command becomes `gh pr view <n> --json headRefOid,mergeable,isDraft`, and the sentence on `CONFLICTING` becomes:
+
+   ```
+   `mergeable` `CONFLICTING`: start no merge, the PR is `waiting`. A Claude PR has the reason of 3a. A Codex or Copilot PR gets `main` from the
+   GitHub watch, unless it is a draft: then the reason is `conflicts with main and is a draft: merge main into it, or wait for the PR of the next version`.
+   ```
+
+8. **The same skill, "Hard rules".** After the bullet that starts `Never merge, approve, tag`:
+   `- Never merge `main` into an `agents/` branch. The GitHub watch does that for a conflicting Codex or Copilot bump, only a person for a Claude bump.`
+   In the first bullet `the status that `mark` posts` becomes `the status that `mark` or `remark` posts`.
+9. **The same skill, step 5, the message to waldo.** `PRs waiting for the next run;` becomes `PRs waiting, each with its link and why;`.
+10. **`.claude/skills/bump-reread/SKILL.md`, step 7.** `(main was merged into the bump after the re-read)` becomes
+    `(a person merged main into the bump after the re-read; nothing else does)`, and the exit 6 item ends in
+    `the full re-read from step 1 (on a branch that already holds one, `prepare` stops with exit 3 and the PR waits for waldo).`
+
+## Interfaces
+
+```ts
+// scripts/lib/githubWatch.d.mts
+/** Why this npm may not rebuild package-lock.json, or null. `version` is what `npm --version` printed. */
+export function lockNpmRefusal(version: string): string | null
+```
+
+`conflictCandidates` keeps its signature. No new command, no new exit code.
 
 ## Decisions
 
-Follows 2252, 2320-2333, 2602, 2606, 2625, 2640. Answered by waldo, 2026-12-25 ("all recommended"):
+Follows 2252, 2320-2333, 2602, 2606, 2625, 2640, 2662, 2663. Answered by waldo, 2026-12-25:
 
-- **P1** (decision 2652) Only the watch's `conflicts` merges main into a Claude bump whose re-read is finished, and only on a conflict. Rejected: also the
-  autopilot when the branch is behind (a new write, and behind is no blocker); nobody (each conflict would cost waldo a manual step).
-- **P2** (decision 2653) The merged head is safe again only after `remark` passes and a fresh `dozer-reviewer` returns LAND on it (slice 239c). Rejected:
-  `remark` without a reviewer (against 2606); a full re-read every time (slow, for a merge that changed nothing of the bump).
+- **P1** (decision 2652) Only the watch's `conflicts` merges main into a re-read Claude bump, and only on a conflict. **Replaced by P3.**
+- **P2** (decision 2653) A merged head is safe again only after `remark` passes and a fresh `dozer-reviewer` returns LAND. Still holds, for a merge by hand (P6).
+
+Answered by waldo, 2026-12-27:
+
+- **P3** (decision 2683; amends 2329, replaces 2652) The watch never merges main into a Claude bump, draft or ready, with or without a re-read. Rejected: carrying the
+  re-read over the merge by itself (loosens a check for a case that almost never happens), a second full re-read, merging only before the re-read.
+- **P4** (decision 2684) A Claude bump that conflicts and has no re-read gets none: the autopilot reports it. Rejected: re-reading it anyway.
+- **P5** (decision 2685) The watch rebuilds `package-lock.json` only with npm 11 or newer and refuses with the version it found; waldo installs Node 24 (M1).
+  Rejected: a pinned npm 11 in a temp folder, leaving it as it is.
+- **P6** (decision 2686) `bump-reread.mjs remark` stays as it is, for a merge of main by hand. Rejected: `--head <sha>`, removing it.
 
 ## Tests (Red first)
 
-- `tests/bumpMainMergeRule.test.ts`: reads the github-watch skill, asserts it holds `the re-read mark must be renewed (bump-autopilot)` and that `dozer/claude-reread` stands before `node scripts/github-watch.mjs conflicts --run <doneAt>` in "Turn 1".
-- same file: reads the bump-autopilot skill, asserts step 3a names `node scripts/bump-reread.mjs remark <pr>` before `node scripts/bump-reread.mjs prepare <pr>`.
-- same file: asserts the hard rules of the bump-autopilot skill hold `Never merge main into an agents/ branch`.
-- Mutation: remove the `remark` step from the autopilot skill; the second test fails.
+`tests/bumpMainMergeRule.test.ts` (new, pure, runs on every platform):
+
+- `conflictCandidates` with a `DIRTY` row of `app/github-actions` on `agents/claude-0.3.400`, once `isDraft: false` and once `true`, everyone trusted:
+  `{ candidates: [], skipped: [] }`.
+- the same row on `agents/codex-0.181.0`: a candidate; `agents/claude-0.3.400` with author `PunkyGP`: a candidate.
+- the Claude row with a ledger `mainMerge` at its head and the same main: still `skipped: []`.
+- `lockNpmRefusal`: `'10.9.9\n'` gives `npm 11 or newer is needed to rebuild package-lock.json (found 10.9.9; install Node 24)`; `'11.0.0'` and `'24.1.0'` give
+  `null`; `''` gives the text with `found no version`.
+- the autopilot skill, between `### 3a.` and `### 3b.`: the reason of rule 6 stands before `node scripts/bump-merge.mjs verdict --pr <n>`.
+- the autopilot skill, 3b: holds both texts of rule 7 and no longer `` `waiting` (the GitHub watch merges `main` into it) ``; its hard rules hold rule 8.
+- the github-watch skill holds `never a Claude bump`; step 7 of the bump-reread skill holds `a person merged main into the bump`.
+
+`tests/githubWatchConflicts.test.ts` (existing):
+
+- `takes only the plain DIRTY trusted PR of base main`: PR 2 becomes `agents/codex-1`, and a new row `pr(10, { author: { login: 'app/github-actions' }, headRefName: 'agents/claude-1' })`
+  changes nothing in the expected result.
+- new, macOS only: a conflict in `package-lock.json` with a folder first on `PATH` that holds an executable `npm` (`#!/bin/sh`, `echo 10.9.9`): exit 0, `merged` empty,
+  `refused` is `[{ pr: 5, files: [], why: <the text with 10.9.9>, retry: false }]`, the branch on origin is unchanged, no worktree is left. `cli` gets an optional third argument with extra env.
+- the existing lock test (`a conflict in package-lock.json only`) also skips when `lockNpmRefusal` refuses the `npm` on `PATH`; CI has Node 24 and runs it.
+
+Mutation: remove the Claude line from `conflictCandidates`; the first test fails.
 
 ## Smoke
 
-None: skill text. The mechanics are tested in slice 239c.
+None: no app code. `conflicts` is not run against GitHub: it writes. Its calls are covered by the fake `gh`.
 
 ## User guide and changelog
 
 Nothing visible to the user.
 
+## Manual steps for waldo
+
+- **M1** (needed for the watch, not for landing): `brew install node@24`, change `node@22` to `node@24` in line 1 of `~/.zprofile`, and check in a new session that
+  `npm -v` prints 11 or higher. Until then the watch asks about each PR whose `package-lock.json` conflicts.
+
 ## Files
 
-Owns `tests/bumpMainMergeRule.test.ts`; edits `.claude/skills/github-watch/SKILL.md` (one read, one report line), `.claude/skills/bump-autopilot/SKILL.md` (step 3a, hard rules), `tests/bumpAutopilotSkill.test.ts` (one pattern).
+Owns `tests/bumpMainMergeRule.test.ts`; edits the files of `edits.235`, each only for the rules above.
 
 ## Done when
 
@@ -84,11 +146,11 @@ README rules, the STATUS row, the review by `dozer-reviewer`, then land.
 
 ## Sonnet-codeable checklist
 
-- [x] Every file to create or edit is named with its path.
-- [x] Every behaviour has the literal strings it needs.
+- [x] Every file to create or edit is named with its path; every function with its signature.
+- [x] Every behaviour has the literal strings, numbers and exit codes it needs.
 - [x] The spec says "Nothing visible to the user."
-- [x] Every claim about existing code has a file:line or command.
-- [x] Every test is one line; the mutation names the test it breaks.
-- [x] Every choice is a `P<n>` with waldo's answer.
-- [x] Nothing needs SDK or CLI behaviour.
+- [x] Every claim about existing code has a file:line or command in the verification table.
+- [x] Every test is one line with setup, call and assertion; the mutation names the test it breaks.
+- [x] Every choice is a `P<n>` with waldo's answer, or already a numbered decision.
+- [x] Nothing needs SDK, CLI or Electron behaviour that is not recorded.
 - [x] The smoke section touches nothing real.
