@@ -53,6 +53,8 @@ rules of the merge gate.
 8. **`tests/copilotHandover.test.ts:29`.** `rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })`.
 9. **`tests/githubWatchConflicts.test.ts`.** The group `conflicts (rules 4 to 9)` gets `{ timeout: 120_000 }`.
 10. **`tests/smokeRestart.test.ts`.** The limit of one script run goes from 60 to 100 s, the group from 90 to 115 s, and T15c expects less than 90 s instead of 50 s. Its two comments say the new numbers.
+11. **`tests/smokeRestart.test.ts`, `target()`** (review round 1). The process sleeps 120 s, not 60 s. It must outlive the 100 s limit of one script run, else T14
+    can pass although the script stopped nothing.
 
 ## Interfaces
 
@@ -76,7 +78,8 @@ Follows 2038, 2112, 2600-2604, 2655, 2670-2672. Answered by waldo, 2026-12-27:
 - the `READY` row of `pr-flow.md` holds `read why the autopilot left it: <reason>` and `gh pr merge <n>`; the file holds `the autopilot has not judged it`.
 - `tests/githubWatchSkillCommands.test.ts` and `tests/codexProtocolPrGate.test.ts` pass unchanged.
 
-Rules 8 to 10 change limits only: the changed test files pass, and no other assertion in them changes.
+Rules 8 to 11 change limits only: the changed test files pass, and no other assertion in them changes.
+(review round 1) Proof of rule 11: with the `kill "$RPID"` line of `scripts/smoke.sh` replaced by `sleep 65`, T14 fails; the script is restored afterwards.
 
 Mutation: put `the text naming the live probes of the PR body` back in the watch skill; the third test fails.
 

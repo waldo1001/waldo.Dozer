@@ -41,7 +41,7 @@ function fakeBundle(root: string, script = '#!/bin/sh\nexit 0\n'): string {
 // A long-lived process of this test whose command line holds the given --user-data-dir argument. A shell starts it in the
 // background, so it is not our child: spawnSync blocks this process and could not reap a stopped child (a zombie still answers kill -0).
 function target(userDataDir: string): number {
-  const r = spawnSync('/bin/sh', ['-c', `"$0" -e "setTimeout(()=>{},60000)" -- "$1" >/dev/null 2>&1 </dev/null & echo $!`, process.execPath, `--user-data-dir=${userDataDir}`], {
+  const r = spawnSync('/bin/sh', ['-c', `"$0" -e "setTimeout(()=>{},120000)" -- "$1" >/dev/null 2>&1 </dev/null & echo $!`, process.execPath, `--user-data-dir=${userDataDir}`], {
     encoding: 'utf8',
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
   })
