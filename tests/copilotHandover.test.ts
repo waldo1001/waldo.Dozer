@@ -26,7 +26,7 @@ beforeEach(() => {
   archive = join(base, 'archive')
   for (const dir of [home1, home2, home4, archive]) mkdirSync(dir, { recursive: true })
 })
-afterEach(() => rmSync(base, { recursive: true, force: true }))
+afterEach(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
 
 async function until(condition: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 400; i++) {

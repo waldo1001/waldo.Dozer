@@ -86,7 +86,7 @@ The watch runs on a Mac only: checkout code runs in a macOS sandbox, and the hel
    4. `node scripts/github-watch.mjs ledger set <name> --verdict "<the first field of verdict.md>" --seen <the scan row's updatedAt>` (for `WAIT CI | fixed` and `FIXING` leave `--seen` out: `fix push` wrote it after its own comment); for a pull
       request judged `LAND` or `READY` add `--judged-head <the 40 character head from the line head: of its evidence.md>` (what `merge check` compares).
    5. Say what the item needs from waldo, one need per item (decision 2258): `node scripts/github-watch.mjs ledger needs <name> --kind <kind> --text "<one line, 1 to 200 characters>"`.
-      `LAND` of a collaborator PR is `approve`; `READY` is `merge`, the text naming the live probes of the PR body; `DISPUTED`, `STUCK` and
+      `LAND` of a collaborator PR is `approve`; `READY` is `merge`, the text naming why the autopilot left it (pr-flow.md, "Bump PRs"); `DISPUTED`, `STUCK` and
       `NEEDS DECISION` are `question`; a draft to post is `post`. When several fit, the first of `approve`, `merge`, `question`, `post` wins.
       `LAND` of a PR of the watch itself (its ledger entry has `fixFor`) is `merge`, with a text such as `Fix PR of the watch for issue-<n>. LAND, CI green.` (decision 2254).
       A verdict that needs nothing from waldo, `WAIT CI` (a check of `CI` or `CI x64` is still pending or running, or `ci release` just started its runs, or the head moved while judging), and `FIXING` (the next attempt of a fix is in the next run), clears the need: `node scripts/github-watch.mjs ledger needs <name> --clear`.

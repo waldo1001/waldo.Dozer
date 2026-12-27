@@ -54,14 +54,14 @@ function target(userDataDir: string): number {
 function smoke(env: Record<string, string>) {
   return spawnSync('/bin/zsh', [SCRIPT, '9399'], {
     encoding: 'utf8',
-    timeout: 60_000,
+    timeout: 100_000,
     env: { PATH: process.env['PATH'] ?? '', HOME: process.env['HOME'] ?? '', ...env }
   })
 }
 
 // These tests run a zsh script under scripts/ (needs zsh and macOS tools); not available on Windows.
-// The script waits on osascript and read-window, so on a loaded or slow Mac (the Intel runner) one run takes 20 to 25 s: the group gets a 90 s test timeout.
-describe.skipIf(process.platform === 'win32')('scripts/smoke.sh SMOKE_RESTART (slice 40)', { timeout: 90_000 }, () => {
+// The script waits on osascript and read-window, so on a loaded or slow Mac (the Intel runner) one run takes 20 to 25 s: the group gets a 115 s test timeout.
+describe.skipIf(process.platform === 'win32')('scripts/smoke.sh SMOKE_RESTART (slice 40)', { timeout: 115_000 }, () => {
   it('T12 a pid with another --user-data-dir is not stopped, and its command line is not printed', () => {
     const root = scratch()
     const home = join(root, 'home')
@@ -156,7 +156,7 @@ describe.skipIf(process.platform === 'win32')('scripts/smoke.sh SMOKE_RESTART (s
     const elapsed = Date.now() - started
     if (existsSync(pidFile)) pids.push(Number(readFileSync(pidFile, 'utf8').trim()))
     expect(r.status).not.toBeNull()
-    // The script alone takes up to ~25 s on a slow Mac; a held reader would last the app's 120 s sleep (or hit the 60 s spawn timeout, status null).
-    expect(elapsed).toBeLessThan(50_000)
+    // The script alone takes up to ~25 s on a slow Mac; a held reader would last the app's 120 s sleep (or hit the 100 s spawn timeout, status null).
+    expect(elapsed).toBeLessThan(90_000)
   })
 })

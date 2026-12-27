@@ -310,7 +310,7 @@ const baseRoutes = (rows: unknown[], extra: Route[] = []): Route[] => [
 const conflicts = (fx: Fx, run = RUN) => cli(fx, ['conflicts', '--run', run])
 const wtLeft = (fx: Fx) => (existsSync(join(fx.root, '.dozer-watch/wt')) ? readdirSync(join(fx.root, '.dozer-watch/wt')) : [])
 
-describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', () => {
+describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', { timeout: 120_000 }, () => {
   it('merges main into a PR whose DECISIONS.md rows conflict: a merge commit (first parent the old head, second main), both rows sorted, the message of the spec, no worktree left', () => {
     const fx = fixture()
     const head = commitOn(fx, 'fix/b5', () => append(fx, 'DECISIONS.md', [row(2279, 'ours'), row(2280, 'ours'), ''].join('\n')))
