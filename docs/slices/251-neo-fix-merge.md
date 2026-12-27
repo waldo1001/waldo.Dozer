@@ -14,7 +14,7 @@ edits.251c: .claude/skills/bump-autopilot/SKILL.md, .claude/skills/dev-loop/SKIL
 
 **Proposal: waldo decides P1 to P11 before anything is built.** The STATUS rows are `proposal`, which `/dev-loop` never starts.
 
-waldo answers with a comment on the PR of this spec that names the P numbers, or in his chat with Neo. Merging the PR as it is accepts every option marked "(Recommended)". A follow-up
+waldo answers with a comment on PR #250 that names the P numbers, or in his chat with Neo. Merging the PR as it is accepts every option marked "(Recommended)". A follow-up
 then gives the answers and the three decisions of "Already decided" their numbers in `DECISIONS.md` and turns this text into the final spec.
 
 Queued. Depends on: 250 (done). Decisions: 2015, 2016, 2019, 2030, 2031, 2038, 2248-2261, 2600-2602, 2606, 2608, 2613, 2625, 2628, 2637-2642, 2654, 2655, 2658, 2690, 2707, 2716, 2717.
