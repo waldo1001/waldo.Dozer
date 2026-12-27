@@ -15,7 +15,7 @@ The cards, from the top:
 - **Diagnostics**: whether the search database and the Claude Code binary are healthy.
 - **Usage meter**: **Show the usage meter** turns the limits in the right panel and on the account screens on or off. See the page on usage.
 - **Keep Mac awake** (**Keep PC awake** on Windows): **Keep this Mac awake while sessions work**, on by default. It keeps the computer from sleeping while a session or subagent works, and it may sleep again 30 seconds after everything is done or waiting for you. The screen still turns off, and closing the lid can still put it to sleep.
-- **Message suggestions**: **Suggest my next message**, on by default. After Claude answers, a likely next message shows in grey in the box; `Tab` puts it in. It uses a little of your plan, applies to Claude sessions only and is never saved.
+- **Message suggestions**: **Suggest my next message**, on by default. After Claude answers, a likely next message shows in grey in the box; `Tab` puts it in. It uses a little of your plan, applies to Claude sessions only, scheduled runs included, and is never saved.
 - **Dozer Assistant**: the **Account** that Dozer, the built-in operator, runs on, with the first choice **Not set**. A change applies to the next Dozer chat. See the page on Dozer, the built-in operator.
 - **Operators**: two limits that hold for every operator: **Open sessions an operator may have started** (1 to 20, default 5) and **Schedules per operator** (1 to 50, default 20). Each saves when you leave the box. Lowering one stops nothing that already runs. See the page on operators.
 - **Removed operators** (only when you removed one): each with **Restore**.

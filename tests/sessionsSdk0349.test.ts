@@ -22,14 +22,14 @@ describe('prompt suggestions on SDK 0.3.349 (slice 184b, rule 7)', () => {
     expect(run.options.env?.['CLAUDE_CONFIG_DIR']).toBe('/tmp/dozer-test/accounts/a1/claude')
   })
 
-  it('T2 a scheduled run gets neither the option nor the env var', async () => {
+  it('T2 a scheduled run gets the option and the env var (slice 246)', async () => {
     const h = createHarness(undefined, undefined, { promptSuggestions: () => true })
     h.repository.upsert(summary({ id: 'run1', accountId: 'a1', status: 'idle', scheduleId: 'sch1' }))
     await h.manager.send('run1', 'check it')
     await flush()
     expect(h.runs).toHaveLength(1)
-    expect('promptSuggestions' in h.runs[0]!.options).toBe(false)
-    expect(h.runs[0]!.options.env?.[ENV]).toBeUndefined()
+    expect(h.runs[0]!.options.promptSuggestions).toBe(true)
+    expect(h.runs[0]!.options.env?.[ENV]).toBe('true')
   })
 
   it('T3 suggestions off in settings: neither the option nor the env var', async () => {
