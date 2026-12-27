@@ -91,10 +91,10 @@ describe('the skills (rules 5 to 10)', () => {
     expect(part.indexOf('node scripts/bump-reread.mjs prepare <pr>')).toBeGreaterThan(sentence)
   })
 
-  it('the watch keeps the question of a conflict merge it refused or skipped for an autopilot PR (review round 1)', () => {
+  it('the watch keeps the conflict question of an autopilot PR (slice 235 review round 1, decisions 2487, 2714)', () => {
     const line = readFileSync(resolve(__dirname, '../.claude/skills/github-watch/SKILL.md'), 'utf8').split('\n').find((l) => l.includes('**Autopilot PRs**')) ?? ''
     expect(line).toContain(
-      "`node scripts/github-watch.mjs ledger needs pr-<n> --clear`, unless this run's `conflicts` refused it with `retry: false` or put it in `skipped`: then the question of step 1 stays (decision 2487)"
+      '`node scripts/github-watch.mjs ledger needs pr-<n> --clear`, unless its need is a conflict question of step 1: that one stays, `conflicts` clears it itself (decisions 2487, 2714)'
     )
   })
 

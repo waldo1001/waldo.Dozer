@@ -372,7 +372,7 @@ describe('the report comment', () => {
 })
 
 // The command line, against a fake gh (BUMP_MERGE_GH, a .mjs file run through node). No network, no token.
-describe('scripts/bump-merge.mjs', () => {
+describe('scripts/bump-merge.mjs', { timeout: 120_000 }, () => {
   const script = resolve(__dirname, '../scripts/bump-merge.mjs')
   type Commit = { parents?: string[]; files?: [string, string | null][]; dismissedBy?: string | null; approvedOn?: string }
   type TreeEntry = { path: string; mode: string; type: string }

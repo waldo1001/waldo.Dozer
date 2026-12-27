@@ -7,6 +7,7 @@
 #   SMOKE_RESTART=<pid> stops that pid first, only when its command line holds this home's --user-data-dir (slice 40).
 # Always: own --user-data-dir in scratch and DOZER_TEST_COPY=1 (window title and sidebar banner say TEST COPY), the
 # window is hidden, and only this script's own pid, or the one named in SMOKE_RESTART after its check, is ever killed.
+# Ctrl-C (or SIGTERM) after the launch also stops the test copy, with SMOKE_KEEP=1 too.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PORT=${1:-9333}
@@ -66,6 +67,17 @@ if [ -n "${SMOKE_RESTART:-}" ]; then
     exit 3
   fi
 fi
+# Ctrl-C or SIGTERM (decision 2718): zsh gives background processes no Ctrl-C, so the script stops the waiting `osascript`, if there is
+# one, and the test copy itself, each by its own pid. HIDE is empty once an `osascript` is done with, so an old id is never signalled.
+PID=""
+HIDE=""
+stop_own() {
+  for own in "$HIDE" "$PID"; do
+    if [ -n "$own" ]; then kill "$own" 2>/dev/null || true; fi
+  done
+}
+trap 'stop_own; exit 130' INT
+trap 'stop_own; exit 143' TERM
 APP_ERR=$(mktemp -t dozer-smoke)
 DOZER_TEST_COPY=1 "$APP" --remote-debugging-port="$PORT" --user-data-dir="$USER_DATA" >/dev/null 2>"$APP_ERR" &
 PID=$!
@@ -87,11 +99,13 @@ for ((i = 0; i < 20; i++)); do
   done
   if kill -0 "$HIDE" 2>/dev/null; then
     kill "$HIDE" 2>/dev/null || true
+    HIDE=""
     answered=0
     echo "smoke: System Events did not answer within 10 s; a macOS permission dialog may be open on this Mac (docs/ci-runner.md). The window of pid $PID was not hidden." >&2
     break
   fi
   wait "$HIDE" 2>/dev/null || true
+  HIDE=""
   if [ "$(cat "$HIDE_OUT")" = "false" ]; then
     hidden=1
     break

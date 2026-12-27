@@ -1348,7 +1348,7 @@ function archiveVerdict(args) {
 // --- Slice 208b: main into a conflicting PR, carried verdicts and approvals (decisions 2320-2330) ---
 
 const CONFLICT_PR_FIELDS = 'number,author,baseRefName,isDraft,isCrossRepository,headRefName,headRefOid,mergeStateStatus'
-// The texts of the question needs the run sets for a PR it could not merge (SKILL.md); `conflicts` clears them when the PR is no longer DIRTY.
+// The texts of the question needs the run sets for a PR it could not merge (SKILL.md); `conflicts` clears them when the PR is no longer DIRTY. While GitHub answers UNKNOWN they stay (decision 2714).
 const CONFLICT_NEED_PREFIXES = ['Conflicts with main in ', 'Still conflicting with main', 'Could not merge main into this PR: ']
 
 /** The commit identity of the repo itself, as the environment of a commit made with no other configuration (OWN_CONFIG_ONLY); an identity already in the environment wins. */
@@ -1557,8 +1557,9 @@ function conflicts(args) {
     if (result.merged) merged.push(result.merged)
     else refused.push(result.refused)
   }
-  // A question need the run set for a PR that conflicts no longer (resolved by its author, or merged just now) goes.
-  const dirty = new Set(rows.filter((r) => r.mergeStateStatus === 'DIRTY').map((r) => r.number))
+  // A question need the run set for a PR that conflicts no longer (resolved by its author, or merged just now) goes. While GitHub answers
+  // UNKNOWN it stays (decision 2714): cleared then, the next run would take it for a new question.
+  const dirty = new Set(rows.filter((r) => r.mergeStateStatus === 'DIRTY' || r.mergeStateStatus === 'UNKNOWN').map((r) => r.number))
   for (const m of merged) dirty.delete(m.pr)
   const cleared = Object.entries(readState().items)
     .filter(([name, e]) => /^pr-[1-9][0-9]{0,6}$/.test(name) && e.needs?.kind === 'question' && CONFLICT_NEED_PREFIXES.some((p) => e.needs.text.startsWith(p)) && !dirty.has(Number(name.slice(3))))

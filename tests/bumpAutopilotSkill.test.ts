@@ -73,7 +73,7 @@ describe('the bump autopilot skill', () => {
   })
 
   it('judges the content of a bump before any of its code runs here', () => {
-    const verdict = text.indexOf('node scripts/bump-merge.mjs verdict --pr <n>')
+    const verdict = text.indexOf('node scripts/bump-merge.mjs verdict --pr <n>', text.indexOf('### 3a.'))
     expect(verdict).toBeGreaterThan(0)
     expect(text.indexOf('node scripts/bump-reread.mjs prepare <pr>')).toBeGreaterThan(verdict)
   })
@@ -123,7 +123,7 @@ describe('the bump autopilot skill', () => {
   })
 
   it('pins only the Codex diff waldo approved, the one exception to a refused head', () => {
-    expect(between('## 1. Start', '## 2.')).toContain('except the Codex PR of 3c')
+    expect(between('## 1. Start', '## 2.')).toContain('The one exception is the Codex PR of 3c.')
     expect(between('## 2.', '## 3.')).toContain('a Codex PR whose head holds the pin')
     const pin = between('### 3c.', '## 4. Release')
     expect(pin).toContain('exactly one reason, `bump-codex-protocol not green on <sha>`')
@@ -157,24 +157,29 @@ describe('the bump autopilot skill', () => {
     expect(pin).toContain('When that command fails because the branch or the folder exists, an earlier run stopped on this same commit: `left`, with that reason.')
   })
 
-  // Slice 244 (decision 2690).
-  it('sends a refused head with a pin that waldo approved afterwards to the merge again, as the last paragraph of 3c', () => {
-    const pin = between('### 3c.', '## 4. Release').trim()
-    const again =
-      'A Codex PR whose head already holds a pin commit and that step 1 found refused, without a `failed` comment on that head, goes to 3b again when `node scripts/bump-merge.mjs verdict --pr <n>` gives `ok` true and the newest review of `waldo1001` that is not `COMMENTED` or `PENDING` is `APPROVED` with `commit.oid` equal to its `sha`: waldo approved the pin commit after the refusal. Nothing is pinned or pushed for it.'
-    expect(pin).toContain(again)
-    expect(pin.endsWith(again)).toBe(true)
+  // Slice 244 (decision 2690), amended by slice 249 (decision 2717).
+  it('sends a refused head without a reason left to the merge again, from step 1', () => {
+    const start = between('## 1. Start', '## 2.')
+    expect(start).toContain(
+      '- Only `<!-- dozer-bump-merge <sha> -->`: that head was refused before. Ask what holds now: `node scripts/bump-merge.mjs verdict --pr <n>` (it only reads).'
+    )
+    expect(start).toContain('- `ok` true: nothing refuses that head any more. The PR goes to 3b in its turn, without 3a and 3c (decision 2717).')
+    expect(between('## Hard rules', '## 1. Start')).toContain(
+      '- Nothing is retried in the same run: a workflow run that failed, a refused gate or a stop leaves the matter to waldo, with the reason in the report. A later run takes a refused PR up again only as step 1 says.'
+    )
   })
 
   // Slice 247 (decision 2707).
   it('makes no exception to a refused head that has a failed comment', () => {
-    expect(between('## 1. Start', '## 2.')).toContain('except the Codex PR of 3c: the one exception to a refused head, and only when that head has no `failed` comment.')
+    expect(between('## 1. Start', '## 2.')).toContain(
+      '- `<!-- dozer-bump-merge <sha> failed -->`: the verdict run of that head did not finish. It counts as handled, also when that head was refused too: that `sha` is not dispatched again, the PR is `left` to waldo, and the report says that the run failed, with its link from the comment. Start nothing for it, also not 3c (decision 2707).'
+    )
   })
 
   // Slice 247 (decision 2705).
   it('reports the reasons of now when the comment on a refused head was there before the run', () => {
     expect(between('### 3b.', '### 3c.')).toContain(
-      "still open with the workflow's comment: `left`, with the reasons of the comment. When that comment was there before this run (the PR came from the last paragraph of 3c), the workflow writes no second one: `left` with the `reasons` that `node scripts/bump-merge.mjs verdict --pr <n>` gives now and the run url. When it gives `ok` true, the merge itself failed: `left` with `the merge run failed` and the run url, and start no further merge in this run."
+      "still open with the workflow's comment: `left`, with the reasons of the comment. When that comment was there before this run (step 1 sent the PR here), the workflow writes no second one: `left` with the `reasons` that `node scripts/bump-merge.mjs verdict --pr <n>` gives now and the run url. When it gives `ok` true, the merge itself failed: `left` with `the merge run failed` and the run url, and start no further merge in this run."
     )
   })
 
@@ -183,6 +188,18 @@ describe('the bump autopilot skill', () => {
     const pin = between('### 3c.', '## 4. Release')
     const conditions = pin.slice(pin.indexOf('when all of this holds:'), pin.indexOf('Then, `<to>`'))
     expect(conditions).toContain('; - the head has no `failed` comment of the workflow (step 1, decision 2707).')
+  })
+
+  // Slice 249 (decisions 2716, 2717).
+  it('asks what holds now for a refused head, and nothing for one with a failed comment', () => {
+    const start = between('## 1. Start', '## 2.')
+    expect(start).toContain('- `ok` false: `left`, with the `reasons` it gives now, not those of the comment (decision 2716). The one exception is the Codex PR of 3c.')
+    expect(start).toContain('The PR goes to 3b in its turn, without 3a and 3c')
+    expect(start).toContain('- exit 1 or 2: `left`, with the reasons of the comment and `could not be judged again`.')
+    expect(start).toContain('- its `sha` is another one: the head moved, so read the comments again for the new head.')
+    const failed = start.slice(start.indexOf('- `<!-- dozer-bump-merge <sha> failed -->`'), start.indexOf('- Only `<!-- dozer-bump-merge <sha> -->`'))
+    expect(failed).toContain('also not 3c')
+    expect(between('### 3c.', '## 4. Release').trim().endsWith('A Codex PR that waldo did not approve stays `left`.')).toBe(true)
   })
 
   it('never dispatches again for a head whose verdict run failed', () => {

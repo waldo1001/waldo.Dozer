@@ -634,6 +634,10 @@ describe('the GitHub watch skill commands', () => {
     const endLine = step1.slice(end).split('\n')[0] ?? ''
     expect(endLine).toContain('no new conflict question')
     expect(endLine).toContain('a new conflict question: step 5 reports it')
+    // Slice 249 (decisions 2714, 2715): a long question is shortened in one way only, and UNKNOWN keeps the question.
+    expect(flatStep).toContain('write only the file name of every path')
+    expect(flatStep).toContain('exactly the text you then set')
+    expect(flatStep).toContain('while GitHub answers `UNKNOWN` it stays')
     expect(flat(text)).toContain('`node scripts/github-watch.mjs conflicts --run <doneAt>`')
   })
 
