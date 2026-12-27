@@ -109,6 +109,14 @@ export function pinnedTextProblems({ files, pinnedTexts, pinnedHashes, generated
   })
 }
 
+/**
+ * Slice 244 (decision 2687): the paths of the pin folder that are not part of the pin. A `.DS_Store` is left out: git ignores it.
+ */
+export function unknownPinFiles(paths, files) {
+  const known = new Set([...files, 'VERSION', 'files.sha256', 'scope.json'])
+  return sorted(paths.filter((path) => !known.has(path) && posix.basename(path) !== '.DS_Store'))
+}
+
 /** `codex app-server generate-ts`, on a scratch HOME and CODEX_HOME that are removed afterwards (decision 624). */
 export function generate({ binary, out, buildEnv }) {
   const scratch = mkdtempSync(join(tmpdir(), 'dozer-codex-protocol-'))
@@ -177,12 +185,14 @@ function check(deps, scratch) {
     generatedTexts: Object.fromEntries(now.scope.files.map((path) => [path, now.tree[path]]))
   })
   const gone = pinned.names.filter((name) => !now.scope.names.includes(name))
+  // Escaped: a line break in a file name must not start a line of its own.
+  const unknown = unknownPinFiles(filesUnder(deps.pinDir), pinned.files).map((path) => JSON.stringify(path).slice(1, -1))
   const versions = `(${version} -> ${deps.version})`
-  if (gone.length === 0 && problems.length === 0 && result.added.length + result.removed.length + result.changed.length === 0) {
+  if (gone.length === 0 && problems.length === 0 && unknown.length === 0 && result.added.length + result.removed.length + result.changed.length === 0) {
     deps.log(`codex-protocol: no change ${versions}`)
     return 0
   }
-  const lists = Object.entries({ 'methods gone': gone, ...result, 'pinned text': problems })
+  const lists = Object.entries({ 'methods gone': gone, ...result, 'pinned text': problems, 'unknown files': unknown })
     .filter(([, list]) => list.length > 0)
     .map(([label, list]) => `${label}:\n${list.map((item) => `  ${item}`).join('\n')}`)
   const diff = diffOf(deps, scratch, result.changed)

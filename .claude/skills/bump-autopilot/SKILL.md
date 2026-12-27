@@ -108,11 +108,18 @@ A Codex PR takes this step, also one that step 1 found refused, when all of this
 - `gh pr view <n> --json headRefOid,reviews`: the newest review of `waldo1001` that is not `COMMENTED` or `PENDING` is `APPROVED` with
   `commit.oid` equal to that `<sha>`.
 
-Then, `<wt>` being `../waldo.Dozer-wt/pin-<to>` and `<to>` the version in the branch name:
+Then, `<to>` being the version in the branch name: `<sha7>` is the first 7 characters of `<sha>`; `<wt>` is
+`../waldo.Dozer-wt/pin-<to>-<sha7>` and the branch `pin-<to>-<sha7>`:
 
 ```
 git fetch origin <branch>
-git worktree add --track -b pin-<to> <wt> origin/<branch>
+git worktree add --track -b pin-<to>-<sha7> <wt> origin/<branch>
+```
+
+When that command fails because the branch or the folder exists, an earlier run stopped on this same commit: `left`, with that reason.
+Otherwise:
+
+```
 git -C <wt> rev-parse HEAD
 ```
 
@@ -130,8 +137,12 @@ git -C <wt> -c core.hooksPath=/dev/null push --force-with-lease=refs/heads/<bran
 
 `status` must list only files under `docs/codex-protocol/`, and at least one; otherwise `left`, and nothing is pushed. A refused push is
 `left`. The push starts the workflows by itself. After the pin push the report tells waldo that his approval now shows as dismissed, that this
-is expected, and that he must not approve again. Then 3b with the new head. The worktree stays. A Codex PR that waldo did not approve stays
-`left`.
+is expected, and that he need not approve again (an approval of the pin commit counts too). Then 3b with the new head. The worktree stays. A
+Codex PR that waldo did not approve stays `left`.
+
+A Codex PR whose head already holds a pin commit and that step 1 found refused goes to 3b again when `node scripts/bump-merge.mjs verdict --pr <n>`
+gives `ok` true and the newest review of `waldo1001` that is not `COMMENTED` or `PENDING` is `APPROVED` with `commit.oid` equal to its `sha`: waldo
+approved the pin commit after the refusal. Nothing is pinned or pushed for it.
 
 ## 4. Release
 

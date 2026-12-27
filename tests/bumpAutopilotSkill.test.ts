@@ -20,7 +20,7 @@ const starting = (word: string): string[] => commands.filter((c) => c.startsWith
 // Slice 237, rule 5: the one push of the skill, and the git commands of 3c. Beside `git fetch` and `git ls-remote` there is no other.
 const PIN_PUSH = 'git -C <wt> -c core.hooksPath=/dev/null push --force-with-lease=refs/heads/<branch>:<sha> origin HEAD:refs/heads/<branch>'
 const PIN_GIT = [
-  'git worktree add --track -b pin-<to> <wt> origin/<branch>',
+  'git worktree add --track -b pin-<to>-<sha7> <wt> origin/<branch>',
   'git -C <wt> rev-parse HEAD',
   'git -C <wt> add docs/codex-protocol',
   'git -C <wt> status --porcelain',
@@ -143,10 +143,27 @@ describe('the bump autopilot skill', () => {
     expect(pin.indexOf('npm ci --prefix <wt>')).toBeGreaterThan(stop)
   })
 
-  it('tells waldo not to approve again after the pin push', () => {
+  it('tells waldo that he need not approve again after the pin push', () => {
     expect(between('### 3c.', '## 4. Release')).toContain(
-      'After the pin push the report tells waldo that his approval now shows as dismissed, that this is expected, and that he must not approve again.'
+      'After the pin push the report tells waldo that his approval now shows as dismissed, that this is expected, and that he need not approve again (an approval of the pin commit counts too).'
     )
+  })
+
+  // Slice 244 (decision 2689).
+  it('names the branch and the worktree of a pin after the judged commit, and leaves a second attempt on it to waldo', () => {
+    const pin = between('### 3c.', '## 4. Release')
+    expect(pin).toContain('`<sha7>` is the first 7 characters of `<sha>`')
+    expect(pin).toContain('`<wt>` is `../waldo.Dozer-wt/pin-<to>-<sha7>` and the branch `pin-<to>-<sha7>`')
+    expect(pin).toContain('When that command fails because the branch or the folder exists, an earlier run stopped on this same commit: `left`, with that reason.')
+  })
+
+  // Slice 244 (decision 2690).
+  it('sends a refused head with a pin that waldo approved afterwards to the merge again, as the last paragraph of 3c', () => {
+    const pin = between('### 3c.', '## 4. Release').trim()
+    const again =
+      'A Codex PR whose head already holds a pin commit and that step 1 found refused goes to 3b again when `node scripts/bump-merge.mjs verdict --pr <n>` gives `ok` true and the newest review of `waldo1001` that is not `COMMENTED` or `PENDING` is `APPROVED` with `commit.oid` equal to its `sha`: waldo approved the pin commit after the refusal. Nothing is pinned or pushed for it.'
+    expect(pin).toContain(again)
+    expect(pin.endsWith(again)).toBe(true)
   })
 
   it('never dispatches again for a head whose verdict run failed', () => {
