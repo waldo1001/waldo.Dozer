@@ -3,7 +3,7 @@ name: Agents bump
 # Slice 86 (decisions 6, 444; P1-P20 of docs/slices/86-agent-cli-bump.md): every weekday, find newer stable versions of the three bundled agents
 # (Claude Agent SDK with its claude CLI, the Codex binary, the Copilot SDK with its runtime), bump one provider per branch, run the CI
 # checks (the composite action shared with ci.yml) and that provider's no-login probe, and open one PR per provider (a draft when anything
-# failed). waldo runs the live checks on a test copy and merges: nothing reaches the app without his merge and a release.
+# failed). bump-merge.yml merges a PR when every gate holds (decisions 2600-2604), any other waits for waldo: nothing reaches the app without a release.
 # This workflow never signs, never touches a secret other than github.token, never runs a live probe and never uploads an artifact (decision 494).
 # A PR opened with github.token does not start ci.yml; the checks run here instead and the PR links this run (P5).
 # Decision 444: runs on waldo's Mac Mini (self-hosted runner macmini-claunes, label claunes; docs/ci-runner.md, section "Agent bumps").

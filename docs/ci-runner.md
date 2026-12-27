@@ -97,8 +97,8 @@ Safety: the x64 job gets no secret; the smoke uses a scratch `DOZER_HOME` and st
 It finds newer stable versions of the three bundled agents (Claude Agent SDK, Codex, Copilot SDK), bumps one provider per branch
 (`agents/<provider>-<version>`), runs the CI checks (the composite action `.github/actions/ci-checks`, shared with `ci.yml`) and that
 provider's no-login probe, and opens one PR per provider with `gh` and `github.token`, as a draft when a check or the probe failed.
-A PR opened with `github.token` does not start `ci.yml`; the PR body links the run instead. Nothing reaches the app until waldo merges
-and releases (decision 6). Needs `gh` on the runner (`command -v gh`).
+A PR opened with `github.token` does not start `ci.yml`; the PR body links the run instead. Nothing reaches the app before a merge (by
+`bump-merge.yml` when every gate holds, else by waldo) and a release (decisions 6, 2600-2604). Needs `gh` on the runner (`command -v gh`).
 The tripwire result (`tests/argvSecrets.test.ts`, a Claude bump only) is in the PR body and as one line in the job summary; a failed tripwire shows no red annotation or Vitest report on the run page (slice 87).
 
 First time (M1, by waldo):
@@ -110,7 +110,7 @@ First time (M1, by waldo):
    and read it with `gh run view --log`.
 4. Real run: `gh workflow run agents-bump.yml`.
 
-Per bump PR: do the checklist in its body, merge, release with `claunes-release` when it suits.
+Per bump PR: nothing by hand. The bump autopilot starts the merge; a PR it leaves waits for waldo, with the reason.
 
 Declining a version (decision 987): close the PR and keep its branch. `detect` sees the branch `agents/<provider>-<version>` and skips that
 version (log line `already proposed: branch ... exists`), so it is not proposed again every day; a newer version opens a new PR. To

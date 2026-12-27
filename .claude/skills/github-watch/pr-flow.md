@@ -47,8 +47,7 @@ All must hold for `VERIFIED`; one missing gives `PARTIAL` (FIX), one wrong gives
    `DECISIONS.md`; the safety rules of `CLAUDE.md` (secrets, config dirs, no hard deletes, argv, network). Judged by the verifier, on Opus.
 4. Bump only: `gh pr diff <n>` on `package.json`/`package-lock.json` (only the expected package and version, pinned exactly), the
    PR body's notes, and every `docs/SDK-FACTS.md` (or CODEX-FACTS) claim those notes touch. The new `sdk.d.ts` is not compared
-   here (that would mean fetching the package): a bump gets the verdicts of "Bump PRs" below, and waldo's live check on a test copy
-   stays as it is.
+   here (that would mean fetching the package): a bump gets the verdicts of "Bump PRs" below.
 
 Verdict for a collaborator or other PR (decision 2113):
 - `LAND` (V1 PROVEN, or TRACED with a covering test, and V2 VERIFIED) drafts an **approve** review (a card after "post N").
@@ -79,11 +78,13 @@ who can act on a review. It gets one of these verdicts instead of LAND, FIX or B
 
 | Verdict | When | Report line "Your next step" |
 |---|---|---|
-| `READY` | V1 notes read, `CI` passes, the x64 rule below holds, no recorded fact is broken | `run the live probes <the PR body's list> on a test copy, then reply merge <k>: node scripts/github-watch.mjs merge check pr-<n> and the card gh pr merge <n> --rebase --admin --match-head-commit <head>` |
+| `READY` | V1 notes read, `CI` passes, the x64 rule below holds, no recorded fact is broken | `read why the autopilot left it: <reason>; then reply merge <k>: node scripts/github-watch.mjs merge check pr-<n> and the card gh pr merge <n> --rebase --admin --match-head-commit <head>` |
 | `WAIT x64` | a Codex bump whose `CI x64` check finished without passing on the last commit (the bundle check was skipped, or failed after the one rerun) | `look at the x64 run <link>: the watch already reran it once (ci rerun) or it was skipped; rerun it on GitHub if you think it is a flake` |
 | `WAIT CI` | a check is still `pending` or running (`CI x64` included), or `ci release` or `ci rerun` just started its runs | `nothing: the next run looks again` |
 | `BREAKS <fact>` | a recorded fact or decision is broken (as #73 and #74 were) | `grill the stub PR <url> with dozer-spec` |
 | `BREAKS <the failing test or error>` | the bump's own `CI` is red (typecheck, a test, the bundle check), or a non-Codex bump whose `CI x64` failure is not main's (decision 2122) | `grill the stub PR <url> with dozer-spec` |
+
+`<reason>` is what follows `pr-<n> left` in `.dozer-watch/autopilot.md`; without such a line it is `the autopilot has not judged it`.
 
 - **Codex bump x64 rule** (decision 2110): `CI x64` must be `pass` on the last commit (`gh pr checks <n> --json workflow,bucket`). The shared
   composite runs `Bundle check` only after `test` passes, so a red or skipped x64 means the Codex binary was never checked; the flake rule
