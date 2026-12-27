@@ -51,3 +51,10 @@ describe('no text sends waldo to live probes (slice 245, rules 3 to 7)', () => {
     expect(flow).toContain('the autopilot has not judged it')
   })
 })
+
+describe('the runner doc after 2026-12-27 (slice 248, rule 3)', () => {
+  it('has the steps after an upgrade of node@22 and says that a conflicting bump needs a person', () => {
+    const doc = read('docs/ci-runner.md')
+    for (const needle of ['## After an upgrade of node@22', 'launchctl bootstrap gui/$(id -u)', 'unless it conflicts with main']) expect(doc, needle).toContain(needle)
+  })
+})

@@ -27,7 +27,7 @@ describe('startArchiveWatcher', { timeout: 60_000 }, () => {
     const manifest = await Manifest.load(join(archive, 'manifest.json'))
     const copied: string[] = []
     const w = startArchiveWatcher({
-      roots: () => [{ profileId: 'p1', configDir: cfg }], manifest, archiveRoot: archive, debounceMs: 250, rescanMs: 60_000,
+      roots: () => [{ profileId: 'p1', configDir: cfg }], manifest, archiveRoot: archive, debounceMs: 250, rescanMs: 2_000,
       onCopied: (p, d) => copied.push(`${d.kind}`)
     })
     await w.ready

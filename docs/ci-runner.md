@@ -50,6 +50,28 @@ pm2 status    # every process online
 
 Then rerun the failed job: `gh run rerun <run id> --failed`.
 
+## After an upgrade of node@22
+
+pm2 and everything it starts run from `/opt/homebrew/Cellar/node@22/<version>/bin/node`. `brew upgrade node@22`, also as part of another
+`brew install`, deletes that file. What runs goes on, but macOS no longer knows the program and asks again whether it may control System Events.
+Until someone answers, `scripts/smoke.sh` cannot hide its window and says `System Events did not answer within 10 s`. Seen on 2026-12-27.
+
+In Terminal.app on the Mini, when no job runs. It stops every pm2 service for about a minute:
+
+```bash
+grep -c 'Cellar/node' ~/.pm2/dump.pm2    # 0, or see below
+pm2 kill
+launchctl bootout gui/$(id -u)/com.waldo.jarvis.pm2
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.waldo.jarvis.pm2.plist
+sleep 20
+pm2 status    # every process online
+```
+
+- Not `launchctl kickstart`: macOS ties the loaded LaunchAgent to the old program and refuses the new one (`OS_REASON_CODESIGNING`).
+- Not 0: a service names the deleted file as its program and will not start. After `pm2 kill`, replace that path in `~/.pm2/dump.pm2` by
+  `/opt/homebrew/opt/node@22/bin/node`, which stays valid after an upgrade. That file can hold secrets: never print it.
+- The next CI run makes macOS ask whether `node` may control System Events. Click **Allow** within two minutes.
+
 ## Register again (new Mac Mini, or after `config.sh remove`)
 
 1. Download `actions-runner-osx-arm64-<V>.tar.gz` from github.com/actions/runner releases, check its SHA-256 against the release
@@ -110,7 +132,8 @@ First time (M1, by waldo):
    and read it with `gh run view --log`.
 4. Real run: `gh workflow run agents-bump.yml`.
 
-Per bump PR: nothing by hand. The bump autopilot starts the merge; a PR it leaves waits for waldo, with the reason.
+Per bump PR: nothing by hand, unless it conflicts with main: nothing merges main into a Claude bump or a draft, so a person
+does, or the PR of the next version replaces it (decision 2683). The bump autopilot starts the merge; a PR it leaves waits for waldo, with the reason.
 
 Declining a version (decision 987): close the PR and keep its branch. `detect` sees the branch `agents/<provider>-<version>` and skips that
 version (log line `already proposed: branch ... exists`), so it is not proposed again every day; a newer version opens a new PR. To

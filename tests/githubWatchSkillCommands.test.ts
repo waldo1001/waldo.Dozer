@@ -626,6 +626,14 @@ describe('the GitHub watch skill commands', () => {
     expect(flatStep).toContain('+<k> more')
     expect(flatStep).toContain('- main merged into pr-<n> (<files>): <pr url>; verdict <carried|none>, approval <carried|none>')
     expect(flatStep).toContain('a run whose only news is a conflict merge is news')
+    // Slice 248 (decision 2708): a conflict question that is new is news, so it is looked up before the run may end.
+    const end = step1.indexOf('No items, no follow-up')
+    expect(end).toBeGreaterThan(-1)
+    expect(step1.indexOf('ledger get pr-<n>')).toBeGreaterThan(-1)
+    expect(step1.indexOf('ledger get pr-<n>')).toBeLessThan(end)
+    const endLine = step1.slice(end).split('\n')[0] ?? ''
+    expect(endLine).toContain('no new conflict question')
+    expect(endLine).toContain('a new conflict question: step 5 reports it')
     expect(flat(text)).toContain('`node scripts/github-watch.mjs conflicts --run <doneAt>`')
   })
 
@@ -637,10 +645,10 @@ describe('the GitHub watch skill commands', () => {
     expect(hard).toContain('never overwriting a branch')
   })
 
-  it('posting.md: a carried approval needs no card; CLAUDE.md has the one line of decision 2322', () => {
+  it('posting.md: a carried approval needs no card; CLAUDE.md has the one line of decision 2322, with the exception of 2683', () => {
     expect(flat(skill('posting.md'))).toContain('carried by `conflicts`')
     expect(readFileSync(resolve(ROOT, 'CLAUDE.md'), 'utf8')).toContain(
-      'It merges main into a conflicting trusted PR by itself, only in DECISIONS.md, the two slice tables and package-lock.json (slice 208), with main\'s .gitattributes, and never overwrites a branch: each push carries a lease on the head it read (slice 216).'
+      'It merges main into a conflicting trusted PR by itself, never into a Claude bump (decision 2683), only in DECISIONS.md, the two slice tables and package-lock.json (slice 208), with main\'s .gitattributes, and never overwrites a branch: each push carries a lease on the head it read (slice 216).'
     )
   })
 
