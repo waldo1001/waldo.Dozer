@@ -51,13 +51,13 @@ describe('the option (S3-S9)', () => {
     expect('promptSuggestions' in run.options).toBe(false)
   })
 
-  it('S6 a scheduled run never asks', async () => {
+  it('S6 a scheduled run asks too (slice 246)', async () => {
     const h = createHarness(undefined, undefined, on)
     h.repository.upsert(summary({ id: 'run1', accountId: 'a1', status: 'idle', scheduleId: 'sch1' }))
     await h.manager.send('run1', 'check it')
     await flush()
     expect(h.runs).toHaveLength(1)
-    expect('promptSuggestions' in h.runs[0]!.options).toBe(false)
+    expect(h.runs[0]!.options.promptSuggestions).toBe(true)
   })
 
   it('S7 a plain chat asks', async () => {

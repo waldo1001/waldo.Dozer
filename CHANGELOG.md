@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A session that a session or an operator in Auto starts in one of your spaces now runs in Auto too, instead of asking for each step.
+- Message suggestions now also show when you chat in a scheduled run.
 
 ## 1.3.1 (2026-12-24)
 

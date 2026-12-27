@@ -515,7 +515,7 @@ without the addresses. Try it: copy a mail with a link, Cmd+V in a chat, then Cm
 After Claude answers, the empty message box shows a likely next message in grey with a small `Tab` keycap, as Claude Code does in VS Code. Tab puts it in the box
 as normal text (nothing is sent; Enter on an empty box still sends nothing), Esc drops it until the next one, and typing hides it (emptying the box brings it back).
 Settings, `Message suggestions`, has the switch `Suggest my next message` (default on; unticking hides it in every open chat at once). Claude sessions only (project,
-nested, plain chat), not scheduled runs; a suggestion lives in memory only, never on disk or in the archive. A profile's own `promptSuggestionEnabled: false` in its
+nested, plain chat, scheduled runs); a suggestion lives in memory only, never on disk or in the archive. A profile's own `promptSuggestionEnabled: false` in its
 settings also turns it off. Try it: `DOZER_HOME=$(mktemp -d) DOZER_FAKE_SDK=1 npm run dev`, send "suggest next: Run the tests", look at the message box.
 
 ## Run output to the composer (slice 94, decisions 1089-1099, 1113)

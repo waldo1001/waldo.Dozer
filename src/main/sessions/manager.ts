@@ -2818,9 +2818,9 @@ export class SessionManager {
       includePartialMessages: true,
       forwardSubagentText: true, // slice 34: subagent text and thinking arrive too; it travels in the initialize request, not on argv (docs/SDK-FACTS.md)
       askWhenAutoModeCannotCheck: true, // slice 188: what Auto cannot check becomes a card; initialize request, not argv
-      // Slice 150 (rule 5): a prompt suggestion after each turn; a scheduled run never asks. Absent when off, never false; initialize request, not argv.
+      // Slice 150 (rule 5): a prompt suggestion after each turn, in a scheduled run too (slice 246). Absent when off, never false; initialize request, not argv.
       // Slice 184b (P4): SDK 0.3.349 sends fewer suggestions after 8 turns with no user action; the env var keeps one after each turn. It joins the env of `setup`, never replaces it.
-      ...(this.deps.promptSuggestions?.() === true && !scheduled && !isLocalAccount(account) ? { promptSuggestions: true, env: { ...setup.env, CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'true' } } : {}),
+      ...(this.deps.promptSuggestions?.() === true && !isLocalAccount(account) ? { promptSuggestions: true, env: { ...setup.env, CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'true' } } : {}),
       permissionMode: chat ? 'default' : summary.permissionMode, // P14
       model: localModelOf(account) ?? summary.model ?? undefined, // slice 186b (B7.1): the account's model, whatever a handed-over summary carries
       // Slice 45, B4 (P3, P11): a chat has three built-in tools without a prompt, the fixed system prompt and nothing else of Claude Code.
