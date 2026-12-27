@@ -280,6 +280,38 @@ describe.skipIf(process.platform === 'win32')('old state and conflicts (rules 1 
     expect(entry(fx, 'pr-6')).toEqual({ verdict: 'DISPUTED', needs: { kind: 'question', text: 'Look at the two verdicts.', since: OLD } })
   })
 
+  it('keeps a question need that only starts like a conflict question while a conflict is stored, open or skipped; the stored text itself goes (review round 1)', () => {
+    const fx = fixture()
+    const own = 'Conflicts with main in decision 2719: the PR drops the skip rule. Which one holds?'
+    const askOwn = (text: string) => ok(fx, ['ledger', 'needs', 'pr-5', '--kind', 'question', '--text', text])
+    ask(fx)
+    askOwn(own)
+    expect(entry(fx, 'pr-5').needs).toMatchObject({ kind: 'question', text: own })
+    expect(entry(fx, 'pr-5').conflict).toMatchObject({ text: Q })
+    expect(list(fx)).toBe(`## Needs you (1)\n[1] question pr-5: ${own}. ${Q}\n`)
+    ok(fx, ['ledger', 'skip', 'pr-5'])
+    askOwn(own)
+    expect(entry(fx, 'pr-5').needs).toMatchObject({ kind: 'question', text: own })
+    expect(entry(fx, 'pr-5').conflict).toMatchObject({ text: Q, skipped: true })
+    expect(list(fx)).toBe(`## Needs you (1)\n[1] question pr-5: ${own}\n`)
+    askOwn(Q)
+    expect(entry(fx, 'pr-5').needs).toBeUndefined()
+    expect(list(fx)).toBe('## Needs you (0)\n')
+  })
+
+  it('reads a conflict for a pr- item only: a question need of an issue- item stays a need and --clear removes it (review round 1)', () => {
+    const fx = fixture()
+    const own = 'Conflicts with main in decision 2719: keep the old rule?'
+    ok(fx, ['ledger', 'needs', 'issue-5', '--kind', 'question', '--text', own])
+    expect(entry(fx, 'issue-5')).toEqual({ needs: { kind: 'question', text: own, since: expect.any(String) } })
+    ok(fx, ['ledger', 'needs', 'issue-5', '--clear'])
+    expect(entry(fx, 'issue-5')).toEqual({})
+    const needs = { kind: 'question', text: Q, since: OLD }
+    setState(fx, { 'stub-7': { conflict: { text: Q, since: OLD }, needs }, 'issue-6': { conflict: { text: Q, since: OLD } } })
+    expect(entry(fx, 'stub-7')).toEqual({ needs })
+    expect(entry(fx, 'issue-6')).toEqual({})
+  })
+
   it('drops a malformed conflict of the state file', () => {
     const fx = fixture()
     setState(fx, {

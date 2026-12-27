@@ -38,6 +38,7 @@ the same PR, such as an approval. Out of scope: which PRs the watch merges main 
 1. **The ledger, `scripts/lib/githubWatch.mjs`.** An entry of a PR can hold `conflict: { text, since, skipped?: true }` beside `needs`. `parseEntry` keeps a well-formed one and drops anything else. An old entry, whose `needs` is a
    `question` with a text that starts like a conflict question, is read as `conflict` with the same `text` and `since`, and without `needs`. So a question that was open before this slice is not reported again.
    A conflict text starts with `Conflicts with main in `, `Still conflicting with main` or `Could not merge main into this PR: ` (the list moves here from `scripts/github-watch.mjs:1352`).
+   Both hold for a `pr-` item only (on any other item a stored `conflict` is dropped and a `question` stays a need), and a need is read as `conflict` only while no `conflict` is stored: with one stored it stays a need, unless its text is the stored text, then it goes.
 2. **`ledger conflict pr-<n> --text "<text>"`** stores the question and prints `{"news":true}` when there was none or its text differs, else `{"news":false}`, and then changes nothing: a skipped question stays skipped. A new text takes `skipped` away and
    keeps `since`. `needs` is never touched. Exit 1, with nothing written, for: no `--text` (`ledger conflict pr-<n> needs --text <1 to 200 characters>`), a text `setNeed` refuses (its message), another start
    (`text starts with one of: "Conflicts with main in ", "Still conflicting with main", "Could not merge main into this PR: "`), an item that is no `pr-<n>` (`<name>: only a pr- item has a conflict question`).
@@ -129,6 +130,8 @@ Follows the decisions named above. Answered by waldo, 2026-12-27:
 - An old state file with `needs` `{ kind: 'question', text: Q, since }` on `pr-5`: `ledger conflict` with `Q` is `{"news":false}`, the entry has `conflict` with that `since` and no `needs`. A `question` with another text stays a need.
 - A skipped question, then `conflicts` with PR 5 `UNKNOWN`: `cleared` is `[]`; with PR 5 `CLEAN`: `cleared` is `[5]`, and the same question is `{"news":true}` again. A need `approve` on that PR is still there.
 - `needsList` with an aged need and a conflict: `(2 days).` stands before the conflict text; a need without a full stop gets one.
+- With a conflict stored, open or skipped, a `ledger needs pr-5 --kind question` whose text only starts like a conflict question stays and is listed; with the stored text itself the need goes.
+- A `question` need of `issue-5` with such a text stays a need and `ledger needs issue-5 --clear` removes it; a stored `conflict` of a `stub-` or `issue-` item is dropped.
 
 Existing tests that follow (these six and no others failed on the trial copy):
 
