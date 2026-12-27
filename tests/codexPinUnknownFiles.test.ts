@@ -84,7 +84,7 @@ describe.skipIf(process.platform === 'win32')('codex protocol check: unknown fil
     const d = deps(pinDir, { GITHUB_STEP_SUMMARY: summary })
     expect(runCli(['check'], d)).toBe(1)
     expect(d.out[0]).toBe('codex-protocol: the protocol changed (1.0.0 -> 1.0.0)')
-    for (const text of [d.out.join('\n'), readFileSync(summary, 'utf8')]) expect(text).toContain('unknown files:\n  CLAUDE.md')
+    for (const text of [d.out.join('\n'), readFileSync(summary, 'utf8')]) expect(text).toContain('unknown files:\n  - CLAUDE.md')
   })
 
   it('keeps the file on a second `pin`, stays red, and is green without the file', () => {
@@ -107,7 +107,7 @@ describe.skipIf(process.platform === 'win32')('codex protocol check: unknown fil
     const d = deps(pinDir)
     expect(runCli(['check'], d)).toBe(1)
     const text = d.out.join('\n')
-    expect(text).toContain('unknown files:\n  v2/B.ts')
+    expect(text).toContain('unknown files:\n  - v2/B.ts')
     expect(text.indexOf('pinned text:')).toBeGreaterThan(0)
     expect(text.indexOf('unknown files:')).toBeGreaterThan(text.indexOf('pinned text:'))
   })
@@ -119,7 +119,7 @@ describe.skipIf(process.platform === 'win32')('codex protocol check: unknown fil
     const d = deps(pinDir, { GITHUB_STEP_SUMMARY: summary })
     expect(runCli(['check'], d)).toBe(1)
     for (const text of [d.out.join('\n'), readFileSync(summary, 'utf8')]) {
-      expect(text).toContain('unknown files:\n  a\\nb.md')
+      expect(text).toContain('unknown files:\n  - a\\nb.md')
       expect(text.split('\n')).not.toContain('b.md')
     }
   })

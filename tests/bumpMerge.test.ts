@@ -14,6 +14,7 @@ const ARGV = 'src/main/setups/argv.ts'
 const BINARY = 'src/main/codex/binary.ts'
 const RUNTIME = 'src/main/copilot/runtime.ts'
 const PIN = 'docs/codex-protocol/VERSION'
+const SCOPE = 'docs/codex-protocol/scope.json'
 const CODEX_BRANCH = 'agents/codex-0.180.0'
 const CODEX_TITLE = 'Agents: Codex 0.178.0 -> 0.180.0'
 
@@ -327,7 +328,7 @@ describe('mergeVerdict', () => {
 
   // Slice 237 (decisions 2656, 2657): the protocol diff waldo approved, pinned by one commit on top.
   describe('the pin commit of a Codex bump', () => {
-    const pin = (over: Partial<PinFacts> = {}): PinFacts => ({ headParents: [OLD], headFiles: [PIN], pinVersion: '0.180.0', binaryVersion: '0.180.0', approved: true, ...over })
+    const pin = (over: Partial<PinFacts> = {}): PinFacts => ({ headParents: [OLD], headFiles: [PIN], pinVersion: '0.180.0', binaryVersion: '0.180.0', approved: true, foreign: [], ...over })
     const codex = (over: Partial<PrFacts> = {}): PrFacts =>
       claude({ title: CODEX_TITLE, headRefName: CODEX_BRANCH, files: [...BOTH, BINARY, PIN], contents: codexContents(), ...over })
     const codexRuns = (names = [...CI, 'bump-codex-protocol', 'bump-codex-probe']): Run[] => runsFor(names, 'success', CODEX_BRANCH)
@@ -374,8 +375,14 @@ describe('the report comment', () => {
 describe('scripts/bump-merge.mjs', () => {
   const script = resolve(__dirname, '../scripts/bump-merge.mjs')
   type Commit = { parents?: string[]; files?: [string, string | null][]; dismissedBy?: string | null; approvedOn?: string }
+  type TreeEntry = { path: string; mode: string; type: string }
+  /** The pin folder of a good head, as git lists it. */
+  const PIN_TREE: TreeEntry[] = [
+    ...['VERSION', 'files.sha256', 'scope.json', 'v2/A.ts'].map((path) => ({ path, mode: '100644', type: 'blob' })),
+    { path: 'v2', mode: '040000', type: 'tree' }
+  ]
   // `codex`: a Codex bump instead of the Claude one; with a `commit`, its head is the pin commit of slice 237.
-  const fixture = (opts: { prFails?: boolean; extraFile?: string; mainMoved?: boolean; otherPr?: number; events?: string[]; runBranch?: string; codex?: boolean; commit?: Commit } = {}) => {
+  const fixture = (opts: { prFails?: boolean; extraFile?: string; mainMoved?: boolean; otherPr?: number; events?: string[]; runBranch?: string; codex?: boolean; commit?: Commit; extra?: TreeEntry[]; truncated?: boolean; scope?: string } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), 'bump-merge-'))
     const gh = join(dir, 'gh.mjs')
     const posted = join(dir, 'posted.json')
@@ -394,6 +401,7 @@ describe('scripts/bump-merge.mjs', () => {
       [RUNTIME]: pin("export const PINNED_COPILOT_SDK_VERSION = '1.0.34'\n")
     }
     if (opts.codex) Object.assign(contents, codexContents(), { [PIN]: { base: '0.178.0\n', head: '0.180.0\n' } })
+    contents[SCOPE] = pin(opts.scope ?? '{"names":[],"files":["v2/A.ts"]}\n')
     const files = [...BOTH, ...(opts.codex ? [BINARY] : []), ...commitFiles.map(([f]) => f), ...(opts.extraFile ? [opts.extraFile] : [])]
     // main went on after the bump branch was cut: a release and a new pin.
     const moved = Object.fromEntries(Object.entries(contents).map(([f, c]) => [f, c.base.replaceAll('"1.2.0"', '"1.3.0"').replaceAll('"react": "19.3.1"', '"react": "19.3.1", "rolldown": "1.2.16"')]))
@@ -408,6 +416,7 @@ describe('scripts/bump-merge.mjs', () => {
       jobs: Object.fromEntries(runs.map((r) => [r.id, r.jobs.map((j) => JSON.stringify(j)).join('\n')])),
       statuses: JSON.stringify(status()),
       contents,
+      tree: JSON.stringify({ sha: SHA, tree: [...PIN_TREE, ...(opts.extra ?? [])], truncated: opts.truncated ?? false }),
       parents: (commit?.parents ?? [OLD]).join('\n'),
       commitFiles: commitFiles.map((f) => JSON.stringify(f)).join('\n'),
       // The pin push dismissed waldo's approval of the parent (ruleset: dismiss_stale_reviews_on_push).
@@ -426,6 +435,7 @@ const content = /contents\\/(\\S+)\\?ref=(\\S+)/.exec(a)
 if (a.startsWith('pr view')) { if (${opts.prFails ?? false}) { console.error('no such PR'); process.exit(1) } console.log(JSON.stringify(d.pr)) }
 else if (content) process.stdout.write(content[2] === 'main' ? (d.moved[content[1]] ?? d.contents[content[1]].base) : d.contents[content[1]][content[2] === d.mergeBase ? 'base' : 'head'])
 else if (a.includes('.merge_base_commit.sha')) console.log(d.mergeBase)
+else if (a.includes('/git/trees/${SHA}:docs/codex-protocol?recursive=1')) console.log(d.tree)
 else if (a.includes('/compare/main...${SHA}')) console.log(d.files)
 else if (a.includes('/jobs')) console.log(d.jobs[/runs\\/(\\d+)\\/jobs/.exec(a)[1]])
 else if (a.includes('/actions/runs?head_sha=${SHA}')) console.log(d.runs)
@@ -443,7 +453,7 @@ else { console.error('unexpected ' + a); process.exit(1) }
     return { dir, gh, posted, title, calls }
   }
   /** What only the pin of a Codex bump makes the command ask. */
-  const PIN_ASKS = [`/commits/${SHA} `, 'contents/docs/codex-protocol/VERSION', '/pulls/7/reviews', 'review_dismissed']
+  const PIN_ASKS = [`/commits/${SHA} `, 'contents/docs/codex-protocol/VERSION', '/pulls/7/reviews', 'review_dismissed', `/git/trees/${SHA}:docs/codex-protocol`, 'contents/docs/codex-protocol/scope.json']
   const asked = (calls: string): string[] => PIN_ASKS.filter((route) => readFileSync(calls, 'utf8').includes(route))
   const env = (gh: string, extra: Record<string, string> = {}) => ({ ...process.env, BUMP_MERGE_GH: gh, GITHUB_OUTPUT: '', ...extra })
   const verdict = (gh: string, out: string): unknown => JSON.parse(execFileSync(process.execPath, [script, 'verdict', '--pr', '7'], { encoding: 'utf8', env: env(gh, { GITHUB_OUTPUT: out }) }))
@@ -509,6 +519,23 @@ else { console.error('unexpected ' + a); process.exit(1) }
     it('takes an approval of the pin commit when waldo never approved the commit before it (decision 2688)', () => {
       expect(judged({ codex: true, commit: { approvedOn: SHA } }).result).toEqual({ ok: true, sha: SHA, provider: 'codex', reasons: [] })
       expect(judged({ codex: true, commit: { approvedOn: MERGE_BASE } }).result).toMatchObject({ ok: false, reasons: ['waldo approved neither the pin commit nor the commit before it'] })
+    })
+
+    // Slice 247 (decision 2704).
+    it('refuses what git lists in the pin folder beside the pin', () => {
+      const extra = [{ path: 'evil', mode: '160000', type: 'commit' }]
+      expect(judged({ codex: true, commit: {}, extra }).result).toEqual({ ok: false, sha: SHA, provider: 'codex', reasons: ['docs/codex-protocol/ holds what is not part of the pin: evil'] })
+    })
+
+    it.each([
+      ['git cut the list off', { truncated: true }],
+      ['scope.json is not JSON', { scope: 'x' }],
+      ['the files of scope.json are no list', { scope: '{"files":"v2/A.ts"}' }]
+    ])('exits 2 when %s', (_, broken) => {
+      const { gh } = fixture({ codex: true, commit: {}, ...broken })
+      const run = spawnSync(process.execPath, [script, 'verdict', '--pr', '7'], { encoding: 'utf8', env: env(gh) })
+      expect(run.status).toBe(2)
+      expect(run.stderr).toContain('#7 could not be read')
     })
 
     it('asks none of it for a PR without a pin file', () => {

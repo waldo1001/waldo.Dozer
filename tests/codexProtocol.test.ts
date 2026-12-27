@@ -179,7 +179,7 @@ describe.skipIf(process.platform === 'win32')('codex protocol pin: the command (
     const d = { ...deps(tree('number'), pinDir, '1.1.0'), env: { GITHUB_STEP_SUMMARY: summary } }
     expect(runCli(['check'], d)).toBe(1)
     const text = d.out.join('\n')
-    expect(text).toContain('changed:\n  Model.ts')
+    expect(text).toContain('changed:\n  - Model.ts')
     expect(text).toContain('-export type Model = string;')
     expect(text).toContain('+export type Model = number;')
     expect(readFileSync(summary, 'utf8')).toContain('+export type Model = number;')
@@ -190,7 +190,7 @@ describe.skipIf(process.platform === 'win32')('codex protocol pin: the command (
     runCli(['pin'], deps(tree(), pinDir, '1.0.0'))
     const d = deps({ ...tree(), 'v2/ThreadStartParams.ts': 'export type ThreadStartParams = {};\n' }, pinDir, '1.1.0')
     expect(runCli(['check'], d)).toBe(1)
-    expect(d.out.join('\n')).toContain('removed:\n  Model.ts')
+    expect(d.out.join('\n')).toContain('removed:\n  - Model.ts')
   })
 
   it('caps the diff at 400 lines', () => {

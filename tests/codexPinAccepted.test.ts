@@ -17,6 +17,7 @@ const facts = (over: Partial<Input> = {}): Input => ({
   pinVersion: '0.180.0',
   binaryVersion: '0.180.0',
   approved: true,
+  foreign: [],
   ...over
 })
 
@@ -49,6 +50,15 @@ describe('acceptedPinRefusal', () => {
     expect(acceptedPinRefusal(facts({ pinVersion: null }))).toBe('docs/codex-protocol/VERSION is null, PINNED_CODEX_VERSION is 0.180.0')
     expect(acceptedPinRefusal(facts({ binaryVersion: null }))).toBe('docs/codex-protocol/VERSION is 0.180.0, PINNED_CODEX_VERSION is null')
     expect(acceptedPinRefusal(facts({ pinVersion: null, binaryVersion: null }))).toBe('docs/codex-protocol/VERSION is null, PINNED_CODEX_VERSION is null')
+  })
+
+  // Slice 247 (decision 2704).
+  it('names what the pin folder holds beside the pin, also without an approval, after the version', () => {
+    const reason = 'docs/codex-protocol/ holds what is not part of the pin: CLAUDE.md, evil'
+    const foreign = ['CLAUDE.md', 'evil']
+    expect(acceptedPinRefusal(facts({ foreign }))).toBe(reason)
+    expect(acceptedPinRefusal(facts({ foreign, approved: false }))).toBe(reason)
+    expect(acceptedPinRefusal(facts({ foreign, pinVersion: '0.178.0' }))).toBe('docs/codex-protocol/VERSION is 0.178.0, PINNED_CODEX_VERSION is 0.180.0')
   })
 
   it('refuses the pin files on another provider, before anything else', () => {

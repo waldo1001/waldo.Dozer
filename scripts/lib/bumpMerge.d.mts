@@ -22,6 +22,8 @@ export interface PinFacts {
   pinVersion: string | null
   binaryVersion: string | null
   approved: boolean
+  /** What the pin folder of the head holds beside the pin, from git's own list (`foreignPinEntries`). */
+  foreign: string[]
 }
 export interface Job {
   name: string
@@ -49,6 +51,7 @@ export const STATUS_CREATOR: string
 export const REQUIRED_JOBS: Record<Provider, [string, string][]>
 export const GATED_FILES: string[]
 export const PIN_DIR: string
+export function foreignPinEntries(entries: { path: string; mode: string; type: string }[], files: string[]): string[]
 export function acceptedPinRefusal(input: PinFacts & { provider: Provider | null }): string | null
 export function approvedForPin(input: {
   reviews: { id: number; login: string; state: string; commit_id: string; submitted_at: string }[]
