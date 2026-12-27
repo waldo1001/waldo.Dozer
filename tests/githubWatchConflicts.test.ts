@@ -707,8 +707,8 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', { time
     routes(fx, baseRoutes([prRow(5, HEAD, { mergeStateStatus: 'CLEAN' }), prRow(6, HEAD, { author: { login: 'stranger' } }), prRow(7, HEAD, { mergeStateStatus: 'CLEAN' })]))
     const out = JSON.parse(conflicts(fx).out)
     expect(out.cleared).toEqual([5])
-    expect(ledger(fx, 'pr-5').needs).toBeUndefined()
-    expect(ledger(fx, 'pr-6').needs).toBeDefined()
+    expect(ledger(fx, 'pr-5').conflict).toBeUndefined()
+    expect(ledger(fx, 'pr-6').conflict).toBeDefined()
     expect(ledger(fx, 'pr-7').needs).toBeDefined()
   })
 
@@ -721,7 +721,27 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', { time
     const r = conflicts(fx)
     expect(r.code, r.err).toBe(0)
     expect(JSON.parse(r.out).cleared).toEqual([6, 7])
+    expect(ledger(fx, 'pr-5').conflict).toEqual({ text: need.text, since: need.since })
+  })
+
+  // Slice 250 (decision 2719): the conflict question is its own key, and the merge hands the whole entry to `applyLedger`.
+  it('merges main into a PR with a skipped conflict question: the question is cleared, the other need stays and the verdict carries', () => {
+    const fx = fixture()
+    const head = commitOn(fx, 'fix/b5', () => append(fx, 'DECISIONS.md', row(2279, 'ours') + '\n'))
+    pull(fx, 5, head)
+    commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2293, 'main') + '\n'))
+    const need = { kind: 'approve', text: 'Tray fix (PunkyGP). LAND, CI green.', since: '2026-12-21T00:00:00.000Z' }
+    const conflict = { text: 'Conflicts with main in DECISIONS.md: not a file the watch resolves. Resolve it, or ask PunkyGP.', since: '2026-12-21T00:00:00.000Z', skipped: true }
+    setLedger(fx, { 'pr-5': { verdict: 'LAND', judgedHead: head, needs: need, conflict } })
+    routes(fx, baseRoutes([prRow(5, head)]))
+    const r = conflicts(fx)
+    expect(r.code, r.err).toBe(0)
+    const out = JSON.parse(r.out)
+    expect(out.merged.map((m: { pr: number; verdict: string }) => [m.pr, m.verdict])).toEqual([[5, 'carried']])
+    expect(out.cleared).toEqual([5])
+    expect(ledger(fx, 'pr-5').conflict).toBeUndefined()
     expect(ledger(fx, 'pr-5').needs).toEqual(need)
+    expect(ledger(fx, 'pr-5').judgedHead).toBe(out.merged[0].to)
   })
 
   it('needs --run <time>, an untrusted or draft PR is never touched, and an empty list prints the empty result', () => {

@@ -94,7 +94,7 @@ describe('the skills (rules 5 to 10)', () => {
   it('the watch keeps the conflict question of an autopilot PR (slice 235 review round 1, decisions 2487, 2714)', () => {
     const line = readFileSync(resolve(__dirname, '../.claude/skills/github-watch/SKILL.md'), 'utf8').split('\n').find((l) => l.includes('**Autopilot PRs**')) ?? ''
     expect(line).toContain(
-      '`node scripts/github-watch.mjs ledger needs pr-<n> --clear`, unless its need (`node scripts/github-watch.mjs ledger get pr-<n>`) is a conflict question of step 1: that one stays, `conflicts` clears it itself (decisions 2487, 2714)'
+      '`node scripts/github-watch.mjs ledger needs pr-<n> --clear` (a conflict question of step 1 is kept apart and stays, decisions 2487, 2714)'
     )
   })
 
