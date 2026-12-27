@@ -81,6 +81,23 @@ describe('the skills (rules 5 to 10)', () => {
     expect(between('## 5. Report', '## Setting the schedule up')).toContain('PRs waiting, each with its link and why;')
   })
 
+  it('reads mergeable again after the wait, so a bump that conflicts by then gets no re-read (review round 1)', () => {
+    const part = between('### 3a.', '### 3b.')
+    const verdict = 'node scripts/bump-merge.mjs verdict --pr <n>'
+    const second = part.indexOf(verdict, part.indexOf(verdict) + 1)
+    const sentence = part.indexOf('Read `mergeable` again too: `CONFLICTING` is `waiting` with the reason above, and no re-read runs.')
+    expect(second).toBeGreaterThan(part.indexOf(verdict))
+    expect(sentence).toBeGreaterThan(second)
+    expect(part.indexOf('node scripts/bump-reread.mjs prepare <pr>')).toBeGreaterThan(sentence)
+  })
+
+  it('the watch keeps the question of a conflict merge it refused or skipped for an autopilot PR (review round 1)', () => {
+    const line = readFileSync(resolve(__dirname, '../.claude/skills/github-watch/SKILL.md'), 'utf8').split('\n').find((l) => l.includes('**Autopilot PRs**')) ?? ''
+    expect(line).toContain(
+      "`node scripts/github-watch.mjs ledger needs pr-<n> --clear`, unless this run's `conflicts` refused it with `retry: false` or put it in `skipped`: then the question of step 1 stays (decision 2487)"
+    )
+  })
+
   it('the watch skill and step 7 of the re-read say that only a person merges main into a Claude bump', () => {
     expect(flat('.claude/skills/github-watch/SKILL.md')).toContain("(the bump bot's Codex and Copilot PRs too, never a Claude bump)")
     const step = flat('.claude/skills/bump-reread/SKILL.md').split('## 7. Main moved')[1] ?? ''

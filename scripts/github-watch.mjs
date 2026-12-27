@@ -1455,11 +1455,13 @@ function conflictMerge(pr, doneAt) {
       const failed = () => refuse('npm could not regenerate package-lock.json', ['package-lock.json'])
       if (process.platform !== 'darwin') return failed()
       // Slice 235: npm 10 drops the libc lines, and the merge gate refuses that lock. Asked from the repo root, never from the PR's checkout.
-      const npmRefusal = lockNpmRefusal(runOrThrow(which('npm'), ['--version']))
+      // The npm that was asked is the one that runs: a bare `npm` in the sandbox would be the one beside node. Absolute, since the two run in different folders.
+      const npm = resolve(which('npm'))
+      const npmRefusal = lockNpmRefusal(runOrThrow(npm, ['--version']))
       if (npmRefusal) return refuse(npmRefusal)
       gitM(wt, ['checkout', '--theirs', '--', 'package-lock.json'])
       if (!isPlainFile(lock)) return failed()
-      const status = contained({ dir: wt, gitDir: gitM(wt, ['rev-parse', '--absolute-git-dir']).trim() }, name, 'npm', ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { network: true, toStderr: true })
+      const status = contained({ dir: wt, gitDir: gitM(wt, ['rev-parse', '--absolute-git-dir']).trim() }, name, npm, ['install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], { network: true, toStderr: true })
       if (status !== 0 || !isPlainFile(lock)) return failed()
       gitM(wt, ['add', '--', 'package-lock.json'])
     }
@@ -1529,7 +1531,7 @@ function carryAfterMerge(number, from, to, mainSha, files) {
   return { pr: number, from, to, files, verdict, approval }
 }
 
-/** Rules 4 to 8: merges main into every open conflicting PR of a trusted author, 5 per run at most, and prints what it did. */
+/** Rules 4 to 8: merges main into every open conflicting PR of a trusted author but a Claude bump, 5 per run at most, and prints what it did. */
 function conflicts(args) {
   const doneAt = isoArg(option(args, '--run') ?? fail('conflicts needs --run <doneAt>'), '--run')
   const rows = JSON.parse(gh(['pr', 'list', '--state', 'open', '--limit', String(SCAN_LIMIT), '--json', CONFLICT_PR_FIELDS]))
