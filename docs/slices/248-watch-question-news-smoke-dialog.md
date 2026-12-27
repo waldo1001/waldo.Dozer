@@ -32,6 +32,7 @@ other needs than those of the conflict merge, pm2 and the runner themselves, `sc
 | `smoke.sh` calls `osascript` in a loop of 20, without a limit | `scripts/smoke.sh:75-83` | Rule 4. |
 | The loop of rule 4 was tried on a copy of the script with a fake `osascript` | a hanging one: message after 10 s, exit code of the app passed on, the `osascript` process gone; one that fails at once: 1.3 s, no message; one that answers `false`: 3.3 s, no message | The code under Interfaces works in zsh with `set -euo pipefail`. |
 | The first test of `tests/archiveCopy.watcher.test.ts` has `rescanMs: 60_000`, its ceiling is 45 s | `:13`, `:30`; three siblings have `2_000` (`:59`, `:110`, `:143`) | One lost file event cannot be recovered in time. Not proven to be the cause of the one failure. |
+| With `rescanMs: 2_000` in that test no test proves that the live copy reacts to file events: with the `schedule(...)` call of the `fs.watch` callback switched off the whole suite stayed green, where the old test failed (review round 1) | `src/main/archive/copy/watcher.ts`, `attach` | Rule 6. |
 
 ## Behaviour
 
@@ -48,7 +49,8 @@ other needs than those of the conflict merge, pm2 and the runner themselves, `sc
 2. **`CLAUDE.md`, the GitHub watch paragraph.** `It merges main into a conflicting trusted PR by itself, only in DECISIONS.md` becomes
    `It merges main into a conflicting trusted PR by itself, never into a Claude bump (decision 2683), only in DECISIONS.md`. Nothing else in that file.
 3. **`docs/ci-runner.md`.** Two changes:
-   - After the section `The GUI session after a reboot`, a new section with exactly this text:
+   - After the section `The GUI session after a reboot`, a new section with exactly this text (review round 1: the comment of its first
+     command says to stop, so the block pasted in one go is not read as going on after another answer):
 
      ````
      ## After an upgrade of node@22
@@ -60,7 +62,7 @@ other needs than those of the conflict merge, pm2 and the runner themselves, `sc
      In Terminal.app on the Mini, when no job runs. It stops every pm2 service for about a minute:
 
      ```bash
-     grep -c 'Cellar/node' ~/.pm2/dump.pm2    # 0, or see below
+     grep -c 'Cellar/node' ~/.pm2/dump.pm2    # must print 0; if not, stop here and read below
      pm2 kill
      launchctl bootout gui/$(id -u)/com.waldo.jarvis.pm2
      launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.waldo.jarvis.pm2.plist
@@ -80,6 +82,8 @@ other needs than those of the conflict merge, pm2 and the runner themselves, `sc
    The rest goes on as today: the app's own exit code is passed on, else the window is read. The line `warning: could not hide the window ...` is then not printed too. A call that answers in time, with any answer,
    behaves as today (20 tries, 0.5 s apart).
 5. **`tests/archiveCopy.watcher.test.ts:30`.** `rescanMs: 60_000` becomes `rescanMs: 2_000`. The time limits and assertions stay.
+6. **`tests/archiveCopy.watcher.test.ts`, one more test** (review round 1). Only a file event can copy in it: `rescanMs: 600_000`, a line appended every second until the copy
+   exists, the ticker and the watcher stopped in a `finally`. The limits of the group stay.
 
 ## Interfaces
 
@@ -138,6 +142,9 @@ Follows 2320-2333, 2487, 2683. Answered by waldo, 2026-12-27:
 `tests/bumpLoopLeftovers.test.ts` (existing), new: `docs/ci-runner.md` holds `## After an upgrade of node@22`, `launchctl bootstrap gui/$(id -u)` and `unless it conflicts with main`.
 
 `tests/smokeRestart.test.ts` and `tests/archiveCopy.watcher.test.ts` pass; in the second one number changed.
+
+- (review round 1) `tests/archiveCopy.watcher.test.ts`, new: a watcher with `rescanMs: 600_000`; a line is appended every second; the archive copy exists within 45 s, checked before `stop()`.
+  It fails when the `schedule(...)` call of the `fs.watch` callback is switched off.
 
 Mutation: in `scripts/smoke.sh`, replace the inner wait loop by a plain `wait "$HIDE"`; the first test of `tests/smokeSystemEvents.test.ts` fails.
 
