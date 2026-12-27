@@ -21,7 +21,7 @@ export interface PinFacts {
   headFiles: string[]
   pinVersion: string | null
   binaryVersion: string | null
-  approvedParent: boolean
+  approved: boolean
 }
 export interface Job {
   name: string
@@ -50,7 +50,7 @@ export const REQUIRED_JOBS: Record<Provider, [string, string][]>
 export const GATED_FILES: string[]
 export const PIN_DIR: string
 export function acceptedPinRefusal(input: PinFacts & { provider: Provider | null }): string | null
-export function approvedBeforePin(input: {
+export function approvedForPin(input: {
   reviews: { id: number; login: string; state: string; commit_id: string; submitted_at: string }[]
   dismissals: { review_id: number; state: string; dismissal_commit_id: string | null }[]
   parent: string

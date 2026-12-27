@@ -203,27 +203,28 @@ export const PIN_DIR = 'docs/codex-protocol/'
 
 /**
  * Why the head commit of a Codex bump is not that commit, or null. `headParents` and `headFiles` (both names of a rename) are the head's own,
- * `pinVersion` and `binaryVersion` what the head's VERSION and binary.ts say, `approvedParent` whether waldo approved the head's parent.
+ * `pinVersion` and `binaryVersion` what the head's VERSION and binary.ts say, `approved` whether waldo's approval covers it (`approvedForPin`).
  */
-export function acceptedPinRefusal({ provider, headParents, headFiles, pinVersion, binaryVersion, approvedParent }) {
+export function acceptedPinRefusal({ provider, headParents, headFiles, pinVersion, binaryVersion, approved }) {
   if (provider !== 'codex') return `only a codex bump may change ${PIN_DIR}`
   if (headParents.length !== 1) return 'the pin commit is not a commit with one parent'
   const outside = headFiles.filter((f) => !f.startsWith(PIN_DIR))
   if (outside.length > 0) return `the pin commit also changes ${outside.join(', ')}`
   if (headFiles.length === 0) return 'the pin commit changes no file'
   if (pinVersion === null || binaryVersion === null || pinVersion !== binaryVersion) return `${PIN_DIR}VERSION is ${pinVersion}, PINNED_CODEX_VERSION is ${binaryVersion}`
-  if (approvedParent !== true) return 'waldo did not approve the commit before the pin'
+  if (approved !== true) return 'waldo approved neither the pin commit nor the commit before it'
   return null
 }
 
 /**
- * Did waldo approve `parent`? The push of the pin commit `head` dismisses that approval (dismiss_stale_reviews_on_push), so a review that
- * exactly `head` dismissed while it was an approval still counts. One waldo dismissed by hand, or another push dismissed, does not.
+ * Is waldo's newest review that is not a comment an approval of the pin commit `head` (decision 2688) or of `parent`? The push of `head`
+ * dismisses an approval of `parent` (dismiss_stale_reviews_on_push), so a review that exactly `head` dismissed while it was an approval still
+ * counts. One waldo dismissed by hand, or another push dismissed, does not.
  */
-export function approvedBeforePin({ reviews, dismissals, parent, head }) {
+export function approvedForPin({ reviews, dismissals, parent, head }) {
   const byPin = (id) => dismissals.some((d) => d.review_id === id && d.state === 'approved' && d.dismissal_commit_id === head)
   const read = reviews.map((r) => (r.state === 'DISMISSED' && byPin(r.id) ? { ...r, state: 'APPROVED' } : r))
-  return approvedOnHead(read, STATUS_CREATOR, parent)
+  return [parent, head].some((commit) => approvedOnHead(read, STATUS_CREATOR, commit))
 }
 
 // ---------------------------------------------------------------- verdict

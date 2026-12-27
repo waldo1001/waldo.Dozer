@@ -327,7 +327,7 @@ describe('mergeVerdict', () => {
 
   // Slice 237 (decisions 2656, 2657): the protocol diff waldo approved, pinned by one commit on top.
   describe('the pin commit of a Codex bump', () => {
-    const pin = (over: Partial<PinFacts> = {}): PinFacts => ({ headParents: [OLD], headFiles: [PIN], pinVersion: '0.180.0', binaryVersion: '0.180.0', approvedParent: true, ...over })
+    const pin = (over: Partial<PinFacts> = {}): PinFacts => ({ headParents: [OLD], headFiles: [PIN], pinVersion: '0.180.0', binaryVersion: '0.180.0', approved: true, ...over })
     const codex = (over: Partial<PrFacts> = {}): PrFacts =>
       claude({ title: CODEX_TITLE, headRefName: CODEX_BRANCH, files: [...BOTH, BINARY, PIN], contents: codexContents(), ...over })
     const codexRuns = (names = [...CI, 'bump-codex-protocol', 'bump-codex-probe']): Run[] => runsFor(names, 'success', CODEX_BRANCH)
@@ -343,7 +343,7 @@ describe('mergeVerdict', () => {
 
     it('gives the reason the pin commit is refused for, once', () => {
       const files = [...BOTH, BINARY, PIN, 'docs/codex-protocol/files.sha256']
-      expect(judge(codex({ files, pin: pin({ approvedParent: false }) }), codexRuns(), []).reasons).toEqual(['waldo did not approve the commit before the pin'])
+      expect(judge(codex({ files, pin: pin({ approved: false }) }), codexRuns(), []).reasons).toEqual(['waldo approved neither the pin commit nor the commit before it'])
     })
 
     it('still wants the protocol and probe gates on the head', () => {
@@ -373,7 +373,7 @@ describe('the report comment', () => {
 // The command line, against a fake gh (BUMP_MERGE_GH, a .mjs file run through node). No network, no token.
 describe('scripts/bump-merge.mjs', () => {
   const script = resolve(__dirname, '../scripts/bump-merge.mjs')
-  type Commit = { parents?: string[]; files?: [string, string | null][]; dismissedBy?: string | null }
+  type Commit = { parents?: string[]; files?: [string, string | null][]; dismissedBy?: string | null; approvedOn?: string }
   // `codex`: a Codex bump instead of the Claude one; with a `commit`, its head is the pin commit of slice 237.
   const fixture = (opts: { prFails?: boolean; extraFile?: string; mainMoved?: boolean; otherPr?: number; events?: string[]; runBranch?: string; codex?: boolean; commit?: Commit } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), 'bump-merge-'))
@@ -411,7 +411,8 @@ describe('scripts/bump-merge.mjs', () => {
       parents: (commit?.parents ?? [OLD]).join('\n'),
       commitFiles: commitFiles.map((f) => JSON.stringify(f)).join('\n'),
       // The pin push dismissed waldo's approval of the parent (ruleset: dismiss_stale_reviews_on_push).
-      reviews: JSON.stringify({ id: 11, login: 'waldo1001', state: 'DISMISSED', commit_id: OLD, submitted_at: '2026-12-25T10:00:00Z' }),
+      // `approvedOn` (slice 244): instead, one approval of that commit that nothing dismissed, and no review of the parent.
+      reviews: JSON.stringify({ id: 11, login: 'waldo1001', state: commit?.approvedOn ? 'APPROVED' : 'DISMISSED', commit_id: commit?.approvedOn ?? OLD, submitted_at: '2026-12-25T10:00:00Z' }),
       dismissals: JSON.stringify({ review_id: 11, state: 'approved', dismissal_commit_id: commit?.dismissedBy === undefined ? SHA : commit.dismissedBy })
     }
     writeFileSync(
@@ -501,8 +502,13 @@ else { console.error('unexpected ' + a); process.exit(1) }
     it('refuses a merge commit, and an approval that something else dismissed', () => {
       expect(judged({ codex: true, commit: { parents: [OLD, MERGE_BASE] } }).result).toMatchObject({ ok: false, reasons: ['the pin commit is not a commit with one parent'] })
       for (const dismissedBy of [MERGE_BASE, null]) {
-        expect(judged({ codex: true, commit: { dismissedBy } }).result).toMatchObject({ ok: false, reasons: ['waldo did not approve the commit before the pin'] })
+        expect(judged({ codex: true, commit: { dismissedBy } }).result).toMatchObject({ ok: false, reasons: ['waldo approved neither the pin commit nor the commit before it'] })
       }
+    })
+
+    it('takes an approval of the pin commit when waldo never approved the commit before it (decision 2688)', () => {
+      expect(judged({ codex: true, commit: { approvedOn: SHA } }).result).toEqual({ ok: true, sha: SHA, provider: 'codex', reasons: [] })
+      expect(judged({ codex: true, commit: { approvedOn: MERGE_BASE } }).result).toMatchObject({ ok: false, reasons: ['waldo approved neither the pin commit nor the commit before it'] })
     })
 
     it('asks none of it for a PR without a pin file', () => {
