@@ -75,6 +75,30 @@ describe('dev-loop skill', () => {
     expect(text).toContain('{others} \u2014 never touch')
   })
 
+  // Decision 2752: "/dev-loop 252" once ran on into slice 251, which nobody had asked for.
+  it('runs one slice when it is named, and nothing after it', () => {
+    const args = section('Arguments').replace(/\s+/g, ' ')
+    expect(args).toContain('`/dev-loop <slice>` (for example `/dev-loop 252`) runs only that slice')
+    expect(args).toContain('No part of another slice starts, also not when it is free')
+    expect(args).toContain('(`/dev-loop [<slice> | parallel N] [dry]`)')
+    expect(section('Before the first part')).toContain('next --slice <slice> --json')
+    expect(section('Refill')).toContain('next --slice <slice> --running')
+    for (const f of ['CLAUDE.md', 'docs/slices/README.md']) {
+      const doc = readFileSync(resolve(__dirname, '..', f), 'utf8')
+      expect(doc, f).toContain('`/dev-loop [<slice> | parallel N] [dry]`')
+    }
+  })
+
+  // Decision 2753: the job has continue-on-error, so the run says success when the tests failed.
+  it('judges CI Windows by its job, never by the run', () => {
+    const wf = readFileSync(resolve(__dirname, '../.github/workflows/ci-windows.yml'), 'utf8')
+    expect(wf).toMatch(/^ {2}windows:\n(?: {4}.*\n)*? {4}continue-on-error: true$/m)
+    const events = section('Events').replace(/\s+/g, ' ')
+    expect(events).toContain(`gh run view <run id> --json jobs --jq '.jobs[] | select(.name=="windows") | .conclusion'`)
+    expect(events).toContain("never by the run's own `conclusion`")
+    expect(section('End')).toContain('`CI Windows` by its job `windows`')
+  })
+
   // Slice 251c (rule 9, decision 2736): `fix/252-x` is the fix of issue 252, not somebody coding slice 252.
   it('does not park a part for the fix branch of an issue', () => {
     expect(section('Starting a part').replace(/\s+/g, ' ')).toContain(

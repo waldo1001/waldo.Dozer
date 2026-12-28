@@ -64,5 +64,5 @@ export function releaseInClaims(
 export function unblockInClaims(claims: string, status: string, specs: SliceSpec[], id: string): Write
 export function nextParts(
   repo: Repo,
-  opts?: { running?: string[]; limit?: number; today?: string }
+  opts?: { running?: string[]; limit?: number; today?: string; slice?: string }
 ): { start: string[]; waiting: Waiting[]; stale: { id: string; who: string; since: string }[] }

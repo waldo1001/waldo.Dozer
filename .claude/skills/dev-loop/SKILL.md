@@ -1,6 +1,6 @@
 ---
 name: dev-loop
-description: Work through every approved slice part of waldo.Dozer whose dependencies are done - a Sonnet coder per part in its own worktree, an Opus review on each result, FIX rounds, serialised landings, refill as parts land. Use for "dev loop", "loop the specs", "code all approved slices", "run the queue", "/dev-loop", "/dev-loop parallel 3", "/dev-loop dry".
+description: Work through every approved slice part of waldo.Dozer whose dependencies are done - a Sonnet coder per part in its own worktree, an Opus review on each result, FIX rounds, serialised landings, refill as parts land. Use for "dev loop", "loop the specs", "code all approved slices", "run the queue", "/dev-loop", "/dev-loop 252" (only that slice), "/dev-loop parallel 3", "/dev-loop dry".
 ---
 
 # Dev loop
@@ -13,9 +13,11 @@ on `origin/main`. Claims and blocked notes are not in it: they live in `claims.m
 ## Arguments
 
 - `/dev-loop` runs 1 part at a time (parallel 1).
+- `/dev-loop <slice>` (for example `/dev-loop 252`) runs only that slice (decision 2752): its parts one after the other, then the loop ends.
+  No part of another slice starts, also not when it is free. The slice is a number, not a part id; it takes no `parallel`, because the parts of one slice wait for each other.
 - `/dev-loop parallel N` runs N parts at a time; N is clamped to 1..4, and you say so when it was clamped ("parallel clamped to 4").
-- `/dev-loop dry` or `/dev-loop parallel N dry` prints the plan (the `next` output) and stops.
-- Anything else: print the usage (`/dev-loop [parallel N] [dry]`) and stop.
+- `/dev-loop dry`, `/dev-loop <slice> dry` or `/dev-loop parallel N dry` prints the plan (the `next` output) and stops.
+- Anything else: print the usage (`/dev-loop [<slice> | parallel N] [dry]`) and stop.
 
 ## Before the first part
 
@@ -25,7 +27,8 @@ on `origin/main`. Claims and blocked notes are not in it: they live in `claims.m
 3. Recreate a fresh detached worktree of `origin/main` at `../waldo.Dozer-wt/loop-base` (remove the old one first) and run
    `node scripts/slice-queue.mjs validate` in it. Errors: stop and report them.
 4. `node scripts/slice-queue.mjs next --parallel N --json` in `loop-base` is the plan. With `dry`, print it and stop. Nothing to start: say why
-   (the `waiting` reasons) and stop.
+   (the `waiting` reasons) and stop. With a slice named: `node scripts/slice-queue.mjs next --slice <slice> --json`, here and in every refill. It exits 1 with
+   `unknown slice: <slice>` when no spec has that number. When neither `start` nor `waiting` names a part, its parts are done, blocked, in review or claimed: say which.
 5. Tell waldo the plan and the cost in one line, for example "starts 17a, 19a: each a Sonnet coder plus an Opus review".
 6. Every part is claimed with `slice-queue.mjs claim`, which writes its line to `slice-claims`; a part claimed elsewhere is skipped. A claim older than 2 days
    is free again, and `next` lists it (`stale claim: <id> (<who>, since <date>)`): say so in the plan line. The commands `claim` and `release`
@@ -77,7 +80,7 @@ React to agent reports one at a time:
 | reviewer `FIX` | rounds < 2: message the coder the findings, rounds += 1, state `coding`. rounds = 2: park with "third FIX: <findings summary>" (see Parking). |
 | reviewer `BLOCK` | Park with the reviewer's reason (see Parking). |
 | coder `ready to merge <url>` (waldo's loop: agents are denied `gh pr merge --admin`) | This session checks once more that the `CI` entry of `gh pr checks <n> --json workflow,bucket` is `pass`; when `gh pr diff <n> --name-only` names one of the paths of dozer-slice step 7.4, the entry named `codex-protocol` of `gh pr checks <n> --json name,bucket` must be `pass` too. Not `pass`: the coder gets "land" again. Then it runs `gh pr merge <n> --rebase --delete-branch --admin` itself (decision 2038) and goes on as coder `landed`; a `gh` hint to remove the worktree or delete the local branch is not run. Not mergeable (main moved, a conflict): message the coder "land" again (at most 3 rounds, then park it with the error). |
-| coder `landed` | Verify: `git fetch`, the PR is merged (`gh pr view <n> --json state,mergeCommit`), the part's commit is on `origin/main` and its STATUS row there is `done` (the next write to `slice-claims` drops its line). Do NOT wait for the `CI` run on main (decision 1541): watch it in the background, together with `CI x64` and `CI Windows`, and note their run ids per part. `CI` on main red: **stop starting new parts**, report it to waldo, let running parts finish to `review`. State `done`, remove the part's worktree from the main checkout with `node <worktree>/scripts/worktree-done.mjs <worktree>` (decision 2745; `stays: <reason>`: leave it, the reason goes into the End report), start the landing of the next `land-queued` part (landings stay one at a time), then refill. A red `CI x64` or `CI Windows` never stops the loop; both go into the End report. |
+| coder `landed` | Verify: `git fetch`, the PR is merged (`gh pr view <n> --json state,mergeCommit`), the part's commit is on `origin/main` and its STATUS row there is `done` (the next write to `slice-claims` drops its line). Do NOT wait for the `CI` run on main (decision 1541): watch it in the background, together with `CI x64` and `CI Windows`, and note their run ids per part. `CI` on main red: **stop starting new parts**, report it to waldo, let running parts finish to `review`. State `done`, remove the part's worktree from the main checkout with `node <worktree>/scripts/worktree-done.mjs <worktree>` (decision 2745; `stays: <reason>`: leave it, the reason goes into the End report), start the landing of the next `land-queued` part (landings stay one at a time), then refill. A red `CI x64` or `CI Windows` never stops the loop; both go into the End report. Judge `CI Windows` by its job (decision 2753): `gh run view <run id> --json jobs --jq '.jobs[] | select(.name=="windows") | .conclusion'`, never by the run's own `conclusion`: the job has `continue-on-error: true`, so a run whose tests failed still ends `success`. |
 | coder `awaiting approval <url>` (a collaborator's loop: main needs waldo's approval, decisions 2030-2032) | State `awaiting-approval`. It does not hold the landing slot: start the landing of the next `land-queued` part. On every refill, and once more before the End report, check `gh pr view <n> --json state,mergeCommit`: `MERGED` goes on as coder `landed`; `CLOSED` parks it with "PR closed without merge"; a conflict GitHub reports on the PR sends the coder "land" again (dozer-slice step 7 from 1). |
 | coder fails to land (`landing failed: CI on PR <url>`, not mergeable after 3 rounds, a rebase conflict it cannot resolve) | Park with its report (see Parking). The PR stays open for waldo. |
 
@@ -86,7 +89,8 @@ React to agent reports one at a time:
 Keep a `parked` set in the session. A parked part's line on `slice-claims` is `blocked (...)` and never expires, so `next` does not offer it, but
 the set keeps its files and `notWith` reserved. After any part leaves the running set (done or parked): fetch, refresh `loop-base` to `origin/main`, run
 `node scripts/slice-queue.mjs next --parallel N --running <ids in state coding|reviewing|landing|land-queued|awaiting-approval|parked> --json`
-(parked ids included, so their files and `notWith` stay reserved), and start what it returns. Never start a parked id, even when `next` lists it.
+(parked ids included, so their files and `notWith` stay reserved), and start what it returns. With a slice named, `next --slice <slice> --running <the same ids> --json`:
+nothing outside that slice is started, whatever else is free. Parked questions (Parking) and End stay as they are. Never start a parked id, even when `next` lists it.
 A parked part's dependants stay waiting by construction (its row is not `done`). A part another session claimed has an `in progress` line on `slice-claims` and `next` skips it.
 
 ## Parking
@@ -103,7 +107,7 @@ Without answers (waldo says stop): end. A part parked before its coder started h
 
 Parts in `awaiting-approval` do not keep the loop alive: when nothing else is coding, reviewing, landing or queued and `next` offers nothing, check each of them one last time (see Events) and end.
 
-Report: parts landed (id, sha, `CI`), parts awaiting waldo's approval (id, PR link), the `CI x64` and `CI Windows` results of every landed part (green, red with the first red sha, or still running, each with its run link), parts parked (id, question), parts still waiting and why, the agents used (the count of Sonnet and Opus runs),
+Report: parts landed (id, sha, `CI`), parts awaiting waldo's approval (id, PR link), the `CI x64` and `CI Windows` results of every landed part (green, red with the first red sha, or still running, each with its run link; `CI Windows` by its job `windows`, see Events), parts parked (id, question), parts still waiting and why, the agents used (the count of Sonnet and Opus runs),
 and the manual steps the coders listed for waldo. Remove the `loop-base` worktree. The worktree of a landed part is already gone (see Events); list every part worktree that is
 still there with its reason: not landed, or what `worktree-done.mjs` said. For a part that awaits approval, give the
 command `node <worktree>/scripts/worktree-done.mjs <worktree>` to run after the merge. Never `git worktree remove --force`.

@@ -298,7 +298,7 @@ that spec at the same time would pick the same one. `validate` fails on a number
 
 Decisions 108-111. Every open spec starts with a frontmatter block (`slice`, `title`, `parts`, `depends`, `notWith`, `owns.<part>`, `edits.<part>`; the
 grammar is a comment in `TEMPLATE.md`). The state of a part is its `STATUS.md` row on main, overlaid by `claims.md` on the branch `slice-claims` for `in progress` and `blocked` (slice 181), one row per part id (`17a`, `17b`, ...; a one-part slice may use the
-slice number). `node scripts/slice-queue.mjs validate` checks all of it; `next [--parallel N]` prints which parts can start now (dependencies done, no
-overlap in owned or edited files with a running part, shared files exempt, no `notWith` clash). `/dev-loop [parallel N] [dry]` (skill `dev-loop`) runs
-those parts through coder, reviewer and landing, at most 4 in parallel, two FIX rounds per part, one landing at a time. A spec whose values the loop cannot
+slice number). `node scripts/slice-queue.mjs validate` checks all of it; `next [--slice N] [--parallel N]` prints which parts can start now (dependencies done, no
+overlap in owned or edited files with a running part, shared files exempt, no `notWith` clash). `/dev-loop [<slice> | parallel N] [dry]` (skill `dev-loop`) runs
+those parts (with a slice: only its parts) through coder, reviewer and landing, at most 4 in parallel, two FIX rounds per part, one landing at a time. A spec whose values the loop cannot
 read stays out of the queue; `tests/sliceSpecs.test.ts` fails when a spec with an open row has no frontmatter.

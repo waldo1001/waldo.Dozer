@@ -384,10 +384,11 @@ const STALE_DAYS = 2
 
 /**
  * @param {Repo} repo
- * @param {{ running?: string[], limit?: number, today?: string }} [opts]
+ * @param {{ running?: string[], limit?: number, today?: string, slice?: string }} [opts] slice: only the parts of this slice
+ *   are candidates (decision 2752); running parts of other slices still hold them back
  * @returns {{ start: string[], waiting: { id: string, reason: string }[], stale: { id: string, who: string, since: string }[] }}
  */
-export function nextParts(repo, { running = [], limit = 1, today = utcToday() } = {}) {
+export function nextParts(repo, { running = [], limit = 1, today = utcToday(), slice = '' } = {}) {
   /** @type {Map<string,{ id: string, spec: SliceSpec, index: number }>} */
   const index = new Map()
   for (const s of repo.specs) s.parts.forEach((p, i) => index.set(p, { id: p, spec: s, index: i }))
@@ -397,6 +398,7 @@ export function nextParts(repo, { running = [], limit = 1, today = utcToday() } 
   const candidates = [...index.values()]
     .filter((c) => {
       if (running.includes(c.id)) return false
+      if (slice && c.spec.slice !== slice) return false
       const row = effectiveRow(repo, c.id)
       return row !== null && (RUNNABLE.has(row.state) || isStaleClaim(row, today))
     })
