@@ -169,8 +169,8 @@ A list says which file changes, not what the change does. "Free" counts the 168 
 | Option | Goes to waldo | Free | Cost |
 |---|---|---|---|
 | A. The first list: accounts, setups and guards | 132 of 854 files | 119 of 168 | It misses code that the safety rules of `CLAUDE.md` are about (option B). |
-| B. A plus the code behind the safety rules | 236 files | 74 of 168 | The list must follow the code: a new folder is free until someone adds it. A free file of the main process can still delete, start a process or open a connection, and only the reviewer sees that. |
-| **C. Everything but the window (Recommended)** | 445 files: all of `src/` except `src/renderer/src/`, and 14 named files in there | 53 of 168 | A bug in sessions, terminals, the archive, schedules or the shared code waits for waldo. A new folder outside the window is waldo's by itself. |
+| B. A plus the code behind the safety rules | 238 files | 74 of 168 | The list must follow the code: a new folder is free until someone adds it. A free file of the main process can still delete, start a process or open a connection, and only the reviewer sees that. |
+| **C. Everything but the window (Recommended)** | 447 files: all of `src/` except `src/renderer/src/`, and 16 named files in there | 53 of 168 | A bug in sessions, terminals, the archive, schedules or the shared code waits for waldo. A new folder outside the window is waldo's by itself. |
 
 Why C first: the window runs in Electron's sandbox, without Node, so code there cannot by itself delete a file, start a process or read a login; it can only ask the main process. It can ask for all that the main process offers, though: the bridge between them is generic
 (`src/preload/index.ts:9-11`), so window code can call every handler, also the ones that delete an account or put a space in the Trash. Only the reviewer sees such a call.
@@ -184,7 +184,7 @@ What is in which option. Say it when a line should move.
 | `src/preload/`; `src/main/{auth,browser,codex,copilot,local,platform,profiles,remote,setups,updates}/`; `src/main/terminal/shellEnv.ts`; `src/main/spaces/deleteGuard.ts`; `src/main/sessions/{permissions,toolGrants}.ts`; `src/main/sessions/{codex,copilot}/approvals.ts` | waldo | waldo | waldo |
 | `src/main/index.ts` (the start guard with exit 78), `src/main/sessions/manager.ts` (MCP servers and settings of a session, decision 80), `src/main/archive/` (only copies; hides secrets), `src/main/mcp/`, `src/main/spaces/`, `src/main/terminal/`, `src/renderer/index.html` (Content-Security-Policy) | free | waldo | waldo |
 | `src/shared/`: the main process imports code from 34 of its 38 files | free | waldo | waldo |
-| The 14 named files in `src/renderer/src/`, on which the user allows something or sees what he allows: `chat/{PermissionCard.tsx,dozerToolCard.ts,QuestionCard.tsx,answers.ts}`, `chat/pickers/{PlanCard.tsx,plan.ts}`, `chat/codex/{CodexPermissionCard.tsx,codexCardView.ts}`, `chat/copilot/{CopilotPermissionCard.tsx,copilotCardView.ts}`, `accounts/{AlwaysAllowedCard,NestedSessionsCard}.tsx`, `remote/RemoteAccessCard.tsx`, `operators/reach/SpacesList.tsx` ("Always allow" per space) | free | waldo | waldo |
+| The 16 named files in `src/renderer/src/`, on which the user allows something or sees what he allows: `chat/{PermissionCard.tsx,dozerToolCard.ts,QuestionCard.tsx,answers.ts}`, `chat/pickers/{PlanCard.tsx,plan.ts}`, `chat/codex/{CodexPermissionCard.tsx,codexCardView.ts}`, `chat/copilot/{CopilotPermissionCard.tsx,copilotCardView.ts}`, `accounts/{AlwaysAllowedCard,NestedSessionsCard}.tsx`, `remote/RemoteAccessCard.tsx`, `operators/reach/SpacesList.tsx` ("Always allow" per space), `brain/lenses/needs/NeedsLens.tsx` (Allow and Deny in the brain view), `browser/DownloadBar.tsx` (Save or Refuse a download) | free | waldo | waldo |
 | The rest of `src/main/`, among them `db/` (migrations), `files/` (what a session may read), `git/`, `handover/`, `ipc/`, `operators/`, `assistant/`, `schedules/`, `sessionLinks/`, `plugins/`, `quit/`, the rest of `sessions/`, `overview/titles.ts` and `usage/usageRun.ts` (both build a session's options) | free | free | waldo |
 | The rest of `src/renderer/src/`, among it `chat/MessageList.tsx` (picks the card), `chat/pickers/ModePicker.tsx` (the permission mode) and `profiles/ProfileForm.tsx` (its default) | free | free | free |
 
@@ -199,7 +199,7 @@ The gates run the PR's own tests, so a fix that empties a test makes its own che
 | **C. The list of B, and main's own tests must still pass (Recommended)** | The CI job of P9 also takes each test file the PR changes as main had it, and runs it on the PR's `src`. Every test must pass there, and every test name must still be in the PR's version. | A fix that rightly changes what a test expects, or renames a test, goes to waldo. A few seconds more in CI. It needs the job of P9 B: with P9 A, only A or B is possible here. |
 
 The list goes by what a test imports, not by its name. An existing test stays free only when it imports code of a free file (P5), and none of a file that goes to waldo or of `scripts/`. A test that imports neither, because it reads a workflow, a skill or a style sheet or starts a script, goes to
-waldo too. With P5 C that leaves 227 of today's 887 test files free, all of them tests of the window, and 660 go to waldo. Of the 53 past small changes that are free under P5 C, 10 change a test that goes to waldo.
+waldo too. With P5 C that leaves 224 of today's 887 test files free, all of them tests of the window, and 663 go to waldo. Of the 53 past small changes that are free under P5 C, 10 change a test that goes to waldo.
 
 What remains, also with C: in a free test a PR can keep the name and take the body out, without touching the code under test. That passes, and later changes are then checked less well. Only the reviewer sees it.
 
@@ -500,7 +500,7 @@ export const HIGHEST_MODE: Mode                      // 251a creates it as 'dry'
 export const REVIEW_CONTEXT: 'dozer/fix-review'
 export const NEO_LINE: string
 export const FREE_SRC: readonly string[]             // 'src/renderer/src/' (P5 C); a folder ends in '/'
-export const WALDO_SRC: readonly string[]            // the 14 named files in there
+export const WALDO_SRC: readonly string[]            // the 16 named files in there
 export interface Brake { on: number; label: boolean; offBy: string | null }   // offBy: who took the label off last, null when nobody did
 export interface FixFacts {
   now: string; variable: string
@@ -545,7 +545,7 @@ export function fixIssueRefusal(issue: { state: string; author: string; labels: 
 
 `isFreeTest`: the imports of a test are the strings after `from` and `import`, and the first argument of `import()`, `require()`, `vi.mock()`, `vi.doMock()` and `vi.importActual()`, when they start with `.`. A statement that starts with `import type` or `export type` does not count.
 Each is resolved from the folder of the test to the path of `tree` that it names, as it is or with `.ts`, `.tsx`, `.mts`, `.mjs`, `/index.ts` or `/index.tsx` behind it. The test is free when at least one lies under `src/` or `scripts/`, and each of those is a path under `src/` that `waldoPaths` does not
-return. One under `src/` or `scripts/` that resolves to nothing makes the test not free. Tried on main: 227 of 887 test files are free, and in all 887 the pattern finds the same imports as a real parser.
+return. One under `src/` or `scripts/` that resolves to nothing makes the test not free. Tried on main: 224 of 887 test files are free, and in all 887 the pattern finds the same imports as a real parser.
 
 The lines of `fix-gates.mjs prove`: `red-on-main: <k> tests fail without the fix and pass with it`, then up to 10 names, and `old-tests: <k> tests of main still pass` (or `old-tests: no existing test file changed`); or the first that holds of `red-on-main: no test file is new or changed`,
 `red-on-main: the PR changes no file under src/`, `red-on-main: no test fails without the fix`, `red-on-main: <name> also fails with the fix`, `old-tests: <name> of main fails with the fix`, `old-tests: <file> of main does not load with the fix`,
