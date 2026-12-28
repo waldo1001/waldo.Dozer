@@ -67,16 +67,18 @@ if [ -n "${SMOKE_RESTART:-}" ]; then
     exit 3
   fi
 fi
-# Ctrl-C or SIGTERM (decision 2718): zsh gives background processes no Ctrl-C, so the script stops the waiting `osascript`, if there is
-# one, and the test copy itself, each by its own pid. HIDE is empty once an `osascript` is done with, so an old id is never signalled.
+# Ctrl-C or SIGTERM (decision 2718): zsh gives background processes no Ctrl-C, so the script stops the waiting `osascript` or window read,
+# if there is one, and the test copy itself, each by its own pid. HIDE and READ are empty once theirs is done with, so an old id is never
+# signalled.
 PID=""
 HIDE=""
+READ=""
 stop_own() {
-  for own in "$HIDE" "$PID"; do
+  for own in "$HIDE" "$READ" "$PID"; do
     if [ -n "$own" ]; then kill "$own" 2>/dev/null || true; fi
   done
 }
-# zsh runs a trap only after the foreground command has ended, and read-window.mjs has no time limit of its own: TRAPS_ASYNC runs it at once.
+# zsh runs a trap only after the foreground command has ended: TRAPS_ASYNC runs it at once.
 setopt TRAPS_ASYNC
 trap 'stop_own; exit 130' INT
 trap 'stop_own; exit 143' TERM
@@ -128,5 +130,12 @@ elif [ "$hidden" != "1" ] && [ "$answered" = "1" ]; then
 fi
 
 sleep 3
-node scripts/read-window.mjs "$PORT"
+# The Fake SDK badge is drawn after the first render, once the app has answered (src/renderer/src/overview/overviewLoad.ts), so on a slow
+# Mac one read can come too early: wait for it, at most 20 s. The text is printed in any case; the caller judges it.
+badge=()
+if [ "${DOZER_FAKE_SDK:-}" = "1" ]; then badge=("Fake SDK" 20); fi
+node scripts/read-window.mjs "$PORT" "${badge[@]}" &
+READ=$!
+wait "$READ"
+READ=""
 if [ "${SMOKE_KEEP:-0}" = "1" ]; then echo "app left running, pid $PID"; else kill "$PID"; fi

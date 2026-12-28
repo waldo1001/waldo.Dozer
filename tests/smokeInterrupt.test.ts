@@ -127,9 +127,9 @@ describe.skipIf(process.platform === 'win32')('scripts/smoke.sh and Ctrl-C (slic
     expect(await stillAlive(own)).toEqual([])
   })
 
-  // Review round 1: zsh runs a trap only after the foreground command has ended, and read-window.mjs has no time limit of its own.
+  // Review round 1: zsh runs a trap only after the foreground command has ended, and one read of read-window.mjs has no time limit.
   // With SMOKE_APP set the script calls `node` for that read only, so the fake hangs there.
-  it('stops the test copy on SIGTERM while the window read hangs, exit code 143', async () => {
+  it('stops the test copy and the window read on SIGTERM while that read hangs, exit code 143', async () => {
     const f = fakes(ANSWERS_FALSE)
     const nodePids = join(f.root, 'node.pids')
     executable(join(f.bin, 'node'), HANGS(nodePids))
@@ -140,7 +140,7 @@ describe.skipIf(process.platform === 'win32')('scripts/smoke.sh and Ctrl-C (slic
     expect(app.filter(alive)).toHaveLength(1)
     process.kill(s.pid, 'SIGTERM')
     expect(await Promise.race([s.ended, sleep(5_000).then(() => 'still running after 5 s')])).toBe(143)
-    expect(await stillAlive(app)).toEqual([])
+    expect(await stillAlive([...app, ...pidsIn(nodePids)])).toEqual([])
   })
 
   it('stops the test copy on Ctrl-C with SMOKE_KEEP=1 too', async () => {
