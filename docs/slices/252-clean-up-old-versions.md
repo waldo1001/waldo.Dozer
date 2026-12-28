@@ -134,7 +134,8 @@ The scratch bundles are ad-hoc signed, so their team line is `TeamIdentifier=not
 and runs `/bin/rm` otherwise):
 
 1. A self-update: `updates/previous/` holds one entry, version 0.0.1; `updates/0.9.9` is gone; the fake Trash is empty.
-2. Two updates in a row (0.0.1 to 0.9.9 to 1.0.0 of the same app name): `previous` holds only the second-newest; the Trash is empty.
+2. Two updates in a row of `Dozer.app` (1.0.0 to 1.0.1 to 1.0.2, bundles from `writeFakeBundle`; the helper names every version below 1.0.0 `Claunes Agents`, `helper.ts:52`, so a run
+   that crosses 1.0.0 is the bridge): `previous` holds one entry, `Dozer.app.previous`, version 1.0.1; `updates/1.0.1` and `updates/1.0.2` are gone; the Trash is empty.
 3. `previous` holds one more file `notes.txt`: the folder goes to the Trash with the file in it, and the new previous version is kept.
 4. The kept bundle has bundle id `com.other.app`: the folder goes to the Trash, nothing is deleted.
 5. `previous` is a symbolic link to a folder with a file: the link and the file are unchanged, the old bundle goes to the Trash, outcome `installed`.
@@ -173,7 +174,7 @@ run the real script on scratch folders. Never `/Applications`, never the real `~
 - Under "How to use it", after "An update is copied beside...": `On a Mac, Dozer keeps the version it replaced, one only, in ~/.dozer/updates/previous (about 1.2 GB). The next update replaces it.`
 - A tip "Go back to the previous version (Mac)": untick **Check for updates automatically**, quit Dozer, in Finder choose Go > Go to Folder `~/.dozer/updates/previous`, move
   the current Dozer out of `/Applications`, move `Dozer.app.previous` there and rename it to `Dozer.app`. `Your data stays as the newer version left it, so go back only when the new version does not work for you.`
-- A tip "Free the space of old versions (Mac)": `Before version <X>, each update left two copies of Dozer in the Trash. Open the Trash, search for Dozer and Claunes Agents, also look for folders named after a version such as 1.3.2, select them and choose Delete Immediately. Dozer cannot do this for you: macOS does not let it look in the Trash.`
+- A tip "Free the space of old versions (Mac)": `Older versions of Dozer left two copies of the app in the Trash at each update. Open the Trash, search for Dozer and Claunes Agents, also look for folders named after a version such as 1.3.2, select them and choose Delete Immediately. Dozer cannot do this for you: macOS does not let it look in the Trash.`
 
 `CHANGELOG.md`, under `## Unreleased`: `- On a Mac, an update no longer leaves old copies of Dozer in the Trash: Dozer keeps only the previous version, in its own folder. Copies already in the Trash stay until you delete them; see Updates in the guide.`
 
