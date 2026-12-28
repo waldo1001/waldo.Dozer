@@ -101,19 +101,46 @@ finder_trash() {
   echo "moved to the Trash: $1"
 }
 
-# Decision 2749: true only when the folder holds only mac-arm64 or mac, that holds only Dozer.app (.DS_Store allowed in both), no
-# symlink among them, and the bundle id and the signing team are ours. Anything else, also an unreadable bundle, is false.
+# 0: a process runs the app of this release folder; 1: none does; 2: cannot tell (no executable to look at, or lsof gave no clean
+# answer). lsof matches device and inode, so a copy started through a link or in another letter case is seen, which the path text of
+# running_from misses. On 2 nothing is hard-deleted.
+runs_by_identity() {
+  local exe out rc answer=1
+  local -a exes
+  exes=("$1"/(mac-arm64|mac)/"$APP_NAME"/Contents/MacOS/Dozer(N))
+  [ ${#exes} -gt 0 ] || return 2
+  for exe in "${exes[@]}"; do
+    out=$(/usr/sbin/lsof -w -t -- "$exe" 2>&1) && rc=0 || rc=$?
+    if grep -qxE '[0-9]+' <<<"$out"; then return 0; fi
+    # Nobody has it open: exit 1 and not a word. Anything else is a failed check.
+    [ "$rc" = 1 ] && [ -z "$out" ] || answer=2
+  done
+  return $answer
+}
+
+# The entries of a folder, leaving out .DS_Store only when it is a plain file: a folder or a link of that name counts.
+entries_of() {
+  local e
+  reply=()
+  for e in "$1"/*(DN); do
+    if [ "${e:t}" = ".DS_Store" ] && [ -f "$e" ] && [ ! -L "$e" ]; then continue; fi
+    reply+=("$e")
+  done
+}
+
+# Decision 2749: true only when the folder holds only mac-arm64 or mac, that holds only Dozer.app (a .DS_Store file allowed in both),
+# no symlink among them, and the bundle id and the signing team are ours. Anything else, also an unreadable bundle, is false.
 our_release() {
   local arch app id sig
   local -a entries
-  entries=("$1"/*(DN))
-  entries=(${entries:#*/.DS_Store})
+  entries_of "$1"
+  entries=("${reply[@]}")
   [ ${#entries} -eq 1 ] || return 1
   arch=${entries[1]}
   [ "${arch:t}" = "mac-arm64" ] || [ "${arch:t}" = "mac" ] || return 1
   [ -d "$arch" ] && [ ! -L "$arch" ] || return 1
-  entries=("$arch"/*(DN))
-  entries=(${entries:#*/.DS_Store})
+  entries_of "$arch"
+  entries=("${reply[@]}")
   [ ${#entries} -eq 1 ] || return 1
   app=${entries[1]}
   [ "${app:t}" = "$APP_NAME" ] && [ -d "$app" ] && [ ! -L "$app" ] || return 1
@@ -129,8 +156,10 @@ trash_release() {
   [ "${folder:h}" = "$BUILDS" ] && [[ "${folder:t}" =~ '^release-[0-9]+\.[0-9]+\.[0-9]+$' ]] || { echo "refusing to trash $folder: not a release folder under $BUILDS" >&2; return 1; }
   [ -L "$folder" ] && { echo "refusing to trash $folder: it is a symlink" >&2; return 1; }
   [ -d "$folder" ] || return 0
-  if running_from "$folder"; then echo "skipping $folder: a copy is running from it" >&2; return 0; fi
-  if our_release "$folder"; then
+  local used=1
+  if running_from "$folder"; then used=0; else runs_by_identity "$folder" && used=0 || used=$?; fi
+  if [ "$used" = 0 ]; then echo "skipping $folder: a copy is running from it" >&2; return 0; fi
+  if [ "$used" = 1 ] && our_release "$folder"; then
     if [ "$DRY_RUN" = "1" ]; then echo "would delete: $folder"; return 0; fi
     rm -rf -- "$folder" || true # set -e: what could not be removed goes to the Trash below
     if [ ! -e "$folder" ]; then echo "deleted: $folder"; return 0; fi
@@ -160,7 +189,7 @@ prune() {
 if [ "$PRUNE_ONLY" = "1" ]; then prune; exit 0; fi
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/dozer-deploy.XXXXXX")
-# The one hard delete here: our own mktemp folder (a download and an extraction), nothing else.
+# Our own mktemp folder (a download and an extraction) and nothing else. The other hard delete here is a proven release stage (trash_release).
 cleanup() { case "$WORK" in */dozer-deploy.??????) rm -rf -- "$WORK" ;; esac; }
 trap cleanup EXIT
 

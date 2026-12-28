@@ -47,6 +47,8 @@ The state line can also read:
 
 ### Go back to the previous version (Mac)
 
+When the footer shows `Update <version> ready`, quitting Dozer installs that version, and the version you wanted to go back to is replaced.
+
 1. Untick **Check for updates automatically** in the **Updates** card.
 2. Quit Dozer.
 3. In Finder, choose **Go > Go to Folder** and enter `~/.dozer/updates/previous`.

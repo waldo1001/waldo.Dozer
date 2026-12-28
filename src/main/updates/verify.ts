@@ -46,13 +46,15 @@ const OUR_BUNDLE_IDS = [namesFor('1.0.0').bundleId, namesFor('0.0.0').bundleId]
 
 /**
  * Slice 252 B4 (decision 2748): the guard of `delete_stage` in the Mac helper. True only for `<updatesDir>/<X.Y.Z>` that is a real
- * folder holding nothing but its app (a real folder, our bundle id, the team), `staged.ok` and `.DS_Store`.
+ * folder holding nothing but its app (a real folder, our bundle id, the team) and the files `staged.ok` and `.DS_Store`.
  */
 async function isOwnStage(updatesDir: string, path: string, team: string): Promise<boolean> {
   const version = basename(path)
   if (!STAGE_FOLDER.test(version) || path !== join(updatesDir, version) || !lstatSync(path).isDirectory()) return false
   const appName = `${namesFor(version).app}.app`
-  if (!readdirSync(path).every((entry) => entry === appName || entry === 'staged.ok' || entry === '.DS_Store')) return false
+  // The two other names are allowed for a plain file only (lstat: not a link): a folder could hold something of the user.
+  const allowed = (entry: string): boolean => entry === appName || ((entry === 'staged.ok' || entry === '.DS_Store') && lstatSync(join(path, entry)).isFile())
+  if (!readdirSync(path).every(allowed)) return false
   const app = join(path, appName)
   if (!lstatSync(app).isDirectory()) return false
   const id = await readBundleId(app)

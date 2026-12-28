@@ -105,6 +105,7 @@ found=$(plutil -extract CFBundleShortVersionString raw -o - "$STAGED/Contents/In
 bundle_id() { plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
 [[ "$APP_NAME" != Dozer || "$(bundle_id "$STAGED")" == "$BUNDLE_ID" ]] || { result unverified "bundle id"; reopen_old; exit 1; }
 # Slice 252 B1: a bundle of ours is a folder (not a link) with our bundle id and our team. A name never decides; anything unreadable is not ours.
+plain_file() { [[ -f "$1" && ! -L "$1" ]]; }
 ours() {
   [[ -d "$1" && ! -L "$1" ]] || return 1
   local id sig
@@ -196,7 +197,7 @@ only_our_previous() {
   local entry
   for entry in "$1"/*(DN); do
     case "\${entry:t}" in
-      .DS_Store) ;;
+      .DS_Store) plain_file "$entry" || return 1 ;;
       Dozer.app.previous|"Claunes Agents.app.previous") ours "$entry" || return 1 ;;
       *) return 1 ;;
     esac
@@ -243,7 +244,8 @@ delete_stage() {
   local entry
   for entry in "$STAGE"/*(DN); do
     case "\${entry:t}" in
-      "$APP_NAME.app"|staged.ok|.DS_Store) ;;
+      "$APP_NAME.app") ;;
+      staged.ok|.DS_Store) plain_file "$entry" || return 1 ;;
       *) return 1 ;;
     esac
   done

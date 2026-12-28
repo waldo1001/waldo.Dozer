@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -39,8 +39,8 @@ function setup(version = '1.2.3'): Setup {
 
 const BASE_ENV = { DEPLOY_NO_NETWORK: '1', DEPLOY_SKIP_GATEKEEPER: '1', DEPLOY_TEAM_ID: 'not set', DEPLOY_ARCH: 'arm64' }
 
-function run(args: string[], env: Record<string, string> = {}) {
-  return spawnSync('zsh', [SCRIPT, ...args], {
+function run(args: string[], env: Record<string, string> = {}, script = SCRIPT) {
+  return spawnSync('zsh', [script, ...args], {
     encoding: 'utf8',
     env: { PATH: process.env['PATH'] ?? '', HOME: process.env['HOME'] ?? '', ...BASE_ENV, ...env }
   })
@@ -198,7 +198,7 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
     expect(finder.asked()).toBe('')
   })
 
-  it.each(['an extra file', 'an extra file beside the app', 'another bundle id', 'another team', 'both arch folders', 'a link as Dozer.app'] as const)(
+  it.each(['an extra file', 'an extra file beside the app', 'another bundle id', 'another team', 'both arch folders', 'a link as Dozer.app', 'a folder named .DS_Store', 'a folder named .DS_Store beside the app', 'a link named .DS_Store'] as const)(
     '4e: a stage with %s is not deleted: Finder is asked, as before (slice 252)',
     (what) => {
       const root = scratch()
@@ -218,6 +218,13 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
       if (what === 'an extra file') writeFileSync(join(stage, 'notes.txt'), 'mine')
       if (what === 'an extra file beside the app') writeFileSync(join(arch, 'notes.txt'), 'mine')
       if (what === 'both arch folders') writeFakeApp(join(stage, 'mac'), '1.0.0', 'Dozer')
+      // Only a plain file may carry the name: a folder or a link of that name can hold or lead to something of the user.
+      const mine = what === 'a folder named .DS_Store' ? join(stage, '.DS_Store') : what === 'a folder named .DS_Store beside the app' ? join(arch, '.DS_Store') : undefined
+      if (mine) {
+        mkdirSync(mine)
+        writeFileSync(join(mine, 'mine.txt'), 'mine')
+      }
+      if (what === 'a link named .DS_Store') symlinkSync(root, join(stage, '.DS_Store'))
       const finder = fakeFinder(root)
       const env = { ...finder.env, ...(what === 'another team' ? { DEPLOY_TEAM_ID: '92A2K3Q7NH' } : {}) }
       const r = run(['--prune-only', '--builds-dir', builds, '--dest', join(root, 'dest')], env)
@@ -227,6 +234,79 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
       expect(existsSync(stage)).toBe(true)
     }
   )
+
+  /** `<root>/proj/builds/release-1.0.0` with our own app, its executable a real program (a copy of sleep), so it can run. */
+  function runnableStage(): { root: string; builds: string; stage: string; exe: string } {
+    const root = realpathSync(scratch())
+    const builds = join(root, 'proj', 'builds')
+    const stage = join(builds, 'release-1.0.0')
+    const app = writeFakeApp(join(stage, 'mac-arm64'), '1.0.0', 'Dozer')
+    const exe = join(app, 'Contents/MacOS/Dozer')
+    rmSync(exe)
+    copyFileSync('/bin/sleep', exe)
+    const signed = spawnSync('codesign', ['--force', '--deep', '--sign', '-', app], { encoding: 'utf8' })
+    if (signed.status !== 0) throw new Error(signed.stderr)
+    return { root, builds, stage, exe }
+  }
+
+  async function running(exe: string): Promise<void> {
+    const c = spawn(exe, ['30'], { stdio: 'ignore' })
+    children.push(c)
+    for (let i = 0; i < 100 && !pgrepPath(exe); i++) await new Promise((r) => setTimeout(r, 50))
+    expect(pgrepPath(exe)).toBe(true)
+  }
+
+  const caseInsensitive = ((): boolean => {
+    if (process.platform === 'win32') return false
+    const d = mkdtempSync(join(tmpdir(), 'dozer-case-'))
+    const yes = existsSync(d.toUpperCase())
+    rmSync(d, { recursive: true, force: true })
+    return yes
+  })()
+
+  /** The stage is reached under `spelled`, a path whose text is not the one in the running copy's command line. */
+  async function expectRunningStageKept(spelled: (s: { root: string; builds: string }) => string): Promise<void> {
+    const s = runnableStage()
+    await running(s.exe)
+    const finder = fakeFinder(s.root)
+    const args = ['--prune-only', '--builds-dir', spelled(s), '--dest', join(s.root, 'dest')]
+    for (const extra of [['--dry-run'], []]) {
+      const r = run([...args, ...extra], finder.env)
+      expect(r.status).toBe(0)
+      expect(r.stdout).not.toMatch(/delete|trash/i)
+      expect(r.stderr).toContain('a copy is running from it')
+    }
+    expect(existsSync(s.exe)).toBe(true)
+    expect(finder.asked()).toBe('')
+  }
+
+  it('4f: a stage a copy runs from is kept when --builds-dir goes through a symbolic link (decision 2746)', async () => {
+    await expectRunningStageKept((s) => {
+      symlinkSync(join(s.root, 'proj'), join(s.root, 'link'))
+      return join(s.root, 'link', 'builds')
+    })
+  })
+
+  it.skipIf(!caseInsensitive)('4g: a stage a copy runs from is kept when --builds-dir is in another letter case (decision 2746)', async () => {
+    await expectRunningStageKept((s) => join(s.root, 'PROJ', 'builds'))
+  })
+
+  it.each(['fails with a message', 'is not there'])('4h: when the check for a running copy %s, nothing is hard-deleted: Finder is asked', (how) => {
+    const s = runnableStage()
+    const fake = join(s.root, 'fake-lsof')
+    if (how === 'fails with a message') writeFileSync(fake, '#!/bin/sh\necho "lsof: cannot run" >&2\nexit 1\n', { mode: 0o755 })
+    const script = join(s.root, 'scripts', 'deploy.sh')
+    mkdirSync(join(s.root, 'scripts'))
+    const text = readFileSync(SCRIPT, 'utf8').split('/usr/sbin/lsof').join(fake)
+    writeFileSync(script, text)
+    const finder = fakeFinder(s.root)
+    const r = run(['--prune-only', '--builds-dir', s.builds, '--dest', join(s.root, 'dest')], finder.env, script)
+    expect(r.status).toBe(0)
+    expect(r.stdout).not.toContain('deleted:')
+    expect(finder.asked()).toContain('release-1.0.0')
+    expect(existsSync(s.stage)).toBe(true)
+    expect(text).not.toBe(readFileSync(SCRIPT, 'utf8')) // the fake really stood in for lsof
+  })
 
   it('5: --quit inside a session is refused with exit 3; --quit --dry-run outside plans the quit', async () => {
     const s = setup()
