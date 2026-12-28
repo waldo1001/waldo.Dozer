@@ -37,7 +37,7 @@ function setup() {
   git(origin, 'init', '-q', '--bare')
   const checkout = temp()
   git(checkout, 'init', '-q', '-b', 'main')
-  for (const file of ['bump-reread.mjs', 'lib/bumpReread.mjs', 'lib/rereadParser.mjs', 'lib/githubWatch.mjs', 'lib/sliceQueue.mjs']) {
+  for (const file of ['bump-reread.mjs', 'lib/bumpReread.mjs', 'lib/rereadParser.mjs', 'lib/githubWatch.mjs', 'lib/sliceQueue.mjs', 'lib/prHead.mjs']) {
     mkdirSync(dirname(join(checkout, 'scripts', file)), { recursive: true })
     copyFileSync(join(root, 'scripts', file), join(checkout, 'scripts', file))
   }

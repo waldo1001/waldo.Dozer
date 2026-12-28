@@ -154,7 +154,7 @@ describe('the script in a checkout without rolldown', () => {
   /** The script and its libraries in a folder of their own, with no `node_modules` anywhere above it, and a temp folder of its own. */
   function checkout(): { run: (...args: string[]) => { status: number | null; out: string; err: string }; cache: string } {
     const dir = temp()
-    for (const file of ['bump-reread.mjs', 'lib/bumpReread.mjs', 'lib/rereadParser.mjs', 'lib/githubWatch.mjs', 'lib/sliceQueue.mjs']) {
+    for (const file of ['bump-reread.mjs', 'lib/bumpReread.mjs', 'lib/rereadParser.mjs', 'lib/githubWatch.mjs', 'lib/sliceQueue.mjs', 'lib/prHead.mjs']) {
       mkdirSync(dirname(join(dir, 'scripts', file)), { recursive: true })
       copyFileSync(join(root, 'scripts', file), join(dir, 'scripts', file))
     }

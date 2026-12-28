@@ -37,10 +37,24 @@ function counts(run, pr) {
   return run.pull_requests.some((p) => p.number === pr.number) && run.pull_requests.every((p) => p.base === 'main')
 }
 
-/** The newest run that counts of each workflow file that holds a required job, on `sha`. The jobs of these runs are the gates. */
-export function gateRuns(runs, pr) {
-  const paths = new Set(Object.values(REQUIRED_JOBS).flat().map(([path]) => path))
-  return [...paths].flatMap((path) => newest(runs.filter((r) => r.path === path && r.head_sha === pr.headRefOid && counts(r, pr))) ?? [])
+/** The kinds of run whose jobs gate a bump. */
+const BUMP_EVENTS = ['push', 'workflow_dispatch', 'pull_request']
+
+/**
+ * The newest run that counts of each workflow file that holds a required job, on `sha`. The jobs of these runs are the gates. `required`
+ * and `events` are those of the bump gate; the fix gate (slice 251a) gives its own jobs and counts `pull_request` runs alone.
+ */
+export function gateRuns(runs, pr, { required = Object.values(REQUIRED_JOBS).flat(), events = BUMP_EVENTS } = {}) {
+  const paths = new Set(required.map(([path]) => path))
+  return [...paths].flatMap((path) => newest(runs.filter((r) => r.path === path && r.head_sha === pr.headRefOid && events.includes(r.event) && counts(r, pr))) ?? [])
+}
+
+/** One reason per job of `required` that is not green in `latest`, the runs of `gateRuns`: every job of that name must be a success. */
+export function jobReasons(latest, required, sha) {
+  return required.flatMap(([path, name]) => {
+    const jobs = latest.find((r) => r.path === path)?.jobs?.filter((j) => j.name === name) ?? []
+    return jobs.length > 0 && jobs.every((j) => j.status === 'completed' && j.conclusion === 'success') ? [] : [`${name} not green on ${sha}`]
+  })
 }
 
 // ---------------------------------------------------------------- content gate
@@ -286,11 +300,7 @@ export function mergeVerdict(pr, runs, statuses) {
     reasons.push(`${ARGV_FILE} changes more than comments`)
   }
 
-  const latest = gateRuns(runs, pr)
-  for (const [path, name] of REQUIRED_JOBS[provider] ?? CI_JOBS) {
-    const jobs = latest.find((r) => r.path === path)?.jobs?.filter((j) => j.name === name) ?? []
-    if (jobs.length === 0 || !jobs.every((j) => j.status === 'completed' && j.conclusion === 'success')) reasons.push(`${name} not green on ${sha}`)
-  }
+  reasons.push(...jobReasons(gateRuns(runs, pr), REQUIRED_JOBS[provider] ?? CI_JOBS, sha))
   for (const r of runs) if (r.head_sha === sha && r.status !== 'completed') reasons.push(`${r.path} still ${r.status}`)
 
   if (provider === 'claude') {
