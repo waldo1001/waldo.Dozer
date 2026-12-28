@@ -64,9 +64,18 @@ describe('fix-gates.yml', () => {
     expect(all[0]).toContain('id: branch\n')
     expect(all[0]).toContain('REF: ${{ github.head_ref }}\n')
     expect(runOf(all[0]!)).not.toBe('')
-    for (const step of all.slice(1)) expect(step).toContain("if: steps.branch.outputs.run == 'true'")
     // A value with ": " stands in a block scalar, or GitHub refuses the file.
     expect(all[0]).toContain('run: |\n')
+  })
+
+  it('lets nothing keep the proof from counting', () => {
+    // Every condition of every step, whole: one more `&&` would let the proof step be left out, and a green job would follow.
+    const conditions = (step: string): string[] => [...step.matchAll(/^ *(?:- )?if: (.*)$/gm)].map((m) => m[1]!)
+    expect(all.map(conditions)).toEqual([[], ...all.slice(1).map(() => ["steps.branch.outputs.run == 'true'"])])
+    // A step or a job that may fail ends green, and a shell of its own need not run the script.
+    expect(code).not.toContain('continue-on-error')
+    expect(code).not.toContain('shell:')
+    expect(code).not.toContain('defaults:')
   })
 
   it('judges with main\'s script on the head commit of the PR, both checked out without credentials', () => {
