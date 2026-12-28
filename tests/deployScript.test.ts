@@ -156,6 +156,17 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
     expect(trashed).not.toContain('20261105')
   })
 
+  it('4c: a cleanup that fails after staging does not stop the install', () => {
+    const s = setup('1.2.3')
+    mkdirSync(join(s.builds, 'release-1.0.0'), { recursive: true })
+    const bin = join(s.root, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'osascript'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    const r = run([...common(s), '--zip', s.zip, '--no-launch'], { PATH: `${bin}:${process.env['PATH'] ?? ''}` })
+    expect(out(r)).toContain('warning: older stages not cleaned up')
+    expect(readFileSync(join(s.dest, 'Dozer.app/Contents/Info.plist'), 'utf8')).toContain('<string>1.2.3</string>')
+  })
+
   it('5: --quit inside a session is refused with exit 3; --quit --dry-run outside plans the quit', async () => {
     const s = setup()
     const target = join(s.dest, 'Dozer.app')

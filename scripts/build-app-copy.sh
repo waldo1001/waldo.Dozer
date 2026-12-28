@@ -20,6 +20,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BUILDS="$ROOT/builds"
 ADHOC=0 PRUNE_ONLY=0 CHECK_ONLY=0 DRY_RUN=0 TRASH_ONE=""
 KEEP=1 # decision 2746
+STAMP=${BUILD_COPY_STAMP:-$(date +%Y%m%d-%H%M%S)}
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -64,6 +65,7 @@ prune() {
   stamps=(${(f)"$(ls -1 "$BUILDS" | grep -E '^[0-9]{8}-[0-9]{6}$' | sort -r)"})
   local i
   for ((i = KEEP + 1; i <= ${#stamps[@]}; i++)); do
+    [ "${stamps[i]}" = "$STAMP" ] && continue # the build just made: another one with a newer stamp may be under way
     trash_build "$BUILDS/${stamps[i]}"
   done
 }
@@ -71,7 +73,6 @@ prune() {
 if [ -n "$TRASH_ONE" ]; then trash_build "$TRASH_ONE"; exit 0; fi
 if [ "$PRUNE_ONLY" = "1" ]; then prune; exit 0; fi
 
-STAMP=${BUILD_COPY_STAMP:-$(date +%Y%m%d-%H%M%S)}
 OUT="$BUILDS/$STAMP"
 case "$(node -p process.arch)" in
   arm64) BUNDLE_DIR=mac-arm64 ;;
