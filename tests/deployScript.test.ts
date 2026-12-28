@@ -164,6 +164,7 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
     writeFileSync(join(bin, 'osascript'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
     const r = run([...common(s), '--zip', s.zip, '--no-launch'], { PATH: `${bin}:${process.env['PATH'] ?? ''}` })
     expect(out(r)).toContain('warning: older stages not cleaned up')
+    expect(out(r)).not.toContain('moved to the Trash')
     expect(readFileSync(join(s.dest, 'Dozer.app/Contents/Info.plist'), 'utf8')).toContain('<string>1.2.3</string>')
   })
 
