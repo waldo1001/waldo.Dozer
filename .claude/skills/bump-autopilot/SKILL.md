@@ -153,7 +153,7 @@ Codex PR that waldo did not approve stays `left`.
 
 ## 4. Release
 
-Only when `gh pr list` of step 1 is now empty, no `bump-merge.yml` or `operator-release.yml` run is unfinished, no earlier
+Only when `gh pr list` of step 1 is now empty, no `bump-merge.yml`, `fix-merge.yml` or `operator-release.yml` run is unfinished, no earlier
 `operator-release.yml` run on the current commit of `main` failed, and `git ls-remote --heads origin "release/*"` prints nothing (a branch
 left by a failed release stops the next one: waldo deletes it). Then:
 

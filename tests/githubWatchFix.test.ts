@@ -7,6 +7,7 @@ import {
   FIX_ATTEMPTS,
   FIX_RUN_CAP,
   approveRefusal,
+  fixIssueRefusal,
   nextAttempt,
   orderItems,
   parseDiffEntries,
@@ -186,6 +187,68 @@ describe('selectItems and selectRechecks with fix PRs (test 21)', () => {
     const it = (name: string, reason: string, updatedAt: string) => ({ name, reason, updatedAt }) as never
     const got = orderItems([it('a', 'new', '2026-12-21T01:00:00Z'), it('b', 'checks finished', '2026-12-21T05:00:00Z'), it('c', 'fix again', '2026-12-21T06:00:00Z'), it('d', 'updated', '2026-12-21T00:00:00Z')])
     expect((got as unknown as { name: string }[]).map((i) => i.name)).toEqual(['b', 'c', 'd', 'a'])
+  })
+})
+
+// Slice 251c (rule 10, decisions 2739, 2740): Neo answers an issue with a `waits: ...` label, and fixes it under `waits: pr`.
+describe('an issue with a waits: label is not the watch\'s', () => {
+  const self = 'waldo1001'
+  const state = (items: WatchState['items'] = {}): WatchState => ({ version: 1, watermark: '2026-12-20T00:00:00.000Z', items, stubRuns: {}, fixRuns: {}, list: [] })
+  const row = (number: number, labels?: string[], updatedAt = '2026-12-21T10:00:00Z') => ({
+    number,
+    title: 't',
+    url: 'u',
+    author: { login: 'Delbast' },
+    updatedAt,
+    ...(labels ? { labels: labels.map((name) => ({ name })) } : {})
+  })
+
+  it('selectItems skips it with its label, after the watermark, and keeps every other issue and every PR', () => {
+    const got = selectItems({
+      issues: [row(1, ['bug', 'waits: reporter']), row(2, ['waits: pr']), row(3, ['waits: release']), row(4, ['waits: owner', 'waits: pr']), row(5, ['bug', 'waiting']), row(6), row(7, []), row(8, ['waits: pr'], '2026-12-19T10:00:00Z')],
+      prs: [{ ...row(9, ['waits: owner']), isDraft: false }],
+      state: state(),
+      self
+    })
+    expect(got.items.map((i) => i.name)).toEqual(['issue-5', 'issue-6', 'issue-7', 'pr-9'])
+    expect(got.skipped).toEqual([
+      { name: 'issue-1', why: 'Neo has it (label waits: reporter)' },
+      { name: 'issue-2', why: 'Neo has it (label waits: pr)' },
+      { name: 'issue-3', why: 'Neo has it (label waits: release)' },
+      { name: 'issue-4', why: 'Neo has it (label waits: owner)' },
+      { name: 'issue-8', why: 'not updated since the watermark' }
+    ])
+  })
+
+  it('selectRechecks skips it too, instead of a retry or a fix again, after the check for closed', () => {
+    const rows = [
+      { ...row(2, ['waits: pr']), kind: 'issue' as const, state: 'OPEN' },
+      { ...row(3, ['waits: owner']), kind: 'issue' as const, state: 'OPEN' },
+      { ...row(4, ['waits: release']), kind: 'issue' as const, state: 'CLOSED' },
+      { ...row(5, ['bug']), kind: 'issue' as const, state: 'OPEN' },
+      { ...row(6, ['waits: owner']), kind: 'pr' as const, state: 'OPEN' }
+    ]
+    const got = selectRechecks({ rows, state: state({ 'issue-2': { verdict: 'CONFIRMED' }, 'issue-3': { verdict: 'FIXING' } }), self })
+    expect(got.items.map((i) => [i.name, i.reason])).toEqual([
+      ['issue-5', 'retry'],
+      ['pr-6', 'retry']
+    ])
+    expect(got.skipped).toEqual([
+      { name: 'issue-2', why: 'Neo has it (label waits: pr)' },
+      { name: 'issue-3', why: 'Neo has it (label waits: owner)' },
+      { name: 'issue-4', why: 'closed' }
+    ])
+  })
+
+  it('fixIssueRefusal refuses waits: pr after the trust and before the verdict', () => {
+    const open = (labels: string[]) => ({ state: 'OPEN', author: 'Delbast', labels })
+    const waits = { code: 13, reason: 'an open pull request covers it (label waits: pr)' }
+    expect(fixIssueRefusal(open(['bug', 'waits: pr']), { verdict: 'CONFIRMED' }, true)).toEqual(waits)
+    expect(fixIssueRefusal(open(['waits: pr']), { verdict: 'TRACED' }, true)).toEqual(waits)
+    expect(fixIssueRefusal(open(['waits: pr']), { verdict: 'CONFIRMED' }, false)?.code).toBe(9)
+    expect(fixIssueRefusal({ ...open(['waits: pr']), state: 'CLOSED' }, {}, true)?.reason).toBe('the issue is not open (CLOSED)')
+    expect(fixIssueRefusal(open([]), { verdict: 'CONFIRMED' }, true)).toBeNull()
+    expect(fixIssueRefusal(open(['bug', 'waits: release']), { verdict: 'CONFIRMED' }, true)).toBeNull()
   })
 })
 
@@ -735,6 +798,59 @@ describe.skipIf(process.platform === 'win32' || !canSandbox)('fix push of an iss
     expect(checkouts(fx)).toEqual([])
     expect(writes(fx)).toEqual([])
   }, 120_000)
+})
+
+describe.skipIf(process.platform === 'win32')('the watch asks GitHub for the labels of an issue (slice 251c, rule 10)', () => {
+  const RUN = '2026-12-21T10:00:00.000Z'
+  const labels = (...names: string[]) => names.map((name) => ({ name }))
+
+  it('fix start refuses an issue with waits: pr with 13 and makes no checkout', () => {
+    const fx = fixture()
+    seed(fx, { 'issue-7': { verdict: 'CONFIRMED' } })
+    routes(fx, [
+      { match: 'issue view 7', out: JSON.stringify({ state: 'OPEN', author: { login: 'PunkyGP' }, url: 'u', labels: labels('bug', 'waits: pr') }) },
+      { match: 'api repos/{owner}/{repo}/collaborators/PunkyGP/permission', out: 'write\n' }
+    ])
+    const r = cli(fx, ['fix', 'start', 'issue-7', '--run', RUN])
+    expect(r.code, r.err).toBe(13)
+    expect(r.err).toContain('an open pull request covers it (label waits: pr)')
+    expect(calls(fx)).toContain('issue view 7 --json state,author,url,labels')
+    expect(checkouts(fx)).toEqual([])
+    expect(writes(fx)).toEqual([])
+  })
+
+  it('scan asks for labels last, for the list and for the recheck of an issue, and skips what Neo has', () => {
+    const fx = fixture()
+    const now = new Date().toISOString()
+    // issue-7 is in the list; issue-8 is only in the ledger, without a `seenUpdatedAt`, so it is read again.
+    seed(fx, { 'issue-8': { verdict: 'CONFIRMED' } })
+    const issue = (number: number, ...names: string[]) => ({ number, title: 't', url: 'u', author: { login: 'Delbast' }, updatedAt: now, labels: labels(...names) })
+    routes(fx, [
+      { match: 'issue list', out: JSON.stringify([issue(7, 'waits: pr')]) },
+      { match: 'pr list', out: '[]' },
+      { match: 'api user --jq .login', out: 'waldo1001\n' },
+      { match: 'issue view 8', out: JSON.stringify({ ...issue(8, 'waits: reporter'), state: 'OPEN' }) }
+    ])
+    const r = cli(fx, ['scan'])
+    expect(r.code, r.err).toBe(0)
+    const out = JSON.parse(r.out)
+    expect(out.items).toEqual([])
+    expect(out.skipped).toEqual([
+      { name: 'issue-7', why: 'Neo has it (label waits: pr)' },
+      { name: 'issue-8', why: 'Neo has it (label waits: reporter)' }
+    ])
+    expect(calls(fx).find((c) => c.startsWith('issue list '))).toMatch(/ --json number,title,url,author,updatedAt,labels$/)
+    expect(calls(fx)).toContain('issue view 8 --json number,title,url,author,updatedAt,state,labels')
+  })
+})
+
+describe('the watch skill on waits: labels (slice 251c, rule 10)', () => {
+  const skill = (name: string): string => readFileSync(resolve(__dirname, '../.claude/skills/github-watch', name), 'utf8').replace(/\s+/g, ' ')
+
+  it('says that a skipped issue with a waits: label is Neo\'s, and that waits: pr is exit 13 of fix start', () => {
+    expect(skill('SKILL.md')).toContain('`skipped` explains the rest (an issue with a label `waits: ...` is Neo\'s, decision 2740).')
+    expect(skill('fix-flow.md')).toContain('An issue with the label `waits: pr` is exit 13 too: an open pull request covers it (decision 2739). On exit 13 or 9: no fix;')
+  })
 })
 
 describe.skipIf(process.platform === 'win32')('approve check (test 25)', () => {

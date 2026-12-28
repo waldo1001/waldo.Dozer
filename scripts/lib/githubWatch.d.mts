@@ -40,6 +40,7 @@ export interface GhRow {
   author: { login: string } | null
   updatedAt: string
   isDraft?: boolean
+  labels?: { name: string }[]
 }
 export interface WatchItem {
   kind: 'pr' | 'issue'
@@ -173,5 +174,5 @@ export function fixPrRefusal(
   entry: LedgerEntry,
   who: { trusted: boolean; approved: boolean }
 ): { code: 9 | 13; reason: string } | null
-export function fixIssueRefusal(issue: { state: string; author: string }, entry: LedgerEntry, trusted: boolean): { code: 9 | 13; reason: string } | null
+export function fixIssueRefusal(issue: { state: string; author: string; labels: string[] }, entry: LedgerEntry, trusted: boolean): { code: 9 | 13; reason: string } | null
 export function orderItems<T extends { reason: string; updatedAt: string }>(items: T[]): T[]

@@ -34,7 +34,7 @@ on `origin/main`. Claims and blocked notes are not in it: they live in `claims.m
 ## Starting a part
 
 For part `<id>`: first `git fetch origin`, then run `git branch -a --no-merged origin/main` (branches already merged into `origin/main` have
-landed and do not count) and `git worktree list --porcelain` (only worktrees whose branch is in that list count). If any such branch or worktree
+landed and do not count; a branch `fix/<digits>-<slug>` and its worktree do not count either, the number is that of an issue, decision 2736) and `git worktree list --porcelain` (only worktrees whose branch is in that list count). If any such branch or worktree
 that this loop did not create (not `loop-<id>` or `feat/loop-<id>`, not in your own part list) has a name containing the part id or `slice-<NN>`
 (NN = the part's slice number), park the part as `blocked (branch <name> may be coding <id>)` and do not create anything. An existing
 folder or branch `loop-<id>` or `feat/loop-<id>`: park the part as `blocked (worktree loop-<id> exists)`. These two parks happen before any claim: they are kept in the

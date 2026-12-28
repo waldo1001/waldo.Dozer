@@ -14,7 +14,7 @@ Only after the item session wrote its `verdict.md` and `analysis.md` and `verifi
 | The bump bot's PR (`agents/codex-*`) | verdict `BREAKS <fact or error>` | the same list; a `BREAKS` of a recorded fact that needs waldo's decision |
 | An issue | V1 `CONFIRMED`, V2 `CAUSE PROVEN` and the line `small fix: yes` in `verification.md` | a fix that needs a decision of waldo, or touches an SDK fact or a safety rule (`small fix: no`) |
 
-The helper says it too: `fix start` exits 9 (the author is not trusted) or 13 (a condition does not hold, the message says which). On exit 13 or 9: no fix; go on with the draft or the stub of the verdict.
+The helper says it too: `fix start` exits 9 (the author is not trusted) or 13 (a condition does not hold, the message says which). An issue with the label `waits: pr` is exit 13 too: an open pull request covers it (decision 2739). On exit 13 or 9: no fix; go on with the draft or the stub of the verdict.
 A fix PR of the watch itself (the ledger key `fixFor`) is fixed the same way when it is judged `FIX`; its attempts are the issue's.
 
 ## The attempt, in this order

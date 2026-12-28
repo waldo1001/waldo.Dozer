@@ -1,2 +1,3 @@
-# Every change to main needs waldo's approval (decision 2030); his own PRs bypass the ruleset as admin.
+# A change to main needs waldo's approval (decision 2030). Two kinds land without it through a workflow with gates: a bump (decision 2600) and a
+# small fix of waldo's agent (decision 2722). His own PRs bypass the ruleset as admin.
 * @waldo1001
