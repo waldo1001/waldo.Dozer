@@ -22,10 +22,11 @@ describe('bump-gates.yml', () => {
     expect(code).toContain('timeout-minutes: 40')
   })
 
-  it('checks out the PR head, runs the probes against origin/main and compares them', () => {
+  // The full name of main (decision 2694): a full checkout brings the tags, and a tag named origin/main would win over the short one.
+  it('checks out the PR head, runs the probes against main and compares them', () => {
     expect(code).toContain('ref: ${{ github.event.pull_request.head.sha }}')
     expect(code).toContain('persist-credentials: false')
-    expect(code).toContain('node scripts/bump-probes.mjs run --base-ref origin/main --out "$RUNNER_TEMP/probes"')
+    expect(code).toContain('node scripts/bump-probes.mjs run --base-ref refs/remotes/origin/main --out "$RUNNER_TEMP/probes"')
     expect(code).toContain('node scripts/bump-probes.mjs compare "$RUNNER_TEMP/probes"')
     for (const use of code.match(/uses: .*/g) ?? []) expect(use).toMatch(/uses: actions\/[\w-]+@[0-9a-f]{40}/)
   })

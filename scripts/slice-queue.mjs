@@ -132,7 +132,7 @@ if (command === 'reserve') {
   try {
     // The git common dir is one folder for the main checkout and all its worktrees, and git never tracks it.
     const registryDir = registry || join(resolve(repoRoot, git('rev-parse', '--git-common-dir').trim()), 'claunes-slice-numbers')
-    const otherNames = dir === defaultDir ? ['main', 'origin/main'].flatMap(namesOn) : []
+    const otherNames = dir === defaultDir ? ['refs/heads/main', 'refs/remotes/origin/main'].flatMap(namesOn) : []
     process.stdout.write(`${reserveNumber({ slicesDir: dir, registryDir, title, otherNames })}\n`)
     process.exit(0)
   } catch (e) {
@@ -294,7 +294,7 @@ function readClaims() {
     const file = join(dir, 'claims.md')
     return existsSync(file) ? readFileSync(file, 'utf8') : null
   }
-  const shown = gitIn(repoRoot, undefined, 'show', `origin/slice-claims:${CLAIMS_PATH}`)
+  const shown = gitIn(repoRoot, undefined, 'show', `refs/remotes/origin/slice-claims:${CLAIMS_PATH}`)
   return shown.ok ? shown.out : exitWith(NO_BRANCH_READ)
 }
 

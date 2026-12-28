@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { rmGitTree } from './fakes/rmGitTree'
+import { tagLikeBranch } from './fakes/tagLikeBranch'
 
 // Slice 187a: `stub open`, `ledger forget-seen` and the flake- name, run against a temp git repo with a bare temp origin and a fake gh.
 // The repo holds its own copy of scripts/slice-queue.mjs, so `reserve` writes its registry in the temp repo's git dir, never the real one.
@@ -260,6 +261,29 @@ describe.skipIf(process.platform === 'win32')('github-watch stub open (slice 187
     expect(registry(fx)).toEqual(before)
     expect(ledger(fx, FLAKE)).toBeNull()
     expect(calls(fx)).toBe('')
+  })
+
+  // Decision 2694: git takes the short name `origin/main` for a tag of that name before it looks at the branch.
+  it('reads the slices of the branch main, not of a tag named origin/main, for the part that owns a flake', () => {
+    const fx = fixture()
+    const old = g(fx.root, 'rev-parse', 'HEAD').trim()
+    ownerOnMain(fx, 'todo')
+    tagLikeBranch(fx.root, 'origin/main', old)
+    writeStub(fx, FLAKE, flakeStub())
+    const r = openFlake(fx)
+    expect(r.code, r.err).toBe(14)
+    expect(JSON.parse(r.out)).toEqual({ covered: '301', state: 'todo' })
+  })
+
+  it('makes the stub branch on the branch main, not on a tag named origin/main', () => {
+    const fx = fixture()
+    const old = g(fx.root, 'rev-parse', 'HEAD').trim()
+    ownerOnMain(fx, 'done (abc1234)')
+    tagLikeBranch(fx.root, 'origin/main', old)
+    writeStub(fx, 'issue-7')
+    const r = open(fx, 'issue-7')
+    expect(r.code, r.err).toBe(0)
+    expect(g(fx.origin, 'rev-parse', 'docs/slice-stub-issue-7^').trim()).toBe(g(fx.origin, 'rev-parse', 'refs/heads/main').trim())
   })
 
   it('opens the stub when the owning part is done, and when another file is owned', () => {

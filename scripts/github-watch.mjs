@@ -130,7 +130,7 @@ const SCRATCH_BASE = process.env.DOZER_WATCH_SCRATCH || `/private/tmp/ghwatch-${
 const SAFE_GIT = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.attributesFile=/dev/null']
 // And no configuration but the clone's own, which only the helper writes: a .gitconfig in the scratch home could name a filter.
 const OWN_CONFIG_ONLY = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
-
+const MAIN = 'refs/remotes/origin/main' // the full name: a tag `origin/main` would win over the short one (decision 2694)
 function fail(message, code = 1) {
   process.stderr.write(`github-watch: ${message}\n`)
   process.exit(code)
@@ -513,7 +513,7 @@ function makeCheckout(name, { install = true, head, sha: wanted, toStderr = fals
       fail(`${name} holds a symlink or a submodule (${bad[2]}): no checkout`, 12)
     }
   } else {
-    git(['update-ref', headRef, wanted ?? 'origin/main'])
+    git(['update-ref', headRef, wanted ?? MAIN])
     sha = git(['rev-parse', headRef]).trim()
   }
   // A clone of its own with one commit: the checkout's code never sees the repo's git folder.
@@ -540,7 +540,7 @@ function wtAdd(name, args) {
     git(['fetch', '--quiet', 'origin', 'main'])
     git(['worktree', 'prune'])
     if (lstatOrNull(dir)) fail(`worktree ${name} exists; wt rm ${name} first`)
-    git(['worktree', 'add', '--quiet', '-B', `docs/slice-stub-issue-${number}`, dir, 'origin/main'])
+    git(['worktree', 'add', '--quiet', '-B', `docs/slice-stub-issue-${number}`, dir, MAIN])
     process.stdout.write(`${dir}\n`)
     return
   }
@@ -676,7 +676,7 @@ function coveringPart(file) {
   git(['fetch', '--quiet', 'origin', 'main'])
   const tmp = mkdtempSync(join(tmpdir(), 'dozer-watch-slices-'))
   try {
-    const tar = spawnSync('git', [...SAFE_GIT, 'archive', 'origin/main', 'docs/slices'], { cwd: ROOT, env: { ...process.env, ...OWN_CONFIG_ONLY }, maxBuffer: 64 * 1024 * 1024 })
+    const tar = spawnSync('git', [...SAFE_GIT, 'archive', MAIN, 'docs/slices'], { cwd: ROOT, env: { ...process.env, ...OWN_CONFIG_ONLY }, maxBuffer: 64 * 1024 * 1024 })
     if (tar.status !== 0) fail(`git archive origin/main docs/slices failed: ${String(tar.stderr).trim()}`)
     const un = spawnSync('tar', ['-x', '-C', tmp], { input: tar.stdout })
     if (un.status !== 0) fail(`could not extract docs/slices: ${String(un.stderr).trim()}`)
@@ -757,7 +757,7 @@ function stubOpen(args) {
   let bodyDir
   try {
     runOrThrow('git', ['fetch', '--quiet', 'origin', 'main'])
-    runOrThrow('git', ['worktree', 'add', '--quiet', '-B', branch, dir, 'origin/main'])
+    runOrThrow('git', ['worktree', 'add', '--quiet', '-B', branch, dir, MAIN])
     const wt = checkedDir(watchDir('wt'), `open-${item}`)
     const file = `docs/slices/${number}-${slug}.md`
     const [first, ...tail] = text.split('\n')
@@ -1096,7 +1096,7 @@ function fixStart(args) {
   else {
     fixableIssue(number)
     git(['fetch', '--quiet', 'origin', 'main'])
-    mainSha = git(['rev-parse', 'origin/main']).trim()
+    mainSha = git(['rev-parse', MAIN]).trim()
   }
   let attempt
   try {
@@ -1418,7 +1418,7 @@ function conflictMerge(pr, doneAt) {
   try {
     runOrThrow('git', [...SAFE_GIT, 'fetch', '--quiet', 'origin', 'main', `+refs/pull/${number}/head:${ref}`])
     fetched = runOrThrow('git', ['rev-parse', ref]).trim()
-    mainSha = runOrThrow('git', ['rev-parse', 'origin/main']).trim()
+    mainSha = runOrThrow('git', ['rev-parse', MAIN]).trim()
   } catch (e) {
     dropRef()
     return refuse(`could not fetch the PR and main: ${String(e.message).slice(0, 200)}`)
@@ -1567,7 +1567,7 @@ function conflicts(args) {
   let mainSha
   try {
     runOrThrow('git', [...SAFE_GIT, 'fetch', '--quiet', 'origin', 'main'])
-    mainSha = runOrThrow('git', ['rev-parse', 'origin/main']).trim()
+    mainSha = runOrThrow('git', ['rev-parse', MAIN]).trim()
   } catch (e) {
     fail(`could not fetch main: ${String(e.message).slice(0, 200)}`)
   }

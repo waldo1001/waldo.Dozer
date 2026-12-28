@@ -179,7 +179,7 @@ function prepare(number) {
   if (dirty) throw new Exit(3, `#${number}: ${dirty}`)
   const head = pr.headRefOid
   git(['fetch', '--quiet', 'origin', 'main', `pull/${number}/head`])
-  const base = git(['merge-base', 'origin/main', head]).trim()
+  const base = git(['merge-base', MAIN, head]).trim()
   const from = versionsAt(base)
   const to = versionsAt(head)
   if (from.version === to.version) throw new Exit(3, `#${number} does not change ${SDK}`)

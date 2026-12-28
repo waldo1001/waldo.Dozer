@@ -35,7 +35,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - name: Probes on the old and the new SDK
-        run: node scripts/bump-probes.mjs run --base-ref origin/main --out "$RUNNER_TEMP/probes"
+        run: node scripts/bump-probes.mjs run --base-ref refs/remotes/origin/main --out "$RUNNER_TEMP/probes"
       # Also after a probe that did not run, so the table says which one.
       - name: Compare
         if: ${{ !cancelled() }}

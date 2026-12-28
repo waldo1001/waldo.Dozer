@@ -19,6 +19,7 @@ import {
   type WatchState
 } from '../scripts/lib/githubWatch.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
+import { tagLikeBranch } from './fakes/tagLikeBranch'
 
 // Slice 202b: fixing by itself (decisions 2248-2271, rules 1 to 14 of part 202b). The pure rules run everywhere; the CLI tests use a temp git repo with a
 // bare temp origin and a fake gh that logs its calls and answers from a routes file, as tests/githubWatchActions.test.ts does, and are skipped on
@@ -688,6 +689,19 @@ describe.skipIf(process.platform === 'win32' || !canSandbox)('fix push of an iss
     // the branch is on origin now: a second push is exit 7, with no write
     const again = cli(fx, ['fix', 'push', 'issue-7', '--sha256', hash])
     expect(again.code).toBe(7)
+    expect(cli(fx, ['wt', 'rm', 'issue-7']).code).toBe(0)
+  }, 120_000)
+
+  // Decision 2694: git takes the short name `origin/main` for a tag of that name before it looks at the branch.
+  it('fix start begins on the branch main, not on a tag named origin/main', () => {
+    const fx = fixture()
+    tagLikeBranch(fx.root, 'origin/main', fx.pr)
+    seed(fx, { 'issue-7': { verdict: 'CONFIRMED' } })
+    routes(fx, issueRoutes(fx))
+    const s = cli(fx, ['fix', 'start', 'issue-7', '--run', RUN])
+    expect(s.code, s.err).toBe(0)
+    expect(state(fx).items['issue-7'].fix).toEqual({ attempts: 1, startHead: fx.main })
+    expect(readFileSync(join(JSON.parse(s.out).dir as string, 'src/a.ts'), 'utf8')).toBe('main\n')
     expect(cli(fx, ['wt', 'rm', 'issue-7']).code).toBe(0)
   }, 120_000)
 

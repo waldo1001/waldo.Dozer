@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { allowedPush, argvChangeIsCommentOnly, argvKeys, cleanHeadRefusal, isClaudeBump, markArgs, tripwireStrings } from '../scripts/lib/bumpReread.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
+import { tagLikeBranch } from './fakes/tagLikeBranch'
 
 // Slice 226: the automated re-read of a Claude bump. Temp dirs, scratch git repos and a fake `gh`; no network, no install, no `claude`.
 const SCRIPT = resolve(__dirname, '../scripts/bump-reread.mjs')
@@ -245,5 +246,51 @@ describe('mark', () => {
       expect(got.status).toBe(status)
       expect(got.calls.filter((c) => c[0] === 'api')).toEqual([])
     }
+  })
+})
+
+// The fake npm is a shell script.
+describe.skipIf(process.platform === 'win32')('prepare', () => {
+  // Decision 2694: git takes the short name `origin/main` for a tag of that name before it looks at the branch. GIT_DIR points the script's
+  // git at a scratch clone of a local origin; the fake npm logs what it is asked to install and stops there.
+  it('takes the old SDK from the branch main, not from a tag named origin/main', () => {
+    const dir = temp()
+    const origin = join(dir, 'origin.git')
+    const work = join(dir, 'work')
+    const git = (...args: string[]): string => {
+      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: work, encoding: 'utf8' })
+      if (r.status !== 0) throw new Error(r.stderr)
+      return r.stdout.trim()
+    }
+    const pin = (version: string): string => {
+      writeFileSync(join(work, 'package.json'), JSON.stringify({ dependencies: { '@anthropic-ai/claude-agent-sdk': version } }))
+      writeFileSync(join(work, 'package-lock.json'), JSON.stringify({ packages: {}, version }))
+      git('add', '-A')
+      git('commit', '-q', '-m', version)
+      return git('rev-parse', 'HEAD')
+    }
+    mkdirSync(work)
+    git('init', '-q', '--bare', '-b', 'main', origin)
+    git('init', '-q', '-b', 'main')
+    git('remote', 'add', 'origin', origin)
+    pin('0.3.355')
+    git('push', '-q', 'origin', 'main')
+    git('checkout', '-q', '-b', 'agents/claude-0.3.357')
+    const head = pin('0.3.357')
+    git('push', '-q', 'origin', 'HEAD:refs/pull/178/head')
+    tagLikeBranch(work, 'origin/main', head)
+
+    const gh = join(dir, 'gh.mjs')
+    const pr = { author: { login: 'app/github-actions' }, headRefName: 'agents/claude-0.3.357', isCrossRepository: false, headRefOid: head, files: [{ path: 'package.json' }], state: 'OPEN', baseRefName: 'main' }
+    writeFileSync(gh, `process.stdout.write(${JSON.stringify(JSON.stringify(pr))})\n`)
+    const bin = join(dir, 'bin')
+    const log = join(dir, 'npm.log')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'npm'), `#!/bin/sh\necho "$@" >> '${log}'\nexit 1\n`)
+    chmodSync(join(bin, 'npm'), 0o755)
+    const env = { ...process.env, BUMP_REREAD_GH: gh, GIT_DIR: join(work, '.git'), GIT_ALLOW_PROTOCOL: 'file', TMPDIR: dir, PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` }
+    const r = spawnSync(process.execPath, [SCRIPT, 'prepare', '178'], { encoding: 'utf8', env })
+    expect(r.stderr).not.toContain('does not change @anthropic-ai/claude-agent-sdk')
+    expect(readFileSync(log, 'utf8')).toMatch(/^install .* @anthropic-ai\/claude-agent-sdk@0\.3\.355\n$/)
   })
 })

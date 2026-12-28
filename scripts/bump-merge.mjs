@@ -55,7 +55,7 @@ async function verdict(number) {
   let argvDiff = null
   if (files.includes(ARGV_FILE)) {
     git(['fetch', '--quiet', 'origin', 'main', `pull/${number}/head`])
-    const base = git(['merge-base', 'origin/main', sha]).trim()
+    const base = git(['merge-base', 'refs/remotes/origin/main', sha]).trim()
     argvDiff = git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--text', '-U1000000', base, sha, '--', ARGV_FILE])
   }
   // The gated files where the branch left main and at the head: that difference is what the squash merge applies, also when main went on.

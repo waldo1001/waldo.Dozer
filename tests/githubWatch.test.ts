@@ -44,6 +44,7 @@ import {
   type WatchState
 } from '../scripts/lib/githubWatch.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
+import { tagLikeBranch } from './fakes/tagLikeBranch'
 
 const SCRIPT = resolve(__dirname, '../scripts/github-watch.mjs')
 const dirs: string[] = []
@@ -484,6 +485,36 @@ describe('github-watch CLI', () => {
     expect(cli(fx, ['wt', 'rm', 'stub-20']).code).toBe(0)
     const again = cli(fx, ['wt', 'add', 'stub-20'])
     expect(again.code, again.err).toBe(0)
+  })
+
+  // Decision 2694: git takes the short name `origin/main` for a tag of that name before it looks at the branch.
+  describe('with a tag named origin/main on another commit', () => {
+    function tagged() {
+      const fx = fixture()
+      const main = g(fx.root, 'rev-parse', 'HEAD').trim()
+      g(fx.root, 'checkout', '--quiet', '-b', 'other')
+      writeFileSync(join(fx.root, 'src/a.ts'), 'other\n')
+      g(fx.root, 'commit', '--quiet', '-am', 'other')
+      tagLikeBranch(fx.root, 'origin/main', g(fx.root, 'rev-parse', 'HEAD').trim())
+      g(fx.root, 'checkout', '--quiet', 'main')
+      return { fx, main }
+    }
+
+    it('makes the checkout of an issue from the branch main', () => {
+      const { fx } = tagged()
+      const r = cli(fx, ['wt', 'add', 'issue-7', '--no-install'])
+      expect(r.code, r.err).toBe(0)
+      expect(readFileSync(join(fx.root, '.dozer-watch/wt/issue-7/src/a.ts'), 'utf8')).toBe('main\n')
+    })
+
+    it('makes a stub worktree from the branch main, with that branch as its upstream', () => {
+      const { fx, main } = tagged()
+      const r = cli(fx, ['wt', 'add', 'stub-20'])
+      expect(r.code, r.err).toBe(0)
+      const wt = join(fx.root, '.dozer-watch/wt/stub-20')
+      expect(g(wt, 'rev-parse', 'HEAD').trim()).toBe(main)
+      expect(g(wt, 'rev-parse', '--symbolic-full-name', '@{upstream}').trim()).toBe('refs/remotes/origin/main')
+    })
   })
 
   it('refuses to run from inside a watch worktree', () => {

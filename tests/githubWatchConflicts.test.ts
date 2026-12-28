@@ -18,6 +18,7 @@ import {
   type WatchState
 } from '../scripts/lib/githubWatch.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
+import { tagLikeBranch } from './fakes/tagLikeBranch'
 
 // Slice 208b: the watch merges main into a conflicting trusted PR (decisions 2320-2330): the pure rules run everywhere; the CLI tests use a temp
 // repo with a bare origin (`refs/pull/<n>/head` set on it) and a fake gh that logs its calls and answers from a routes file, as the other watch tests do.
@@ -580,6 +581,39 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', { time
     expect(second.merged).toEqual([])
     expect(second.skipped).toEqual([{ pr: 5, why: 'still conflicting after the watch merged main' }])
     expect(g(fx.origin, 'rev-parse', 'fix/b5').trim()).toBe(to)
+  })
+
+  // Decision 2694: git takes the short name `origin/main` for a tag of that name before it looks at the branch.
+  it('merges the branch main, not a tag named origin/main', () => {
+    const fx = fixture()
+    const head = commitOn(fx, 'fix/b5', () => append(fx, 'DECISIONS.md', row(2279, 'ours') + '\n'))
+    pull(fx, 5, head)
+    const other = commitOn(fx, 'other', () => append(fx, 'DECISIONS.md', row(2299, 'not on main') + '\n'))
+    const main = commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2293, 'main') + '\n'))
+    tagLikeBranch(fx.root, 'origin/main', other)
+    routes(fx, baseRoutes([prRow(5, head)]))
+    const r = conflicts(fx)
+    expect(r.code, r.err).toBe(0)
+    expect(JSON.parse(r.out).merged).toHaveLength(1)
+    expect(g(fx.origin, 'rev-parse', 'fix/b5^2').trim()).toBe(main)
+    expect(g(fx.origin, 'show', 'fix/b5:DECISIONS.md')).toBe([DECISIONS_BASE.trimEnd(), row(2279, 'ours'), row(2293, 'main'), ''].join('\n'))
+    expect(ledger(fx, 'pr-5').mainMerge.main).toBe(main)
+  })
+
+  it('compares with the branch main, not with a tag named origin/main, when it skips a PR it merged main into before', () => {
+    const fx = fixture()
+    const old = g(fx.work, 'rev-parse', 'main').trim()
+    const head = commitOn(fx, 'fix/b5', () => append(fx, 'DECISIONS.md', row(2279, 'ours') + '\n'))
+    pull(fx, 5, head)
+    commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2293, 'main') + '\n'))
+    routes(fx, baseRoutes([prRow(5, head)]))
+    const to = JSON.parse(conflicts(fx).out).merged[0].to as string
+    pull(fx, 5, to)
+    tagLikeBranch(fx.root, 'origin/main', old)
+    routes(fx, baseRoutes([prRow(5, to)]))
+    const r = conflicts(fx, '2026-12-22T11:00:00.000Z')
+    expect(r.code, r.err).toBe(0)
+    expect(JSON.parse(r.out)).toMatchObject({ merged: [], refused: [], skipped: [{ pr: 5, why: 'still conflicting after the watch merged main' }] })
   })
 
   // Slice 216.

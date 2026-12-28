@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { renderClaims } from '../scripts/lib/sliceQueue.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
+import { tagLikeBranch } from './fakes/tagLikeBranch'
 
 // Slice 181a. Every command here runs against a scratch bare origin and scratch clones (--repo), never the real origin.
 // `next` and `validate` read origin/slice-claims of the repo the script sits in, so the seed carries a copy of the script.
@@ -285,6 +286,33 @@ describe('next and validate read the claims', () => {
     const json = JSON.parse(r.out)
     expect(json.start).not.toContain('35a')
     expect(json.start).toContain('30a')
+  })
+
+  // Decision 2694: git takes a short name for a tag of that name before it looks at a branch.
+  it('next reads the branch slice-claims, not a tag named origin/slice-claims', () => {
+    const c = w.clone('C')
+    tagLikeBranch(c, 'origin/slice-claims', git(c, 'rev-list', '--max-parents=0', 'refs/remotes/origin/slice-claims').trim())
+    const r = runScript(join(c, 'scripts/slice-queue.mjs'), 'next', '--parallel', '4', '--json', '--today', '2026-12-16')
+    expect(r.err).toBe('')
+    expect(JSON.parse(r.out).start).toContain('30a')
+    expect(JSON.parse(r.out).start).not.toContain('35a')
+  })
+
+  it.each(['main', 'origin/main'])('reserve sees the specs on the branch %s, not those of a tag of that name', (name) => {
+    const v = world()
+    const c = v.clone('C')
+    const old = git(c, 'rev-parse', 'HEAD').trim()
+    writeFileSync(join(c, 'docs/slices/160-zeta.md'), '# Slice 160\n')
+    git(c, 'add', '.')
+    git(c, 'commit', '-q', '-m', 'spec 160')
+    // The spec is on that one branch only: not in the folder, and not on the other branch.
+    if (name === 'origin/main') git(c, 'push', '-q', 'origin', 'HEAD:refs/heads/main')
+    git(c, 'checkout', '-q', '--detach', old)
+    if (name === 'origin/main') git(c, 'branch', '-q', '-f', 'main', old)
+    tagLikeBranch(c, name, old)
+    const r = runScript(join(c, 'scripts/slice-queue.mjs'), 'reserve', 'Next one')
+    expect(r.err).toBe('')
+    expect(r.out).toBe('161\n')
   })
 
   it('--dir honours a claims.md in the folder, and behaves as before without one', () => {
