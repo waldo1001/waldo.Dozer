@@ -194,7 +194,7 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
      nothing on a PR that is not open or is no fix PR; it prints the reasons and exits 0.
    - In `scripts/lib/bumpMerge.mjs`, `gateRuns(runs, pr, { required, events })` gets the job list and the kinds of run as options; their defaults are the lists of today, so the bump gate does not change. Lines 290-293 of `mergeVerdict` become the
      function `jobReasons(latest, required, sha)`, which both gates call. `tests/bumpMerge.test.ts` stays as it is.
-5. **The proof, 251b.** `.github/workflows/fix-gates.yml`: `on: pull_request: branches: [main]`, `permissions: contents: read`, one job `red-on-main` on hosted `macos-26`, 20 minutes, no secret. The job has the condition: head branch starts with `fix/`,
+5. **The proof, 251b.** `.github/workflows/fix-gates.yml`: `on: pull_request: branches: [main]` (written as nested keys in the file), `permissions: contents: read`, one job `red-on-main` on hosted `macos-26`, 20 minutes, no secret. The job has the condition: head branch starts with `fix/`,
    PR by `waldo1001`, head in this repo. Its first step compares the branch (through an env variable, never pasted into the script) with the pattern of rule 3; another name ends green with `red-on-main: <ref> is no fix branch of an issue` and runs nothing else.
    Two checkouts, both with `persist-credentials: false`: `ref: main` in `gate/`, and `ref: ${{ github.event.pull_request.head.sha }}` in `pr/` with `fetch-depth: 0`. `npm ci` in `pr/`, then
    `node gate/scripts/fix-gates.mjs prove --dir pr --base-ref refs/remotes/origin/main`, so the judging script is main's. In `pr/` it does this; `<merge base>` is `git merge-base <base-ref> HEAD`, and "a folder is that of `<commit>`" means: delete the folder, then `git checkout <commit> -- <folder>`, so a
@@ -217,7 +217,8 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
    - `report` needs both jobs, has `pull-requests: write` and runs when `merge` did not succeed: `always() && github.ref == 'refs/heads/main' && needs.merge.result != 'success'`. `REASONS` are those of the second verdict when it gave any, else those of
      the first; `SHA` comes from the same verdict.
    - The workflow never marks a draft ready (2640 is for bumps): a draft is a brake here.
-   - In this file and in `fix-gates.yml` (rule 5) a value that holds `: `, such as a `run` line that prints `red-on-main: ...`, stands in a block scalar (`run: |`): `tests/operatorReleaseWorkflow.test.ts:96` refuses it as a plain value in any workflow file.
+   - In this file and in `fix-gates.yml` (rule 5) a value that holds `: ` or ` #` stands in a block scalar (`run: |`), never on the line of its key. `: ` is in the `run` line that prints `red-on-main: ...`: `tests/operatorReleaseWorkflow.test.ts:96`
+     refuses it as a plain value in any workflow file. ` #` is in the merge command (`--body "Fixes #$ISSUE"`): in a plain value YAML reads it as the start of a comment, the command ends at `--body "Fixes`, and no test of today sees that.
 7. **The skill for Neo's sessions, 251c.** `.claude/skills/issue-fix/SKILL.md`, from a proven bug to the merge, with the frontmatter `name: issue-fix` and `description: Neo's way from a proven bug of a waldo.Dozer issue to a merged fix - a small
    fix PR on fix/<issue>-<slug>, an independent review, the mark and the fix merge workflow. Use for "fix issue NN", "land the fix PR", or when an issue is proven to be a small bug.`:
    1. **Before the first edit:** no open PR closes the issue, `fix/watch-issue-<n>` does not exist on origin, and the issue has no `waits: owner`. After the PR is open, the issue gets the label `waits: pr`.
@@ -450,7 +451,7 @@ because GitHub answers it for a while after every push to main; and in mode `dry
 - a body with `\r\n` and blank lines after `NEO_LINE`: `ok`; with a line of text after it: refused.
 - `waits: owner` taken off by a collaborator: refused; by `waldo1001`: `ok`. The same two for `readyBy`.
 - reviews of one collaborator, `CHANGES_REQUESTED` and then `COMMENTED`: refused; then `APPROVED` or `DISMISSED`: `ok`. `CHANGES_REQUESTED` of a login with `read`: `ok`.
-- title `Fix #12: closes #7`, `Fix #12: see GH-7`, `Fix #12: thanks @someone`: refused as naming another issue or a person.
+- title `Fix #12: closes #7`, `Fix #12: see GH-7`, `Fix #12: thanks @someone`: refused as naming another issue or a person. `Fix #12: see gh-7`: refused as naming another issue; `Fix #12: x [Skip CI]`: refused with `the title holds a mark that skips CI`. "Upper or lower case" in rule 3 means any mix.
 - `closes` with the right number in another repository: refused.
 - `pathRefusals`: a new `src/shared/chatpaths.ts` beside `chatPaths.ts`; a new file in `src/renderer/src/Chat/`; a new `src/shared/chatPaths.js`; a new `src/shared/x.ts` beside a folder `src/shared/x/`; `src/node_modules/zod/index.js`; `src/.gitattributes`; `tests/a.test.ts.`;
   a name with a space: each its literal reason. A new `src/renderer/src/chat/chat.css` beside `chat.ts`: none.
@@ -478,6 +479,7 @@ because GitHub answers it for a while after every push to main; and in mode `dry
 - `mergeable` `UNKNOWN` twice and then `MERGEABLE`: no reason about it; always `UNKNOWN`: the reason, after 7 reads; `UNKNOWN` on a merged PR: one read.
 - a permission that answers 404: for the issue's author `<login>, who has no write access`, for a reviewer exit 2; one that answers 500: exit 2.
 - a collaborator's `branch_creation` on the second page of the activity list: refused.
+- an empty activity list: exit 0 with the reason `the newest push GitHub shows for <ref> is not <sha>`, not exit 2.
 - `mark` exits 3 on a bump PR and 5 on another head and posts nothing in both cases; `mark ... --verdict LAND` posts `dozer/fix-review` `success`.
 - `report` twice for one head posts once, also when another login posted the marker first; on a merged PR and on a bump PR nothing.
 
@@ -485,7 +487,7 @@ because GitHub answers it for a while after every push to main; and in mode `dry
 script in a scratch repo with a fake `npm` that writes the reports: the `src` during the first run is the merge base's, also for a file the PR added; `tests/` during the third run is the merge base's; at the end `src/` and `tests/` are the PR's again. `tests/fixGatesWorkflow.test.ts`: hosted runner, read-only, no
 secret, the condition on `fix/`, author and own repo, the head commit of the PR in `pr/`, the script run from `gate/` with `--base-ref refs/remotes/origin/main`.
 
-251c, `tests/fixMergeWorkflow.test.ts`: as `tests/bumpMergeWorkflow.test.ts`: environment only in `merge`; no `npm` in `verdict` and `merge`; no `--admin` and no `--auto`; `--match-head-commit`; the condition on `refs/heads/main` in each of the three jobs; `merge` only on `ok` `true`; the second `verdict` before the token, with
+251c, `tests/fixMergeWorkflow.test.ts`: as `tests/bumpMergeWorkflow.test.ts`: environment only in `merge`; no `npm` in `verdict` and `merge`; no `--admin` and no `--auto`; `--match-head-commit`; the line that holds `gh pr merge` also holds `--body "Fixes #$ISSUE"` and no `run:`; no line of the file matches `run: [^|>].* #`; the condition on `refs/heads/main` in each of the three jobs; `merge` only on `ok` `true`; the second `verdict` before the token, with
 `github.token`; `TITLE` and `ISSUE` from the outputs of that step; the permissions and `fetch-depth: 0` of rule 6. `tests/issueFixSkill.test.ts`: the skill holds Neo's line, the literal commands of rule 7, `at most 3 rounds`, `dry run: every gate holds, waldo merges`, and none of `--admin`, `--auto`, `gh pr merge`, `gh pr review`,
 `gh pr ready`, `/dismissals`, `gh variable`; `dozer-release` holds `landed without you` and `--match 'v[0-9]*'`; `CLAUDE.md` holds `HIGHEST_MODE there starts as 'dry'`. One new test each in `tests/bumpAutopilotSkill.test.ts`, `tests/devLoopSkill.test.ts` and
 `tests/githubWatchFix.test.ts` for rules 8 to 10; the last one also gives `selectRechecks` an open issue with `waits: pr` and no `seenUpdatedAt`: skipped, not `retry`.
@@ -508,7 +510,8 @@ No app and no write to GitHub.
 - M1, after 251c: set the repository variable `FIX_MERGE` to `trusted`. `HIGHEST_MODE` still holds the workflow at `dry`, so this merges nothing; without it the mode is `off` and there is no dry run.
 - M2: read the workflow's comment on the first 3 fix PRs of Neo that pass every gate (`dry run: every gate holds, waldo merges`) and merge them by hand, with "Squash and merge". Only after those 3 comes a PR that sets `HIGHEST_MODE` to `'trusted'`, in
   `scripts/lib/fixMerge.mjs` and in its test, and nothing else. **waldo merges that PR himself**; from that moment fixes land without him (P11, P12).
-- M3, once: look whether the job token could read the activity list and the permission in the first run (exit 2, or the reason about the newest push on every PR, says so).
+- M3, once: look whether the job token could read the activity list and the permission in the first run (exit 2, or the reason about the newest push on every PR, says so; so does
+  `who has no write access` on an issue of someone who has it, when the job token may not read permissions).
 
 Starting the workflow and `mark` are writes, so they ask for a card in mode `default`; no allow rule is part of this slice (as 2644).
 
