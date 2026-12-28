@@ -143,15 +143,35 @@ function readRuns(number, branch, sha) {
   return runs
 }
 
-/** What the PR changes since it left main, every path of the head and of main, and the changed tests as they were before the fix. */
+/**
+ * The tree that a merge of `sha` into main would give, on the first line. Exit 1 is a conflict and still prints it; without a tree the diff
+ * against it fails. Both settings are git's own defaults: a user's config must not hide a rename or a moved folder.
+ */
+function mergedTree(sha) {
+  try {
+    return git(['-c', 'merge.renames=true', '-c', 'merge.directoryRenames=conflict', 'merge-tree', '--write-tree', '--no-messages', MAIN, sha]).split('\n')[0]
+  } catch (error) {
+    if (error.status !== 1) throw error
+    return error.stdout.split('\n')[0]
+  }
+}
+
+/**
+ * What the PR changes since it left main and what its merge would change on main, every path of the head and of main, and the changed tests
+ * as they were before the fix.
+ */
 function readFiles(number, sha) {
   git(['fetch', '--quiet', 'origin', `+refs/heads/main:${MAIN}`, `pull/${number}/head`])
   const base = git(['merge-base', MAIN, sha]).trim()
-  const diff = (format) => git(['diff', format, '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=none', '--no-color', base, sha])
-  const entries = parseDiffEntries(diff('--raw'), diff('--numstat'))
+  const diff = (from, to, format) => git(['diff', format, '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=none', '--no-color', from, to])
+  const changes = (from, to) => parseDiffEntries(diff(from, to, '--raw'), diff(from, to, '--numstat'))
+  const own = changes(base, sha)
+  // A file that main renamed is changed by the merge at its new path, which the diff of the PR does not show (decisions 2725-2727, 2734).
+  const ownPaths = new Set(own.map((e) => e.path))
+  const entries = [...own, ...changes(MAIN, mergedTree(sha)).filter((e) => !ownPaths.has(e.path))]
   const names = (commit) => git(['ls-tree', '-r', '-z', '--name-only', commit]).split('\0').filter(Boolean)
   const tree = [...new Set([...names(sha), ...names(MAIN)])]
-  const oldTests = entries.filter((e) => e.oldMode !== '000000' && e.newMode !== '000000' && /^tests\/.*\.test\.ts$/.test(e.path)).map((e) => e.path)
+  const oldTests = own.filter((e) => e.oldMode !== '000000' && e.newMode !== '000000' && /^tests\/.*\.test\.ts$/.test(e.path)).map((e) => e.path)
   // The test as the merge base has it, with each helper it reaches: what the PR made of them does not count.
   const atBase = new Set(names(base))
   const testTexts = {}
@@ -194,6 +214,8 @@ function verdict(number) {
   const branch = pr.headRefName
   const repository = one('repos/{owner}/{repo}').full_name
   const headPulls = list(`repos/{owner}/{repo}/pulls?head={owner}:${encodeURIComponent(branch)}&state=all&per_page=100`).map((p) => p.number)
+  // The list always holds the judged PR: without it this is no answer, and an empty one would read as "no other PR".
+  if (!headPulls.includes(Number(number))) throw new Error(`the PRs of the branch ${branch} do not hold #${number}`)
   const events = eventsOf(number)
   const ref = encodeURIComponent(branch).replaceAll('%2F', '/')
   const pushes = list(`repos/{owner}/{repo}/activity?ref=refs/heads/${ref}&per_page=100`).map((a) => ({ actor: loginOf(a.actor), after: a.after }))

@@ -230,7 +230,15 @@ describe('one case per gate', () => {
     ['a release under way', (f) => f.main.releases.push({ status: 'in_progress', url: 'https://run/release2' }), 'a release is running (https://run/release2)'],
     ['a version without its tag', (f) => (f.main.version = '1.3.3'), 'main holds release 1.3.3, but the last tag is v1.3.2'],
     ['a version and no tag at all', (f) => Object.assign(f.main, { version: '1.3.3', tag: null }), 'main holds release 1.3.3, but the last tag is none'],
-    ['two fixes in 24 hours', (f) => (f.landed = ['2026-12-28T10:00:00Z', '2026-12-27T13:00:00Z']), '2 fixes landed without waldo in the last 24 hours; the next one can land after 2026-12-28T13:00:00Z']
+    ['two fixes in 24 hours', (f) => (f.landed = ['2026-12-28T10:00:00Z', '2026-12-27T13:00:00Z']), '2 fixes landed without waldo in the last 24 hours; the next one can land after 2026-12-28T13:00:00Z'],
+    // A value that is missing is never a yes.
+    ['no word on draft', (f) => void Object.assign(f.pr, { isDraft: undefined }), 'the PR is a draft'],
+    ['no word on the repository of the head', (f) => void Object.assign(f.pr, { isCrossRepository: undefined }), 'the PR comes from another repository'],
+    ['no word on a changed base', (f) => void Object.assign(f.pr, { baseChanged: undefined }), 'the base of the PR was changed'],
+    ['no word on mergeable', (f) => void Object.assign(f.pr, { mergeable: undefined }), 'GitHub does not know yet whether the PR conflicts with main'],
+    ['a queued run of the head', (f) => f.runs.push(run('.github/workflows/other.yml', 'x', 50, { event: 'push', status: 'queued', conclusion: null })), '.github/workflows/other.yml still queued'],
+    ['a mark with a date that cannot be read', (f) => (f.statuses = [status({ created_at: 'yesterday' })]), 'dozer/fix-review is older than 3 days (yesterday)'],
+    ['a run with a date that cannot be read', (f) => (f.runs[0]!.created_at = ''), '.github/workflows/ci.yml ran more than 3 days ago ()']
   ])('refuses %s', (_, change, reason) => {
     expect(judge(change)).toMatchObject({ ok: false, reasons: [reason] })
   })
@@ -309,6 +317,24 @@ describe('branch and issue', () => {
     }, 'all').ok).toBe(true)
   })
 
+  it('checks the author in mode dry too, so the issue of an outsider or of Neo is no good dry run', () => {
+    const dry = (change: (f: FixFacts) => void): string[] => reasons((f) => {
+      f.variable = 'dry'
+      change(f)
+    })
+    expect(dry((f) => (f.issue!.permission = 'read'))).toEqual(['issue #12 was opened by reporter, who has no write access: waldo merges this one'])
+    expect(dry((f) => Object.assign(f.issue!, { author: 'waldo1001', permission: 'admin', body: NEO_LINE }))).toEqual(['issue #12 was reported by Neo itself: waldo merges this one'])
+  })
+
+  it('knows an issue of Neo also with other white space after the line, and keeps the rule of the body of the PR', () => {
+    for (const after of ['\t', '\u00a0', ' \t\r']) {
+      const got = reasons((f) => Object.assign(f.issue!, { author: 'waldo1001', permission: 'admin', body: `Found it.\n${NEO_LINE}${after}\n` }))
+      expect(got, JSON.stringify(after)).toEqual(['issue #12 was reported by Neo itself: waldo merges this one'])
+    }
+    // In the body of the PR only spaces and \r do not count.
+    expect(reasons((f) => (f.pr.body = `Fixes #12\n${NEO_LINE}\t`))).toEqual(['the body does not end with the line of Neo'])
+  })
+
   it('counts an issue of waldo1001 without the line as reported by waldo', () => {
     expect(judge((f) => Object.assign(f.issue!, { author: 'waldo1001', permission: 'admin', body: `${NEO_LINE}\nbut waldo wrote on` })).ok).toBe(true)
   })
@@ -359,6 +385,9 @@ describe('brakes and reviews', () => {
     const asked = ['mallory asked for changes']
     expect(got(review(1, 'CHANGES_REQUESTED'), review(2, 'COMMENTED'), review(3, 'PENDING'))).toEqual(asked)
     expect(got(review(2, 'COMMENTED'), review(1, 'CHANGES_REQUESTED'))).toEqual(asked)
+    // The list may come in any order: the id decides.
+    expect(got(review(2, 'APPROVED'), review(1, 'CHANGES_REQUESTED'))).toEqual([])
+    expect(got(review(2, 'CHANGES_REQUESTED'), review(1, 'APPROVED'))).toEqual(asked)
     for (const later of ['APPROVED', 'DISMISSED']) expect(got(review(1, 'CHANGES_REQUESTED'), review(2, later))).toEqual([])
     expect(got(review(1, 'APPROVED'), review(2, 'CHANGES_REQUESTED'))).toEqual(asked)
     for (const permission of ['admin', 'maintain']) expect(got(review(1, 'CHANGES_REQUESTED', permission))).toEqual(asked)
@@ -541,7 +570,7 @@ describe('a test that may change (P6)', () => {
     expect(free(`${DOC_IMPORT}import type { C } from '../src/shared/contracts'\n`)).toBe(true)
   })
 
-  it.each(['../src/shared/chatPaths', '../src/main/profiles/env', '../src/renderer/src/chat/PermissionCard', '../scripts/lib/githubWatch.mjs', '../src/gone'])('is not one that also imports %s', (other) => {
+  it.each(['../src/shared/chatPaths', '../src/main/profiles/env', '../src/renderer/src/chat/PermissionCard', '../scripts/lib/githubWatch.mjs', '../src/gone', '../src/renderer/src/chat/gone'])('is not one that also imports %s', (other) => {
     expect(free(`${DOC_IMPORT}import { b } from '${other}'\n`)).toBe(false)
   })
 

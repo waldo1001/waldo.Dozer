@@ -165,11 +165,11 @@ const MAX_AGE = 3 * DAY
 /** The newest item by id, or undefined. */
 const newest = (items) => items.reduce((a, b) => (!a || b.id > a.id ? b : a), undefined)
 
-/** Rule 3: the last line that is not blank is Neo's; spaces and `\r` around it do not count. */
-function endsWithNeo(body) {
-  const last = String(body).split('\n').filter((line) => line.trim() !== '').at(-1)
-  return last?.replace(/^[ \r]+|[ \r]+$/g, '') === NEO_LINE
-}
+const lastLine = (body) => String(body).split('\n').filter((line) => line.trim() !== '').at(-1) ?? ''
+/** Rule 3, the body of the PR: the last line that is not blank is Neo's; spaces and `\r` around it do not count. */
+const endsWithNeo = (body) => lastLine(body).replace(/^[ \r]+|[ \r]+$/g, '') === NEO_LINE
+/** Of an issue no white space around it counts: an issue that Neo reported must not pass for waldo's by a tab. */
+const reportedByNeo = (body) => lastLine(body).trim() === NEO_LINE
 
 /** The title becomes the subject of the commit on main. Without an issue in the branch only its form is checked. */
 function titleReasons(title, issue) {
@@ -194,7 +194,7 @@ function issueReasons({ pr, issue, repository }, n, mode) {
   if (issue.labels.includes('enhancement')) reasons.push(`issue #${n} has the label enhancement`)
   if (mode === 'all') return reasons
   if (!isTrusted(issue.permission)) reasons.push(`issue #${n} was opened by ${issue.author}, who has no write access: waldo merges this one`)
-  if (endsWithNeo(issue.body)) reasons.push(`issue #${n} was reported by Neo itself: waldo merges this one`)
+  if (reportedByNeo(issue.body)) reasons.push(`issue #${n} was reported by Neo itself: waldo merges this one`)
   return reasons
 }
 
