@@ -32,6 +32,7 @@ import {
   useParser,
   VERDICTS
 } from './lib/bumpReread.mjs'
+import { HeadMoved, waitForHead as waitAtHead } from './lib/prHead.mjs'
 import { loadParser } from './lib/rereadParser.mjs'
 
 const self = fileURLToPath(import.meta.url)
@@ -273,36 +274,14 @@ function checkPush(worktree) {
 
 // ---------------------------------------------------------------- mark
 
-/** Decision 2660: the reads of the PR head after the first one, 5 s apart, so 60 s. */
-const READS = 12
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
-
-/**
- * The commit the branch is at on GitHub, or 'no such branch' for the refusal. A git that cannot read `origin` throws, so `mark` exits 1
- * and can be run again: exit 5 would say the head moved, which voids the review.
- */
-function branchHead(name) {
-  const ref = `refs/heads/${name}`
-  const found = git(['ls-remote', 'origin', ref]).split('\n').map((l) => l.split('\t')).find(([, at]) => at === ref)
-  return found ? found[0] : 'no such branch'
-}
-
-/**
- * The PR once its head is `sha`. Right after a push GitHub can still answer the old head, so this waits, but only when the branch itself
- * is already at `sha` (decision 2661): any other difference is a head that really moved.
- */
+/** The wait of scripts/lib/prHead.mjs (slice 251a, shared with fix-merge.mjs). A head that really moved is exit 5 here. */
 function waitForHead(number, sha) {
-  let pr = pullRequest(number, [])
-  if (pr.headRefOid === sha) return pr
-  const branch = branchHead(pr.headRefName)
-  if (branch !== sha) throw new Exit(5, `${sha} is not the PR head (${pr.headRefOid}) and not the branch head (${branch})`)
-  for (let read = 1; read <= READS; read++) {
-    console.error(`bump-reread: waiting for GitHub: the PR head is still ${pr.headRefOid.slice(0, 7)}, the branch is ${sha.slice(0, 7)} (${read}/${READS})`)
-    sleep(Number(process.env.BUMP_REREAD_RETRY_MS) || 5000)
-    pr = pullRequest(number, [])
-    if (pr.headRefOid === sha) return pr
+  const pauseMs = Number(process.env.BUMP_REREAD_RETRY_MS) || 5000
+  try {
+    return waitAtHead({ script: 'bump-reread', sha, read: () => pullRequest(number, []), git, pauseMs })
+  } catch (error) {
+    throw error instanceof HeadMoved ? new Exit(5, error.message) : error
   }
-  throw new Exit(5, `${sha} is not the PR head (${pr.headRefOid}) after 60 s; GitHub has the branch at ${sha}`)
 }
 
 function mark(args) {

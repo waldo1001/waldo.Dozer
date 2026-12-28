@@ -60,7 +60,12 @@ export function approvedForPin(input: {
   head: string
 }): boolean
 export function providerOf(headRefName: string): Provider | null
-export function gateRuns<T extends Pick<Run, 'id' | 'path' | 'event' | 'pull_requests' | 'head_branch' | 'head_sha'>>(runs: T[], pr: Pick<PrFacts, 'number' | 'headRefName' | 'headRefOid'>): T[]
+export function gateRuns<T extends Pick<Run, 'id' | 'path' | 'event' | 'pull_requests' | 'head_branch' | 'head_sha'>>(
+  runs: T[],
+  pr: Pick<PrFacts, 'number' | 'headRefName' | 'headRefOid'>,
+  options?: { required?: [string, string][]; events?: string[] }
+): T[]
+export function jobReasons(latest: Run[], required: [string, string][], sha: string): string[]
 export function mergeVerdict(pr: PrFacts, runs: Run[], statuses: Status[]): { ok: boolean; sha: string; provider: Provider | null; reasons: string[] }
 export function commentBody(sha: string, reasons: string[], failed?: boolean): string
 export function alreadyReported(bodies: string[], sha: string, failed?: boolean): boolean
