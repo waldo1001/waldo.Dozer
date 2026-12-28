@@ -120,7 +120,10 @@ back to you as a relaunch; fix, commit, push the branch, stop again.
      not enabled on the repo), report `landing failed: gh pr merge --auto was refused on PR <url>` with its message and stop.
      When GitHub later reports a conflict on the PR, a new "land" message sends you back to 1.
    Never push to `main` directly and never force-push it. Do not check out main: in a worktree it is checked out elsewhere.
-   After the merge `gh` may print a worktree cleanup hint (`git worktree remove`, `git branch -D`) or a local-branch warning: do not run it. The merge stands; the worktree stays for waldo.
+   After the merge `gh` may print a worktree cleanup hint (`git worktree remove`, `git branch -D`) or a local-branch warning: do not run it. The merge stands.
+   Who created the worktree removes it once the PR is `MERGED`: the `/dev-loop` session in the loop, you when you made it by hand. From the main checkout:
+   `node scripts/worktree-done.mjs <worktree>` (decision 2745). It checks that nothing is lost and takes the build output along. `stays: <reason>` (exit 1): leave the
+   worktree and put the reason in the report; never `git worktree remove --force`.
 6. Report `landed`, the PR URL and the merged sha (or `ready to merge` or `awaiting approval` and the PR URL, see 5).
 
 ## 8. Final message

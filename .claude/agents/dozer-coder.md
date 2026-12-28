@@ -31,7 +31,7 @@ behaviour that differs from `docs/SDK-FACTS.md`, or a smoke step that needs a lo
    and then `landed` when `gh pr view <n> --json state --jq .state` is already `MERGED`, else `awaiting approval` with the PR URL
    (main needs waldo's approval, decisions 2030 and 2031; the dozer-slice skill, step 7.5, has the details). Never push to the default branch.
    `bucket` `pending` or no `CI` entry yet: wait and poll again; only `fail` or `cancel` is a failure. After the merge, a `gh` hint to remove the
-   worktree or delete the local branch is not to be run: the merge stands, the worktree stays for waldo. By hand (not started by the loop) use your own
+   worktree or delete the local branch is not to be run: the merge stands, and who created the worktree removes it with `node scripts/worktree-done.mjs` (dozer-slice, step 7.5). By hand (not started by the loop) use your own
    branch name instead of `feat/loop-<id>`.
 
 ## Hard rules
