@@ -74,7 +74,7 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
 | A new path that differs only in case from a file replaces that file on a Mac and on Windows; the diff shows only an added file | ran: a commit that adds `src/toolgrants.ts` beside `src/toolGrants.ts`; a fresh clone on a Mac holds one file, with the new content; `patchRefusal` returns `null`. 2704 closed this for the Codex pin | Rule 2. |
 | A new `toolGrants.js`, `.mjs` or `.mts` beside `toolGrants.ts` replaces it in the build, because the imports name no extension. The same for `src/main/index.js` beside `index.ts`, and a committed `src/node_modules/zod/` replaces the dependency `zod` | ran: scratch builds with the repo's `vite` and `electron-vite`; `.gitignore` does not stop `git add -f` | Rule 2. |
 | No file of main breaks the path rules of rule 2 | ran over the 1802 files under `src`, `tests` and `docs/user`, and the whole tree for case | They cost nothing today. |
-| A tag named `origin/main` wins over the branch of that name: with the short name, a gate found no changed file in a PR that changes `src/main/index.ts`. Everyone with write access can push such a tag, and a full checkout fetches it | ran in a scratch repo: `git merge-base origin/main <head>` against `refs/remotes/origin/main`; read: `scripts/bump-reread.mjs:327-328`, which avoids it for this reason, and the test for it in `tests/bumpRereadRemark.test.ts` | Every git command of `fix-merge.mjs` and `fix-gates.mjs` uses the full name (rules 4 and 5). |
+| A tag named `origin/main` wins over the branch of that name: with the short name, a gate found no changed file in a PR that changes `src/main/index.ts`. Everyone with write access can push such a tag, and a full checkout fetches it | ran in a scratch repo: `git merge-base origin/main <head>` against `refs/remotes/origin/main`; read: `scripts/bump-reread.mjs:325-326`, which avoids it for this reason, and the test for it in `tests/bumpRereadRemark.test.ts` | Every git command of `fix-merge.mjs` and `fix-gates.mjs` uses the full name (rules 4 and 5). |
 | `git fetch origin main` brings no new tag; `git fetch origin +refs/heads/main:refs/remotes/origin/main` does | ran in a scratch repo, with a tag pushed after the clone | The second form. With the first, a Mac that lacks the newest tag would see a release under way that is long done (rule 4). |
 | GitHub answers `UNKNOWN` for `mergeable` until it has worked it out again, and for a closed PR | ran: 9 closed PRs all `UNKNOWN`, #250 (open) `MERGEABLE`; the autopilot asks again after a minute for this reason (`.claude/skills/bump-autopilot/SKILL.md:69`); 2714 | Rule 4 asks again, only for an open PR. |
 | Three tests copy `bump-reread.mjs` with a fixed list of its files into a scratch checkout | ran: with one new import of `./lib/prHead.mjs`, 23 tests in `tests/bumpRereadMarkWait.test.ts:40`, `tests/bumpRereadParser.test.ts:157` and `tests/bumpRereadRemark.test.ts:87` fail with `ERR_MODULE_NOT_FOUND` | Moving `waitForHead` adds `'lib/prHead.mjs'` to these three lists, and changes nothing else in them (rule 4). |
@@ -117,6 +117,8 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
 - Whether the schedule `GitHub watch` is active now: the main checkout has no `.dozer-watch` folder on 2026-12-28.
 - How far back GitHub's activity list goes. A branch of 2026-11-18 is still complete.
 - The proofs of P6 and P9 on GitHub's runner: they ran only on this Mac.
+- How GitHub matches upper and lower case in `GH-<number>` and in the five marks that skip CI. The gate refuses them in either case (rule 3).
+- Whether someone with write access can rename or delete the label `waits: owner`. He probably can, and that would take the brake off without an `unlabeled` event for rule 3 to read. Not tried.
 
 ## Behaviour
 
@@ -142,8 +144,8 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
    | mode `off` | `fix merge is off (FIX_MERGE is "<value>", the highest mode is <HIGHEST_MODE>)` |
    | PR open, no draft, own repo, by `waldo1001`, into main | `the PR is not open (<state>)`, `the PR is a draft`, `the PR comes from another repository`, `author <login> is not waldo1001`, `base <ref> is not main` |
    | branch `^fix/([1-9]\d{0,6})-[a-z0-9][a-z0-9-]{0,60}$` | `branch <ref> is not fix/<issue>-<slug>` |
-   | who pushed: every entry of the activity list of the branch is by `waldo1001`, on all its pages and of every kind, `branch_creation` too; the newest one ends at the head | `<login> pushed to <ref>: waldo merges this one`, `the newest push GitHub shows for <ref> is not <sha>` |
-   | title `Fix #<n>: ` plus 1 to 90 characters, same `<n>` as the branch. It becomes the subject of the commit on main, so `<what>` holds no control character, no `@`, no `#` before a digit, no `GH-` before a digit and no `://`, and none of `[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]`, `[actions skip]` | `the title is not "Fix #<n>: <what>"`, `the title names a person, a link or another issue`, `the title holds a mark that skips CI` |
+   | who pushed: the activity list of the branch has at least one entry; every entry is by `waldo1001`, on all its pages and of every kind, `branch_creation` too; the newest one ends at the head. An empty list gives the second reason | `<login> pushed to <ref>: waldo merges this one`, `the newest push GitHub shows for <ref> is not <sha>` |
+   | title `Fix #<n>: ` plus 1 to 90 characters, same `<n>` as the branch. It becomes the subject of the commit on main, so `<what>` holds no control character, no `@`, no `#` before a digit, no `GH-` before a digit and no `://`, and none of `[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]`, `[actions skip]`; `GH-` and these five marks count in upper or lower case | `the title is not "Fix #<n>: <what>"`, `the title names a person, a link or another issue`, `the title holds a mark that skips CI` |
    | the last line of the body that is not blank is `_Generated by waldo's AI agent (Neo)._` (spaces and `\r` around it do not count: GitHub stores `\r\n` after an edit in the browser) | `the body does not end with the line of Neo` |
    | one PR per branch, base never changed, auto-merge off (as the bump gate, 2658) | `the branch <ref> has another PR: #<m>`, `the base of the PR was changed`, `auto-merge is on; only the fix merge workflow merges a fix PR` |
    | `mergeable` is `MERGEABLE` | `the PR conflicts with main`, or for `UNKNOWN`: `GitHub does not know yet whether the PR conflicts with main` |
@@ -172,10 +174,10 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
      |---|---|
      | the PR | `gh pr view <n> --json author,autoMergeRequest,baseRefName,body,closingIssuesReferences,headRefName,headRefOid,isCrossRepository,isDraft,mergeable,state,title`. While an open PR says `UNKNOWN`, `mergeable` alone is asked again up to 6 times, 10 s apart; then it stays `UNKNOWN` |
      | `headPulls`, `baseChanged`, the runs with their jobs, the statuses | the calls of `scripts/bump-merge.mjs:67-70,89-90`, for runs and statuses also `created_at` |
-     | who pushed | `repos/{owner}/{repo}/activity?ref=refs/heads/<branch>&per_page=100`: `.actor.login`, `.after`, newest first |
+     | who pushed | `repos/{owner}/{repo}/activity?ref=refs/heads/<branch>&per_page=100`: `.actor.login`, `.after`, newest first; an empty list is an answer, not a failure: rule 3 refuses it |
      | the issue | `repos/{owner}/{repo}/issues/<n>`; it is a PR when it has the key `pull_request`; an empty body is `null`, read as `''`; 404 or 410: no such issue |
      | a brake | the labels of `repos/{owner}/{repo}/issues/<m>`, which works for a PR too; from `.../issues/<m>/events` the actor of the last `unlabeled` of `waits: owner`, and on the PR that of the last `ready_for_review` |
-     | a permission | `repos/{owner}/{repo}/collaborators/<login>/permission`, `.permission`; a 404 is `none` |
+     | a permission | `repos/{owner}/{repo}/collaborators/<login>/permission`, `.permission`; a 404 is `none` for the issue's author, and exit 2 for a reviewer |
      | the reviews | `repos/{owner}/{repo}/pulls/<n>/reviews?per_page=100` |
      | the files | after `git fetch --quiet origin +refs/heads/main:refs/remotes/origin/main pull/<n>/head`: `git diff --raw -z --no-renames` and `--numstat -z --no-renames` from `git merge-base refs/remotes/origin/main <head>` to the head, through `parseDiffEntries`; `git ls-tree -r -z --name-only` of the head and of main; the text of a changed test, and of the helpers it reaches with `importsOf`, from `git show <merge base>:<path>` |
      | CI of main | `repos/{owner}/{repo}/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=100`, the first with conclusion `success` or `failure`; none among them is exit 2 |
@@ -215,6 +217,7 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
    - `report` needs both jobs, has `pull-requests: write` and runs when `merge` did not succeed: `always() && github.ref == 'refs/heads/main' && needs.merge.result != 'success'`. `REASONS` are those of the second verdict when it gave any, else those of
      the first; `SHA` comes from the same verdict.
    - The workflow never marks a draft ready (2640 is for bumps): a draft is a brake here.
+   - In this file and in `fix-gates.yml` (rule 5) a value that holds `: `, such as a `run` line that prints `red-on-main: ...`, stands in a block scalar (`run: |`): `tests/operatorReleaseWorkflow.test.ts:96` refuses it as a plain value in any workflow file.
 7. **The skill for Neo's sessions, 251c.** `.claude/skills/issue-fix/SKILL.md`, from a proven bug to the merge, with the frontmatter `name: issue-fix` and `description: Neo's way from a proven bug of a waldo.Dozer issue to a merged fix - a small
    fix PR on fix/<issue>-<slug>, an independent review, the mark and the fix merge workflow. Use for "fix issue NN", "land the fix PR", or when an issue is proven to be a small bug.`:
    1. **Before the first edit:** no open PR closes the issue, `fix/watch-issue-<n>` does not exist on origin, and the issue has no `waits: owner`. After the PR is open, the issue gets the label `waits: pr`.
@@ -253,7 +256,7 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
     ```
     - Fixes that landed without waldo since the last tag (decision 2738). `<seconds>` is what the first command prints:
 
-      git log -1 --format=%ct "$(git describe --tags --abbrev=0)"
+      git log -1 --format=%ct "$(git describe --tags --abbrev=0 --match 'v[0-9]*')"
       gh pr list -R waldo1001/waldo.Dozer --state merged --limit 1000 --json number,title,url,headRefName,mergedAt,mergedBy --jq '.[] | select(.mergedBy.login=="app/dozer-for-waldo-dozer" and (.headRefName|startswith("fix/")) and (.mergedAt|fromdateiso8601) > <seconds>) | "#\(.number) \(.title) \(.url)"'
 
       No line: go on. Otherwise show the lines to waldo as "landed without you", and go on only after his word.
@@ -347,6 +350,8 @@ export function fixReported(bodies: string[], sha: string, failed?: boolean): bo
 export function gateRuns<T extends ...>(runs: T[], pr: ..., options?: { required?: [string, string][]; events?: string[] }): T[]   // defaults: every job of REQUIRED_JOBS; push, workflow_dispatch, pull_request
 export function jobReasons(latest: Run[], required: [string, string][], sha: string): string[]
 // scripts/lib/prHead.d.mts: read() gives the PR now, git runs git in the checkout, script is the prefix of the waiting line ('bump-reread', 'fix-merge')
+export const READS: number                                 // 12, as today
+export function sleep(ms: number): void
 export class HeadMoved extends Error {}                    // with the message of today
 export function branchHead(git: (args: string[]) => string, name: string): string
 export function waitForHead<T extends { headRefName: string; headRefOid: string }>(input: { script: string; sha: string; read: () => T; git: (args: string[]) => string; pauseMs: number }): T
@@ -440,7 +445,7 @@ because GitHub answers it for a while after every push to main; and in mode `dry
 - `good` in mode `off`: refused with the switch reason. In `dry`: `ok` false, and the only reason is the dry one. In `dry` with a red job: the job's reason, not the dry one.
 - one case per row of the table in rule 3, each with exactly its literal reason.
 - branch `fix/watch-issue-12`, `fix/12`, `agents/claude-1.2.3`: refused as a branch, `issue` null, and no reason about an issue.
-- a push by a collaborator below one by `waldo1001`: refused. The newest push at another commit than the head: refused.
+- a push by a collaborator below one by `waldo1001`: refused. The newest push at another commit than the head: refused. An empty activity list: refused with `the newest push GitHub shows for <ref> is not <sha>`.
 - the issue's author with permission `read` and with `none`: refused in `trusted`, `ok` in `all`. An issue of `waldo1001` whose last line is `NEO_LINE`: refused in `trusted`.
 - a body with `\r\n` and blank lines after `NEO_LINE`: `ok`; with a line of text after it: refused.
 - `waits: owner` taken off by a collaborator: refused; by `waldo1001`: `ok`. The same two for `readyBy`.
@@ -464,14 +469,14 @@ because GitHub answers it for a while after every push to main; and in mode `dry
 - `VERSION` `1.3.3` with the last tag `v1.3.2`: refused; with no tag: `main holds release 1.3.3, but the last tag is none`. Two entries in `landed`: refused, with the time 24 hours after the older one.
 - `judgeCommits` of `scripts/lib/operatorRelease.mjs` with a fix PR that the App merged: `<sha> is not a bump merge`.
 
-251a, `tests/fixMergeScript.test.ts`, with a fake `gh` and a scratch git repo as in `tests/bumpMerge.test.ts`, its `origin` a local bare repo:
+251a, `tests/fixMergeScript.test.ts`, with a fake `gh` as in `tests/bumpMerge.test.ts` and a scratch checkout with a local bare `origin` as in `tests/bumpRereadRemark.test.ts`:
 
 - `verdict` prints the JSON and exits 0; exits 2 when `gh` fails on any read; 64 without `--pr`.
 - without env `FIX_MERGE` a 404 on the variable is mode `off`, and a 500 is exit 2.
 - a tag `origin/main` on the parent of the head, pushed to `origin`, while the commit below it changes `src/main/index.ts`: the reasons still hold `src/main/index.ts goes to waldo: he merges this one`.
 - a tag `v1.3.3` that `origin` got after the checkout, with `VERSION` `1.3.3` on main: no reason about a release.
 - `mergeable` `UNKNOWN` twice and then `MERGEABLE`: no reason about it; always `UNKNOWN`: the reason, after 7 reads; `UNKNOWN` on a merged PR: one read.
-- a permission that answers 404: `<login>, who has no write access`; one that answers 500: exit 2.
+- a permission that answers 404: for the issue's author `<login>, who has no write access`, for a reviewer exit 2; one that answers 500: exit 2.
 - a collaborator's `branch_creation` on the second page of the activity list: refused.
 - `mark` exits 3 on a bump PR and 5 on another head and posts nothing in both cases; `mark ... --verdict LAND` posts `dozer/fix-review` `success`.
 - `report` twice for one head posts once, also when another login posted the marker first; on a merged PR and on a bump PR nothing.
@@ -482,7 +487,7 @@ secret, the condition on `fix/`, author and own repo, the head commit of the PR 
 
 251c, `tests/fixMergeWorkflow.test.ts`: as `tests/bumpMergeWorkflow.test.ts`: environment only in `merge`; no `npm` in `verdict` and `merge`; no `--admin` and no `--auto`; `--match-head-commit`; the condition on `refs/heads/main` in each of the three jobs; `merge` only on `ok` `true`; the second `verdict` before the token, with
 `github.token`; `TITLE` and `ISSUE` from the outputs of that step; the permissions and `fetch-depth: 0` of rule 6. `tests/issueFixSkill.test.ts`: the skill holds Neo's line, the literal commands of rule 7, `at most 3 rounds`, `dry run: every gate holds, waldo merges`, and none of `--admin`, `--auto`, `gh pr merge`, `gh pr review`,
-`gh pr ready`, `/dismissals`, `gh variable`; `dozer-release` holds `landed without you`; `CLAUDE.md` holds `HIGHEST_MODE there starts as 'dry'`. One new test each in `tests/bumpAutopilotSkill.test.ts`, `tests/devLoopSkill.test.ts` and
+`gh pr ready`, `/dismissals`, `gh variable`; `dozer-release` holds `landed without you` and `--match 'v[0-9]*'`; `CLAUDE.md` holds `HIGHEST_MODE there starts as 'dry'`. One new test each in `tests/bumpAutopilotSkill.test.ts`, `tests/devLoopSkill.test.ts` and
 `tests/githubWatchFix.test.ts` for rules 8 to 10; the last one also gives `selectRechecks` an open issue with `waits: pr` and no `seenUpdatedAt`: skipped, not `retry`.
 
 **Mutations:** 251a: in `fixVerdict`, take the creator check of `dozer/fix-review` out; the test "a success by a collaborator that is newer" must fail. 251b: in the script, leave the PR's `tests/` in place for the third run; the test on the `tests/` of the third run must fail. 251c: take the condition on
@@ -503,7 +508,7 @@ No app and no write to GitHub.
 - M1, after 251c: set the repository variable `FIX_MERGE` to `trusted`. `HIGHEST_MODE` still holds the workflow at `dry`, so this merges nothing; without it the mode is `off` and there is no dry run.
 - M2: read the workflow's comment on the first 3 fix PRs of Neo that pass every gate (`dry run: every gate holds, waldo merges`) and merge them by hand, with "Squash and merge". Only after those 3 comes a PR that sets `HIGHEST_MODE` to `'trusted'`, in
   `scripts/lib/fixMerge.mjs` and in its test, and nothing else. **waldo merges that PR himself**; from that moment fixes land without him (P11, P12).
-- M3, once: look whether the job token could read the activity list and the permission in the first run (exit 2 says so).
+- M3, once: look whether the job token could read the activity list and the permission in the first run (exit 2, or the reason about the newest push on every PR, says so).
 
 Starting the workflow and `mark` are writes, so they ask for a card in mode `default`; no allow rule is part of this slice (as 2644).
 
