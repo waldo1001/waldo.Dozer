@@ -87,6 +87,7 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
 | The watch asks GitHub for the permission of an author and trusts `admin`, `maintain` and `write` | read: `scripts/github-watch.mjs:815-828` (`trustedAuthor`); ran: `waldo1001` is `admin`, a stranger `read` | The fix gate uses the same rule, not `author_association`. |
 | `ci-mac` of a PR from a branch of this repo runs on waldo's Mac Mini, with a read-only token and no secret | read: `ci.yml:58-73`; 2183, 2247; ran: run 52167066884, and 24 of the last 25 PR runs | The code of a fix PR runs there before any gate (P10). |
 | Every collaborator can change a repository variable. For a variable of an environment GitHub's pages disagree | docs: "Use variables" says for a repository variable "you must be a repository collaborator", for one of an environment "you must be the repository owner"; REST "Actions variables" says for both, at create, update and delete, "Authenticated users must have collaborator access" | P11. Nobody has tried either. |
+| Only a job that references an environment gets its variables, and a job can reference one environment | docs: "Deployments and environments" and "Deployment environments" | With P11 C the job `merge`, which runs in `dozer-app`, cannot read a variable of `fix-merge`. |
 | Every collaborator can set and take off labels, and mark a draft ready. GitHub records who did | the first from GitHub's roles, not tried; ran: `gh api .../issues/<n>/events` holds `labeled` and `ready_for_review` with the actor | Rule 3 reads who took a brake off. |
 | After a merged fix, `operator-release.yml` refuses: the commit is not a bump merge | read: `scripts/lib/operatorRelease.mjs:26-47`; 2608, 2641 | P16. Four commits on main since v1.3.2 already have the same effect. |
 | A code push to main cancels the CI run of main. A release whose base moved is never tagged, and a release by hand waits for the CI run of its `Release X.Y.Z` commit | read: `ci.yml:36-38`; `scripts/operator-release.mjs:190`; `dozer-release`, step 2; 2642 | No fix may land while either kind of release is under way (rule 3). |
@@ -109,6 +110,7 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
 - Whether the job token of a workflow may read the activity list and a login's permission. The docs say yes for `contents: read` and `metadata: read`; both were read here with waldo's login only.
 - Whether GitHub refuses a collaborator who changes a repository variable or one of an environment. For the first the docs say he may, for the second two pages disagree; trying it needs one of them.
 - Whether GitHub also refuses "request changes" on one's own PR. The docs name only approving; trying it would write to GitHub.
+- Who may dismiss a review that asks for changes. One page of the docs says everyone with write access, the REST page limits it on a protected branch; trying it would write to GitHub (rule 3, P11).
 - Whether the schedule `GitHub watch` is active now: the main checkout has no `.dozer-watch` folder on 2026-12-28.
 - How far back GitHub's activity list goes. A branch of 2026-11-18 is still complete.
 - The proofs of P6 and P9 on GitHub's runner: they ran only on this Mac.
@@ -186,7 +188,9 @@ What is in which option. Say it when a line should move.
 | `src/shared/`: the main process imports code from 34 of its 38 files | free | waldo | waldo |
 | The 16 named files in `src/renderer/src/`, on which the user allows something or sees what he allows: `chat/{PermissionCard.tsx,dozerToolCard.ts,QuestionCard.tsx,answers.ts}`, `chat/pickers/{PlanCard.tsx,plan.ts}`, `chat/codex/{CodexPermissionCard.tsx,codexCardView.ts}`, `chat/copilot/{CopilotPermissionCard.tsx,copilotCardView.ts}`, `accounts/{AlwaysAllowedCard,NestedSessionsCard}.tsx`, `remote/RemoteAccessCard.tsx`, `operators/reach/SpacesList.tsx` ("Always allow" per space), `brain/lenses/needs/NeedsLens.tsx` (Allow and Deny in the brain view), `browser/DownloadBar.tsx` (Save or Refuse a download) | free | waldo | waldo |
 | The rest of `src/main/`, among them `db/` (migrations), `files/` (what a session may read), `git/`, `handover/`, `ipc/`, `operators/`, `assistant/`, `schedules/`, `sessionLinks/`, `plugins/`, `quit/`, the rest of `sessions/`, `overview/titles.ts` and `usage/usageRun.ts` (both build a session's options) | free | free | waldo |
-| The rest of `src/renderer/src/`, among it `chat/MessageList.tsx` (picks the card), `chat/pickers/ModePicker.tsx` (the permission mode) and `profiles/ProfileForm.tsx` (its default) | free | free | free |
+| The rest of `src/renderer/src/`, among it files that only pass an answer, a mode or a setting on: `chat/MessageList.tsx` (picks the card), `overview/SessionView.tsx` and `brain/BrainChat.tsx` (send the answer), `browser/{BrowserTab,BrowserWindowApp}.tsx` (the answer on a download), `accounts/AccountScreen.tsx`; and `chat/pickers/{ModePicker.tsx,modes.ts}` (the permission mode) and `profiles/{ProfileForm.tsx,validation.ts}` (its default) | free | free | free |
+
+A change in a file of the last row can still send another answer than the one the user clicked. The main process cannot know what was clicked, so only the reviewer sees that.
 
 ### P6 (open): may a fix change tests that exist already?
 
@@ -198,8 +202,8 @@ The gates run the PR's own tests, so a fix that empties a test makes its own che
 | B. A list goes to waldo | A changed test of code that goes to waldo (P5), or of a script, a workflow or a skill, goes to waldo. So do any deleted test file and any existing fake, helper or fixture. | Every other test can be weakened, and only the reviewer sees it. |
 | **C. The list of B, and main's own tests must still pass (Recommended)** | The CI job of P9 also takes each test file the PR changes as main had it, and runs it on the PR's `src`. Every test must pass there, and every test name must still be in the PR's version. | A fix that rightly changes what a test expects, or renames a test, goes to waldo. A few seconds more in CI. It needs the job of P9 B: with P9 A, only A or B is possible here. |
 
-The list goes by what a test imports, not by its name. An existing test stays free only when it imports code of a free file (P5), and none of a file that goes to waldo or of `scripts/`. A test that imports neither, because it reads a workflow, a skill or a style sheet or starts a script, goes to
-waldo too. With P5 C that leaves 224 of today's 887 test files free, all of them tests of the window, and 663 go to waldo. Of the 53 past small changes that are free under P5 C, 10 change a test that goes to waldo.
+The list goes by what a test imports, not by its name. An existing test stays free only when it imports code of a free file (P5), and none of a file that goes to waldo or of `scripts/`. What it imports through a helper under `tests/` counts too. A test that names one of the 16 files of P5, for example to read it from disk, is not free. A test that imports neither, because it reads a workflow, a skill or a style sheet or starts a script, goes to
+waldo too. With P5 C that leaves 220 of today's 887 test files free, all of them tests of the window, and 667 go to waldo. Of the 53 past small changes that are free under P5 C, 12 change a test that goes to waldo.
 
 What remains, also with C: in a free test a PR can keep the name and take the body out, without touching the code under test. That passes, and later changes are then checked less well. Only the reviewer sees it.
 
@@ -255,7 +259,7 @@ A review by waldo is not a brake: on a PR of his own login GitHub gives him no a
 |---|---|---|
 | A. The repository variable `FIX_MERGE` | One click in the settings, both ways. | GitHub's docs let every collaborator of a personal repo change it, so each of the 6 can stop the workflow or widen it to `all`. |
 | **B. The highest mode in a file on main, and the variable can only lower it (Recommended)** | The constant `HIGHEST_MODE` in `scripts/lib/fixMerge.mjs`, and `FIX_MERGE` beside it: the lower of the two holds. A wider mode takes a PR that waldo merges, with a history. Stopping is one click. | Two places. A collaborator can still stop it, or undo waldo's `off` up to `HIGHEST_MODE`. |
-| C. As B, with the variable in an environment of its own | `HIGHEST_MODE` holds as in B. One page of GitHub's docs gives the variables of an environment to the owner alone, another gives them to every collaborator, and nobody has tried it. If the first is right, no collaborator can touch the switch. | waldo makes the environment `fix-merge` once, and each run shows up as a deployment. If the second page is right, it protects no more than B. |
+| C. As B, with the variable in an environment of its own | `HIGHEST_MODE` holds as in B. Only a job that names the environment can read the variable, and a job names one environment. `merge` needs `dozer-app`, so `verdict` reads the variable and hands its value on. One page of GitHub's docs gives the variables of an environment to the owner alone, another gives them to every collaborator, and nobody has tried it. If the first is right, no collaborator can touch the switch. | waldo makes the environment `fix-merge` once. A stop between the first verdict and the second is not seen: only the brakes on the PR and the issue still work then. If the second page is right, it protects no more than B. |
 | D. Only the file on main | Every change of the mode is a PR with a history. | Stopping takes a PR instead of a click. |
 
 Neo works with the owner's login, so it could change the switch in every option; its rules forbid it (2613). For one PR there is a brake in every option: the label `waits: owner` on it or on its issue, or turning it into a draft. Every
@@ -407,7 +411,7 @@ The comment of `.github/CODEOWNERS` becomes, at the same moment:
    | brakes, on the PR and on the issue. A brake that another login than `waldo1001` took off is still on | `the label waits: owner is on #<m>`, `<login> took the label waits: owner off #<m>: only waldo1001 may`, `<login> marked the draft ready: only waldo1001 may`, `<login> asked for changes` |
    | paths (rule 2), then files and size (P4) | the reasons of rule 2; the text of `patchRefusal`; `<path> is a binary file`; `more than 10 files or 500 lines change under tests/ (<f>, <l>)`; `more than 3 pages or 40 lines change under docs/user/ (<f>, <l>)`; `<path>: a fix adds or removes no guide page`; `CHANGELOG.md gains more than 3 lines or loses one` |
    | code (P5) | `the PR changes no file under src/`; `<path> goes to waldo: he merges this one` |
-   | tests (P6): no file under `tests/` is deleted; no existing file there changes that is no `*.test.ts`; every existing test that changes is free by `isFreeTest` (below), with its text at the merge base | `<path> is deleted: a fix keeps every test`; `<path> may not change in a fix` |
+   | tests (P6): no file under `tests/` is deleted; no existing file there changes that is no `*.test.ts`; every existing test that changes is free by `isFreeTest` (below), with its text at the merge base | `<path> is deleted, and a fix keeps every test: waldo merges this one`; `<path> may not change in a fix: waldo merges this one` |
    | jobs on the head: `ci-mac`, `build`, `windows`, `codex-protocol`, `red-on-main`, only from `pull_request` runs; no run of the head unfinished, of whatever kind | `<job> not green on <sha>`, `<workflow> still <status>` |
    | review (P7) | `dozer/fix-review not set by waldo1001`, `dozer/fix-review is <state> on <sha>` |
    | age (P13): the mark and each counted run are at most 72 hours old by their `created_at` (a re-run keeps the date of its run) | `dozer/fix-review is older than 3 days (<date>)`, `<workflow> ran more than 3 days ago (<date>)` |
@@ -419,7 +423,7 @@ The comment of `.github/CODEOWNERS` becomes, at the same moment:
    Without an issue number in the branch the gates about the issue are left out (the reference, the issue, its author, its brake), and of the title only the form `Fix #<number>: <what>` is checked. All other gates run.
    "Asked for changes": per reviewer with write access, his newest review that is not `COMMENTED` or `PENDING`; `CHANGES_REQUESTED` stops the PR, `DISMISSED` does not.
    The gate does not read who dismissed it. Probably everyone with write access can: so says GitHub's page "Dismissing a pull request review", while the REST page limits it on a protected branch. Not tried.
-   The files come from git, not from the API: `git diff --raw -z --no-renames` and `--numstat -z --no-renames` from the merge base with `origin/main` to the head, and `git ls-tree -r -z --name-only`; the text of a changed test from `git show <merge base>:<path>`.
+   The files come from git, not from the API: `git diff --raw -z --no-renames` and `--numstat -z --no-renames` from the merge base with `origin/main` to the head, and `git ls-tree -r -z --name-only`; the text of a changed test, and of the helpers it reaches with `importsOf`, from `git show <merge base>:<path>`.
    `gateRuns(runs, pr, { required, events })` gets the job list and the kinds of run as options; their defaults are the lists of today, so the bump gate does not change. Lines 289-293 of `mergeVerdict` become the function
    `jobReasons(latest, required, sha)`, which both gates call. `tests/bumpMerge.test.ts` stays as it is.
 4. **The script, 251a.** `scripts/fix-merge.mjs`, see Interfaces.
@@ -469,7 +473,7 @@ The comment of `.github/CODEOWNERS` becomes, at the same moment:
        merge commit is in the latest release (`gh release view --json tagName,isPrerelease`, `git merge-base --is-ancestor <commit> <tag>`): take the label off and post `In version <X.Y.Z>.` with Neo's line (P17).
 8. **The autopilot, 251c.** In `bump-autopilot`, step 4, an unfinished `fix-merge.yml` run holds the release back like an unfinished `bump-merge.yml` run.
 9. **The dev loop, 251c.** In `dev-loop`, "Starting a part": a branch `fix/<digits>-...` and its worktree do not count; the number is that of an issue.
-10. **The watch, 251c.** `gh issue list` in `scripts/github-watch.mjs:307` and `VIEW_FIELDS.issue` (`:275`) also ask for `labels`; `selectItems` and `selectRechecks` skip an issue with a label that starts with `waits: `, with the text `Neo has it (label <name>)` (P19).
+10. **The watch, 251c.** `gh issue list` in `scripts/github-watch.mjs:307` and `VIEW_FIELDS.issue` (`:277`) also ask for `labels`; `selectItems` and `selectRechecks` skip an issue with a label that starts with `waits: `, with the text `Neo has it (label <name>)` (P19).
     Without the second one an issue that the watch once began would come back as `retry`: `selectRechecks` (`githubWatch.mjs:645`) does not pass through `selectItems`. `fixIssueRefusal` gets the labels and returns `{ code: 13, reason: 'an open pull request covers it (label waits: pr)' }` (P18). `SKILL.md` and `fix-flow.md` name both.
 11. **The release, 251c.** In `dozer-release`, a step in "1. Preconditions": list the fix PRs that landed without waldo since the last tag, so merged by the Dozer App (as in rule 3) from a `fix/` branch, as `#<pr> <title> <url>`. With at least one: show them to waldo as "landed without you" and go on
     only after his word (P17).
@@ -515,7 +519,8 @@ export interface FixFacts {
   brakes: Brake[]                                    // the PR, and the issue when there is one
   reviews: { id: number; login: string; permission: string; state: string }[]
   entries: DiffEntry[]; tree: string[]
-  oldTests: { path: string; text: string }[]         // each existing *.test.ts that the PR changes, as it is at the merge base
+  oldTests: string[]                                 // each existing *.test.ts that the PR changes
+  testTexts: Record<string, string>                  // by path: those tests and every code file under tests/ they reach by import, as at the merge base
   runs: (Run & { created_at: string })[]; statuses: (Status & { created_at: string })[]
   main: { ci: { conclusion: string; url: string } | null; releases: { status: string; url: string }[]; version: string; tag: string | null }
   landed: string[]                                   // merge times of the fix PRs that the Dozer App merged in the last 24 hours
@@ -524,7 +529,8 @@ export function issueOfBranch(headRefName: string): number | null
 export function modeOf(variable: string, highest?: Mode): Mode
 export function pathRefusals(entries: DiffEntry[], tree: string[]): string[]
 export function waldoPaths(paths: string[]): string[]     // under src/, and not in FREE_SRC or named in WALDO_SRC
-export function isFreeTest(path: string, text: string, tree: string[]): boolean   // below
+export function importsOf(path: string, text: string, tree: string[]): string[]   // below; the path in tree, or the bare path when there is none
+export function isFreeTest(path: string, texts: Record<string, string>, tree: string[]): boolean   // below
 export function fixVerdict(facts: FixFacts, highest?: Mode): { ok: boolean; sha: string; issue: number | null; mode: Mode; reasons: string[] }
 export function markArgs(input: { sha: string; verdict: 'LAND' | 'FIX' | 'BLOCK'; reason?: string }): string[]
 export function fixComment(sha: string, reasons: string[], failed?: boolean): string
@@ -543,9 +549,11 @@ export function oldProof(old: VitestReport, green: VitestReport): { ok: boolean;
 export function fixIssueRefusal(issue: { state: string; author: string; labels: string[] }, entry: LedgerEntry, trusted: boolean): { code: 9 | 13; reason: string } | null
 ```
 
-`isFreeTest`: the imports of a test are the strings after `from` and `import`, and the first argument of `import()`, `require()`, `vi.mock()`, `vi.doMock()` and `vi.importActual()`, when they start with `.`. A statement that starts with `import type` or `export type` does not count.
-Each is resolved from the folder of the test to the path of `tree` that it names, as it is or with `.ts`, `.tsx`, `.mts`, `.mjs`, `/index.ts` or `/index.tsx` behind it. The test is free when at least one lies under `src/` or `scripts/`, and each of those is a path under `src/` that `waldoPaths` does not
-return. One under `src/` or `scripts/` that resolves to nothing makes the test not free. Tried on main: 224 of 887 test files are free, and in all 887 the pattern finds the same imports as a real parser.
+`importsOf`: the imports of a file are the strings after `from` and `import`, and the first argument of `import()`, `require()`, `vi.mock()`, `vi.doMock()` and `vi.importActual()`, when they start with `.`. A statement that starts with `import type` or `export type` does not count.
+Each is resolved from the folder of the file to the path of `tree` that it names, as it is or with `.ts`, `.tsx`, `.mts`, `.mjs`, `/index.ts` or `/index.tsx` behind it.
+`isFreeTest` looks at the test and at every `.ts`, `.tsx`, `.mts`, `.mjs` or `.js` file under `tests/` that it reaches by import, also through another helper. The test is free when these files import at least one path under `src/` or `scripts/`, and each of those is a path under `src/` that `waldoPaths` does
+not return. It is not free when one under `src/` or `scripts/` resolves to nothing, when the text of a helper is missing from `texts`, or when one of these files holds the file name of an entry of `WALDO_SRC` (`RemoteAccessCard.tsx`) anywhere in its text.
+Tried on main: 220 of 887 test files are free, and a real parser gives the same verdict for all 887. It does not find the same imports: in 8 tests the pattern also takes an import that stands inside a string, such as `require('./package.json')` in `tests/ciWorkflow.test.ts:145`. That can only take a test out of the free ones, or keep it out, unless the string is its only import of the window.
 
 The lines of `fix-gates.mjs prove`: `red-on-main: <k> tests fail without the fix and pass with it`, then up to 10 names, and `old-tests: <k> tests of main still pass` (or `old-tests: no existing test file changed`); or the first that holds of `red-on-main: no test file is new or changed`,
 `red-on-main: the PR changes no file under src/`, `red-on-main: no test fails without the fix`, `red-on-main: <name> also fails with the fix`, `old-tests: <name> of main fails with the fix`, `old-tests: <file> of main does not load with the fix`,
@@ -579,9 +587,9 @@ author of a PR proves nothing), 2704 (a name that differs only in case) and 2261
 - every path under `src/`, `tests/` and `docs/user/` of the repo passes the first rule of `pathRefusals`, and no two of them break the second or the third.
 - `waldoPaths`: a file in each folder of `src/main`, `src/preload/index.ts`, `src/renderer/index.html`, `src/shared/chatPaths.ts`, a new folder `src/new/`, and each file of `WALDO_SRC` come back; `src/renderer/src/chat/docLink.ts` does not. Every entry of `FREE_SRC` and `WALDO_SRC`
   matches at least one file of the repo.
-- `isFreeTest` with a made-up text: an import of `../src/renderer/src/chat/docLink` alone, or beside `import type` from `../src/shared/contracts`: free. Beside code of `../src/shared/chatPaths`, `../src/main/profiles/env`, `../src/renderer/src/chat/PermissionCard` or
-  `../scripts/lib/githubWatch.mjs`, or beside `../src/gone`: not free. No import of `src/` or `scripts/`: not free.
-- `isFreeTest` with the files of the repo: `tests/{githubWatchFix,env,privateHome,runFiles,codexEnv,copilotEnv,localEnv,sessionsRunFiles,appToken,homeGuard,releaseScript,bumpMergeWorkflow,workflowFiles}.test.ts` are not free; `tests/panelMarkdownPath.test.ts` is.
+- `isFreeTest` with made-up texts: an import of `../src/renderer/src/chat/docLink` alone, or beside `import type` from `../src/shared/contracts`: free. Beside code of `../src/shared/chatPaths`, `../src/main/profiles/env`, `../src/renderer/src/chat/PermissionCard` or
+  `../scripts/lib/githubWatch.mjs`, or beside `../src/gone`: not free. No import of `src/` or `scripts/`: not free. Beside a helper `./fakes/a` that imports `./b`, which imports `../../src/main/profiles/env`: not free, and not free either without the text of the helper. Beside the string `'remote/RemoteAccessCard.tsx'`: not free.
+- `isFreeTest` with the files of the repo: `tests/{githubWatchFix,env,privateHome,runFiles,codexEnv,copilotEnv,localEnv,sessionsRunFiles,appToken,homeGuard,releaseScript,bumpMergeWorkflow,workflowFiles,brainNeedsView,browserTabView,spacesModel,remoteAccessCard}.test.ts` are not free; `tests/panelMarkdownPath.test.ts` is.
 - `src/` with 151 changed lines, and with 6 files: the text of `patchRefusal`. Each cap of P4 B at its limit (`ok`) and one over it (refused). A binary in `tests/`: refused.
 - a `.test.ts` with new mode `000000`; a changed `tests/fakes/fakeSdk.ts`, `tests/windows-known-failures.txt`, `tests/homeGuard.test.ts` and `tests/env.test.ts`: refused; a changed `tests/panelMarkdownPath.test.ts`: `ok`. A new file in `tests/fakes/`: `ok`.
 - the run of `ci-windows.yml` `success` with its job `windows` `failure`: `windows not green on <sha>`.
@@ -625,7 +633,8 @@ Nothing visible to the user. `CONTRIBUTING.md` changes as in P20.
 
 As in the frontmatter. Shared one-line edits: this slice's rows in `docs/slices/STATUS.md`, `docs/DEVELOPMENT.md`, and the point of rule 12 in `CLAUDE.md`. 251a, then 251b, then 251c, never in parallel.
 251a names the job `red-on-main` before 251b adds it, so nothing can merge in between. Other answers change the parts: P1 A drops 251a and 251b and most of 251c; P5 A or B replaces `FREE_SRC` and `WALDO_SRC` by one list; P6 C needs the job of P9 B, so P9 A leaves only P6 A or B and drops 251b; P10 B adds `ci.yml` and `tests/ciWorkflow.test.ts` to 251b;
-P11 A drops `HIGHEST_MODE`, and P12 A then starts with the variable at `dry`; P11 C keeps `HIGHEST_MODE` and moves only the variable to an environment.
+P11 A drops `HIGHEST_MODE`, and P12 A then starts with the variable at `dry`; P11 C keeps `HIGHEST_MODE` and moves only the variable to the environment `fix-merge`, which only `main` can use: `verdict` names that environment and gives the value to `merge` as an output, and on a Mac the script reads
+`repos/{owner}/{repo}/environments/fix-merge/variables/FIX_MERGE`. P11 D drops the variable: the mode is `HIGHEST_MODE`, `modeOf`, `variable` in `FixFacts`, env `FIX_MERGE` and M1 go, and the reason of mode `off` is `fix merge is off (HIGHEST_MODE)`.
 
 ## Done when
 
