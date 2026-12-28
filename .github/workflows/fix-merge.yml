@@ -1,0 +1,138 @@
+name: Fix merge
+
+# Slice 251c (decisions 2722-2737): merges a fix PR of Neo without waldo, only when every gate of scripts/lib/fixMerge.mjs holds on its exact
+# head commit. `verdict` judges with the job token (read only). `merge` starts only on `ok`, so in mode `dry` it never does. It runs in the
+# protected environment `dozer-app`, installs no package, reads every gate again and only then asks for a token of the Dozer GitHub App, for one
+# merge command. `report` leaves one comment per head on a PR that stays for waldo. GitHub-hosted runners only. A draft stays a draft: here it
+# is a brake. It releases, tags and approves nothing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The number of the fix PR
+        type: number
+        required: true
+
+concurrency: fix-merge
+
+permissions: {}
+
+jobs:
+  verdict:
+    # A start from another branch runs that branch's own file, so this guards against a mistake. The App's key is kept safe by the
+    # environment, which only main can use.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+      statuses: read
+    outputs:
+      ok: ${{ steps.verdict.outputs.ok }}
+      sha: ${{ steps.verdict.outputs.sha }}
+      reasons: ${{ steps.verdict.outputs.reasons }}
+      issue: ${{ steps.verdict.outputs.issue }}
+      title: ${{ steps.verdict.outputs.title }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - name: Judge the head of the PR
+        id: verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          FIX_MERGE: ${{ vars.FIX_MERGE }}
+        run: node scripts/fix-merge.mjs verdict --pr "$PR"
+
+  merge:
+    needs: verdict
+    if: github.ref == 'refs/heads/main' && needs.verdict.outputs.ok == 'true'
+    environment: dozer-app
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+      statuses: read
+    outputs:
+      reasons: ${{ steps.again.outputs.reasons }}
+      sha: ${{ steps.again.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      # Every gate is read again: a brake, a newer mark, the mode, a release. When one no longer holds, or the head is another one, this step
+      # fails and no App token is made. Its reasons go to `report`.
+      - name: Judge the head again, right before the merge
+        id: again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          FIX_MERGE: ${{ vars.FIX_MERGE }}
+          JUDGED: ${{ needs.verdict.outputs.sha }}
+        run: |
+          node scripts/fix-merge.mjs verdict --pr "$PR"
+          if ! grep -qx 'ok=true' "$GITHUB_OUTPUT" || ! grep -qx "sha=$JUDGED" "$GITHUB_OUTPUT"; then
+            echo "::error::a gate no longer holds for $JUDGED, nothing was merged"
+            exit 1
+          fi
+      - name: Token of the Dozer App
+        id: token
+        env:
+          DOZER_APP_ID: ${{ secrets.DOZER_APP_ID }}
+          DOZER_APP_PRIVATE_KEY: ${{ secrets.DOZER_APP_PRIVATE_KEY }}
+        run: node scripts/bump-merge.mjs token
+      - name: Merge the judged commit
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ needs.verdict.outputs.sha }}
+          TITLE: ${{ steps.again.outputs.title }}
+          ISSUE: ${{ steps.again.outputs.issue }}
+        run: |
+          gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$SHA" --subject "$TITLE (#$PR)" --body "Fixes #$ISSUE"
+      - name: Revoke the token
+        if: always() && steps.token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: gh api -X DELETE installation/token --silent
+
+  report:
+    needs: [verdict, merge]
+    if: always() && github.ref == 'refs/heads/main' && needs.merge.result != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      # The reasons and the head of the second verdict when it gave a reason, else those of the first. No reason from either: a job did not
+      # finish or the merge itself failed, and the script says so.
+      - name: Say why it was not merged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ needs.merge.outputs.reasons != '' && needs.merge.outputs.reasons != '[]' && needs.merge.outputs.sha || needs.verdict.outputs.sha }}
+          REASONS: ${{ needs.merge.outputs.reasons != '' && needs.merge.outputs.reasons != '[]' && needs.merge.outputs.reasons || needs.verdict.outputs.reasons }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/fix-merge.mjs report --pr "$PR" --sha "$SHA"

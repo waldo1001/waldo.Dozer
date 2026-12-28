@@ -193,6 +193,9 @@ function login(author) {
   return author && typeof author.login === 'string' ? author.login : ''
 }
 
+/** Decisions 2739 and 2740: an issue with a label `waits: ...` is Neo's, the watch leaves it alone. A row without labels has none. */
+const neoLabel = (row) => (row.labels ?? []).map((l) => l.name).find((name) => name.startsWith('waits: '))
+
 /**
  * Decides which open issues and PRs a run handles.
  * input: { issues, prs, state, self } where issues/prs are `gh ... list --json` rows
@@ -212,6 +215,8 @@ export function selectItems({ issues, prs, state, self }) {
     const author = login(row.author)
     const skip = (why) => skipped.push({ name, why })
     if (!(updated > since)) return skip('not updated since the watermark')
+    const neo = kind === 'issue' ? neoLabel(row) : undefined
+    if (neo !== undefined) return skip(`Neo has it (label ${neo})`)
     // The watch's own fix PR (`fixFor`, slice 202b) is judged like a collaborator's.
     if (kind === 'pr' && author === self && !entry?.fixFor) return skip('own PR (bypasses the ruleset; dozer-reviewer already ran)')
     // The bump bot opens its PRs as drafts and never marks them ready: those are reviewed as they are.
@@ -663,7 +668,9 @@ export function selectRechecks({ rows, state, self }) {
         lastVerdict: entry?.verdict ?? null,
         bump: row.kind === 'pr' && author === BUMP_BOT
       })
+    const neo = row.kind === 'issue' ? neoLabel(row) : undefined
     if (row.state !== 'OPEN') skip('closed')
+    else if (neo !== undefined) skip(`Neo has it (label ${neo})`)
     else if (row.kind === 'pr' && author === self && !entry?.fixFor) skip('own PR (bypasses the ruleset; dozer-reviewer already ran)')
     else if (row.kind === 'pr' && row.isDraft && author !== BUMP_BOT) skip('draft PR (reviewed when it is marked ready)')
     else if (entry?.verdict === 'FIXING') item('fix again')
@@ -1033,6 +1040,8 @@ export function fixIssueRefusal(issue, entry, trusted) {
   const no = (code, reason) => ({ code, reason })
   if (issue.state !== 'OPEN') return no(13, `the issue is not open (${issue.state})`)
   if (!trusted) return no(9, `${issue.author || 'the author'} is not trusted (no write access)`)
+  // Decision 2739: one fixer per issue. Neo sets this label once its own PR is open.
+  if (issue.labels.includes('waits: pr')) return no(13, 'an open pull request covers it (label waits: pr)')
   if (entry.verdict !== 'CONFIRMED') return no(13, `the verdict is ${entry.verdict ?? 'none'}, not CONFIRMED`)
   return null
 }

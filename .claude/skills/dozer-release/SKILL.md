@@ -25,6 +25,14 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
 
   Each line it prints is a slice to check. Stop before `bump-version.sh`, name the slices, link the section "Before release: waldo's check" of their specs, and give waldo the
   `scripts/build-app-copy.sh` step. Write `Checked by waldo <YYYY-MM-DD>` in the row only after waldo says in chat that the slice is approved; never on your own judgement.
+- Fixes that landed without waldo since the last tag (decision 2738). `<seconds>` is what the first command prints:
+
+  ```
+  git log -1 --format=%ct "$(git describe --tags --abbrev=0 --match 'v[0-9]*')"
+  gh pr list -R waldo1001/waldo.Dozer --state merged --limit 1000 --json number,title,url,headRefName,mergedAt,mergedBy --jq '.[] | select(.mergedBy.login=="app/dozer-for-waldo-dozer" and (.headRefName|startswith("fix/")) and (.mergedAt|fromdateiso8601) > <seconds>) | "#\(.number) \(.title) \(.url)"'
+  ```
+
+  No line: go on. Otherwise show the lines to waldo as "landed without you", and go on only after his word.
 - Latest CI on `main` green: `gh run list -R waldo1001/waldo.Dozer -w CI -b main -L 1`.
 - Secrets present: `gh secret list -R waldo1001/waldo.Dozer --env release` shows MACOS_CERT_P12, MACOS_CERT_PASSWORD, NOTARY_KEY_P8,
   NOTARY_KEY_ID, NOTARY_ISSUER. Missing: stop and tell waldo (see "Tag and environment protection" below; never write a secret yourself from a session).

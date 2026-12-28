@@ -274,7 +274,7 @@ function isoArg(value, name) {
 
 const VIEW_FIELDS = {
   pr: 'number,title,url,author,updatedAt,isDraft,state,statusCheckRollup',
-  issue: 'number,title,url,author,updatedAt,state'
+  issue: 'number,title,url,author,updatedAt,state,labels'
 }
 
 /** Slice 189: adds the items the watermark would lose (a reset or STUCK ledger entry, a bump PR that waited for a check). One unreadable item never ends the scan. */
@@ -304,7 +304,7 @@ function scan() {
   const state = readState()
   const since = scanSince(state, new Date(startedAt))
   const base = ['--state', 'open', '--search', `updated:>${since} sort:updated-asc`, '--limit', String(SCAN_LIMIT)]
-  const issues = JSON.parse(gh(['issue', 'list', ...base, '--json', 'number,title,url,author,updatedAt']))
+  const issues = JSON.parse(gh(['issue', 'list', ...base, '--json', 'number,title,url,author,updatedAt,labels']))
   const prs = JSON.parse(gh(['pr', 'list', ...base, '--json', 'number,title,url,author,updatedAt,isDraft']))
   const self = gh(['api', 'user', '--jq', '.login']).trim()
   const selected = selectItems({ issues, prs, state: { ...state, watermark: since }, self })
@@ -1066,9 +1066,10 @@ function fixablePr(number) {
 
 /** Rule 1 for an issue: its row when the watch may fix it. */
 function fixableIssue(number) {
-  const issue = JSON.parse(gh(['issue', 'view', String(number), '--json', 'state,author,url']))
+  const issue = JSON.parse(gh(['issue', 'view', String(number), '--json', 'state,author,url,labels']))
   const author = authorLogin(issue.author)
-  const refusal = fixIssueRefusal({ state: issue.state, author }, readState().items[`issue-${number}`] ?? {}, trustedAuthor(author))
+  const labels = (issue.labels ?? []).map((l) => l.name)
+  const refusal = fixIssueRefusal({ state: issue.state, author, labels }, readState().items[`issue-${number}`] ?? {}, trustedAuthor(author))
   if (refusal) fail(refusal.reason, refusal.code)
   return { ...issue, author }
 }

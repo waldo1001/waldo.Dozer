@@ -207,4 +207,9 @@ describe('the bump autopilot skill', () => {
     expect(start).toContain('<!-- dozer-bump-merge <sha> failed -->')
     expect(start).toContain('not dispatched again')
   })
+
+  // Slice 251c (rule 8): a fix merge is a code push to main too, so no release starts beside one.
+  it('waits for an unfinished fix merge before it releases', () => {
+    expect(between('## 4. Release', '## 5. Report')).toContain('no `bump-merge.yml`, `fix-merge.yml` or `operator-release.yml` run is unfinished')
+  })
 })

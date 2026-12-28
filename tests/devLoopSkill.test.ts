@@ -74,4 +74,11 @@ describe('dev-loop skill', () => {
   it('keeps the em dash in the coder prompt', () => {
     expect(text).toContain('{others} \u2014 never touch')
   })
+
+  // Slice 251c (rule 9, decision 2736): `fix/252-x` is the fix of issue 252, not somebody coding slice 252.
+  it('does not park a part for the fix branch of an issue', () => {
+    expect(section('Starting a part').replace(/\s+/g, ' ')).toContain(
+      '(branches already merged into `origin/main` have landed and do not count; a branch `fix/<digits>-<slug>` and its worktree do not count either, the number is that of an issue, decision 2736)'
+    )
+  })
 })
