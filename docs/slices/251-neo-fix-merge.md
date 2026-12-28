@@ -3,7 +3,7 @@ slice: 251
 title: Proposal: Neo's fix PRs land through a merge workflow
 parts: 251a, 251b, 251c
 depends: 250
-owns.251a: scripts/fix-merge.mjs, scripts/lib/fixMerge.mjs, scripts/lib/fixMerge.d.mts, scripts/lib/prHead.mjs, tests/fixMerge.test.ts, tests/fixMergeScript.test.ts
+owns.251a: scripts/fix-merge.mjs, scripts/lib/fixMerge.mjs, scripts/lib/fixMerge.d.mts, scripts/lib/prHead.mjs, scripts/lib/prHead.d.mts, tests/fixMerge.test.ts, tests/fixMergeScript.test.ts
 edits.251a: scripts/lib/bumpMerge.mjs, scripts/lib/bumpMerge.d.mts, scripts/bump-reread.mjs
 owns.251b: scripts/fix-gates.mjs, scripts/lib/fixGates.mjs, scripts/lib/fixGates.d.mts, .github/workflows/fix-gates.yml, tests/fixGates.test.ts, tests/fixGatesWorkflow.test.ts
 owns.251c: .github/workflows/fix-merge.yml, .claude/skills/issue-fix/SKILL.md, tests/fixMergeWorkflow.test.ts, tests/issueFixSkill.test.ts
@@ -68,7 +68,7 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
 |---|---|---|
 | waldo, Neo and every session on this Mac write to GitHub as `waldo1001`, and that login bypasses the ruleset of main | ran: `gh api repos/{owner}/{repo}/rulesets/29719454`: role admin `always`, `current_user_can_bypass: always` | No gate can lock Neo out. |
 | GitHub does not let an author approve his own PR | docs.github.com, "Approving a pull request with required reviews"; 2038 | waldo has no approval to give on Neo's PR, so his approval cannot be a gate. |
-| The Dozer App is a bypass actor in `pull_request` mode, and its environment `dozer-app` runs only from `main` | ran: the same ruleset (Integration 6375363); `gh api .../environments/dozer-app/deployment-branch-policies`: `main` | The App can merge a fix PR with no new setting. A workflow on another branch never gets its key. |
+| The Dozer App is a bypass actor in `pull_request` mode, and its environment `dozer-app` runs only from `main` | ran: the same ruleset (the Dozer App); `gh api .../environments/dozer-app/deployment-branch-policies`: `main` | The App can merge a fix PR with no new setting. A workflow on another branch never gets its key. |
 | The App may merge only bump PRs and the release PR | 2600, 2613 | Both must be amended (P1). |
 | The bump gate reads required jobs from the Actions API, for the exact head, and refuses a second PR of the branch, a changed base, auto-merge and any unfinished run | read: `scripts/lib/bumpMerge.mjs:34-45` (`counts`, `gateRuns`), `:254-302` (`mergeVerdict`); 2638, 2658 | The fix gate shares this logic. |
 | That gate also counts `push` and `workflow_dispatch` runs, and takes the newest run per workflow file. `ci.yml`, `ci-x64.yml` and `ci-windows.yml` can be started by hand on any branch | read: `bumpMerge.mjs:35`, `:41-44`; `workflow_dispatch` in the three files | A manual run tests the branch alone, with the branch's own older workflow files, and its green would replace a red PR run. The fix gate counts only `pull_request` runs. |
@@ -80,13 +80,13 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
 | No file of main breaks the path rules of rule 2 | ran over the 1802 files under `src`, `tests` and `docs/user`, and the whole tree for case | They cost nothing today. |
 | The code behind the safety rules of `CLAUDE.md` is spread wide: the start guard `src/main/index.ts:313-341` (exit 78), the MCP servers and settings of a session (decision 80) `src/main/sessions/manager.ts:2814-2830,2887-2918`, `src/main/archive/`, `src/main/mcp/secrets.ts`, `src/main/spaces/deleteSpace.ts`, `src/main/terminal/`, the Content-Security-Policy in `src/renderer/index.html` | read | A list of sensitive files is long and ages (P5). |
 | The window runs in Electron's sandbox, without Node | read: `src/main/index.ts:99-101` | Code under `src/renderer/src/` cannot open a file, start a process or go around the main process. |
-| 168 of the 1235 commits since 2026-11-15 change `src` and `tests` and pass the watch's file rule (docs outside `docs/user` left out). 98 of them take lines out of an existing test, 8 change a fake or helper, 5 are over a cap of P4 B | ran: `patchRefusal` over `git rev-list --no-merges` | The numbers in P4, P5 and P6. These are mostly parts of slices, not fixes of reported bugs: only 7 have a title that starts with "Fix". |
+| 168 of the 1235 commits since 2026-11-15 change `src` and `tests` and pass the watch's file rule, when a slice's own paperwork is left out: `docs/` outside `docs/user/`, and the `.md` files in the root except `CHANGELOG.md` (with only `docs/` left out it is 122). 98 of them take lines out of an existing file under `tests/`, 8 change a fake or helper, 5 are over a cap of P4 B | ran: `patchRefusal` over `git rev-list --no-merges` | The numbers in P4, P5 and P6. These are mostly parts of slices, not fixes of reported bugs: only 7 have a title that starts with "Fix". |
 | Only `main`, `slice-claims` and the tags `v*` have a ruleset; 6 collaborators have write access | ran: `gh api .../rulesets`, `.../collaborators` | Each of them can push to `fix/<n>-<slug>`, and the PR's author stays `waldo1001`. As 2637 says for bumps: the PR author proves nothing. |
 | GitHub keeps who pushed what to a branch | ran: `gh api "repos/{owner}/{repo}/activity?ref=refs/heads/spec/fix-merge"` gives actor, before and after per push, and on the 6 `fix/` branches of collaborators the actor is the collaborator; docs: a token with `contents: read` may call it | A gate can want that every push is by `waldo1001` (rule 3). |
 | Every login with write access can post a commit status of any name; GitHub records the creator | 2625, `STATUS_CREATOR` in `bumpMerge.mjs:6` | A collaborator cannot mark a review as `waldo1001`. Neo can, without a review. |
 | The watch asks GitHub for the permission of an author and trusts `admin`, `maintain` and `write` | read: `scripts/github-watch.mjs:815-828` (`trustedAuthor`); ran: `waldo1001` is `admin`, a stranger `read` | The fix gate uses the same rule, not `author_association`. |
 | `ci-mac` of a PR from a branch of this repo runs on waldo's Mac Mini, with a read-only token and no secret | read: `ci.yml:58-73`; 2183, 2247; ran: run 52167066884, and 24 of the last 25 PR runs | The code of a fix PR runs there before any gate (P10). |
-| Every collaborator can change a repository variable. A variable of an environment belongs to the owner alone | docs: REST "Actions variables" ("collaborator access"), "Use variables" ("For a personal account repository, you must be a repository collaborator") | P11. Not tried. |
+| Every collaborator can change a repository variable. For a variable of an environment GitHub's pages disagree | docs: "Use variables" says for a repository variable "you must be a repository collaborator", for one of an environment "you must be the repository owner"; REST "Actions variables" says for both, at create, update and delete, "Authenticated users must have collaborator access" | P11. Nobody has tried either. |
 | Every collaborator can set and take off labels, and mark a draft ready. GitHub records who did | the first from GitHub's roles, not tried; ran: `gh api .../issues/<n>/events` holds `labeled` and `ready_for_review` with the actor | Rule 3 reads who took a brake off. |
 | After a merged fix, `operator-release.yml` refuses: the commit is not a bump merge | read: `scripts/lib/operatorRelease.mjs:26-47`; 2608, 2641 | P16. Four commits on main since v1.3.2 already have the same effect. |
 | A code push to main cancels the CI run of main. A release whose base moved is never tagged, and a release by hand waits for the CI run of its `Release X.Y.Z` commit | read: `ci.yml:36-38`; `scripts/operator-release.mjs:190`; `dozer-release`, step 2; 2642 | No fix may land while either kind of release is under way (rule 3). |
@@ -107,7 +107,7 @@ No gate holds Neo itself back: a session with waldo's login can merge anything w
 
 - Whether a merge by the App closes the linked issue: its token has only `contents` and `pull_requests` (slice 228). The skill checks it after each merge (rule 7).
 - Whether the job token of a workflow may read the activity list and a login's permission. The docs say yes for `contents: read` and `metadata: read`; both were read here with waldo's login only.
-- Whether GitHub refuses a collaborator who changes a repository variable. The docs say he may; trying it needs one of them.
+- Whether GitHub refuses a collaborator who changes a repository variable or one of an environment. For the first the docs say he may, for the second two pages disagree; trying it needs one of them.
 - Whether GitHub also refuses "request changes" on one's own PR. The docs name only approving; trying it would write to GitHub.
 - Whether the schedule `GitHub watch` is active now: the main checkout has no `.dozer-watch` folder on 2026-12-28.
 - How far back GitHub's activity list goes. A branch of 2026-11-18 is still complete.
@@ -169,11 +169,13 @@ A list says which file changes, not what the change does. "Free" counts the 168 
 | Option | Goes to waldo | Free | Cost |
 |---|---|---|---|
 | A. The first list: accounts, setups and guards | 132 of 854 files | 119 of 168 | It misses code that the safety rules of `CLAUDE.md` are about (option B). |
-| B. A plus the code behind the safety rules | 195 files | 81 of 168 | The list must follow the code: a new folder is free until someone adds it. A free file of the main process can still delete, start a process or open a connection, and only the reviewer sees that. |
-| **C. Everything but the window and the shared code (Recommended)** | 404 files: all of `src/` except `src/renderer/src/` and `src/shared/`, and 11 named files in those two | 58 of 168 | A bug in sessions, terminals, the archive or schedules waits for waldo. A new folder is waldo's by itself. |
+| B. A plus the code behind the safety rules | 236 files | 74 of 168 | The list must follow the code: a new folder is free until someone adds it. A free file of the main process can still delete, start a process or open a connection, and only the reviewer sees that. |
+| **C. Everything but the window (Recommended)** | 445 files: all of `src/` except `src/renderer/src/`, and 14 named files in there | 53 of 168 | A bug in sessions, terminals, the archive, schedules or the shared code waits for waldo. A new folder outside the window is waldo's by itself. |
 
-Why C first: the window runs in Electron's sandbox, without Node, so code there cannot by itself delete a file, start a process or read a login; it can only ask the main process for what that offers already. `src/shared/` is the exception: the main process imports it too, and there it runs with
-full rights. When C has landed some fixes well, a folder can be set free with a line in a file, in a PR that waldo merges.
+Why C first: the window runs in Electron's sandbox, without Node, so code there cannot by itself delete a file, start a process or read a login; it can only ask the main process. It can ask for all that the main process offers, though: the bridge between them is generic
+(`src/preload/index.ts:9-11`), so window code can call every handler, also the ones that delete an account or put a space in the Trash. Only the reviewer sees such a call.
+`src/shared/` is not free, although the window uses it too: the main process imports code from 34 of its 38 files, and there it runs with full rights. `testCopy.ts` decides whether the start guard looks at a launch (`src/main/platform/homeGuard.ts:143`), and `chatPaths.ts` helps
+decide which files a session may read (`src/main/files/service.ts:252`). When C has landed some fixes well, a folder can be set free with a line in a file, in a PR that waldo merges.
 
 What is in which option. Say it when a line should move.
 
@@ -181,9 +183,10 @@ What is in which option. Say it when a line should move.
 |---|---|---|---|
 | `src/preload/`; `src/main/{auth,browser,codex,copilot,local,platform,profiles,remote,setups,updates}/`; `src/main/terminal/shellEnv.ts`; `src/main/spaces/deleteGuard.ts`; `src/main/sessions/{permissions,toolGrants}.ts`; `src/main/sessions/{codex,copilot}/approvals.ts` | waldo | waldo | waldo |
 | `src/main/index.ts` (the start guard with exit 78), `src/main/sessions/manager.ts` (MCP servers and settings of a session, decision 80), `src/main/archive/` (only copies; hides secrets), `src/main/mcp/`, `src/main/spaces/`, `src/main/terminal/`, `src/renderer/index.html` (Content-Security-Policy) | free | waldo | waldo |
-| The 11 named files: `src/shared/{externalUrl,loginUrl,ipc,contracts,remoteClasses}.ts`; the cards on which the user allows something: `src/renderer/src/chat/PermissionCard.tsx`, `chat/codex/{CodexPermissionCard.tsx,codexCardView.ts}`, `chat/copilot/{CopilotPermissionCard.tsx,copilotCardView.ts}`, `chat/pickers/PlanCard.tsx` | free | waldo | waldo |
+| `src/shared/`: the main process imports code from 34 of its 38 files | free | waldo | waldo |
+| The 14 named files in `src/renderer/src/`, on which the user allows something or sees what he allows: `chat/{PermissionCard.tsx,dozerToolCard.ts,QuestionCard.tsx,answers.ts}`, `chat/pickers/{PlanCard.tsx,plan.ts}`, `chat/codex/{CodexPermissionCard.tsx,codexCardView.ts}`, `chat/copilot/{CopilotPermissionCard.tsx,copilotCardView.ts}`, `accounts/{AlwaysAllowedCard,NestedSessionsCard}.tsx`, `remote/RemoteAccessCard.tsx`, `operators/reach/SpacesList.tsx` ("Always allow" per space) | free | waldo | waldo |
 | The rest of `src/main/`, among them `db/` (migrations), `files/` (what a session may read), `git/`, `handover/`, `ipc/`, `operators/`, `assistant/`, `schedules/`, `sessionLinks/`, `plugins/`, `quit/`, the rest of `sessions/`, `overview/titles.ts` and `usage/usageRun.ts` (both build a session's options) | free | free | waldo |
-| The rest of `src/renderer/src/` and `src/shared/` | free | free | free |
+| The rest of `src/renderer/src/`, among it `chat/MessageList.tsx` (picks the card), `chat/pickers/ModePicker.tsx` (the permission mode) and `profiles/ProfileForm.tsx` (its default) | free | free | free |
 
 ### P6 (open): may a fix change tests that exist already?
 
@@ -192,10 +195,13 @@ The gates run the PR's own tests, so a fix that empties a test makes its own che
 | Option | What happens | Cost |
 |---|---|---|
 | A. Yes; only a deleted test file goes to waldo | The first version of this spec. | Any other test can be weakened or emptied, also those of the guards. Only the reviewer sees it. |
-| B. A list goes to waldo | A changed or deleted test of a gate or a guard, and any existing fake, helper or fixture, goes to waldo. | Every other test can be weakened, and only the reviewer sees it. |
-| **C. The list of B, and main's own tests must still pass (Recommended)** | The CI job of P9 also takes each test file the PR changes as main had it, and runs it on the PR's `src`. Every test must pass there, and every test name must still be in the PR's version. | A fix that rightly changes what a test expects, or renames a test, goes to waldo. A few seconds more in CI. |
+| B. A list goes to waldo | A changed test of code that goes to waldo (P5), or of a script, a workflow or a skill, goes to waldo. So do any deleted test file and any existing fake, helper or fixture. | Every other test can be weakened, and only the reviewer sees it. |
+| **C. The list of B, and main's own tests must still pass (Recommended)** | The CI job of P9 also takes each test file the PR changes as main had it, and runs it on the PR's `src`. Every test must pass there, and every test name must still be in the PR's version. | A fix that rightly changes what a test expects, or renames a test, goes to waldo. A few seconds more in CI. It needs the job of P9 B: with P9 A, only A or B is possible here. |
 
-C also has a limit: a PR can keep the name of a test and take its body out without touching the code under test. That passes, and later changes are then checked less well. Only the reviewer sees it.
+The list goes by what a test imports, not by its name. An existing test stays free only when it imports code of a free file (P5), and none of a file that goes to waldo or of `scripts/`. A test that imports neither, because it reads a workflow, a skill or a style sheet or starts a script, goes to
+waldo too. With P5 C that leaves 227 of today's 887 test files free, all of them tests of the window, and 660 go to waldo. Of the 53 past small changes that are free under P5 C, 10 change a test that goes to waldo.
+
+What remains, also with C: in a free test a PR can keep the name and take the body out, without touching the code under test. That passes, and later changes are then checked less well. Only the reviewer sees it.
 
 ## Proof
 
@@ -216,7 +222,7 @@ itself (rule 7).
 
 | Option | What happens | Cost |
 |---|---|---|
-| **A. The three platforms and the Codex check (Recommended)** | The jobs `ci-mac`, `build` of CI x64 (no tests there, 2484), `windows` of CI Windows and `codex-protocol` of Bump gates, read as jobs (2638). The reason of 2628 holds here too: nobody looks at the PR before it lands. | A red Windows on main blocks every fix, as it does every bump (2651). For this path only, it amends 1402 and 1501 (Windows and x64 never hold anything up) and 2655 (`codex-protocol` only reports). |
+| **A. The three platforms and the Codex check (Recommended)** | The jobs `ci-mac`, `build` of CI x64 (no tests there, 2484), `windows` of CI Windows and `codex-protocol` of Bump gates, read as jobs (2638). The reason of 2628 holds here too: nobody looks at the PR before it lands. | A red Windows on main blocks every fix, as it does every bump (2651). For this path only, it amends 1402 and 1501 (Windows and x64 never hold anything up) and 2655 (`codex-protocol` only reports). With P5 C `codex-protocol` ends green without checking anything: it looks only when a Codex file changed (`bump-gates.yml:99`), and those files all go to waldo. |
 | B. As A, but Windows is compared with main | Only a Windows test that is green on main and red on the PR blocks. | More code, and a comparison of logs that can be wrong. |
 | C. `ci-mac` only, as the ruleset asks | Fastest; 1402, 1501 and 2655 stay as they are. | A fix that breaks Windows or Intel lands unseen. |
 
@@ -225,7 +231,7 @@ itself (rule 7).
 | Option | What happens | Cost |
 |---|---|---|
 | A. The reviewer | `dozer-reviewer` takes the fix out, runs the test and puts it back. This is more than its step 5 asks today, which repeats the mutation the coder named. | The proof is a sentence in a report. |
-| **B. The reviewer and a CI job (Recommended)** | A new job `red-on-main` runs the PR's new and changed test files on the `src` that main had where the branch started. At least one test must fail there and pass on the PR. | One more hosted Mac job per fix PR. A bug that only a Windows test can show is never proven there, because the job runs on a Mac: that PR goes to waldo. |
+| **B. The reviewer and a CI job (Recommended)** | A new job `red-on-main` runs the PR's new and changed test files on the `src` that main had where the branch started. At least one test must fail there and pass on the PR. | One more hosted Mac job per fix PR. A bug that only a Windows test can show is never proven there, because the job runs on a Mac: that PR goes to waldo. So does a fix whose only failing test imports a file that the fix adds: on the old `src` that test does not load, so it is "not proven" (rule 5). |
 
 What the job is for: it catches a test that by mistake does not depend on the fix. It proves nothing against intent: the test runs in the job that judges it, so it can make itself
 red the first time and green the second, or write the report itself. Running the script from main (rule 5) does not change that.
@@ -249,11 +255,11 @@ A review by waldo is not a brake: on a PR of his own login GitHub gives him no a
 |---|---|---|
 | A. The repository variable `FIX_MERGE` | One click in the settings, both ways. | GitHub's docs let every collaborator of a personal repo change it, so each of the 6 can stop the workflow or widen it to `all`. |
 | **B. The highest mode in a file on main, and the variable can only lower it (Recommended)** | The constant `HIGHEST_MODE` in `scripts/lib/fixMerge.mjs`, and `FIX_MERGE` beside it: the lower of the two holds. A wider mode takes a PR that waldo merges, with a history. Stopping is one click. | Two places. A collaborator can still stop it, or undo waldo's `off` up to `HIGHEST_MODE`. |
-| C. A variable of an environment of its own | GitHub's docs give the variables of an environment to the owner alone, so no collaborator can touch it. One click, both ways. | waldo makes the environment `fix-merge` once, and each run shows up as a deployment. |
+| C. As B, with the variable in an environment of its own | `HIGHEST_MODE` holds as in B. One page of GitHub's docs gives the variables of an environment to the owner alone, another gives them to every collaborator, and nobody has tried it. If the first is right, no collaborator can touch the switch. | waldo makes the environment `fix-merge` once, and each run shows up as a deployment. If the second page is right, it protects no more than B. |
 | D. Only the file on main | Every change of the mode is a PR with a history. | Stopping takes a PR instead of a click. |
 
 Neo works with the owner's login, so it could change the switch in every option; its rules forbid it (2613). For one PR there is a brake in every option: the label `waits: owner` on it or on its issue, or turning it into a draft. Every
-collaborator can take those off too, so the gate reads who did: only `waldo1001` can release a brake (rule 3). A collaborator's open "changes requested" also stops the PR.
+collaborator can take those off too, so the gate reads who did: only `waldo1001` can release a brake (rule 3). A collaborator's open "changes requested" also stops the PR, but probably everyone with write access can dismiss that review (rule 3, not tried), so it may not hold.
 
 A head that was refused, for every option: the workflow comments once per head. When no reason is left, Neo may start it again for the same head, at most once per run of Neo (as 2717), and reports the reasons of now, not those of the
 comment (as 2716). A run that crashed (`failed` in the comment) waits for waldo (as 2707).
@@ -264,6 +270,8 @@ comment (as 2716). A run that crashed (`failed` in the comment) waits for waldo 
 |---|---|---|
 | **A. Dry for the first 3 fix PRs (Recommended)** | `HIGHEST_MODE` lands as `dry`. waldo reads the workflow's comment on the first 3 fix PRs that pass every gate, merges them himself, then merges a PR that sets `trusted`. | Three merges by hand and one more PR. |
 | B. At once | It lands as `trusted`. | The gates have never judged a real fix PR, and the first one lands without waldo. |
+
+A is written for P11 B, C or D. With P11 A there is no `HIGHEST_MODE`: waldo then sets the variable to `dry` first and to `trusted` after the 3 PRs.
 
 ### P13 (open): main moves on between the checks and the merge
 
@@ -277,7 +285,7 @@ comment (as 2716). A run that crashed (`failed` in the comment) waits for waldo 
 
 | Option | What happens | Cost |
 |---|---|---|
-| **A. At most 2 in 24 hours (Recommended)** | The gate counts the fix PRs that landed without waldo in the last 24 hours and refuses the third. The watch has the same number per run (2257). | A third fix waits a day, or waldo merges it. |
+| **A. At most 2 in 24 hours (Recommended)** | The gate counts the fix PRs that landed without waldo, so merged by the Dozer App, in the last 24 hours and refuses the third. The watch has the same number per run (2257). | A third fix waits a day, or waldo merges it. |
 | B. No limit | Every fix that passes the gates lands. | When something goes wrong, ten fixes can be on main before anyone looks. |
 
 ## Around the merge
@@ -388,7 +396,7 @@ The comment of `.github/CODEOWNERS` becomes, at the same moment:
    | mode `off` | `fix merge is off (FIX_MERGE is "<value>", the highest mode is <HIGHEST_MODE>)` |
    | PR open, no draft, own repo, by `waldo1001`, into main | `the PR is not open (<state>)`, `the PR is a draft`, `the PR comes from another repository`, `author <login> is not waldo1001`, `base <ref> is not main` |
    | branch `^fix/([1-9]\d{0,6})-[a-z0-9][a-z0-9-]{0,60}$` | `branch <ref> is not fix/<issue>-<slug>` |
-   | who pushed: every entry of the activity list of the branch is by `waldo1001`, and the newest one ends at the head | `<login> pushed to <ref>: waldo merges this one`, `the newest push GitHub shows for <ref> is not <sha>` |
+   | who pushed: every entry of the activity list of the branch is by `waldo1001`, on all its pages and of every kind, `branch_creation` too; the newest one ends at the head | `<login> pushed to <ref>: waldo merges this one`, `the newest push GitHub shows for <ref> is not <sha>` |
    | title `Fix #<n>: ` plus 1 to 90 characters, same `<n>` as the branch. It becomes the subject of the commit on main, so `<what>` holds no control character, no `@`, no `#` before a digit, no `GH-` before a digit and no `://`, and none of `[skip ci]`, `[ci skip]`, `[no ci]`, `[skip actions]`, `[actions skip]` | `the title is not "Fix #<n>: <what>"`, `the title names a person, a link or another issue`, `the title holds a mark that skips CI` |
    | the last line of the body that is not blank is `_Generated by waldo's AI agent (Neo)._` | `the body does not end with the line of Neo` |
    | one PR per branch, base never changed, auto-merge off (as the bump gate, 2658) | `the branch <ref> has another PR: #<m>`, `the base of the PR was changed`, `auto-merge is on; only the fix merge workflow merges a fix PR` |
@@ -399,18 +407,19 @@ The comment of `.github/CODEOWNERS` becomes, at the same moment:
    | brakes, on the PR and on the issue. A brake that another login than `waldo1001` took off is still on | `the label waits: owner is on #<m>`, `<login> took the label waits: owner off #<m>: only waldo1001 may`, `<login> marked the draft ready: only waldo1001 may`, `<login> asked for changes` |
    | paths (rule 2), then files and size (P4) | the reasons of rule 2; the text of `patchRefusal`; `<path> is a binary file`; `more than 10 files or 500 lines change under tests/ (<f>, <l>)`; `more than 3 pages or 40 lines change under docs/user/ (<f>, <l>)`; `<path>: a fix adds or removes no guide page`; `CHANGELOG.md gains more than 3 lines or loses one` |
    | code (P5) | `the PR changes no file under src/`; `<path> goes to waldo: he merges this one` |
-   | tests (P6): no file under `tests/` is deleted; no existing file there changes that is no `*.test.ts` or `*.test.tsx`; no existing test matches `GATE_TESTS` | `<path> is deleted: a fix keeps every test`; `<path> may not change in a fix` |
+   | tests (P6): no file under `tests/` is deleted; no existing file there changes that is no `*.test.ts`; every existing test that changes is free by `isFreeTest` (below), with its text at the merge base | `<path> is deleted: a fix keeps every test`; `<path> may not change in a fix` |
    | jobs on the head: `ci-mac`, `build`, `windows`, `codex-protocol`, `red-on-main`, only from `pull_request` runs; no run of the head unfinished, of whatever kind | `<job> not green on <sha>`, `<workflow> still <status>` |
    | review (P7) | `dozer/fix-review not set by waldo1001`, `dozer/fix-review is <state> on <sha>` |
    | age (P13): the mark and each counted run are at most 72 hours old by their `created_at` (a re-run keeps the date of its run) | `dozer/fix-review is older than 3 days (<date>)`, `<workflow> ran more than 3 days ago (<date>)` |
    | main (P13): the newest `success` or `failure` push run of `ci.yml` on main | `CI on main is red (<url>)` |
    | release: any `operator-release.yml` run that is not `completed`; `VERSION` on main differs from the last `v*` tag of main (also a release by hand, and one left untagged, 2642) | `a release is running (<url>)`, `main holds release <version>, but the last tag is <tag>` |
-   | how many (P14): fix PRs that another login than `waldo1001` merged in the last 24 hours | `2 fixes landed without waldo in the last 24 hours; the next one can land after <time>` |
+   | how many (P14): fix PRs that the Dozer App merged in the last 24 hours (`mergedBy` is `app/dozer-for-waldo-dozer`, as on #220) | `2 fixes landed without waldo in the last 24 hours; the next one can land after <time>` |
    | mode `dry`, only when no other reason holds | `dry run: every gate holds, waldo merges` |
 
    Without an issue number in the branch the gates about the issue are left out (the reference, the issue, its author, its brake), and of the title only the form `Fix #<number>: <what>` is checked. All other gates run.
    "Asked for changes": per reviewer with write access, his newest review that is not `COMMENTED` or `PENDING`; `CHANGES_REQUESTED` stops the PR, `DISMISSED` does not.
-   The files come from git, not from the API: `git diff --raw -z --no-renames` and `--numstat -z --no-renames` from the merge base with `origin/main` to the head, and `git ls-tree -r -z --name-only`.
+   The gate does not read who dismissed it. Probably everyone with write access can: so says GitHub's page "Dismissing a pull request review", while the REST page limits it on a protected branch. Not tried.
+   The files come from git, not from the API: `git diff --raw -z --no-renames` and `--numstat -z --no-renames` from the merge base with `origin/main` to the head, and `git ls-tree -r -z --name-only`; the text of a changed test from `git show <merge base>:<path>`.
    `gateRuns(runs, pr, { required, events })` gets the job list and the kinds of run as options; their defaults are the lists of today, so the bump gate does not change. Lines 289-293 of `mergeVerdict` become the function
    `jobReasons(latest, required, sha)`, which both gates call. `tests/bumpMerge.test.ts` stays as it is.
 4. **The script, 251a.** `scripts/fix-merge.mjs`, see Interfaces.
@@ -419,11 +428,11 @@ The comment of `.github/CODEOWNERS` becomes, at the same moment:
      (`no reason given` without `--reason`), at most 140 characters. Right after a push it waits as `bump-reread.mjs mark` does (2660, 2661): `waitForHead` moves from that script to `scripts/lib/prHead.mjs`, and both scripts use it.
      `tests/bumpRereadMarkWait.test.ts` stays as it is.
    - `report` writes one comment per head, `Not merged automatically (fix merge): <reasons>. Waiting for waldo.` plus the marker `<!-- dozer-fix-merge <sha> -->`, or `<!-- dozer-fix-merge <sha> failed -->` when a job did not finish or the merge
-     itself failed (`the run did not finish, see <RUN_URL>`). An `@` gets a zero-width space, as in `commentBody`. It writes nothing on a PR that is not open or is no fix PR; it prints the reasons and exits 0.
+     itself failed (`the run did not finish, see <RUN_URL>`). Only comments of `github-actions[bot]` count as that one comment, as in `bump-merge.mjs`: anyone can post the marker. An `@` gets a zero-width space, as in `commentBody`. It writes nothing on a PR that is not open or is no fix PR; it prints the reasons and exits 0.
 5. **The proof, 251b.** `.github/workflows/fix-gates.yml`: `on: pull_request: branches: [main]`, `permissions: contents: read`, one job `red-on-main` on hosted `macos-26`, 20 minutes, no secret. The job has the condition: head branch starts with `fix/`,
    PR by `waldo1001`, head in this repo. Its first step compares the branch with the pattern of rule 3; another name ends green with `red-on-main: <ref> is no fix branch of an issue`. (Two old branches, named after slices 190 and 233, would have run it.)
    Two checkouts: `main` in `gate/`, the PR's head in `pr/` with `fetch-depth: 0`. `npm ci` in `pr/`, then `node gate/scripts/fix-gates.mjs prove --dir pr --base-ref origin/main`, so the judging script is main's:
-   1. the test files are those of `git diff --name-only --no-renames <merge base> HEAD` that match `tests/**/*.test.ts` or `.tsx`, apart: new or changed (`AM`), and existing ones that changed (`M`);
+   1. the test files are those of `git diff --name-only --no-renames <merge base> HEAD` that match `tests/**/*.test.ts`, apart: new or changed (`AM`), and existing ones that changed (`M`);
    2. **red**: `src/` is that of the merge base, everything else the PR's; `npm test -- <new or changed files> --reporter=json --outputFile=<temp>/red.json`;
    3. **green**: `src/` is the PR's again; the same files, `green.json`;
    4. **old**: `tests/` is that of the merge base, `src/` the PR's; the existing files that changed, `old.json`. Left out when there are none. Afterwards `tests/` is the PR's again;
@@ -434,9 +443,9 @@ The comment of `.github/CODEOWNERS` becomes, at the same moment:
    - `verdict`: permissions `contents: read`, `pull-requests: read`, `issues: read`, `actions: read`, `statuses: read`; checkout with `fetch-depth: 0`; no `npm ci`; `FIX_MERGE: ${{ vars.FIX_MERGE }}`. Outputs `ok`, `sha`, `reasons`, and only when `ok`: `issue`, `title`.
    - `merge` runs in `dozer-app` with the same read permissions, no `npm`. It first runs the same `verdict` command again with the job token, so every gate is read again just before the merge: the brakes, a newer mark, the mode, the releases. Not `ok`,
      or another `sha`: an `::error::`, its reasons as an output, and no App token is made. Else `node scripts/bump-merge.mjs token`, and at once
-     `gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$SHA" --subject "$TITLE (#$PR)" --body "Fixes #$ISSUE"`. The App token is used for that command only and then revoked, as in `bump-merge.yml`.
+     `gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$SHA" --subject "$TITLE (#$PR)" --body "Fixes #$ISSUE"`. `TITLE` and `ISSUE` are the outputs of this second verdict; `SHA` is the same in both. The App token is used for that command only and then revoked, as in `bump-merge.yml`.
      What changes in the seconds between the second verdict and the merge is not seen, except a new head.
-   - `report` needs both jobs, has `pull-requests: write` and runs when `merge` did not succeed, with the newest reasons.
+   - `report` needs both jobs, has `pull-requests: write` and runs when `merge` did not succeed. `REASONS` are those of the second verdict when it gave any, else those of the first; `SHA` comes from the same verdict.
    - The workflow never marks a draft ready (2640 is for bumps): a draft is a brake here.
 7. **The skill for Neo's sessions, 251c.** `.claude/skills/issue-fix/SKILL.md`, from a proven bug to the merge:
    1. **Before the first edit:** no open PR closes the issue, `fix/watch-issue-<n>` does not exist on origin, and the issue has no `waits: owner`. After the PR is open, the issue gets the label `waits: pr`.
@@ -455,13 +464,14 @@ The comment of `.github/CODEOWNERS` becomes, at the same moment:
    9. **Merged:** wait for `CI` on main: the first push run that holds the merge commit and ends `success` or `failure`; a `cancelled` one was replaced by a newer push, so look at that. At most 60 minutes. Red: tell waldo at once, start no other fix.
       Check that the issue is closed and close it if not, `waits: pr` becomes `waits: release`, remove the worktree and the local branch.
    10. **Refused:** P11. A reason that ends in `waldo merges this one` or `he merges this one`, or a third review without LAND: `waits: owner` on the issue, and one message to waldo. Neo never takes `waits: owner` off before waldo answered.
+       It never marks a draft ready and never dismisses a review: it acts as `waldo1001`, so the gate would read that as waldo taking his own brake off.
    11. **At the start of every session:** `gh issue list --state all --label "waits: pr" --json number,state,closedByPullRequestsReferences`; for each PR there that is merged, also by waldo, step 9. And for each closed issue with `waits: release` whose
        merge commit is in the latest release (`gh release view --json tagName,isPrerelease`, `git merge-base --is-ancestor <commit> <tag>`): take the label off and post `In version <X.Y.Z>.` with Neo's line (P17).
 8. **The autopilot, 251c.** In `bump-autopilot`, step 4, an unfinished `fix-merge.yml` run holds the release back like an unfinished `bump-merge.yml` run.
 9. **The dev loop, 251c.** In `dev-loop`, "Starting a part": a branch `fix/<digits>-...` and its worktree do not count; the number is that of an issue.
-10. **The watch, 251c.** `gh issue list` in `scripts/github-watch.mjs:307` also asks for `labels`; `selectItems` skips an issue with a label that starts with `waits: `, with the text `Neo has it (label <name>)` (P19). `fixIssueRefusal` gets the labels
-    and returns `{ code: 13, reason: 'an open pull request covers it (label waits: pr)' }` (P18). `SKILL.md` and `fix-flow.md` name both.
-11. **The release, 251c.** In `dozer-release`, a step in "1. Preconditions": list the PRs merged since the last tag by the Dozer App from a `fix/` branch, as `#<pr> <title> <url>`. With at least one: show them to waldo as "landed without you" and go on
+10. **The watch, 251c.** `gh issue list` in `scripts/github-watch.mjs:307` and `VIEW_FIELDS.issue` (`:275`) also ask for `labels`; `selectItems` and `selectRechecks` skip an issue with a label that starts with `waits: `, with the text `Neo has it (label <name>)` (P19).
+    Without the second one an issue that the watch once began would come back as `retry`: `selectRechecks` (`githubWatch.mjs:645`) does not pass through `selectItems`. `fixIssueRefusal` gets the labels and returns `{ code: 13, reason: 'an open pull request covers it (label waits: pr)' }` (P18). `SKILL.md` and `fix-flow.md` name both.
+11. **The release, 251c.** In `dozer-release`, a step in "1. Preconditions": list the fix PRs that landed without waldo since the last tag, so merged by the Dozer App (as in rule 3) from a `fix/` branch, as `#<pr> <title> <url>`. With at least one: show them to waldo as "landed without you" and go on
     only after his word (P17).
 12. **`CLAUDE.md`, 251c,** one point under "Roles": `Neo's fix PRs (slice 251): the skill issue-fix takes a proven bug from an issue to a PR on fix/<issue>-<slug>. .github/workflows/fix-merge.yml merges it with the Dozer App only when every gate of
     scripts/lib/fixMerge.mjs holds on the exact head; everything else waits for waldo. Only waldo changes FIX_MERGE and HIGHEST_MODE.`
@@ -486,12 +496,11 @@ node gate/scripts/fix-gates.mjs prove --dir <checkout> --base-ref <ref>
 import type { Run, Status } from './bumpMerge.mjs'
 import type { DiffEntry } from './githubWatch.mjs'
 export type Mode = 'off' | 'dry' | 'trusted' | 'all'
-export const HIGHEST_MODE: Mode                      // 'dry' when 251c lands (P11, P12)
+export const HIGHEST_MODE: Mode                      // 251a creates it as 'dry' (P11, P12)
 export const REVIEW_CONTEXT: 'dozer/fix-review'
 export const NEO_LINE: string
-export const FREE_SRC: readonly string[]             // 'src/renderer/src/', 'src/shared/' (P5 C); folders end in '/'
-export const WALDO_SRC: readonly string[]            // the 11 named files in those two
-export const GATE_TESTS: RegExp                      // below
+export const FREE_SRC: readonly string[]             // 'src/renderer/src/' (P5 C); a folder ends in '/'
+export const WALDO_SRC: readonly string[]            // the 14 named files in there
 export interface Brake { on: number; label: boolean; offBy: string | null }   // offBy: who took the label off last, null when nobody did
 export interface FixFacts {
   now: string; variable: string
@@ -501,19 +510,21 @@ export interface FixFacts {
     headPulls: number[]; baseChanged: boolean; closes: { repository: string; number: number }[]
   }
   repository: string                                 // owner/name
-  pushes: { actor: string; after: string }[]         // of the branch, newest first
+  pushes: { actor: string; after: string }[]         // the whole activity list of the branch, every kind of entry, newest first
   issue: { number: number; isPull: boolean; state: string; labels: string[]; body: string; author: string; permission: string } | null   // null: no number in the branch, or no such issue
   brakes: Brake[]                                    // the PR, and the issue when there is one
   reviews: { id: number; login: string; permission: string; state: string }[]
   entries: DiffEntry[]; tree: string[]
+  oldTests: { path: string; text: string }[]         // each existing *.test.ts that the PR changes, as it is at the merge base
   runs: (Run & { created_at: string })[]; statuses: (Status & { created_at: string })[]
   main: { ci: { conclusion: string; url: string } | null; releases: { status: string; url: string }[]; version: string; tag: string | null }
-  landed: string[]                                   // merge times of the fix PRs that another login than waldo1001 merged in the last 24 hours
+  landed: string[]                                   // merge times of the fix PRs that the Dozer App merged in the last 24 hours
 }
 export function issueOfBranch(headRefName: string): number | null
 export function modeOf(variable: string, highest?: Mode): Mode
 export function pathRefusals(entries: DiffEntry[], tree: string[]): string[]
 export function waldoPaths(paths: string[]): string[]     // under src/, and not in FREE_SRC or named in WALDO_SRC
+export function isFreeTest(path: string, text: string, tree: string[]): boolean   // below
 export function fixVerdict(facts: FixFacts, highest?: Mode): { ok: boolean; sha: string; issue: number | null; mode: Mode; reasons: string[] }
 export function markArgs(input: { sha: string; verdict: 'LAND' | 'FIX' | 'BLOCK'; reason?: string }): string[]
 export function fixComment(sha: string, reasons: string[], failed?: boolean): string
@@ -521,16 +532,20 @@ export function fixReported(bodies: string[], sha: string, failed?: boolean): bo
 // scripts/lib/bumpMerge.d.mts, changed and added
 export function gateRuns<T extends ...>(runs: T[], pr: ..., options?: { required?: [string, string][]; events?: string[] }): T[]   // defaults: every job of REQUIRED_JOBS; push, workflow_dispatch, pull_request
 export function jobReasons(latest: Run[], required: [string, string][], sha: string): string[]
-// scripts/lib/prHead.mjs: read() gives the PR now, branchHead(name) the commit of its branch on GitHub; throws HeadMoved with the message of today
+// scripts/lib/prHead.d.mts: read() gives the PR now, branchHead(name) the commit of its branch on GitHub; throws HeadMoved with the message of today
 export class HeadMoved extends Error {}
 export function waitForHead({ name, sha, read, branchHead, pauseMs })
 // scripts/lib/fixGates.d.mts
 export interface VitestReport { testResults: { name: string; status: string; assertionResults: { fullName: string; status: string }[] }[] }
 export function redProof(red: VitestReport, green: VitestReport): { ok: boolean; reason: string | null; proven: string[] }
 export function oldProof(old: VitestReport, green: VitestReport): { ok: boolean; reason: string | null; kept: number }
+// scripts/lib/githubWatch.d.mts, changed (251c): GhRow, and so RecheckRow, gets labels?: { name: string }[]
+export function fixIssueRefusal(issue: { state: string; author: string; labels: string[] }, entry: LedgerEntry, trusted: boolean): { code: 9 | 13; reason: string } | null
 ```
 
-`GATE_TESTS` is `/^tests\/(argvSecrets|argvChrome|bump\w*|fixMerge\w*|fixGates\w*|issueFixSkill|operatorRelease\w*|workflowFiles|\w*Guards?\w*|\w*Workflow)\.test\.ts$/`: the tests of the gates, the workflows and the guards, 31 files on main today.
+`isFreeTest`: the imports of a test are the strings after `from` and `import`, and the first argument of `import()`, `require()`, `vi.mock()`, `vi.doMock()` and `vi.importActual()`, when they start with `.`. A statement that starts with `import type` or `export type` does not count.
+Each is resolved from the folder of the test to the path of `tree` that it names, as it is or with `.ts`, `.tsx`, `.mts`, `.mjs`, `/index.ts` or `/index.tsx` behind it. The test is free when at least one lies under `src/` or `scripts/`, and each of those is a path under `src/` that `waldoPaths` does not
+return. One under `src/` or `scripts/` that resolves to nothing makes the test not free. Tried on main: 227 of 887 test files are free, and in all 887 the pattern finds the same imports as a real parser.
 
 The lines of `fix-gates.mjs prove`: `red-on-main: <k> tests fail without the fix and pass with it`, then up to 10 names, and `old-tests: <k> tests of main still pass` (or `old-tests: no existing test file changed`); or the first that holds of `red-on-main: no test file is new or changed`,
 `red-on-main: the PR changes no file under src/`, `red-on-main: no test fails without the fix`, `red-on-main: <name> also fails with the fix`, `old-tests: <name> of main fails with the fix`, `old-tests: <file> of main does not load with the fix`,
@@ -562,10 +577,13 @@ author of a PR proves nothing), 2704 (a name that differs only in case) and 2261
 - `pathRefusals`: a new `src/shared/chatpaths.ts` beside `chatPaths.ts`; a new file in `src/renderer/src/Chat/`; a new `src/shared/chatPaths.js`; a new `src/shared/x.ts` beside a folder `src/shared/x/`; `src/node_modules/zod/index.js`; `src/.gitattributes`; `tests/a.test.ts.`;
   a name with a space: each its literal reason. A new `src/renderer/src/chat/chat.css` beside `chat.ts`: none.
 - every path under `src/`, `tests/` and `docs/user/` of the repo passes the first rule of `pathRefusals`, and no two of them break the second or the third.
-- `waldoPaths`: a file in each folder of `src/main`, `src/preload/index.ts`, `src/renderer/index.html`, a new folder `src/new/`, and each file of `WALDO_SRC` come back; `src/renderer/src/chat/docLink.ts` and `src/shared/chatPaths.ts` do not. Every entry of `FREE_SRC` and `WALDO_SRC`
+- `waldoPaths`: a file in each folder of `src/main`, `src/preload/index.ts`, `src/renderer/index.html`, `src/shared/chatPaths.ts`, a new folder `src/new/`, and each file of `WALDO_SRC` come back; `src/renderer/src/chat/docLink.ts` does not. Every entry of `FREE_SRC` and `WALDO_SRC`
   matches at least one file of the repo.
+- `isFreeTest` with a made-up text: an import of `../src/renderer/src/chat/docLink` alone, or beside `import type` from `../src/shared/contracts`: free. Beside code of `../src/shared/chatPaths`, `../src/main/profiles/env`, `../src/renderer/src/chat/PermissionCard` or
+  `../scripts/lib/githubWatch.mjs`, or beside `../src/gone`: not free. No import of `src/` or `scripts/`: not free.
+- `isFreeTest` with the files of the repo: `tests/{githubWatchFix,env,privateHome,runFiles,codexEnv,copilotEnv,localEnv,sessionsRunFiles,appToken,homeGuard,releaseScript,bumpMergeWorkflow,workflowFiles}.test.ts` are not free; `tests/panelMarkdownPath.test.ts` is.
 - `src/` with 151 changed lines, and with 6 files: the text of `patchRefusal`. Each cap of P4 B at its limit (`ok`) and one over it (refused). A binary in `tests/`: refused.
-- a `.test.ts` with new mode `000000`; a changed `tests/fakes/fakeSdk.ts`, `tests/windows-known-failures.txt` and `tests/homeGuard.test.ts`: refused. A new file in `tests/fakes/`: `ok`.
+- a `.test.ts` with new mode `000000`; a changed `tests/fakes/fakeSdk.ts`, `tests/windows-known-failures.txt`, `tests/homeGuard.test.ts` and `tests/env.test.ts`: refused; a changed `tests/panelMarkdownPath.test.ts`: `ok`. A new file in `tests/fakes/`: `ok`.
 - the run of `ci-windows.yml` `success` with its job `windows` `failure`: `windows not green on <sha>`.
 - a red `pull_request` run of `ci.yml` and a newer green `workflow_dispatch` run: `ci-mac not green on <sha>`.
 - a `dozer/fix-review` success by a collaborator that is newer than one by `waldo1001`: refused. A `failure` newer than a `success`: refused.
@@ -574,15 +592,15 @@ author of a PR proves nothing), 2704 (a name that differs only in case) and 2261
 - `judgeCommits` of `scripts/lib/operatorRelease.mjs` with a fix PR that the App merged: `<sha> is not a bump merge`.
 
 251a, `tests/fixMergeScript.test.ts`, with a fake `gh` and a scratch git repo as in `tests/bumpMerge.test.ts`: `verdict` prints the JSON and exits 0, exits 2 when `gh` fails on any read, 64 without `--pr`; without env `FIX_MERGE` a 404 on the variable is mode `off` and a 500 is exit 2; `mark` exits 3
-on a bump PR and 5 on another head and posts nothing in both cases, and `mark ... LAND` posts `dozer/fix-review` `success`; `report` twice for one head posts once, on a merged PR and on a bump PR nothing.
+on a bump PR and 5 on another head and posts nothing in both cases, and `mark ... LAND` posts `dozer/fix-review` `success`; `report` twice for one head posts once, also when another login posted the marker first; on a merged PR and on a bump PR nothing. A collaborator's `branch_creation` on the second page of the activity list: refused.
 
 251b, `tests/fixGates.test.ts`: `redProof` with one test failed then passed (proven); failed in both (its name in the reason); passed in both; a file that does not load and has 0 tests (not proven). `oldProof` with every test kept (proven); one failed; one gone; one skipped in green only; a file that does not load. The
 script in a scratch repo with a fake `npm` that writes the reports: the `src` during the first run is the merge base's, also for a file the PR added; `tests/` during the third run is the merge base's; at the end `src/` and `tests/` are the PR's again. `tests/fixGatesWorkflow.test.ts`: hosted runner, read-only, no
 secret, the condition on `fix/`, author and own repo, the script run from `gate/`.
 
-251c, `tests/fixMergeWorkflow.test.ts`: as `tests/bumpMergeWorkflow.test.ts`: environment only in `merge`; no `npm` in `verdict` and `merge`; no `--admin` and no `--auto`; `--match-head-commit`; the condition on `refs/heads/main` in each of the three jobs; the second `verdict` before the token, with `github.token`; the permissions of rule 6.
-`tests/issueFixSkill.test.ts`: the skill holds Neo's line, the literal commands of rule 7, `at most 3 rounds`, and none of `--admin`, `--auto`, `gh pr merge`, `gh pr review`; `dozer-release` holds "landed without you". One new test each in `tests/bumpAutopilotSkill.test.ts`, `tests/devLoopSkill.test.ts` and
-`tests/githubWatchFix.test.ts` for rules 8 to 10.
+251c, `tests/fixMergeWorkflow.test.ts`: as `tests/bumpMergeWorkflow.test.ts`: environment only in `merge`; no `npm` in `verdict` and `merge`; no `--admin` and no `--auto`; `--match-head-commit`; the condition on `refs/heads/main` in each of the three jobs; the second `verdict` before the token, with `github.token`; `TITLE` and `ISSUE` from the outputs of that step; the permissions of rule 6.
+`tests/issueFixSkill.test.ts`: the skill holds Neo's line, the literal commands of rule 7, `at most 3 rounds`, and none of `--admin`, `--auto`, `gh pr merge`, `gh pr review`, `gh pr ready`, `/dismissals`; `dozer-release` holds "landed without you". One new test each in `tests/bumpAutopilotSkill.test.ts`, `tests/devLoopSkill.test.ts` and
+`tests/githubWatchFix.test.ts` for rules 8 to 10; the last one also gives `selectRechecks` an open issue with `waits: pr` and no `seenUpdatedAt`: skipped, not `retry`.
 
 **Mutations:** 251a: in `fixVerdict`, take the creator check of `dozer/fix-review` out; the test "a success by a collaborator that is newer" must fail. 251b: in the script, leave the PR's `tests/` in place for the third run; the test on the `tests/` of the third run must fail. 251c: take the condition on
 `refs/heads/main` off `report`; the test on the three conditions must fail.
@@ -606,7 +624,8 @@ Nothing visible to the user. `CONTRIBUTING.md` changes as in P20.
 ## Files
 
 As in the frontmatter. Shared one-line edits: this slice's rows in `docs/slices/STATUS.md`, `docs/DEVELOPMENT.md`, and the point of rule 12 in `CLAUDE.md`. 251a, then 251b, then 251c, never in parallel.
-251a names the job `red-on-main` before 251b adds it, so nothing can merge in between. Other answers change the parts: P1 A drops 251a and 251b and most of 251c; P5 A or B replaces `FREE_SRC` and `WALDO_SRC` by one list; P10 B adds `ci.yml` and `tests/ciWorkflow.test.ts` to 251b; P11 A or C drops `HIGHEST_MODE`.
+251a names the job `red-on-main` before 251b adds it, so nothing can merge in between. Other answers change the parts: P1 A drops 251a and 251b and most of 251c; P5 A or B replaces `FREE_SRC` and `WALDO_SRC` by one list; P6 C needs the job of P9 B, so P9 A leaves only P6 A or B and drops 251b; P10 B adds `ci.yml` and `tests/ciWorkflow.test.ts` to 251b;
+P11 A drops `HIGHEST_MODE`, and P12 A then starts with the variable at `dry`; P11 C keeps `HIGHEST_MODE` and moves only the variable to an environment.
 
 ## Done when
 
