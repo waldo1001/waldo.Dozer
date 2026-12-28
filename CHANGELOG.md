@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On a Mac, an update no longer leaves old copies of Dozer in the Trash: Dozer keeps only the previous version, in its own folder.
+- Copies already in the Trash stay until you delete them; see Updates in the guide.
+
 ## 1.3.2 (2026-12-27)
 
 - A session that a session or an operator in Auto starts in one of your spaces now runs in Auto too, instead of asking for each step.

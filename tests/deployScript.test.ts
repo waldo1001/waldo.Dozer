@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -167,6 +167,66 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
     expect(out(r)).not.toContain('moved to the Trash')
     expect(readFileSync(join(s.dest, 'Dozer.app/Contents/Info.plist'), 'utf8')).toContain('<string>1.2.3</string>')
   })
+
+  /** A fake osascript that only records what Finder was asked to delete. */
+  function fakeFinder(root: string): { env: Record<string, string>; asked: () => string } {
+    const bin = join(root, 'finder-bin')
+    const list = join(root, 'trashed')
+    mkdirSync(bin, { recursive: true })
+    writeFileSync(join(bin, 'osascript'), `#!/bin/sh\necho "$2" >> '${list}'\n`, { mode: 0o755 })
+    return { env: { PATH: `${bin}:${process.env['PATH'] ?? ''}` }, asked: () => (existsSync(list) ? readFileSync(list, 'utf8') : '') }
+  }
+
+  it.each(['mac-arm64', 'mac'])('4d: a stage that holds only our own %s/Dozer.app is deleted, Finder is not asked, a dry run says would delete (slice 252)', (bundleDir) => {
+    const root = scratch()
+    const builds = join(root, 'builds')
+    const stage = join(builds, 'release-1.0.0')
+    writeFakeApp(join(stage, bundleDir), '1.0.0', 'Dozer')
+    writeFileSync(join(stage, '.DS_Store'), '')
+    writeFileSync(join(stage, bundleDir, '.DS_Store'), '')
+    const finder = fakeFinder(root)
+    const args = ['--prune-only', '--builds-dir', builds, '--dest', join(root, 'dest')]
+    const dry = run([...args, '--dry-run'], finder.env)
+    expect(dry.status).toBe(0)
+    expect(dry.stdout).toContain(`would delete: ${stage}`)
+    expect(dry.stdout).not.toContain('would trash')
+    expect(existsSync(stage)).toBe(true)
+    const r = run(args, finder.env)
+    expect(r.status).toBe(0)
+    expect(r.stdout).toContain(`deleted: ${stage}`)
+    expect(existsSync(stage)).toBe(false)
+    expect(finder.asked()).toBe('')
+  })
+
+  it.each(['an extra file', 'an extra file beside the app', 'another bundle id', 'another team', 'both arch folders', 'a link as Dozer.app'] as const)(
+    '4e: a stage with %s is not deleted: Finder is asked, as before (slice 252)',
+    (what) => {
+      const root = scratch()
+      const builds = join(root, 'builds')
+      const stage = join(builds, 'release-1.0.0')
+      const arch = join(stage, 'mac-arm64')
+      if (what === 'a link as Dozer.app') {
+        mkdirSync(arch, { recursive: true })
+        symlinkSync(writeFakeApp(join(root, 'elsewhere'), '1.0.0', 'Dozer'), join(arch, 'Dozer.app'))
+      } else {
+        const app = writeFakeApp(arch, '1.0.0', 'Dozer')
+        if (what === 'another bundle id') {
+          const info = join(app, 'Contents/Info.plist')
+          writeFileSync(info, readFileSync(info, 'utf8').replace('be.waldo.dozer', 'com.other.Dozer'))
+        }
+      }
+      if (what === 'an extra file') writeFileSync(join(stage, 'notes.txt'), 'mine')
+      if (what === 'an extra file beside the app') writeFileSync(join(arch, 'notes.txt'), 'mine')
+      if (what === 'both arch folders') writeFakeApp(join(stage, 'mac'), '1.0.0', 'Dozer')
+      const finder = fakeFinder(root)
+      const env = { ...finder.env, ...(what === 'another team' ? { DEPLOY_TEAM_ID: '92A2K3Q7NH' } : {}) }
+      const r = run(['--prune-only', '--builds-dir', builds, '--dest', join(root, 'dest')], env)
+      expect(r.status).toBe(0)
+      expect(r.stdout).not.toContain('deleted:')
+      expect(finder.asked()).toContain('release-1.0.0')
+      expect(existsSync(stage)).toBe(true)
+    }
+  )
 
   it('5: --quit inside a session is refused with exit 3; --quit --dry-run outside plans the quit', async () => {
     const s = setup()

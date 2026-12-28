@@ -12,6 +12,7 @@ The installed copy of Dozer checks the GitHub releases of the project with your 
 2. Press **Check now** to look right away. While it works the button reads `Checking…`.
 3. When the state line says `<version> is ready. It installs when you restart or quit.`, press **Restart now** in the sidebar footer, or just keep working: the update installs at your next quit. On Windows, closing the window does not quit Dozer: open it again and the update installs, or choose Quit.
    An update is copied beside the running version first and takes its place only when the copy is complete and verified. If the install fails, your current version stays, opens again after Restart now, and Settings > Updates says so; the next check tries again.
+   On a Mac, Dozer keeps the version it replaced, one only, in `~/.dozer/updates/previous` (about 1.2 GB). The next update replaces it.
 4. If you do not want automatic checks, untick the switch. The automatic checks stop. The state line says `Automatic checks are off.` right away when no check has run since Dozer started, and otherwise after the next start.
 
 The state line can also read:
@@ -43,3 +44,17 @@ The state line can also read:
 
 1. Untick **Check for updates automatically** in the **Updates** card when you do not want a new version in the middle of a task.
 2. When you are at a good moment to switch, press **Check now**, wait for `Update <version> ready`, and press **Restart now** in the footer.
+
+### Go back to the previous version (Mac)
+
+1. Untick **Check for updates automatically** in the **Updates** card.
+2. Quit Dozer.
+3. In Finder, choose **Go > Go to Folder** and enter `~/.dozer/updates/previous`.
+4. Move the current Dozer out of `/Applications`.
+5. Move `Dozer.app.previous` to `/Applications` and rename it to `Dozer.app`.
+
+Your data stays as the newer version left it, so go back only when the new version does not work for you.
+
+### Free the space of old versions (Mac)
+
+Older versions of Dozer left two copies of the app in the Trash at each update. Open the Trash, search for Dozer and for the name the app had before version 1.0.0 (see [Getting started](getting-started.md)), also look for folders named after a version such as 1.3.2, select them and choose **Delete Immediately**. Dozer cannot do this for you: macOS does not let it look in the Trash.

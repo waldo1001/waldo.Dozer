@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, lstatSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { namesFor } from './appNames'
 import { releaseZipName } from './asset'
 
@@ -38,6 +38,40 @@ export async function readBundleId(app: string): Promise<string | undefined> {
   const plist = await run('plutil', ['-extract', 'CFBundleIdentifier', 'raw', '-o', '-', join(app, 'Contents', 'Info.plist')])
   const id = plist.out.trim()
   return plist.code === 0 && id !== '' ? id : undefined
+}
+
+const STAGE_FOLDER = /^\d+\.\d+\.\d+$/
+/** Dozer's bundle id and the one the app had before 1.0.0; appNames.ts is the one place that names them. */
+const OUR_BUNDLE_IDS = [namesFor('1.0.0').bundleId, namesFor('0.0.0').bundleId]
+
+/**
+ * Slice 252 B4 (decision 2748): the guard of `delete_stage` in the Mac helper. True only for `<updatesDir>/<X.Y.Z>` that is a real
+ * folder holding nothing but its app (a real folder, our bundle id, the team), `staged.ok` and `.DS_Store`.
+ */
+async function isOwnStage(updatesDir: string, path: string, team: string): Promise<boolean> {
+  const version = basename(path)
+  if (!STAGE_FOLDER.test(version) || path !== join(updatesDir, version) || !lstatSync(path).isDirectory()) return false
+  const appName = `${namesFor(version).app}.app`
+  if (!readdirSync(path).every((entry) => entry === appName || entry === 'staged.ok' || entry === '.DS_Store')) return false
+  const app = join(path, appName)
+  if (!lstatSync(app).isDirectory()) return false
+  const id = await readBundleId(app)
+  if (id === undefined || !OUR_BUNDLE_IDS.includes(id)) return false
+  const signature = await run('codesign', ['-dv', app])
+  return signature.code === 0 && signature.out.split('\n').includes(`TeamIdentifier=${team}`)
+}
+
+/** Deletes `<updatesDir>/<X.Y.Z>` when it is provably a stage of ours; false (nothing changed) otherwise. Never throws. */
+export async function removeOwnStage(updatesDir: string, path: string, team: string): Promise<boolean> {
+  try {
+    if (!(await isOwnStage(updatesDir, path, team))) return false
+    // Synchronous on purpose: Electron's async `fs.rm` walks into app.asar as if it were a folder and stops with ENOTEMPTY.
+    rmSync(path, { recursive: true, force: true })
+  } catch {
+    // Unreadable, or not fully removed: what is left goes to the Trash.
+    return false
+  }
+  return !existsSync(path)
 }
 
 /**

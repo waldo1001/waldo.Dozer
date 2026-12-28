@@ -16,8 +16,11 @@
 #                 (DOZER_SESSION=1). This script never kills a process and never overwrites a running bundle.
 #   launch        `open` the target, unless --no-launch, inside a session, or while any copy of the app runs (then the
 #                 command is printed instead).
-#   prune         release-* folders under builds/ other than the one just staged or installed go to the Trash when nothing runs from them.
-#   --dry-run     downloads and verifies, then prints the plan (would trash / would quit / would install / would launch).
+#   prune         release-* folders under builds/ other than the one just staged or installed are removed when nothing runs from them:
+#                 deleted when one holds only our own signed Dozer.app (bundle id and team, decision 2749), else to the Trash.
+#                 A previous install is never deleted, it goes to the Trash through Finder: a script run from Terminal may need the
+#                 macOS permission to change apps for a rename in /Applications, and Finder does not.
+#   --dry-run     downloads and verifies, then prints the plan (would trash / would delete / would quit / would install / would launch).
 #
 # Test switches: DEPLOY_NO_NETWORK=1 (every gh call fails at once), DEPLOY_SKIP_GATEKEEPER=1, DEPLOY_TEAM_ID=<id>, DEPLOY_ARCH=<arm64|x86_64>; the last three
 # are refused (exit 2) when --dest is /Applications or ~/Applications.
@@ -98,13 +101,40 @@ finder_trash() {
   echo "moved to the Trash: $1"
 }
 
-# Only a release-X.Y.Z folder directly under builds/, never a symlink, never one a copy runs from.
+# Decision 2749: true only when the folder holds only mac-arm64 or mac, that holds only Dozer.app (.DS_Store allowed in both), no
+# symlink among them, and the bundle id and the signing team are ours. Anything else, also an unreadable bundle, is false.
+our_release() {
+  local arch app id sig
+  local -a entries
+  entries=("$1"/*(DN))
+  entries=(${entries:#*/.DS_Store})
+  [ ${#entries} -eq 1 ] || return 1
+  arch=${entries[1]}
+  [ "${arch:t}" = "mac-arm64" ] || [ "${arch:t}" = "mac" ] || return 1
+  [ -d "$arch" ] && [ ! -L "$arch" ] || return 1
+  entries=("$arch"/*(DN))
+  entries=(${entries:#*/.DS_Store})
+  [ ${#entries} -eq 1 ] || return 1
+  app=${entries[1]}
+  [ "${app:t}" = "$APP_NAME" ] && [ -d "$app" ] && [ ! -L "$app" ] || return 1
+  id=$(plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist" 2>/dev/null) || return 1
+  [ "$id" = "be.waldo.dozer" ] || return 1
+  sig=$(codesign -dv "$app" 2>&1) || return 1
+  grep -qx "TeamIdentifier=$TEAM_ID" <<<"$sig"
+}
+
+# Only a release-X.Y.Z folder directly under builds/, never a symlink, never one a copy runs from. Ours is deleted, else the Trash.
 trash_release() {
   local folder=${${1%/}:a}
   [ "${folder:h}" = "$BUILDS" ] && [[ "${folder:t}" =~ '^release-[0-9]+\.[0-9]+\.[0-9]+$' ]] || { echo "refusing to trash $folder: not a release folder under $BUILDS" >&2; return 1; }
   [ -L "$folder" ] && { echo "refusing to trash $folder: it is a symlink" >&2; return 1; }
   [ -d "$folder" ] || return 0
   if running_from "$folder"; then echo "skipping $folder: a copy is running from it" >&2; return 0; fi
+  if our_release "$folder"; then
+    if [ "$DRY_RUN" = "1" ]; then echo "would delete: $folder"; return 0; fi
+    rm -rf -- "$folder" || true # set -e: what could not be removed goes to the Trash below
+    if [ ! -e "$folder" ]; then echo "deleted: $folder"; return 0; fi
+  fi
   finder_trash "$folder"
 }
 
