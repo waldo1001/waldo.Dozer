@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -122,6 +122,26 @@ describe.skipIf(process.platform === 'win32')('removeOwnStage', () => {
     expect(await removeOwnStage(dir, s.folder, TEAM)).toBe(false)
     expect(readdirSync(s.folder).sort()).toEqual(['Dozer.app', 'notes.txt', 'staged.ok'])
   })
+
+  it.each([['.DS_Store', 'folder'], ['.DS_Store', 'link'], ['staged.ok', 'folder'], ['staged.ok', 'link']] as const)(
+    'returns false and keeps a stage whose %s is a %s',
+    async (name, kind) => {
+      const dir = updates()
+      const elsewhere = updates()
+      const s = stage(dir, '1.0.0')
+      const path = join(s.folder, name)
+      rmSync(path, { force: true })
+      if (kind === 'link') symlinkSync(elsewhere, path)
+      else {
+        mkdirSync(path)
+        writeFileSync(join(path, 'mine.txt'), 'mine')
+      }
+      expect(await removeOwnStage(dir, s.folder, TEAM)).toBe(false)
+      expect(existsSync(s.app)).toBe(true)
+      expect(lstatSync(path).isSymbolicLink()).toBe(kind === 'link')
+      if (kind === 'folder') expect(existsSync(join(path, 'mine.txt'))).toBe(true)
+    }
+  )
 
   it('returns false for a second app beside the one of the version', async () => {
     const dir = updates()

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { namesFor } from '../src/main/updates/appNames'
@@ -161,6 +161,62 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT keeps the previous 
     expect(existsSync(join(s.home, 'updates', '0.9.9'))).toBe(false)
     expect(log(s)).toContain(`moved to the Trash: ${join(s.home, 'updates', '0.9.9')}`)
     expect(result(s)).toMatchObject({ outcome: 'installed' })
+  })
+
+  /** A folder or a link that carries the name of a file the guards allow: it may hold, or lead to, something of the user. */
+  function impostor(path: string, kind: 'folder' | 'link', root: string): void {
+    rmSync(path, { force: true })
+    if (kind === 'link') return symlinkSync(root, path)
+    mkdirSync(path)
+    writeFileSync(join(path, 'mine.txt'), 'mine')
+  }
+
+  it.each(['folder', 'link'] as const)('3b a %s named .DS_Store in previous: the folder goes to the Trash, nothing is deleted', (kind) => {
+    const s = setup()
+    keptApp(s, '0.0.0')
+    impostor(join(s.keep, '.DS_Store'), kind, s.root)
+    expect(run(s, stageApp(s, '0.9.9')).status).toBe(0)
+    expect(trashed(s)).toEqual(['previous'])
+    expect(plist(join(s.trash, 'previous', OLD_KEPT))).toBe('0.0.0')
+    expect(lstatSync(join(s.trash, 'previous', '.DS_Store')).isSymbolicLink()).toBe(kind === 'link')
+    expect(log(s)).not.toContain(`deleted: ${s.keep}`)
+  })
+
+  it.each([['.DS_Store', 'folder'], ['.DS_Store', 'link'], ['staged.ok', 'folder'], ['staged.ok', 'link']] as const)(
+    '6b a stage whose %s is a %s goes to the Trash',
+    (name, kind) => {
+      const s = setup()
+      const staged = stageApp(s, '0.9.9')
+      impostor(join(s.home, 'updates', '0.9.9', name), kind, s.root)
+      expect(run(s, staged).status).toBe(0)
+      expect(lstatSync(join(s.trash, '0.9.9', name)).isSymbolicLink()).toBe(kind === 'link')
+      expect(log(s)).not.toContain(`deleted: ${join(s.home, 'updates', '0.9.9')}`)
+    }
+  )
+
+  it('6c a stage whose app is not ours at cleanup goes to the Trash', () => {
+    const s = setup()
+    // Below 1.0.0 the install checks do not look at the bundle id, so only the cleanup guard stands between this stage and a delete.
+    const dir = join(s.home, 'updates', '0.9.9')
+    mkdirSync(dir)
+    const staged = writeFakeBundle(dir, '0.9.9', { app: OLD.app, bundleId: 'com.other.app' })
+    expect(run(s, staged).status).toBe(0)
+    expect(result(s)).toMatchObject({ outcome: 'installed' })
+    expect(trashed(s)).toEqual(['0.9.9'])
+    expect(log(s)).not.toContain(`deleted: ${dir}`)
+  })
+
+  it('6d a replaced version on another volume goes to the Trash, previous is not made', () => {
+    const s = setup()
+    // The helper calls /usr/bin/stat by path, so the test puts a fake in its place: one device for the old bundle, another for the data folder.
+    const stat = writeScript(join(s.bin, 'stat-volumes'), 'case "$3" in\n  *.app.previous) print 1 ;;\n  *) print 2 ;;\nesac')
+    const script = HELPER_SCRIPT.split('/usr/bin/stat -f %d').join(`${stat} -f %d`)
+    expect(script).not.toBe(HELPER_SCRIPT)
+    writeFileSync(s.script, script, { mode: 0o700 })
+    expect(run(s, stageApp(s, '0.9.9')).status).toBe(0)
+    expect(result(s)).toMatchObject({ outcome: 'installed' })
+    expect(plist(join(s.trash, OLD_KEPT))).toBe('0.0.1')
+    expect(existsSync(s.keep)).toBe(false)
   })
 
   it('7 an rm that fails for previous: installed, exit 0, the old bundle goes to the Trash and no bundle is lost', () => {

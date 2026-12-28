@@ -15,10 +15,10 @@ with exit 3 and the instruction to quit and rerun.
 |---|---|
 | latest release (default) | `scripts/deploy.sh` |
 | specific version / rollback | `scripts/deploy.sh --version X.Y.Z` (uses the staged `builds/release-X.Y.Z` when it exists) |
-| unreleased local changes | `scripts/deploy.sh --local` (Developer ID signed from source, not notarized; it trashes **every** `builds/release-*` stage afterwards, the rollback one included) |
+| unreleased local changes | `scripts/deploy.sh --local` (Developer ID signed from source, not notarized; it removes **every** `builds/release-*` stage afterwards, the rollback one included: one holding only our own signed `Dozer.app` is deleted, the rest go to the Trash) |
 | a downloaded zip | `scripts/deploy.sh --zip <file>` (checks the sibling `.sha256`) |
 
-Add `--no-launch` to skip opening the app, `--dry-run` to see the plan (`would trash`, `would quit`, `would install`, `would launch`),
+Add `--no-launch` to skip opening the app, `--dry-run` to see the plan (`would trash`, `would delete`, `would quit`, `would install`, `would launch`),
 `--prune-only` to trim old `builds/release-*` folders.
 
 On an Intel Mac (`uname -m` = `x86_64`) `deploy.sh` downloads the `-intel` zip and stages under `mac/`. `--zip` installs whatever zip it is given, and a Rosetta shell on Apple Silicon also reports `x86_64`.

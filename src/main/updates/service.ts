@@ -282,7 +282,7 @@ export class UpdateService {
     try {
       await this.stage(version, verified.app)
     } catch (error) {
-      // The earlier stage, if any, is already in the Trash: nothing is ready any more.
+      // The earlier stage, if any, is already gone (deleted or in the Trash): nothing is ready any more.
       this.removeDownload(dir)
       this.staged = undefined
       this.current = { kind: 'idle', current, checkedAt: null }
@@ -310,7 +310,7 @@ export class UpdateService {
     writeFileSync(join(folder, 'staged.ok'), `${version}\n`)
   }
 
-  /** P13: our own `.download-xxxxxx` folder, guarded by name, is the one hard delete (decisions 87, 420, 1642). */
+  /** P13: our own `.download-xxxxxx` folder, guarded by name, is hard-deleted (decisions 87, 420, 1642); so is a proven stage (`removeStage`, 2748). */
   private removeDownload(dir: string): void {
     const name = basename(dir)
     if (!DOWNLOAD_DIR.test(name) || dir !== join(this.updatesDir, name)) return
