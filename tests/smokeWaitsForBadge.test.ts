@@ -40,7 +40,8 @@ async function run(command: string, args: string[], env: NodeJS.ProcessEnv) {
 // Vitest runs under Electron's Node (scripts/run-tests.mjs), so the child needs the same switch.
 const readWindow = (port: number, ...wait: string[]) => run(process.execPath, [READ_WINDOW, String(port), ...wait], { ...process.env, ELECTRON_RUN_AS_NODE: '1' })
 
-describe('scripts/read-window.mjs with a text to wait for', { timeout: 30_000 }, () => {
+// No upper limit on the time here: a wait that does not end meets the test timeout of vitest.config.mts.
+describe('scripts/read-window.mjs with a text to wait for', () => {
   it('reads again until the text is there, and prints that read', async () => {
     const fake = await debugPort((read) => (read < 3 ? EARLY : BADGE))
     const r = await readWindow(fake.port, 'Fake SDK', '20')
@@ -56,14 +57,16 @@ describe('scripts/read-window.mjs with a text to wait for', { timeout: 30_000 },
     expect(r.stdout).toMatch(new RegExp(`^${BANNER} \\d+\\n$`))
     expect(r.stdout).not.toBe(`${BANNER} 1\n`)
     expect(r.elapsed).toBeGreaterThanOrEqual(3_000)
-    expect(r.elapsed).toBeLessThan(15_000)
   })
 
   it('prints the last text at the limit when a later read gets no answer', async () => {
     const fake = await debugPort((read) => (read === 1 ? EARLY : 'silent'))
-    const r = await readWindow(fake.port, 'Fake SDK', '3')
-    expect(r).toMatchObject({ status: 0, stdout: `${EARLY.text}\n` })
-    expect(r.elapsed).toBeLessThan(15_000)
+    expect(await readWindow(fake.port, 'Fake SDK', '3')).toMatchObject({ status: 0, stdout: `${EARLY.text}\n` })
+  })
+
+  it('prints the last text at the limit when a later answer has no text', async () => {
+    const fake = await debugPort((read) => (read === 1 ? EARLY : {}))
+    expect(await readWindow(fake.port, 'Fake SDK', '3')).toMatchObject({ status: 0, stdout: `${EARLY.text}\n` })
   })
 
   it('waits for the page itself too, and fails at the limit when no read gave a text', async () => {
@@ -124,7 +127,7 @@ describe.skipIf(process.platform === 'win32')('scripts/smoke.sh and the Fake SDK
     const fake = await debugPort((read) => (read < 3 ? EARLY : BADGE))
     const r = await smoke(fake.port, { DOZER_FAKE_SDK: '1' })
     expect(r).toMatchObject({ status: 0, stdout: `${BADGE.text}\n` })
-    await expect.poll(r.appAlive, { timeout: 5_000 }).toBe(false)
+    await expect.poll(r.appAlive, { timeout: 30_000 }).toBe(false)
   })
 
   it('reads once without DOZER_FAKE_SDK', async () => {

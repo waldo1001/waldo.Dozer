@@ -28,7 +28,7 @@ if (wanted === undefined) {
   const limit = sleep(Number(seconds) * 1000, 'limit')
   for (;;) {
     const read = readText().then(
-      (value) => void (text = value),
+      (value) => void (text = value ?? text),
       (error) => void (failure = error)
     )
     if ((await Promise.race([read, limit])) === 'limit' || text?.includes(wanted)) break

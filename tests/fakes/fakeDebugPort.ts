@@ -3,8 +3,8 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 
-/** What the page does at one read: a text, no answer at all, or no page in the target list yet. */
-export type FakeRead = { text: string } | 'silent' | 'no page'
+/** What the page does at one read: an answer with its text (or without one, as while it has no body), no answer at all, or no page yet. */
+export type FakeRead = { text?: string } | 'silent' | 'no page'
 
 /**
  * A fake of the app's remote debugging port on 127.0.0.1 and a free port: `/json` with one page target and a WebSocket that answers
