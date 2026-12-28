@@ -33,6 +33,8 @@ export interface UpdateDeps {
   gh(args: string[], timeoutMs: number): Promise<GhResult>
   verify(dir: string, version: string): ReturnType<typeof verifyRelease>
   trash(path: string): Promise<void>
+  /** Slice 252: Mac only; without it, or when it returns false, the stage goes to the Trash. */
+  removeStage?(path: string): Promise<boolean>
   /** Slice 118 B11: copies the verified app folder to the stage. Mac: `ditto` (the exported `ditto`); Windows: a recursive `fs.cp`. */
   copyApp(from: string, to: string): Promise<void>
   /** Slice 190b: `CFBundleIdentifier` of an app bundle, undefined when it cannot be read (Mac only; `readBundleId` of verify.ts). */
@@ -292,10 +294,13 @@ export class UpdateService {
     log('info', 'updates', 'update ready', { version })
   }
 
-  /** B10: the bundle goes to `<home>/updates/<X>/Claunes Agents.app` (Windows, slice 118 B11: the folder `Claunes Agents`; slice 190b: `Dozer.app` and `Dozer` from 1.0.0); any other staged version goes to the Trash. */
+  /** B10: the bundle goes to `<home>/updates/<X>/Claunes Agents.app` (Windows, slice 118 B11: the folder `Claunes Agents`; slice 190b: `Dozer.app` and `Dozer` from 1.0.0); any other staged version is deleted when provably ours (Mac, slice 252), else it goes to the Trash. */
   private async stage(version: string, app: string): Promise<void> {
     for (const name of readdirSync(this.updatesDir)) {
-      if (VERSION_DIR.test(name)) await this.deps.trash(join(this.updatesDir, name))
+      if (!VERSION_DIR.test(name)) continue
+      const old = join(this.updatesDir, name)
+      if (await this.deps.removeStage?.(old)) log('info', 'updates', 'old stage deleted', { version: name })
+      else await this.deps.trash(old)
     }
     const folder = join(this.updatesDir, version)
     mkdirSync(folder)

@@ -72,14 +72,13 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT', () => {
     expect(HELPER_SCRIPT).toContain('WAIT_S=120')
   })
 
-  it('with a dead pid: swaps the bundle, trashes the old target and the stage, outcome installed, would open only with reopen 1', () => {
+  it('with a dead pid: swaps the bundle, keeps the old target in updates/previous, deletes the stage (slice 252), outcome installed, would open only with reopen 1', () => {
     const s = setup()
     const r = run(s, { reopen: 1 })
     expect(r.status).toBe(0)
     expect(plist(s.target)).toBe('0.9.9')
-    expect(existsSync(join(s.trash, 'Claunes Agents.app.previous'))).toBe(true)
-    expect(plist(join(s.trash, 'Claunes Agents.app.previous'))).toBe('0.0.1')
-    expect(readdirSync(s.trash)).toContain('0.9.9')
+    expect(plist(join(s.home, 'updates', 'previous', 'Claunes Agents.app.previous'))).toBe('0.0.1')
+    expect(readdirSync(s.trash)).toEqual([])
     expect(existsSync(join(s.home, 'updates', '0.9.9'))).toBe(false)
     expect(result(s)).toMatchObject({ version: '0.9.9', outcome: 'installed' })
     expect(log(s)).toContain('would open')
@@ -270,7 +269,9 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT, the Dozer install 
     expect(bundleId(s.dozer)).toBe('be.waldo.dozer')
     expect(existsSync(s.current)).toBe(false)
     expect(plist(join(s.trash, 'Claunes Agents.app'))).toBe('0.0.1')
-    expect(readdirSync(s.trash)).toContain('1.0.0')
+    // Slice 252: the stage is deleted, not trashed; the replaced bridge bundle still goes to the Trash.
+    expect(readdirSync(s.trash)).toEqual(['Claunes Agents.app'])
+    expect(existsSync(join(s.home, 'updates', '1.0.0'))).toBe(false)
     expect(result(s)).toMatchObject({ version: '1.0.0', outcome: 'installed' })
     expect(log(s)).toContain(`would open ${s.dozer}`)
   })
@@ -325,13 +326,13 @@ print -r '<!-- changed -->' >> "$2/Contents/Info.plist"`)
     expect(existsSync(s.staged)).toBe(true)
   })
 
-  it('a Dozer.app of ours that is already there is replaced, through the Trash', () => {
+  it('a Dozer.app of ours that is already there is replaced and kept in updates/previous (slice 252)', () => {
     const s = dozerSetup()
     writeFakeBundle(s.place, '0.5.0')
     expect(run(s, { target: s.dozer, current: s.current, version: '1.0.0' }).status).toBe(0)
     expect(plist(s.dozer)).toBe('1.0.0')
     expect(existsSync(s.current)).toBe(false)
-    expect(plist(join(s.trash, 'Dozer.app.previous'))).toBe('0.5.0')
+    expect(plist(join(s.home, 'updates', 'previous', 'Dozer.app.previous'))).toBe('0.5.0')
   })
 
   it('a staged Dozer.app with another bundle id: unverified bundle id, nothing changed', () => {

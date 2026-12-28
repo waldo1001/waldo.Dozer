@@ -10,8 +10,10 @@ export const HELPER_WAIT_S = 120
  * <app pid> <staged app> <target> <version> <reopen 0|1> [<current>]. Slice 190b: `current` is the bundle that is replaced; for a
  * Claunes Agents update it is the target (and without the argument it is), for Dozer 1.0.0 the target is `Dozer.app` in the
  * folder of `current`. Slice 193: one install path for both cases. The new bundle is copied beside the target (`<target>.new`), verified
- * there, the old bundle (or a Dozer.app of ours) is renamed to `<target>.previous`, `.new` is renamed into place, and only then the old
- * one goes to the Trash; a failed swap is rolled back, and after any failure the old app opens again when the user pressed Restart now.
+ * there, the old bundle (or a Dozer.app of ours) is renamed to `<target>.previous`, `.new` is renamed into place; a failed swap is rolled
+ * back, and after any failure the old app opens again when the user pressed Restart now. Slice 252 (decisions 2747, 2748): only after the new
+ * one is in place, the replaced bundle is kept, one only, as `<home>/updates/previous/<App>.app.previous` and the stage is deleted, both
+ * only when bundle id and team prove them ours; every doubt goes to the Trash.
  * The data folder is the grandparent of the script itself
  * (<home>/updates/install.zsh). Each step appends a line to <home>/logs/update-helper.log and writes
  * <home>/updates/last-result.json (steps: recycle, install, signature, rename, rollback, ...). Exit codes: 0 installed, 1 unverified, 2 refused (arguments, test seams), 3 waited,
@@ -40,7 +42,7 @@ reopen_old() {
   if [[ -L "$CURRENT" || ! -d "$CURRENT" ]]; then say "nothing to reopen: $CURRENT"; return 0; fi
   if [[ "\${DOZER_UPDATE_NO_OPEN:-}" == 1 ]]; then say "would open $CURRENT"; else say "opening $CURRENT"; open "$CURRENT"; fi
 }
-# The Trash through Finder, never a delete.
+# The Trash through Finder, never a delete. The only hard deletes are those of slice 252, further down.
 trash_path() {
   osascript -e "tell application \\"Finder\\" to delete POSIX file \\"$1\\"" >/dev/null && say "moved to the Trash: $1"
 }
@@ -102,6 +104,15 @@ found=$(plutil -extract CFBundleShortVersionString raw -o - "$STAGED/Contents/In
 [[ "$found" == "$VERSION" ]] || { result unverified version; reopen_old; exit 1; }
 bundle_id() { plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
 [[ "$APP_NAME" != Dozer || "$(bundle_id "$STAGED")" == "$BUNDLE_ID" ]] || { result unverified "bundle id"; reopen_old; exit 1; }
+# Slice 252 B1: a bundle of ours is a folder (not a link) with our bundle id and our team. A name never decides; anything unreadable is not ours.
+ours() {
+  [[ -d "$1" && ! -L "$1" ]] || return 1
+  local id sig
+  id=$(bundle_id "$1") || return 1
+  [[ "$id" == be.waldo.dozer || "$id" == be.waldo.claunes.agents ]] || return 1
+  sig=$(codesign -dv "$1" 2>&1) || return 1
+  grep -qx "TeamIdentifier=$TEAM" <<<"$sig"
+}
 
 # 3. Only <place>/<app name>.app, never a symlink, is a target. CURRENT (the bundle that is replaced) is Claunes Agents.app or
 # Dozer.app and no symlink; for Dozer the target is Dozer.app in the folder of CURRENT (slice 190b).
@@ -112,7 +123,7 @@ if [[ "$CURRENT" != "$TARGET" && "\${TARGET:h}" != "\${CURRENT:h}" ]]; then resu
 if [[ "$APP_NAME" == Dozer && "$CURRENT" != "$TARGET" && -e "$TARGET" && "$(bundle_id "$TARGET")" != "$BUNDLE_ID" ]]; then result refused name; reopen_old; exit 4; fi
 
 # 4. Install (slice 193): copy beside the target, verify the copy, set the old bundle aside, rename the copy into place. The old bundle
-# (or a Dozer.app of ours in the bridge case) goes to the Trash only after the new one is in place, and comes back when the swap fails.
+# (or a Dozer.app of ours in the bridge case) is kept or trashed only after the new one is in place, and comes back when the swap fails.
 NEW="$TARGET.new"
 PREV="$TARGET.previous"
 # Leftovers of an earlier run go to the Trash first; a symbolic link is refused.
@@ -173,7 +184,50 @@ if (( put_status != 0 )) || [[ ! -e "$TARGET" || -e "$NEW" ]]; then
   exit 5
 fi
 say "in place: $TARGET"
-if [[ -e "$PREV" ]]; then trash_path "$PREV" || say "warning: could not trash $PREV"; fi
+
+# Slice 252 B2: the replaced version is kept, one only, in <data>/updates/previous. No step here changes the outcome or the exit code.
+KEEP="$DATA/updates/previous"
+trash_previous() {
+  if [[ -e "$PREV" ]]; then trash_path "$PREV" || say "warning: could not trash $PREV"; fi
+}
+# Only a real folder that holds nothing but our own kept version may be deleted.
+only_our_previous() {
+  [[ -d "$1" && -r "$1" ]] || return 1
+  local entry
+  for entry in "$1"/*(DN); do
+    case "\${entry:t}" in
+      .DS_Store) ;;
+      Dozer.app.previous|"Claunes Agents.app.previous") ours "$entry" || return 1 ;;
+      *) return 1 ;;
+    esac
+  done
+  return 0
+}
+keep_previous() {
+  local volume
+  if ! ours "$PREV"; then trash_previous; return; fi
+  # A move to another volume would be a copy: the Trash instead.
+  volume=$(/usr/bin/stat -f %d "$PREV" 2>/dev/null)
+  if [[ -z "$volume" || "$volume" != "$(/usr/bin/stat -f %d "$DATA/updates" 2>/dev/null)" ]]; then trash_previous; return; fi
+  if [[ -L "$KEEP" ]]; then say "warning: not a folder of ours: $KEEP"; trash_previous; return; fi
+  if [[ -e "$KEEP" ]]; then
+    if only_our_previous "$KEEP"; then
+      rm -rf -- "$KEEP"
+      [[ -e "$KEEP" ]] || say "deleted: $KEEP"
+    else
+      trash_path "$KEEP" || say "warning: could not trash $KEEP"
+    fi
+  fi
+  if [[ -e "$KEEP" ]]; then say "warning: could not clear $KEEP"; trash_previous; return; fi
+  # The name ends in .previous and not in .app, so macOS does not see a second Dozer.
+  if mkdir "$KEEP" && mv -- "$PREV" "$KEEP/\${PREV:t}" && [[ ! -e "$PREV" ]]; then
+    say "kept the previous version: $KEEP/\${PREV:t}"
+  else
+    say "warning: could not keep $PREV"
+    trash_previous
+  fi
+}
+if [[ -e "$PREV" ]]; then keep_previous; fi
 if [[ "$CURRENT" != "$TARGET" && -e "$CURRENT" ]]; then
   trash_path "$CURRENT" || say "warning: could not trash $CURRENT"
 fi
@@ -181,8 +235,23 @@ if real_place; then
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$TARGET" >/dev/null 2>&1 || true
 fi
 
-# 5. The stage goes to the Trash.
-if osascript -e "tell application \\"Finder\\" to delete POSIX file \\"\${STAGED:h}\\"" >/dev/null; then say "moved to the Trash: \${STAGED:h}"; else say "warning: could not trash \${STAGED:h}"; fi
+# 5. The stage is a copy of what was just installed (slice 252 B3): deleted when it is provably ours, else to the Trash. The stage check
+# above proved that it is <data>/updates/<version>.
+STAGE=\${STAGED:h}
+delete_stage() {
+  [[ ! -L "$STAGE" ]] || return 1
+  local entry
+  for entry in "$STAGE"/*(DN); do
+    case "\${entry:t}" in
+      "$APP_NAME.app"|staged.ok|.DS_Store) ;;
+      *) return 1 ;;
+    esac
+  done
+  ours "$STAGED" || return 1
+  rm -rf -- "$STAGE"
+  [[ ! -e "$STAGE" ]]
+}
+if delete_stage; then say "deleted: $STAGE"; else trash_path "$STAGE" || say "warning: could not trash $STAGE"; fi
 result installed done
 
 # 6. Reopen only after Restart now.

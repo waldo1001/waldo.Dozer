@@ -71,6 +71,19 @@ exec /bin/mv "$@"`
   )
 }
 
+/** Slice 252: a fake `rm` that fails when one of its arguments ends in `failWhenPathEndsWith`, and runs `/bin/rm` otherwise. */
+export function writeFakeRm(bin: string, failWhenPathEndsWith: string): string {
+  return writeScript(
+    join(bin, 'rm'),
+    `for a in "$@"; do
+  case "$a" in
+    *'${failWhenPathEndsWith}') echo "fake rm: failing for $a" >&2; exit 1 ;;
+  esac
+done
+exec /bin/rm "$@"`
+  )
+}
+
 /**
  * A fake `gh` driven by files beside it: `gh.log` gets every call; `tag` answers `api ...`; `release/` is copied into the `-D`
  * folder by `release download ...`; a file `fail` makes the call exit 1 with its content as stderr.

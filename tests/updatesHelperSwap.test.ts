@@ -60,12 +60,12 @@ const log = (s: Setup) => readFileSync(join(s.home, 'logs', 'update-helper.log')
 const beside = (s: Setup) => readdirSync(s.place).sort()
 
 describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT copy beside, verify, swap (slice 193)', () => {
-  it('1 a self-update sets the old bundle aside, puts the new one in place, trashes the old as .previous, in that order', () => {
+  it('1 a self-update sets the old bundle aside, puts the new one in place, keeps the old as .previous (slice 252), in that order', () => {
     const s = setup()
     const r = run(s)
     expect(r.status).toBe(0)
     expect(plist(s.target)).toBe('0.9.9')
-    expect(plist(join(s.trash, 'Claunes Agents.app.previous'))).toBe('0.0.1')
+    expect(plist(join(s.home, 'updates', 'previous', 'Claunes Agents.app.previous'))).toBe('0.0.1')
     expect(beside(s)).toEqual(['Claunes Agents.app'])
     expect(result(s)).toMatchObject({ outcome: 'installed' })
     const text = log(s)
@@ -207,13 +207,13 @@ function dozerSetup(): DozerSetup {
 }
 
 describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT the bridge uses the same swap (slice 193 P2)', () => {
-  it('12 a Dozer.app of ours in the way is set aside and trashed as .previous, Claunes Agents.app goes to the Trash', () => {
+  it('12 a Dozer.app of ours in the way is set aside and kept as .previous (slice 252), Claunes Agents.app goes to the Trash', () => {
     const s = dozerSetup()
     writeFakeBundle(s.place, '0.5.0')
     const r = run(s, { staged: s.staged, target: s.dozer, current: s.current, version: '1.0.0' })
     expect(r.status).toBe(0)
     expect(plist(s.dozer)).toBe('1.0.0')
-    expect(plist(join(s.trash, 'Dozer.app.previous'))).toBe('0.5.0')
+    expect(plist(join(s.home, 'updates', 'previous', 'Dozer.app.previous'))).toBe('0.5.0')
     expect(plist(join(s.trash, 'Claunes Agents.app'))).toBe('0.0.1')
     expect(existsSync(s.current)).toBe(false)
     expect(result(s)).toMatchObject({ version: '1.0.0', outcome: 'installed' })
