@@ -1,0 +1,56 @@
+name: Fix gates
+
+# Slice 251b (decisions 2727, 2730): for a fix PR of Neo, the job red-on-main proves on the PR's own head that its tests fail on main's src
+# and pass on the PR's, and that main's own version of each changed test still passes (scripts/fix-gates.mjs). The judging script is main's,
+# checked out in gate/. The PR's code, checked out in pr/, runs in this job, so the proof catches a mistake, not intent: read only, no
+# secret, a hosted runner. The job's name is one of FIX_JOBS (scripts/lib/fixMerge.mjs), so the fix merge reads it on the head.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  red-on-main:
+    if: startsWith(github.head_ref, 'fix/') && github.event.pull_request.user.login == 'waldo1001' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      # A branch that only starts with fix/ (the watch's fix/watch-issue-<n>, say) ends green here. The pattern is that of rule 3.
+      - name: Is it the fix branch of an issue?
+        id: branch
+        env:
+          REF: ${{ github.head_ref }}
+          LC_ALL: C
+        run: |
+          pattern='^fix/[1-9][0-9]{0,6}-[a-z0-9][a-z0-9-]{0,60}$'
+          if [[ "$REF" =~ $pattern ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "red-on-main: $REF is no fix branch of an issue"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.branch.outputs.run == 'true'
+        with:
+          ref: main
+          path: gate
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.branch.outputs.run == 'true'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.branch.outputs.run == 'true'
+        with:
+          node-version: 24
+      - run: npm ci
+        if: steps.branch.outputs.run == 'true'
+        working-directory: pr
+      - name: Prove the fix
+        if: steps.branch.outputs.run == 'true'
+        run: node gate/scripts/fix-gates.mjs prove --dir pr --base-ref refs/remotes/origin/main
