@@ -198,7 +198,7 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
     expect(finder.asked()).toBe('')
   })
 
-  it.each(['an extra file', 'an extra file beside the app', 'another bundle id', 'another team', 'both arch folders', 'a link as Dozer.app', 'a folder named .DS_Store', 'a folder named .DS_Store beside the app', 'a link named .DS_Store'] as const)(
+  it.each(['an extra file', 'an extra file beside the app', 'another bundle id', 'another team', 'both arch folders', 'a link as Dozer.app', 'a folder named .DS_Store', 'a folder named .DS_Store beside the app', 'a link named .DS_Store', 'its executable removed'] as const)(
     '4e: a stage with %s is not deleted: Finder is asked, as before (slice 252)',
     (what) => {
       const root = scratch()
@@ -210,6 +210,8 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
         symlinkSync(writeFakeApp(join(root, 'elsewhere'), '1.0.0', 'Dozer'), join(arch, 'Dozer.app'))
       } else {
         const app = writeFakeApp(arch, '1.0.0', 'Dozer')
+        // The signature still reads, so only "no executable to look at, cannot tell" keeps this stage from being deleted.
+        if (what === 'its executable removed') rmSync(join(app, 'Contents/MacOS/Dozer'))
         if (what === 'another bundle id') {
           const info = join(app, 'Contents/Info.plist')
           writeFileSync(info, readFileSync(info, 'utf8').replace('be.waldo.dozer', 'com.other.Dozer'))

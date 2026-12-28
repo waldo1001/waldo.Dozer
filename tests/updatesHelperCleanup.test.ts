@@ -164,9 +164,13 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT keeps the previous 
   })
 
   /** A folder or a link that carries the name of a file the guards allow: it may hold, or lead to, something of the user. */
-  function impostor(path: string, kind: 'folder' | 'link', root: string): void {
+  function impostor(path: string, kind: 'folder' | 'link' | 'link to a file', root: string): void {
     rmSync(path, { force: true })
     if (kind === 'link') return symlinkSync(root, path)
+    if (kind === 'link to a file') {
+      writeFileSync(join(root, 'mine.txt'), 'mine')
+      return symlinkSync(join(root, 'mine.txt'), path)
+    }
     mkdirSync(path)
     writeFileSync(join(path, 'mine.txt'), 'mine')
   }
@@ -182,14 +186,14 @@ describe.skipIf(process.platform === 'win32')('HELPER_SCRIPT keeps the previous 
     expect(log(s)).not.toContain(`deleted: ${s.keep}`)
   })
 
-  it.each([['.DS_Store', 'folder'], ['.DS_Store', 'link'], ['staged.ok', 'folder'], ['staged.ok', 'link']] as const)(
+  it.each([['.DS_Store', 'folder'], ['.DS_Store', 'link'], ['staged.ok', 'folder'], ['staged.ok', 'link'], ['staged.ok', 'link to a file']] as const)(
     '6b a stage whose %s is a %s goes to the Trash',
     (name, kind) => {
       const s = setup()
       const staged = stageApp(s, '0.9.9')
       impostor(join(s.home, 'updates', '0.9.9', name), kind, s.root)
       expect(run(s, staged).status).toBe(0)
-      expect(lstatSync(join(s.trash, '0.9.9', name)).isSymbolicLink()).toBe(kind === 'link')
+      expect(lstatSync(join(s.trash, '0.9.9', name)).isSymbolicLink()).toBe(kind !== 'folder')
       expect(log(s)).not.toContain(`deleted: ${join(s.home, 'updates', '0.9.9')}`)
     }
   )
