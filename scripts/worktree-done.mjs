@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Decision 2745: whoever creates a worktree removes it, with its build output, once its work is merged.
 //
-//   node scripts/worktree-done.mjs [--check] <worktree>     run it from the main checkout, not from the worktree
+//   node <worktree>/scripts/worktree-done.mjs [--check] <worktree>
+// Run it in the main checkout; the worktree's own copy, because the main checkout may be behind.
 //
 // Refuses (exit 1, every reason on stderr) unless all of these hold:
 //   - it is a linked worktree of this repo, not the main checkout and not locked;
@@ -14,7 +15,7 @@ import { spawnSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { basename, sep } from 'node:path'
 
-const REBUILDABLE = new Set(['node_modules/', 'out/', 'dist/', 'builds/', 'coverage/', '.DS_Store'])
+const REBUILDABLE = new Set(['node_modules/', 'out/', 'dist/', 'builds/', 'coverage/']) // only at the top of the worktree
 
 const args = process.argv.slice(2)
 const check = args[0] === '--check'
@@ -64,8 +65,11 @@ const status = git(path, 'status', '--porcelain=v1', '-z', '--no-renames', '--un
 for (const line of status) {
   const file = line.slice(3)
   if (!line.startsWith('!!')) reasons.push(`uncommitted or untracked: ${file}`)
-  else if (!REBUILDABLE.has(basename(file) + (file.endsWith('/') ? '/' : ''))) reasons.push(`ignored by git, but not known build output: ${file}`)
+  else if (!REBUILDABLE.has(file) && basename(file) !== '.DS_Store') reasons.push(`ignored by git, but not known build output: ${file}`)
 }
+
+// Edits of a file marked skip-worktree (S) or assume-unchanged (lowercase) do not show in git status.
+for (const line of git(path, 'ls-files', '-v', '-z').split('\0')) if (/^[Sa-z] /.test(line)) reasons.push(`git status does not show changes of: ${line.slice(2)}`)
 
 git(main, 'fetch', '-q', 'origin')
 const head = git(path, 'rev-parse', 'HEAD').trim()
@@ -79,6 +83,8 @@ else {
   else reasons.push(`not merged: ${head.slice(0, 7)} is not in origin/main and is not the head of a merged pull request${r.status === 0 ? '' : ' (gh gave no answer)'}`)
 }
 
+// lsof prints other characters escaped, so they would never match.
+if (!/^[ -~]+$/.test(path)) reasons.push('its path has characters lsof prints in another form, so it is unknown whether a process uses it')
 // lsof also exits 1 when it could not read something, so only an empty answer counts as a failure.
 const open = run('lsof', ['-w', '-n', '-P', '-Fpn'], main).stdout
 if (!open) reasons.push('lsof gave no answer, so it is unknown whether a process uses it')

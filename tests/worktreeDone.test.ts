@@ -123,6 +123,35 @@ describe.skipIf(process.platform === 'win32')('scripts/worktree-done.mjs', () =>
     expect(existsSync(s.wt)).toBe(true)
   })
 
+  it('refuses an ignored folder with a build name that is not at the top of the worktree', () => {
+    const s = setup()
+    mkdirSync(join(s.wt, 'notes/builds'), { recursive: true })
+    writeFileSync(join(s.wt, 'notes/builds/plan.md'), 'x')
+    const r = s.run([s.wt])
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('notes/builds/')
+    expect(existsSync(s.wt)).toBe(true)
+  })
+
+  it.each(['--skip-worktree', '--assume-unchanged'])('refuses a file whose edits git status hides (%s)', (flag) => {
+    const s = setup()
+    git(s.wt, 'update-index', flag, '.gitignore')
+    writeFileSync(join(s.wt, '.gitignore'), 'edited')
+    const r = s.run([s.wt])
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('.gitignore')
+    expect(existsSync(s.wt)).toBe(true)
+  })
+
+  it('refuses a path lsof prints in another form', () => {
+    const s = setup()
+    const odd = join(s.wt, '../wt-\u00e9')
+    git(s.repo, 'worktree', 'move', s.wt, odd)
+    const r = s.run([odd])
+    expect(r.status).toBe(1)
+    expect(existsSync(odd)).toBe(true)
+  })
+
   it('refuses while a process works in it', async () => {
     const s = setup()
     const child = spawn('sleep', ['30'], { cwd: s.wt, stdio: 'ignore' })

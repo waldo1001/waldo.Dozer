@@ -16,7 +16,7 @@
 #                 (DOZER_SESSION=1). This script never kills a process and never overwrites a running bundle.
 #   launch        `open` the target, unless --no-launch, inside a session, or while any copy of the app runs (then the
 #                 command is printed instead).
-#   prune         release-* folders under builds/ other than the one just installed go to the Trash when nothing runs from them.
+#   prune         release-* folders under builds/ other than the one just staged or installed go to the Trash when nothing runs from them.
 #   --dry-run     downloads and verifies, then prints the plan (would trash / would quit / would install / would launch).
 #
 # Test switches: DEPLOY_NO_NETWORK=1 (every gh call fails at once), DEPLOY_SKIP_GATEKEEPER=1, DEPLOY_TEAM_ID=<id>, DEPLOY_ARCH=<arm64|x86_64>; the last three
@@ -216,6 +216,8 @@ else
     mkdir -p "$BUILDS/$STAGE_NAME/$BUNDLE_DIR"
     ditto "$APP" "$STAGED"
     APP=$STAGED
+    # Decision 2746: here too, because a running app stops the script before the prune at the end.
+    prune "$STAGE_NAME"
   fi
 fi
 
