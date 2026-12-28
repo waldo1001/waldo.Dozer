@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Slice 251b (decisions 2727, 2730): the proof of a fix, run by .github/workflows/fix-gates.yml with main's copy of this script on the PR's
 // own head. The PR's new and changed tests fail on the src of the merge base and pass on the PR's, and main's own version of each changed test
-// still passes on the PR's src. No library it loads needs an installed package. It runs on a Mac.
+// still passes on the PR's src, in a run that ends with exit 0. No library it loads needs an installed package. It runs on a Mac.
 //
 //   node gate/scripts/fix-gates.mjs prove --dir <checkout> --base-ref <ref>
 //       exit 0 proven, 1 not proven (one line why), 2 a test run gave no report, 64 usage
 //   env FIX_GATES_NPM   the npm binary (tests; a .mjs file runs through node)
 //
-// It deletes src/ and tests/ of the checkout and takes them back from git, so it refuses a checkout with uncommitted changes there.
+// It deletes src/ and tests/ and takes them back from git, so --dir must be the top of a checkout without uncommitted changes there. A run
+// that is killed leaves the merge base's src/ (or tests/) in it, staged; `git checkout --no-overlay HEAD -- src tests` repairs it.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -37,8 +38,14 @@ function options([command, ...args]) {
 /** @returns the lines to print and the exit code */
 function prove({ dir, baseRef }) {
   // Vitest writes real paths, also when the folder was given through a link.
-  const root = realpathSync(resolve(dir))
-  const git = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+  const root = realpathSync.native(resolve(dir))
+  // Git is asked about this folder: GIT_DIR and its kind (set in a git hook) would make any folder the top of another repo's work tree.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE'].includes(name)))
+  const git = (args) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+  // In an ignored folder inside a repo git status shows nothing, and nothing that is deleted there comes back.
+  const top = realpathSync.native(git(['rev-parse', '--show-toplevel']).trim())
+  const spelled = (path) => (process.platform === 'win32' ? path.toLowerCase() : path)
+  if (spelled(top) !== spelled(root)) throw new Exit(1, `${root} is not the top of a checkout (git gives ${top}); nothing was touched`)
   const uncommitted = git(['status', '--porcelain', '--untracked-files=all', '--', 'src', 'tests'])
   if (uncommitted) throw new Exit(1, `${root} has changes under src/ or tests/ that are not committed; it deletes those folders, so it needs a clean checkout`)
   const base = git(['merge-base', baseRef, 'HEAD']).trim()
@@ -59,6 +66,8 @@ function prove({ dir, baseRef }) {
       take(folder, commit)
       return run()
     } finally {
+      // The index too: a file the PR deletes came back into it with the base, and taking HEAD leaves it there.
+      git(['reset', '--quiet', 'HEAD', '--', folder])
       take(folder, 'HEAD')
     }
   }
@@ -69,8 +78,8 @@ function prove({ dir, baseRef }) {
     const npm = process.env.FIX_GATES_NPM || 'npm'
     const args = ['test', '--', ...files, '--reporter=json', `--outputFile=${out}`]
     const script = /\.m?js$/.test(npm)
-    // The exit code says nothing (a run that finds no test file ends with 1 too): only the report counts. The run's output goes to stderr.
-    spawnSync(script ? process.execPath : npm, script ? [npm, ...args] : args, { cwd: root, stdio: ['ignore', 2, 2] })
+    // The run's output goes to stderr.
+    const ended = spawnSync(script ? process.execPath : npm, script ? [npm, ...args] : args, { cwd: root, stdio: ['ignore', 2, 2] })
     let report
     try {
       report = JSON.parse(readFileSync(out, 'utf8'))
@@ -79,23 +88,26 @@ function prove({ dir, baseRef }) {
     }
     if (!Array.isArray(report?.testResults)) throw new Exit(2, `the ${name} run gave no report`)
     for (const file of report.testResults) file.name = relative(root, file.name).split(sep).join('/')
-    return report
+    return { report, exit: ended.status ?? ended.signal }
   }
 
   try {
-    const red = withFolderOf('src', base, () => testRun('red', tests))
-    const green = testRun('green', tests)
+    // For these two the exit code says nothing (a failing test ends a run with 1, and a run that finds no test file does too).
+    const red = withFolderOf('src', base, () => testRun('red', tests)).report
+    const green = testRun('green', tests).report
     const before = old.length > 0 ? withFolderOf('tests', base, () => testRun('old', old)) : null
 
     const proof = redProof(red, green)
     if (!proof.ok) return { code: 1, lines: [proof.reason] }
     let kept = 'old-tests: no existing test file changed'
     if (before) {
-      const found = oldProof(before, green)
+      const found = oldProof(before.report, green)
       if (!found.ok) return { code: 1, lines: [found.reason] }
       // A file the run did not report did not load either: without it no test of it could be missed.
-      const left = old.find((path) => !before.testResults.some((file) => file.name === path))
+      const left = old.find((path) => !before.report.testResults.some((file) => file.name === path))
       if (left) return { code: 1, lines: [`old-tests: ${left} of main does not load with the fix`] }
+      // All of main's tests must pass, and an error that no test caught (a rejection in the PR's src) shows in the exit code alone.
+      if (before.exit !== 0) return { code: 1, lines: [`old-tests: the run of main's tests ended with exit ${before.exit}`] }
       kept = `old-tests: ${found.kept} tests of main still pass`
     }
     return { code: 0, lines: [`red-on-main: ${proof.proven.length} tests fail without the fix and pass with it`, ...proof.proven.slice(0, SHOWN).map((name) => `  ${name}`), kept] }

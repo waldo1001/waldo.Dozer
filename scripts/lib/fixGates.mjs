@@ -2,7 +2,9 @@
 // files, no processes. It reads the report of `vitest --reporter=json`, with the file names already relative to the repo.
 //
 // A file that does not load is `failed` and has no test; a failed `beforeAll` or `afterAll` leaves it `failed` without a failed test. A test
-// is `passed`, `failed`, `skipped` or `todo`. tests/fixGates.test.ts holds these against a real vitest run.
+// is `passed`, `failed`, `skipped` or `todo`. A worker that dies (out of memory, abort, a signal) leaves its file `passed` and the report a
+// success: its tests are `pending`, or there is none when it died while loading. A test skipped on purpose is never `pending`. An error that
+// no test catches shows nowhere in the report, only in the exit code. tests/fixGates.test.ts holds these against a real vitest run.
 
 /** Each test of a report by its file and full name, with how often it is there, how often it ran and how often it passed and failed. */
 function testsOf(report) {
@@ -45,8 +47,8 @@ export function oldProof(old, green) {
   const no = (reason) => ({ ok: false, reason, kept: 0 })
   const failed = [...before.values()].find((t) => t.failed > 0)
   if (failed) return no(`old-tests: ${failed.name} of main fails with the fix`)
-  // No failed test, and yet a failed file: it did not load, or a hook of it failed, so its tests did not run.
-  const broken = old.testResults.find((f) => f.status === 'failed')
+  // No failed test, and yet the file did not run whole: it did not load or a hook of it failed (`failed`), or its worker died.
+  const broken = old.testResults.find((f) => f.status === 'failed' || f.assertionResults.length === 0 || f.assertionResults.some((t) => t.status === 'pending'))
   if (broken) return no(`old-tests: ${broken.name} of main does not load with the fix`)
   // A test of main must still be there, and run as often as it did. A test that only the PR skips counts as gone.
   const gone = [...before].find(([key, t]) => (after.get(key)?.total ?? 0) < t.total || (after.get(key)?.ran ?? 0) < t.ran)

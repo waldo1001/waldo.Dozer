@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -120,6 +120,19 @@ describe('oldProof', () => {
     expect(oldProof(hook, green(kept)).reason).toBe('old-tests: tests/a.test.ts of main does not load with the fix')
   })
 
+  // A worker that dies (out of memory, abort, a signal) leaves a file that says `passed`: its tests are `pending`, or there is none.
+  it('names a file whose worker died, although the report calls it passed', () => {
+    const line = 'old-tests: tests/a.test.ts of main does not load with the fix'
+    const died = report([['tests/a.test.ts', 'passed', [['one', 'pending'], ['two', 'pending'], ['off', 'pending'], ['later', 'pending']]]])
+    expect(oldProof(died, green(kept))).toEqual({ ok: false, reason: line, kept: 0 })
+    const half = report([['tests/a.test.ts', 'passed', [['one', 'passed'], ['two', 'pending']]]])
+    expect(oldProof(half, green(kept)).reason).toBe(line)
+    expect(oldProof(report([['tests/a.test.ts', 'passed', []]]), green(kept)).reason).toBe(line)
+    // One whole file beside it does not make up for it.
+    const beside = report([['tests/b.test.ts', 'passed', [['b', 'passed']]], ['tests/a.test.ts', 'passed', []]])
+    expect(oldProof(beside, report([['tests/b.test.ts', 'passed', [['b', 'passed']]]])).reason).toBe(line)
+  })
+
   it('names a failed test before a file that does not load, and that before a test that is gone', () => {
     const both = report([['tests/b.test.ts', 'failed', []], ['tests/a.test.ts', 'failed', [['one', 'failed']]]])
     expect(oldProof(both, report([])).reason).toBe('old-tests: one of main fails with the fix')
@@ -236,10 +249,13 @@ if (turn && turn.report !== null) {
   writeFileSync(out, typeof turn.report === 'string' ? turn.report : JSON.stringify({ testResults: turn.report.map(([file, status, tests]) => ({ name: names(file), status, assertionResults: tests.map(([fullName, s]) => ({ fullName, status: s })) })) }))
 }
 console.log('fake npm output')
+// Only the script that started this: never the test run itself.
+if (turn?.killScript && process.ppid !== Number(process.env.TEST_PID)) process.kill(process.ppid, 'SIGKILL')
+if (turn?.signal) process.kill(process.pid, 'SIGKILL')
 process.exit(turn?.exit ?? 0)
 `
 
-type Turn = { report: Files | string | null; exit?: number }
+type Turn = { report: Files | string | null; exit?: number; signal?: boolean; killScript?: boolean }
 const A = 'tests/a.test.ts'
 const NEW = 'tests/deep/new.test.ts'
 const RED: Files = [[A, 'failed', [['a fixes it', 'failed'], ['a stays', 'passed']]], [NEW, 'failed', []]]
@@ -262,7 +278,7 @@ function prove(dir: string, plan: Turn[] = PLAN, base = 'refs/remotes/origin/mai
   const log = join(tools, 'log')
   const r = spawnSync(process.execPath, [SCRIPT, 'prove', '--dir', dir, '--base-ref', base], {
     encoding: 'utf8',
-    env: { ...process.env, FIX_GATES_NPM: fake, FAKE_LOG: log, FAKE_PLAN: data, GIT_ALLOW_PROTOCOL: 'file', ...env }
+    env: { ...process.env, FIX_GATES_NPM: fake, FAKE_LOG: log, FAKE_PLAN: data, TEST_PID: String(process.pid), GIT_ALLOW_PROTOCOL: 'file', ...env }
   })
   const calls = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Call) : []
   return { status: r.status, out: r.stdout, err: r.stderr, calls }
@@ -279,6 +295,8 @@ const restored = (dir: string): void => {
     'tests/fakes/fake.ts': 'fixed fake\n',
     'tests/fakes/more.ts': 'more\n'
   })
+  // The index too: a file the PR deletes must not be staged again.
+  expect(git(dir, 'status', '--porcelain')).toBe('')
 }
 
 describe('fix-gates.mjs prove', () => {
@@ -324,6 +342,20 @@ describe('fix-gates.mjs prove', () => {
   it('leaves src and tests as the PR has them', () => {
     const dir = scratch()
     expect(prove(dir).status).toBe(0)
+    restored(dir)
+  })
+
+  it('does not leave a test file the PR deletes staged, after the old run took it', () => {
+    const dir = scratch({ 'src/app.ts': 'fixed app\n', 'tests/a.test.ts': 'fixed a\n', 'tests/b.test.ts': null })
+    expect(prove(dir).calls).toHaveLength(3)
+    expect(git(dir, 'status', '--porcelain')).toBe('')
+  })
+
+  it('can run again on the same checkout', () => {
+    const dir = scratch()
+    const first = prove(dir)
+    const second = prove(dir)
+    expect([second.status, second.out]).toEqual([0, first.out])
     restored(dir)
   })
 
@@ -389,14 +421,36 @@ describe('fix-gates.mjs prove', () => {
     expect(calls[0]!.args.filter((a) => a.startsWith('tests/'))).toEqual([A, NEW])
   })
 
-  it('says why the fix is not proven, and ignores the exit code of the run', () => {
+  it('says why the fix is not proven, and ignores the exit code of the red and the green run', () => {
     const passes: Turn[] = [{ report: GREEN, exit: 1 }, { report: GREEN, exit: 0 }, { report: OLD }]
     expect(prove(scratch(), passes).out).toBe('red-on-main: no test fails without the fix\n')
     const both: Turn[] = [{ report: RED }, { report: [[A, 'failed', [['a fixes it', 'failed']]]] }, { report: OLD }]
     const got = prove(scratch(), both)
     expect([got.status, got.out]).toEqual([1, 'red-on-main: a fixes it also fails with the fix\n'])
-    const nonzero: Turn[] = [{ report: RED, exit: 1 }, { report: GREEN, exit: 1 }, { report: OLD, exit: 1 }]
+    const nonzero: Turn[] = [{ report: RED, exit: 1 }, { report: GREEN, exit: 1 }, { report: OLD }]
     expect(prove(scratch(), nonzero).status).toBe(0)
+  })
+
+  // An error no test catches (an unhandled rejection in the PR's src) shows in the exit code alone.
+  it('wants the run of main\'s tests to end with exit 0', () => {
+    const got = prove(scratch(), [...PLAN.slice(0, 2), { report: OLD, exit: 1 }])
+    expect([got.status, got.out]).toEqual([1, "old-tests: the run of main's tests ended with exit 1\n"])
+    expect(prove(scratch(), [...PLAN.slice(0, 2), { report: OLD, exit: 7 }]).out).toBe("old-tests: the run of main's tests ended with exit 7\n")
+  })
+
+  // A signal ends a process without an exit code on a Mac, where the job runs; Windows has none.
+  it.skipIf(process.platform === 'win32')('refuses a run of main\'s tests that a signal ended', () => {
+    const got = prove(scratch(), [...PLAN.slice(0, 2), { report: OLD, signal: true }])
+    expect([got.status, got.out]).toEqual([1, "old-tests: the run of main's tests ended with exit SIGKILL\n"])
+  })
+
+  it('names what it knows about the old run before its exit code', () => {
+    const failing = prove(scratch(), [...PLAN.slice(0, 2), { report: [[A, 'failed', [['a stays', 'failed']]]], exit: 1 }])
+    expect(failing.out).toBe('old-tests: a stays of main fails with the fix\n')
+    const died = prove(scratch(), [...PLAN.slice(0, 2), { report: [[A, 'passed', [['a stays', 'pending']]]], exit: 1 }])
+    expect(died.out).toBe(`old-tests: ${A} of main does not load with the fix\n`)
+    const left = prove(scratch(), [...PLAN.slice(0, 2), { report: [], exit: 1 }])
+    expect(left.out).toBe(`old-tests: ${A} of main does not load with the fix\n`)
   })
 
   it('names a test of main that fails with the fix, a file that does not load and one the run left out, with its path in the repo', () => {
@@ -457,6 +511,53 @@ describe('fix-gates.mjs prove', () => {
     symlinkSync(dir, link)
     const got = prove(link, [...PLAN.slice(0, 2), { report: [[A, 'failed', []]] }])
     expect(got.out).toBe(`old-tests: ${A} of main does not load with the fix\n`)
+    expect(prove(link).status).toBe(0)
+    restored(dir)
+  })
+
+  // git status shows nothing of an ignored folder, and nothing of it could be taken back.
+  it('deletes nothing in a folder that is not the top of a checkout: an ignored one inside a repo', () => {
+    const dir = scratch()
+    const inside = join(dir, 'node_modules', 'export')
+    write(inside, { 'src/only.ts': 'only copy\n', 'tests/only.test.ts': 'only copy\n' })
+    const got = prove(inside)
+    expect(got.status).toBe(1)
+    expect(got.err).toContain('is not the top of a checkout')
+    expect(got.calls).toEqual([])
+    expect(snapshot(inside, 'src')).toEqual({ 'src/only.ts': 'only copy\n' })
+    expect(snapshot(inside, 'tests')).toEqual({ 'tests/only.test.ts': 'only copy\n' })
+  })
+
+  it('refuses a folder inside the checkout too', () => {
+    const got = prove(join(scratch(), 'tests'))
+    expect([got.status, got.calls]).toEqual([1, []])
+    expect(got.err).toContain('is not the top of a checkout')
+  })
+
+  // With GIT_DIR set (as in a git hook) git takes every folder for the top of its work tree.
+  it('asks git about the folder itself, whatever GIT_DIR says', () => {
+    const dir = scratch()
+    const copy = temp()
+    for (const name of ['src', 'tests', 'README.md', '.gitignore']) cpSync(join(dir, name), join(copy, name), { recursive: true })
+    write(copy, { 'src/node_modules/keep.txt': 'only copy\n' })
+    const got = prove(copy, PLAN, 'refs/remotes/origin/main', { GIT_DIR: join(dir, '.git') })
+    expect([got.status, got.calls]).toEqual([1, []])
+    expect(existsSync(join(copy, 'src/node_modules/keep.txt'))).toBe(true)
+  })
+
+  // The sentence in the script's header. A signal that cannot be caught, which Windows does not have; the job runs on a Mac.
+  it.skipIf(process.platform === 'win32').each([
+    ['red', [{ report: null, killScript: true }]],
+    ['old', [{ report: RED }, { report: GREEN }, { report: null, killScript: true }]]
+  ] as [string, Turn[]][])('a run killed during the %s run leaves a checkout that the command in the header repairs', (_, plan) => {
+    const dir = scratch()
+    expect(prove(dir, plan).status).toBeNull()
+    expect(git(dir, 'status', '--porcelain')).not.toBe('')
+    const header = readFileSync(SCRIPT, 'utf8').split('\nimport ')[0]!
+    const repair = /`git (checkout [^`]+)`/.exec(header)?.[1]
+    expect(repair).toBeDefined()
+    git(dir, ...repair!.split(' '))
+    restored(dir)
   })
 
   it('exits 1 with a line when git cannot answer', () => {
@@ -493,15 +594,17 @@ describe('fix-gates.mjs prove', () => {
 
 // ---------------------------------------------------------------- what a real vitest writes
 
-/** Runs the repo's own vitest on a scratch folder, as `npm test` does, and reads its report. */
-function vitest(files: Record<string, string>): VitestReport {
+/** Runs the repo's own vitest on a scratch folder, as `npm test` does, and reads its report and its exit code. */
+function vitestRun(files: Record<string, string>): { report: VitestReport; status: number | null } {
   const dir = temp()
   write(dir, files)
   const out = join(dir, 'report.json')
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VITEST')))
-  spawnSync(process.execPath, [VITEST, 'run', '--root', dir, '--globals', '--reporter=json', `--outputFile=${out}`], { cwd: dir, encoding: 'utf8', env })
-  return JSON.parse(readFileSync(out, 'utf8')) as VitestReport
+  const r = spawnSync(process.execPath, [VITEST, 'run', '--root', dir, '--globals', '--reporter=json', `--outputFile=${out}`], { cwd: dir, encoding: 'utf8', env })
+  return { report: JSON.parse(readFileSync(out, 'utf8')) as VitestReport, status: r.status }
 }
+const vitest = (files: Record<string, string>): VitestReport => vitestRun(files).report
+const shape = (got: VitestReport) => got.testResults.map((r) => [r.status, r.assertionResults.map((a) => [a.fullName, a.status])])
 
 describe('the facts the proof reads from vitest', () => {
   const passing = "it('works', () => {})\n"
@@ -524,22 +627,47 @@ describe('the facts the proof reads from vitest', () => {
     expect(got.testResults[0]!.assertionResults.map((a) => [a.fullName, a.status])).toEqual([['s p', 'passed'], ['s f', 'failed'], ['s k', 'skipped'], ['s t', 'todo']])
   })
 
-  it('proves a real fix end to end: a test that fails on the old src, passes on the new, and keeps the old ones', () => {
+  // A dead worker and a lost rejection, as vitest 5.1.0 reports them. Killed by a signal: Windows has none, and the job runs on a Mac.
+  it.skipIf(process.platform === 'win32')('a worker that dies leaves its file passed: the tests pending, or none when it died loading', () => {
+    const during = vitestRun({ 'tests/a.test.ts': "it('one', () => {})\nit('two', () => { process.kill(process.pid, 'SIGKILL') })\n" })
+    expect(shape(during.report)).toEqual([['passed', [['one', 'pending'], ['two', 'pending']]]])
+    expect(during.status).toBe(1)
+    const loading = vitestRun({ 'tests/a.test.ts': "process.kill(process.pid, 'SIGKILL')\nit('one', () => {})\n" })
+    expect(shape(loading.report)).toEqual([['passed', []]])
+    for (const got of [during, loading]) expect(oldProof(got.report, got.report).reason).toContain('does not load')
+  })
+
+  it('an unhandled rejection leaves every test passed: only the exit code shows it', () => {
+    const got = vitestRun({ 'tests/a.test.ts': "it('one', () => { void Promise.reject(new Error('lost')) })\nit('two', () => {})\n" })
+    expect(shape(got.report)).toEqual([['passed', [['one', 'passed'], ['two', 'passed']]]])
+    expect(got.status).toBe(1)
+  })
+
+  it('a test skipped on purpose is never pending, so a file of main that holds some still passes', () => {
+    const got = vitestRun({
+      'tests/a.test.ts': "it('runs', () => {})\nit.skip('skip', () => {})\nit.skipIf(true)('skipIf', () => {})\nit.runIf(false)('runIf', () => {})\nit.todo('todo')\nit('inside', (c) => { c.skip() })\ndescribe.skip('d', () => { it('in', () => {}) })\n",
+      'tests/b.test.ts': "describe.skipIf(true)('all', () => { it('in', () => {}) })\n"
+    })
+    expect(got.report.testResults.flatMap((r) => r.assertionResults.map((a) => a.status)).sort()).toEqual(['passed', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'todo'])
+    expect(got.status).toBe(0)
+    expect(oldProof(got.report, got.report)).toEqual({ ok: true, reason: null, kept: 1 })
+  })
+
+  /** A real fix of \`double\` in a scratch repo, proven by the script with real vitest runs. */
+  function realFix(fixed: string, tests: string) {
     const dir = temp()
     git(dir, 'init', '-q', '-b', 'main')
     git(dir, 'config', 'core.autocrlf', 'false')
+    const head = "import { double } from '../src/double'\nit('doubles one', () => expect(double(1)).toBe(2))\n"
     write(dir, {
       '.gitignore': 'node_modules/\n',
       'src/double.ts': 'export const double = (n: number): number => n + 1\n',
-      'tests/double.test.ts': "import { double } from '../src/double'\nit('doubles one', () => expect(double(1)).toBe(2))\n"
+      'tests/double.test.ts': `${head}it('takes zero', () => { double(0) })\nit.skip('not yet', () => {})\nit.skipIf(true)('elsewhere', () => {})\n`
     })
     git(dir, 'add', '-A')
     git(dir, 'commit', '-q', '-m', 'base')
     git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
-    write(dir, {
-      'src/double.ts': 'export const double = (n: number): number => n * 2\n',
-      'tests/double.test.ts': "import { double } from '../src/double'\nit('doubles one', () => expect(double(1)).toBe(2))\nit('doubles three', () => expect(double(3)).toBe(6))\n"
-    })
+    write(dir, { 'src/double.ts': fixed, 'tests/double.test.ts': `${head}it('doubles three', () => expect(double(3)).toBe(6))\n${tests}` })
     git(dir, 'add', '-A')
     git(dir, 'commit', '-q', '-m', 'fix')
     // `npm test -- <files> <options>` runs vitest with those files and options; here without the repo's config.
@@ -552,8 +680,24 @@ process.exit(spawnSync(process.execPath, [${JSON.stringify(VITEST)}, 'run', '--g
 `
     )
     const r = spawnSync(process.execPath, [SCRIPT, 'prove', '--dir', dir, '--base-ref', 'refs/remotes/origin/main'], { encoding: 'utf8', env: { ...process.env, FIX_GATES_NPM: npm } })
-    expect(r.stdout).toBe('red-on-main: 1 tests fail without the fix and pass with it\n  doubles three\nold-tests: 1 tests of main still pass\n')
-    expect(r.status).toBe(0)
     expect(git(dir, 'status', '--porcelain')).toBe('')
+    return [r.status, r.stdout]
+  }
+  const STILL = "it('takes zero', () => { double(0) })\nit.skip('not yet', () => {})\nit.skipIf(true)('elsewhere', () => {})\n"
+  /** The PR's version keeps the names and no longer calls what the fix broke. */
+  const GUTTED = "it('takes zero', () => {})\nit.skip('not yet', () => {})\nit.skipIf(true)('elsewhere', () => {})\n"
+
+  it('proves a real fix end to end: a test that fails on the old src, passes on the new, and keeps the old ones', () => {
+    expect(realFix('export const double = (n: number): number => n * 2\n', STILL)).toEqual([0, 'red-on-main: 1 tests fail without the fix and pass with it\n  doubles three\nold-tests: 2 tests of main still pass\n'])
+  })
+
+  it.skipIf(process.platform === 'win32')('refuses a real fix under which main\'s test kills its worker', () => {
+    const fixed = "export const double = (n: number): number => { if (n === 0) process.kill(process.pid, 'SIGKILL'); return n * 2 }\n"
+    expect(realFix(fixed, GUTTED)).toEqual([1, 'old-tests: tests/double.test.ts of main does not load with the fix\n'])
+  })
+
+  it('refuses a real fix that leaves a rejection unhandled in main\'s test', () => {
+    const fixed = "export const double = (n: number): number => { if (n === 0) void Promise.reject(new Error('lost')); return n * 2 }\n"
+    expect(realFix(fixed, GUTTED)).toEqual([1, "old-tests: the run of main's tests ended with exit 1\n"])
   })
 })
