@@ -142,6 +142,32 @@ describe.skipIf(process.platform === 'win32')('scripts/deploy.sh', () => {
     expect(readFileSync(join(target, 'Contents/Info.plist'), 'utf8')).toContain('<string>1.2.3</string>')
   })
 
+  it('4b: staging a release trashes the older stages, also when the running app stops the install (decision 2746)', async () => {
+    const s = setup('1.2.3')
+    for (const d of ['release-1.0.0', 'release-1.0.1', '20261105-090000']) mkdirSync(join(s.builds, d), { recursive: true })
+    const bin = join(s.root, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'osascript'), `#!/bin/sh\necho "$2" >> '${join(s.root, 'trashed')}'\n`, { mode: 0o755 })
+    await sleeperFrom(join(s.dest, 'Dozer.app/Contents/MacOS/Dozer'))
+    const r = run([...common(s), '--zip', s.zip, '--no-launch'], { PATH: `${bin}:${process.env['PATH'] ?? ''}` })
+    expect(r.status).toBe(3)
+    const trashed = readFileSync(join(s.root, 'trashed'), 'utf8')
+    expect(trashed.match(/release-[0-9.]+/g)).toEqual(['release-1.0.0', 'release-1.0.1'])
+    expect(trashed).not.toContain('20261105')
+  })
+
+  it('4c: a cleanup that fails after staging does not stop the install', () => {
+    const s = setup('1.2.3')
+    mkdirSync(join(s.builds, 'release-1.0.0'), { recursive: true })
+    const bin = join(s.root, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'osascript'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    const r = run([...common(s), '--zip', s.zip, '--no-launch'], { PATH: `${bin}:${process.env['PATH'] ?? ''}` })
+    expect(out(r)).toContain('warning: older stages not cleaned up')
+    expect(out(r)).not.toContain('moved to the Trash')
+    expect(readFileSync(join(s.dest, 'Dozer.app/Contents/Info.plist'), 'utf8')).toContain('<string>1.2.3</string>')
+  })
+
   it('5: --quit inside a session is refused with exit 3; --quit --dry-run outside plans the quit', async () => {
     const s = setup()
     const target = join(s.dest, 'Dozer.app')
