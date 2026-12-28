@@ -217,7 +217,7 @@ else
     ditto "$APP" "$STAGED"
     APP=$STAGED
     # Decision 2746: here too, because a running app stops the script before the prune at the end.
-    prune "$STAGE_NAME"
+    prune "$STAGE_NAME" || echo "warning: older stages not cleaned up" >&2
   fi
 fi
 

@@ -36,6 +36,14 @@ describe.skipIf(process.platform === 'win32')('scripts/build-app-copy.sh', () =>
     expect(r.stdout).not.toContain('notes')
   })
 
+  it('never trashes the build it just made, also when another build with a newer stamp is under way', () => {
+    const builds = join(scratch(), 'builds')
+    for (const stamp of ['20261101-090000', '20261102-090000', '20261102-090200']) mkdirSync(join(builds, stamp), { recursive: true })
+    const r = run(['--prune-only', '--dry-run', '--builds-dir', builds], { BUILD_COPY_STAMP: '20261102-090000' })
+    expect(r.status).toBe(0)
+    expect(r.stdout.trim()).toBe(`would trash: ${join(builds, '20261101-090000')}`)
+  })
+
   it('prune with one build trashes nothing', () => {
     const builds = join(scratch(), 'builds')
     for (const stamp of ['20261104-090000']) mkdirSync(join(builds, stamp), { recursive: true })
