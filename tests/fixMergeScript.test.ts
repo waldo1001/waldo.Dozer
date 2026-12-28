@@ -196,9 +196,13 @@ function setup() {
     pushed = git(work, 'rev-parse', 'HEAD')
     return pushed
   }
-  /** A commit on main; the branch of the fix stays checked out. */
-  const moveMain = (files: Record<string, string>): string => {
+  /** A commit on main, which may also move files or folders; the branch of the fix stays checked out. */
+  const moveMain = (files: Record<string, string>, moves: [string, string][] = []): string => {
     git(work, 'checkout', '-q', 'main')
+    for (const [from, to] of moves) {
+      mkdirSync(dirname(join(work, to)), { recursive: true })
+      git(work, 'mv', from, to)
+    }
     const sha = commit(files, 'main moved')
     git(work, 'push', '-q', 'origin', 'main')
     git(work, 'checkout', '-q', BRANCH)
@@ -304,6 +308,8 @@ describe('scripts/fix-merge.mjs', { timeout: 120_000 }, () => {
       ['the PR', (d) => (d.prs[PR] = { httpError: 500 })],
       ['the repository', fails(WAYS.repo)],
       ['the PRs of the branch', fails(WAYS.headPulls)],
+      ['its own number from an empty list of the PRs of the branch', (d) => (d.api[WAYS.headPulls] = [])],
+      ['its own number from a list of the PRs of the branch without it', (d) => (d.api[WAYS.headPulls] = [{ number: 9 }])],
       ['the events of the PR', fails(WAYS.prEvents)],
       ['who pushed', fails(WAYS.activity)],
       ['the issue', fails(WAYS.issue)],
@@ -456,6 +462,90 @@ describe('scripts/fix-merge.mjs', { timeout: 120_000 }, () => {
       const next = new Date(Date.parse(older) + 24 * 3_600_000).toISOString().replace('.000Z', 'Z')
       expect(reasonsOf(got)).toEqual([`2 fixes landed without waldo in the last 24 hours; the next one can land after ${next}`])
       expect(got.calls.filter((c) => c[0] === 'pr' && c[2] !== String(PR)).map((c) => c[2])).toEqual(['29', '28'])
+    })
+
+    const waldos = (path: string): string => `${path} goes to waldo: he merges this one`
+
+    // The PR may be behind main (2734), and the merge follows a rename: what it changes there is judged too (2725-2727).
+    it('judges a file that main renamed also by the path that the merge changes', () => {
+      const repo = setup()
+      repo.moveMain({}, [[DOC, 'src/shared/docLink.ts']])
+      expect(reasonsOf(repo.verdict())).toEqual([waldos('src/shared/docLink.ts')])
+    })
+
+    it('does the same for a folder that main moved while the PR adds a file to the old one, and no git setting hides it', () => {
+      const repo = setup()
+      repo.commit({ 'src/renderer/src/chat/extra.ts': 'export const extra = 1\n' }, 'a new file')
+      repo.push()
+      repo.moveMain({}, [['src/renderer/src/chat', 'src/shared/chat']])
+      const moved = [waldos('src/shared/chat/docLink.ts'), waldos('src/shared/chat/extra.ts')]
+      expect(reasonsOf(repo.verdict())).toEqual(moved)
+      const off = { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'diff.renames', GIT_CONFIG_VALUE_0: 'false', GIT_CONFIG_KEY_1: 'merge.directoryRenames', GIT_CONFIG_VALUE_1: 'false' }
+      expect(reasonsOf(repo.verdict(undefined, off))).toEqual(moved)
+    })
+
+    it('never passes a test that main renamed on a text that it did not read', () => {
+      const repo = setup()
+      repo.moveMain({}, [[DOC_TEST, 'tests/docLinks.test.ts']])
+      expect(reasonsOf(repo.verdict())).toEqual(['tests/docLinks.test.ts may not change in a fix: waldo merges this one'])
+    })
+
+    it('judges the tree of a merge that conflicts, and exits 2 when git cannot merge at all', () => {
+      const repo = setup()
+      repo.moveMain({ [DOC]: 'export const docLink = (s: string): string => s.toLowerCase()\n' })
+      expect(reasonsOf(repo.verdict((d) => (d.prs[PR]!.mergeable = 'CONFLICTING')))).toEqual(['the PR conflicts with main'])
+      // Only a merge reads this setting, so only the merge fails.
+      const got = repo.verdict(undefined, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'merge.conflictStyle', GIT_CONFIG_VALUE_0: 'none-such' })
+      expect(got).toMatchObject({ status: 2, out: '' })
+      expect(got.err).toContain('fix-merge: #30 could not be read')
+      expect(got.err).toContain('merge.conflictstyle')
+    })
+
+    const OLD_DATE = '2020-01-01T00:00:00Z'
+    const runsOf = (d: Data): Record<string, unknown>[] => (d.api[Object.keys(d.api).find((k) => k.includes('/actions/runs?'))!] as { workflow_runs: Record<string, unknown>[] }).workflow_runs
+    const statusOf = (d: Data): Record<string, unknown> => (d.api[Object.keys(d.api).find((k) => k.includes('/statuses?'))!] as Record<string, unknown>[])[0]!
+    const issueOf = (d: Data): Record<string, unknown> => d.api[WAYS.issue] as Record<string, unknown>
+
+    // One fact each that the verdict has to read, not to assume.
+    it.each<[string, (d: Data) => void, (head: string) => string[]]>([
+      ['who set the mark', (d) => (statusOf(d).creator = { login: 'mallory' }), () => ['dozer/fix-review not set by waldo1001']],
+      ['that a run has not finished', (d) => runsOf(d).push({ ...runsOf(d)[0]!, id: 9, path: '.github/workflows/other.yml', status: 'in_progress', conclusion: null }), () => ['.github/workflows/other.yml still in_progress']],
+      ['when a run was made', (d) => (runsOf(d)[0]!.created_at = OLD_DATE), () => [`.github/workflows/ci.yml ran more than 3 days ago (${OLD_DATE})`]],
+      ['the base of a run', (d) => (runsOf(d)[0]!.pull_requests = [{ number: PR, base: { ref: 'dev' } }]), (head) => [`ci-mac not green on ${head}`]],
+      ['the branch of a run', (d) => (runsOf(d)[0]!.head_branch = 'other'), (head) => [`ci-mac not green on ${head}`]],
+      ['the end of the issue', (d) => (issueOf(d).body = `Found it.\r\n\r\n${NEO_LINE}\r\n`), () => ['issue #12 was reported by Neo itself: waldo merges this one']],
+      ['the state of the issue', (d) => (issueOf(d).state = 'closed'), () => ['issue #12 is not open']],
+      ['the labels of the issue', (d) => (issueOf(d).labels = [{ name: 'enhancement' }]), () => ['issue #12 has no label bug', 'issue #12 has the label enhancement']],
+      ['that the issue is a PR', (d) => (issueOf(d).pull_request = {}), () => ['issue #12 is a pull request']],
+      ['that the PR is a draft', (d) => (d.prs[PR]!.isDraft = true), () => ['the PR is a draft']],
+      ['that auto-merge is on', (d) => (d.prs[PR]!.autoMergeRequest = {}), () => ['auto-merge is on; only the fix merge workflow merges a fix PR']],
+      ['another PR of the branch', (d) => (d.api[WAYS.headPulls] = [{ number: PR }, { number: 9 }]), () => [`the branch ${BRANCH} has another PR: #9`]],
+      ['a base that GitHub changed by itself', (d) => (d.api[WAYS.prEvents] = [{ id: 2, event: 'automatic_base_change_succeeded', actor: { login: 'waldo1001' } }]), () => ['the base of the PR was changed']]
+    ])('reads %s', (_, change, expected) => {
+      expect(reasonsOf(shared.verdict(change))).toEqual(expected(shared.head()))
+    })
+
+    it.each<[string, (repo: ReturnType<typeof setup>) => void, string[]]>([
+      ['every file, also after a rename: a diff that pairs two files would end there', (repo) => {
+        git(repo.work, 'mv', DOC, 'src/renderer/src/chat/links.ts')
+        // The text that main has, so git sees a rename and not one file gone and another new.
+        repo.commit({ 'src/renderer/src/chat/links.ts': 'export const docLink = (s: string): string => s\n', 'src/shared/x.ts': 'export const x = 1\n' }, 'a rename')
+        expect(git(repo.work, 'diff', '--name-status', '-M', 'main', 'HEAD')).toContain('R100')
+        repo.push()
+      }, ['src/shared/x.ts goes to waldo: he merges this one']],
+      ['the files of main, for a new file that is one of them on a Mac', (repo) => {
+        repo.commit({ 'src/renderer/src/chat/extra.ts': 'export const extra = 1\n' }, 'a new file')
+        repo.push()
+        repo.moveMain({ 'src/renderer/src/chat/Extra.ts': 'export const other = 2\n' })
+      }, ['src/renderer/src/chat/extra.ts differs only in case from src/renderer/src/chat/Extra.ts', 'src/renderer/src/chat/extra.ts can take the place of src/renderer/src/chat/Extra.ts']],
+      ['the files of the head, for two new files of which one takes the place of the other', (repo) => {
+        repo.commit({ 'src/renderer/src/chat/thing.ts': 'export const thing = 1\n', 'src/renderer/src/chat/thing.tsx': 'export const thing = 2\n' }, 'two files')
+        repo.push()
+      }, ['src/renderer/src/chat/thing.ts can take the place of src/renderer/src/chat/thing.tsx', 'src/renderer/src/chat/thing.tsx can take the place of src/renderer/src/chat/thing.ts']]
+    ])('reads %s', (_, arrange, expected) => {
+      const repo = setup()
+      arrange(repo)
+      expect(reasonsOf(repo.verdict())).toEqual(expected)
     })
 
     it('judges a changed test by its text before the fix, also through its helper', () => {
