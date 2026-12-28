@@ -34,7 +34,8 @@ let base = ''
 beforeAll(() => {
   base = mkdtempSync(join(tmpdir(), 'dozer-77b-'))
 })
-afterAll(() => rmSync(base, { recursive: true, force: true }))
+// Windows can still hold a file the replay just read (ENOTEMPTY/EBUSY/EPERM); rmSync retries those, and does nothing extra when the first try works.
+afterAll(() => rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
 let counter = 0
 const fresh = (): string => {
   const dir = join(base, `case-${++counter}`)

@@ -58,7 +58,8 @@ describe('linesToEvents with local commands', () => {
 describe('readHistory with local commands', () => {
   const dirs: string[] = []
   afterEach(() => {
-    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+    // Windows can still hold a file readHistory just read (ENOTEMPTY/EBUSY/EPERM); rmSync retries those, and does nothing extra when the first try works.
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   })
   async function load(lines: string[]) {
     const dir = mkdtempSync(join(tmpdir(), 'dozer-history-cmd-'))
