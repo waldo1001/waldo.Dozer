@@ -67,10 +67,11 @@ describe('claim first, review before the PR (slice 132b)', () => {
     expect(slice).toContain('A conflict on your own STATUS row resolves to your `done` line alone, never two rows')
   })
 
-  it('FIX1 M2: gh cleanup hints after the merge are not run', () => {
+  it('FIX1 M2: gh cleanup hints after the merge are not run; worktree-done.mjs removes the worktree (decision 2745)', () => {
     for (const [name, text] of Object.entries(files)) {
       expect(text, name).toMatch(/hint[\s\S]{0,120}(not (to be )?run|do not run)/)
-      expect(text, name).toContain('the worktree stays for waldo')
+      expect(text, name).toContain('/scripts/worktree-done.mjs')
+      expect(text, name).not.toContain('worktree stays for waldo')
     }
   })
 

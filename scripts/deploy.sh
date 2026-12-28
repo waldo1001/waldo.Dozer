@@ -16,7 +16,7 @@
 #                 (DOZER_SESSION=1). This script never kills a process and never overwrites a running bundle.
 #   launch        `open` the target, unless --no-launch, inside a session, or while any copy of the app runs (then the
 #                 command is printed instead).
-#   prune         release-* folders under builds/ other than the one just installed go to the Trash when nothing runs from them.
+#   prune         release-* folders under builds/ other than the one just staged or installed go to the Trash when nothing runs from them.
 #   --dry-run     downloads and verifies, then prints the plan (would trash / would quit / would install / would launch).
 #
 # Test switches: DEPLOY_NO_NETWORK=1 (every gh call fails at once), DEPLOY_SKIP_GATEKEEPER=1, DEPLOY_TEAM_ID=<id>, DEPLOY_ARCH=<arm64|x86_64>; the last three
@@ -94,7 +94,7 @@ any_copy_running() { pgrep -f -- 'Dozer\.app/Contents/MacOS/Dozer' >/dev/null 2>
 # Finder delete (moves to the Trash). The caller has already checked what may go.
 finder_trash() {
   if [ "$DRY_RUN" = "1" ]; then echo "would trash: $1"; return 0; fi
-  osascript -e "tell application \"Finder\" to delete POSIX file \"$1\"" >/dev/null
+  osascript -e "tell application \"Finder\" to delete POSIX file \"$1\"" >/dev/null || return 1 # set -e is off when a caller handles the failure
   echo "moved to the Trash: $1"
 }
 
@@ -117,13 +117,14 @@ trash_install() {
 
 prune() {
   [ -d "$BUILDS" ] || return 0
-  local d name keep=${1:-}
+  local d name keep=${1:-} failed=0
   for d in "$BUILDS"/release-*(N/); do
     name=${d:t}
     [[ "$name" =~ '^release-[0-9]+\.[0-9]+\.[0-9]+$' ]] || continue
     [ "$name" = "$keep" ] && continue
-    trash_release "$d"
+    trash_release "$d" || failed=1
   done
+  return $failed
 }
 
 if [ "$PRUNE_ONLY" = "1" ]; then prune; exit 0; fi
@@ -216,6 +217,8 @@ else
     mkdir -p "$BUILDS/$STAGE_NAME/$BUNDLE_DIR"
     ditto "$APP" "$STAGED"
     APP=$STAGED
+    # Decision 2746: here too, because a running app stops the script before the prune at the end.
+    prune "$STAGE_NAME" || echo "warning: older stages not cleaned up" >&2
   fi
 fi
 
