@@ -6,7 +6,7 @@ import { describe, expect, it, onTestFinished } from 'vitest'
 import { alreadyReported, commentBody, mergeVerdict, providerOf } from '../scripts/lib/bumpMerge.mjs'
 import type { PinFacts, PrFacts, Run, Status } from '../scripts/lib/bumpMerge.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
-import { tagLikeBranch } from './fakes/tagLikeBranch'
+import { tagLikeBranch, tagMainWhereItWas } from './fakes/tagLikeBranch'
 
 const SHA = 'a'.repeat(40)
 const MERGE_BASE = 'c'.repeat(40)
@@ -489,9 +489,8 @@ else { console.error('unexpected ' + a); process.exit(1) }
     expect(verdict(gh, join(dir, 'output'))).toMatchObject({ ok: true, reasons: [] })
   })
 
-  // Decision 2694: git takes the short name `origin/main` for a tag of that name before it looks at the branch. GIT_DIR points the script's
-  // git at a scratch clone of a local origin, so the real remote of this checkout is never asked.
-  it('reads the diff of argv.ts against the branch main, not against a tag named origin/main', () => {
+  // GIT_DIR points the script's git at a scratch clone of a local origin, so the real remote of this checkout is never asked.
+  const argvRepo = () => {
     const { dir, gh } = fixture({ extraFile: ARGV })
     onTestFinished(() => rmGitTree(dir))
     const origin = join(dir, 'origin.git')
@@ -507,17 +506,37 @@ else { console.error('unexpected ' + a); process.exit(1) }
     execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin])
     execFileSync('git', ['init', '-q', '-b', 'main', work])
     git('remote', 'add', 'origin', origin)
-    argv("// read for 0.3.355\nexport const a = 'x'\n")
+    const old = argv("// read for 0.3.355\nexport const a = 'x'\n")
     git('push', '-q', 'origin', 'main')
+    const verdictOf = (head: string): unknown => {
+      writeFileSync(gh, readFileSync(gh, 'utf8').replaceAll(SHA, head))
+      const scratch = env(gh, { GIT_DIR: join(work, '.git'), GIT_ALLOW_PROTOCOL: 'file' })
+      return JSON.parse(execFileSync(process.execPath, [script, 'verdict', '--pr', '7'], { encoding: 'utf8', env: scratch }))
+    }
+    return { work, git, argv, old, verdictOf }
+  }
+
+  // Decision 2694: git takes the short name `origin/main` for a tag of that name before it looks at the branch.
+  it('reads the diff of argv.ts against the branch main, not against a tag named origin/main', () => {
+    const { work, git, argv, verdictOf } = argvRepo()
     git('checkout', '-q', '-b', 'agents/claude-0.3.357')
     const code = argv("// read for 0.3.355\nexport const a = 'y'\n")
     const head = argv("// read for 0.3.357\nexport const a = 'y'\n")
     git('push', '-q', 'origin', 'HEAD:refs/pull/7/head')
     tagLikeBranch(work, 'origin/main', code)
-    writeFileSync(gh, readFileSync(gh, 'utf8').replaceAll(SHA, head))
-    const scratch = env(gh, { GIT_DIR: join(work, '.git'), GIT_ALLOW_PROTOCOL: 'file' })
-    const out = execFileSync(process.execPath, [script, 'verdict', '--pr', '7'], { encoding: 'utf8', env: scratch })
-    expect(JSON.parse(out)).toEqual({ ok: false, sha: head, provider: 'claude', reasons: [`${ARGV} changes more than comments`] })
+    expect(verdictOf(head)).toEqual({ ok: false, sha: head, provider: 'claude', reasons: [`${ARGV} changes more than comments`] })
+  })
+
+  // The source of a fetch is a short name too: `git fetch origin main` takes a tag `main` of origin and leaves the branch main as it was.
+  it('fetches the branch main, not a tag named main: a change of argv.ts that is on main already is not the change of the PR', () => {
+    const { work, git, argv, old, verdictOf } = argvRepo()
+    argv("// read for 0.3.355\nexport const a = 'y'\n")
+    git('push', '-q', 'origin', 'main')
+    git('checkout', '-q', '-b', 'agents/claude-0.3.357')
+    const head = argv("// read for 0.3.357\nexport const a = 'y'\n")
+    git('push', '-q', 'origin', 'HEAD:refs/pull/7/head')
+    tagMainWhereItWas(work, old)
+    expect(verdictOf(head)).toEqual({ ok: true, sha: head, provider: 'claude', reasons: [] })
   })
 
   it('keeps a file name with a newline one name, and refuses it', () => {

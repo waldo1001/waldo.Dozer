@@ -54,7 +54,7 @@ async function verdict(number) {
   const files = list(`repos/{owner}/{repo}/compare/main...${sha}`, '.files[] | [.filename, .previous_filename]').flat().filter((f) => f !== null)
   let argvDiff = null
   if (files.includes(ARGV_FILE)) {
-    git(['fetch', '--quiet', 'origin', 'main', `pull/${number}/head`])
+    git(['fetch', '--quiet', 'origin', '+refs/heads/main:refs/remotes/origin/main', `pull/${number}/head`])
     const base = git(['merge-base', 'refs/remotes/origin/main', sha]).trim()
     argvDiff = git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--text', '-U1000000', base, sha, '--', ARGV_FILE])
   }

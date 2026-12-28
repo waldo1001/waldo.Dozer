@@ -178,7 +178,7 @@ function prepare(number) {
   const dirty = cleanHeadRefusal((pr.files ?? []).map((f) => f.path))
   if (dirty) throw new Exit(3, `#${number}: ${dirty}`)
   const head = pr.headRefOid
-  git(['fetch', '--quiet', 'origin', 'main', `pull/${number}/head`])
+  git(['fetch', '--quiet', 'origin', `+refs/heads/main:${MAIN}`, `pull/${number}/head`])
   const base = git(['merge-base', MAIN, head]).trim()
   const from = versionsAt(base)
   const to = versionsAt(head)

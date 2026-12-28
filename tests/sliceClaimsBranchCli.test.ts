@@ -290,7 +290,9 @@ describe('next and validate read the claims', () => {
 
   // Decision 2694: git takes a short name for a tag of that name before it looks at a branch.
   it('next reads the branch slice-claims, not a tag named origin/slice-claims', () => {
-    const c = w.clone('C')
+    const c = world().clone('C')
+    expect(run('claims-init', '--repo', c).code).toBe(0)
+    expect(run(...claimArgs(c)).code).toBe(0)
     tagLikeBranch(c, 'origin/slice-claims', git(c, 'rev-list', '--max-parents=0', 'refs/remotes/origin/slice-claims').trim())
     const r = runScript(join(c, 'scripts/slice-queue.mjs'), 'next', '--parallel', '4', '--json', '--today', '2026-12-16')
     expect(r.err).toBe('')

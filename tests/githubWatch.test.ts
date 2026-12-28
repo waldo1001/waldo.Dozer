@@ -44,7 +44,7 @@ import {
   type WatchState
 } from '../scripts/lib/githubWatch.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
-import { tagLikeBranch } from './fakes/tagLikeBranch'
+import { tagLikeBranch, tagMainWhereItWas } from './fakes/tagLikeBranch'
 
 const SCRIPT = resolve(__dirname, '../scripts/github-watch.mjs')
 const dirs: string[] = []
@@ -514,6 +514,35 @@ describe('github-watch CLI', () => {
       const wt = join(fx.root, '.dozer-watch/wt/stub-20')
       expect(g(wt, 'rev-parse', 'HEAD').trim()).toBe(main)
       expect(g(wt, 'rev-parse', '--symbolic-full-name', '@{upstream}').trim()).toBe('refs/remotes/origin/main')
+    })
+  })
+
+  // The source of a fetch is a short name too: `git fetch origin main` takes a tag `main` of origin and leaves the branch main as it was.
+  describe('with a tag named main on origin, and main moved on', () => {
+    function moved() {
+      const fx = fixture()
+      const old = g(fx.root, 'rev-parse', 'HEAD').trim()
+      writeFileSync(join(fx.root, 'src/a.ts'), 'newer\n')
+      g(fx.root, 'commit', '--quiet', '-am', 'newer')
+      const main = g(fx.root, 'rev-parse', 'HEAD').trim()
+      g(fx.root, 'push', '--quiet', 'origin', 'main')
+      g(fx.root, 'reset', '--quiet', '--hard', old)
+      tagMainWhereItWas(fx.root, old)
+      return { fx, main }
+    }
+
+    it('makes the checkout of an issue from the new main', () => {
+      const { fx } = moved()
+      const r = cli(fx, ['wt', 'add', 'issue-7', '--no-install'])
+      expect(r.code, r.err).toBe(0)
+      expect(readFileSync(join(fx.root, '.dozer-watch/wt/issue-7/src/a.ts'), 'utf8')).toBe('newer\n')
+    })
+
+    it('makes a stub worktree from the new main', () => {
+      const { fx, main } = moved()
+      const r = cli(fx, ['wt', 'add', 'stub-20'])
+      expect(r.code, r.err).toBe(0)
+      expect(g(join(fx.root, '.dozer-watch/wt/stub-20'), 'rev-parse', 'HEAD').trim()).toBe(main)
     })
   })
 

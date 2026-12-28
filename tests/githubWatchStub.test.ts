@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { rmGitTree } from './fakes/rmGitTree'
-import { tagLikeBranch } from './fakes/tagLikeBranch'
+import { tagLikeBranch, tagMainWhereItWas } from './fakes/tagLikeBranch'
 
 // Slice 187a: `stub open`, `ledger forget-seen` and the flake- name, run against a temp git repo with a bare temp origin and a fake gh.
 // The repo holds its own copy of scripts/slice-queue.mjs, so `reserve` writes its registry in the temp repo's git dir, never the real one.
@@ -280,6 +280,29 @@ describe.skipIf(process.platform === 'win32')('github-watch stub open (slice 187
     const old = g(fx.root, 'rev-parse', 'HEAD').trim()
     ownerOnMain(fx, 'done (abc1234)')
     tagLikeBranch(fx.root, 'origin/main', old)
+    writeStub(fx, 'issue-7')
+    const r = open(fx, 'issue-7')
+    expect(r.code, r.err).toBe(0)
+    expect(g(fx.origin, 'rev-parse', 'docs/slice-stub-issue-7^').trim()).toBe(g(fx.origin, 'rev-parse', 'refs/heads/main').trim())
+  })
+
+  // The source of a fetch is a short name too: `git fetch origin main` takes a tag `main` of origin and leaves the branch main as it was.
+  it('fetches the branch main, not a tag named main, before it reads which part owns a flake', () => {
+    const fx = fixture()
+    const old = g(fx.root, 'rev-parse', 'HEAD').trim()
+    ownerOnMain(fx, 'todo')
+    tagMainWhereItWas(fx.root, old)
+    writeStub(fx, FLAKE, flakeStub())
+    const r = openFlake(fx)
+    expect(r.code, r.err).toBe(14)
+    expect(JSON.parse(r.out)).toEqual({ covered: '301', state: 'todo' })
+  })
+
+  it('fetches the branch main, not a tag named main, before it makes the stub branch', () => {
+    const fx = fixture()
+    const old = g(fx.root, 'rev-parse', 'HEAD').trim()
+    ownerOnMain(fx, 'done (abc1234)')
+    tagMainWhereItWas(fx.root, old)
     writeStub(fx, 'issue-7')
     const r = open(fx, 'issue-7')
     expect(r.code, r.err).toBe(0)

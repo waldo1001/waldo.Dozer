@@ -19,7 +19,7 @@ import {
   type WatchState
 } from '../scripts/lib/githubWatch.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
-import { tagLikeBranch } from './fakes/tagLikeBranch'
+import { tagLikeBranch, tagMainWhereItWas } from './fakes/tagLikeBranch'
 
 // Slice 202b: fixing by itself (decisions 2248-2271, rules 1 to 14 of part 202b). The pure rules run everywhere; the CLI tests use a temp git repo with a
 // bare temp origin and a fake gh that logs its calls and answers from a routes file, as tests/githubWatchActions.test.ts does, and are skipped on
@@ -702,6 +702,23 @@ describe.skipIf(process.platform === 'win32' || !canSandbox)('fix push of an iss
     expect(s.code, s.err).toBe(0)
     expect(state(fx).items['issue-7'].fix).toEqual({ attempts: 1, startHead: fx.main })
     expect(readFileSync(join(JSON.parse(s.out).dir as string, 'src/a.ts'), 'utf8')).toBe('main\n')
+    expect(cli(fx, ['wt', 'rm', 'issue-7']).code).toBe(0)
+  }, 120_000)
+
+  // The source of a fetch is a short name too: `git fetch origin main` takes a tag `main` of origin and leaves the branch main as it was.
+  it('fix start fetches the branch main, not a tag named main', () => {
+    const fx = fixture()
+    writeFileSync(join(fx.root, 'src/a.ts'), 'newer\n')
+    g(fx.root, 'commit', '--quiet', '-am', 'newer')
+    const newer = g(fx.root, 'rev-parse', 'HEAD').trim()
+    g(fx.root, 'push', '--quiet', 'origin', 'main')
+    tagMainWhereItWas(fx.root, fx.main)
+    seed(fx, { 'issue-7': { verdict: 'CONFIRMED' } })
+    routes(fx, issueRoutes(fx))
+    const s = cli(fx, ['fix', 'start', 'issue-7', '--run', RUN])
+    expect(s.code, s.err).toBe(0)
+    expect(state(fx).items['issue-7'].fix).toEqual({ attempts: 1, startHead: newer })
+    expect(readFileSync(join(JSON.parse(s.out).dir as string, 'src/a.ts'), 'utf8')).toBe('newer\n')
     expect(cli(fx, ['wt', 'rm', 'issue-7']).code).toBe(0)
   }, 120_000)
 

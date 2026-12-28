@@ -537,7 +537,7 @@ function wtAdd(name, args) {
   if (kind === 'stub') {
     const wtRoot = watchDir('wt')
     const dir = join(wtRoot, name)
-    git(['fetch', '--quiet', 'origin', 'main'])
+    git(['fetch', '--quiet', 'origin', `+refs/heads/main:${MAIN}`])
     git(['worktree', 'prune'])
     if (lstatOrNull(dir)) fail(`worktree ${name} exists; wt rm ${name} first`)
     git(['worktree', 'add', '--quiet', '-B', `docs/slice-stub-issue-${number}`, dir, MAIN])
@@ -546,7 +546,7 @@ function wtAdd(name, args) {
   }
   let head
   if (kind === 'pr') head = fixablePr(number).head // rule 2: only a PR that rule 1 allows
-  else git(['fetch', '--quiet', 'origin', 'main'])
+  else git(['fetch', '--quiet', 'origin', `+refs/heads/main:${MAIN}`])
   const made = makeCheckout(name, { install: !args.includes('--no-install'), head })
   process.stdout.write(`${made.dir}\n`)
   if (made.status !== 0) process.exit(made.status)
@@ -673,7 +673,7 @@ const GITHUB_URL_START = 'https://github.com/'
 
 /** Slice 208a (P12): the first part (by comparePartIds) of docs/slices on origin/main whose owns match the file and whose effective row is not done; null when none does. */
 function coveringPart(file) {
-  git(['fetch', '--quiet', 'origin', 'main'])
+  git(['fetch', '--quiet', 'origin', `+refs/heads/main:${MAIN}`])
   const tmp = mkdtempSync(join(tmpdir(), 'dozer-watch-slices-'))
   try {
     const tar = spawnSync('git', [...SAFE_GIT, 'archive', MAIN, 'docs/slices'], { cwd: ROOT, env: { ...process.env, ...OWN_CONFIG_ONLY }, maxBuffer: 64 * 1024 * 1024 })
@@ -756,7 +756,7 @@ function stubOpen(args) {
   let url
   let bodyDir
   try {
-    runOrThrow('git', ['fetch', '--quiet', 'origin', 'main'])
+    runOrThrow('git', ['fetch', '--quiet', 'origin', `+refs/heads/main:${MAIN}`])
     runOrThrow('git', ['worktree', 'add', '--quiet', '-B', branch, dir, MAIN])
     const wt = checkedDir(watchDir('wt'), `open-${item}`)
     const file = `docs/slices/${number}-${slug}.md`
@@ -1095,7 +1095,7 @@ function fixStart(args) {
   if (kind === 'pr') head = fixablePr(number).head
   else {
     fixableIssue(number)
-    git(['fetch', '--quiet', 'origin', 'main'])
+    git(['fetch', '--quiet', 'origin', `+refs/heads/main:${MAIN}`])
     mainSha = git(['rev-parse', MAIN]).trim()
   }
   let attempt
@@ -1416,7 +1416,7 @@ function conflictMerge(pr, doneAt) {
   let fetched
   let mainSha
   try {
-    runOrThrow('git', [...SAFE_GIT, 'fetch', '--quiet', 'origin', 'main', `+refs/pull/${number}/head:${ref}`])
+    runOrThrow('git', [...SAFE_GIT, 'fetch', '--quiet', 'origin', `+refs/heads/main:${MAIN}`, `+refs/pull/${number}/head:${ref}`])
     fetched = runOrThrow('git', ['rev-parse', ref]).trim()
     mainSha = runOrThrow('git', ['rev-parse', MAIN]).trim()
   } catch (e) {
@@ -1566,7 +1566,7 @@ function conflicts(args) {
   // Main as it is now says whether a PR the watch merged before is worth another merge; nothing is written before this.
   let mainSha
   try {
-    runOrThrow('git', [...SAFE_GIT, 'fetch', '--quiet', 'origin', 'main'])
+    runOrThrow('git', [...SAFE_GIT, 'fetch', '--quiet', 'origin', `+refs/heads/main:${MAIN}`])
     mainSha = runOrThrow('git', ['rev-parse', MAIN]).trim()
   } catch (e) {
     fail(`could not fetch main: ${String(e.message).slice(0, 200)}`)
