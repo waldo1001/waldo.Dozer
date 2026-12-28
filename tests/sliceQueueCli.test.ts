@@ -65,6 +65,26 @@ describe('slice-queue validate', () => {
 })
 
 describe('slice-queue next', () => {
+  // Decision 2752: without --slice, 32 waits for 30a, which is free but not running.
+  it('--slice prints only the parts of that slice', () => {
+    const r = run('next', '--slice', '32', '--dir', FIXTURE)
+    expect(r.err).toBe('')
+    expect(r.code).toBe(0)
+    expect(r.out).toBe('start: 32\n')
+    const json = run('next', '--slice', '30', '--parallel', '4', '--json', '--dir', FIXTURE)
+    expect(JSON.parse(json.out)).toMatchObject({ start: ['30a'], waiting: [{ id: '30b', reason: 'after 30a (todo)' }] })
+  })
+
+  it('--slice refuses a part id with exit 64 and a slice without a spec with exit 1', () => {
+    const part = run('next', '--slice', '30a', '--dir', FIXTURE)
+    expect(part.code).toBe(64)
+    expect(part.err).toContain('--slice needs a slice number, got: 30a')
+    const unknown = run('next', '--slice', '77', '--dir', FIXTURE)
+    expect(unknown.code).toBe(1)
+    expect(unknown.out).toBe('')
+    expect(unknown.err).toBe('unknown slice: 77\n')
+  })
+
   it('prints start and waiting lines', () => {
     const r = run('next', '--parallel', '3', '--dir', FIXTURE)
     expect(r.code).toBe(0)

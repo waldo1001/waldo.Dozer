@@ -406,6 +406,26 @@ describe('nextParts', () => {
     const out = nextParts(repo([spec('20', { parts: ['20a'] })], rows('20=todo')), { limit: 4 })
     expect(out.start).toEqual(['20a'])
   })
+
+  // Decision 2752: `/dev-loop <slice>` runs one slice; another slice of the queue may neither start nor hold it back.
+  it('with a slice, only its parts are candidates and a free slice before it does not hold it back', () => {
+    const first = spec('17', { owns: { '17': ['src/a/**'] } })
+    const mine = spec('19', { parts: ['19a', '19b'], owns: { '19a': ['src/a/x.ts'], '19b': ['src/b/**'] } })
+    const r = repo([first, mine], rows('17=todo', '19a=todo', '19b=todo'))
+    expect(nextParts(r, { limit: 4 }).start).toEqual(['17'])
+    expect(nextParts(r, { limit: 4, slice: '19' })).toEqual({
+      start: ['19a'],
+      waiting: [{ id: '19b', reason: 'after 19a (todo)' }],
+      stale: []
+    })
+  })
+
+  it('with a slice, a running part of another slice still holds it back', () => {
+    const other = spec('17', { owns: { '17': ['src/a/**'] } })
+    const mine = spec('19', { owns: { '19': ['src/a/x.ts'] } })
+    const out = nextParts(repo([other, mine], rows('17=todo', '19=todo')), { running: ['17'], limit: 4, slice: '19' })
+    expect(out).toEqual({ start: [], waiting: [{ id: '19', reason: 'overlaps 17 on src/a/**' }], stale: [] })
+  })
 })
 
 describe('validate', () => {

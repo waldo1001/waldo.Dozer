@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Slice queue CLI (slice 26a). Reads docs/slices/*.md frontmatter and STATUS.md; only `reserve` writes, and only into its registry.
 //   node scripts/slice-queue.mjs validate [--dir <slicesDir>] [--claims <file>]
-//   node scripts/slice-queue.mjs next [--parallel N] [--running id,id] [--dir <slicesDir>] [--claims <file>] [--json] [--today YYYY-MM-DD]
+//   node scripts/slice-queue.mjs next [--slice N] [--parallel N] [--running id,id] [--dir <slicesDir>] [--claims <file>] [--json] [--today YYYY-MM-DD]
 //   node scripts/slice-queue.mjs reserve "<title>" [--dir <slicesDir>] [--registry <dir>]
 //   node scripts/slice-queue.mjs claim <id> --branch <branch> [--who <who>] [--today YYYY-MM-DD] [--repo <dir>]
 //   node scripts/slice-queue.mjs release <id> [--blocked "<why>"] [--force] [--who <who>] [--repo <dir>]
@@ -28,7 +28,7 @@ import {
 } from './lib/sliceQueue.mjs'
 
 const USAGE = `usage: node scripts/slice-queue.mjs validate [--dir <slicesDir>] [--claims <file>]
-       node scripts/slice-queue.mjs next [--parallel N] [--running id,id] [--dir <slicesDir>] [--claims <file>] [--json] [--today YYYY-MM-DD]
+       node scripts/slice-queue.mjs next [--slice N] [--parallel N] [--running id,id] [--dir <slicesDir>] [--claims <file>] [--json] [--today YYYY-MM-DD]
        node scripts/slice-queue.mjs reserve "<title>" [--dir <slicesDir>] [--registry <dir>]
        node scripts/slice-queue.mjs claim <id> --branch <branch> [--who <who>] [--today YYYY-MM-DD] [--repo <dir>]
        node scripts/slice-queue.mjs release <id> [--blocked "<why>"] [--force] [--who <who>] [--repo <dir>]
@@ -61,6 +61,7 @@ let dirGiven = false
 let claimsFile = ''
 let registry = ''
 let parallel = 1
+let slice = ''
 let running = []
 let json = false
 let branch = ''
@@ -71,7 +72,7 @@ let force = false
 let repoDir = repoRoot
 const ALLOWED = {
   validate: ['--dir', '--claims'],
-  next: ['--dir', '--claims', '--parallel', '--running', '--json', '--today'],
+  next: ['--dir', '--claims', '--slice', '--parallel', '--running', '--json', '--today'],
   reserve: ['--dir', '--registry'],
   claim: ['--branch', '--who', '--today', '--repo'],
   release: ['--blocked', '--force', '--who', '--repo'],
@@ -102,7 +103,10 @@ for (let i = 0; i < rest.length; i++) {
   else if (opt === '--who') who = value
   else if (opt === '--blocked') blocked = value
   else if (opt === '--repo') repoDir = resolve(value)
-  else if (opt === '--today') {
+  else if (opt === '--slice') {
+    if (!/^\d{2,3}$/.test(value)) usage(`--slice needs a slice number, got: ${value}`)
+    slice = value
+  } else if (opt === '--today') {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) usage(`--today needs YYYY-MM-DD, got: ${value}`)
     today = value
   } else {
@@ -316,9 +320,10 @@ if (command === 'validate') {
   process.exit(0)
 }
 
+if (slice && !repo.specs.some((s) => s.slice === slice)) exitWith(`unknown slice: ${slice}`)
 const clamped = Math.min(4, Math.max(1, parallel))
 if (clamped !== parallel) process.stderr.write(`parallel clamped to ${clamped}\n`)
-const { start, waiting, stale } = nextParts(repo, { running, limit: clamped, today: today || undefined })
+const { start, waiting, stale } = nextParts(repo, { running, limit: clamped, today: today || undefined, slice })
 
 if (json) process.stdout.write(`${JSON.stringify({ start, waiting, stale, noFrontmatter: repo.noFrontmatter })}\n`)
 else {
