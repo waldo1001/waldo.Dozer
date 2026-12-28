@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { oldProof, redProof, type VitestReport } from '../scripts/lib/fixGates.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
@@ -545,13 +545,40 @@ describe('fix-gates.mjs prove', () => {
     expect(existsSync(join(copy, 'src/node_modules/keep.txt'))).toBe(true)
   })
 
+  // The other three of the dropped variables: each alone would make git answer for another place or another index.
+  it.each(['GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE'])('asks git about the checkout, whatever %s says', (name) => {
+    const dir = scratch()
+    const elsewhere = temp()
+    const value = name === 'GIT_INDEX_FILE' ? join(elsewhere, 'index') : elsewhere
+    const got = prove(dir, PLAN, 'refs/remotes/origin/main', { [name]: value })
+    expect([got.status, got.err.includes('fix-gates:'), got.calls.length]).toEqual([0, false, 3])
+    expect(readdirSync(elsewhere)).toEqual([])
+    restored(dir)
+  })
+
+  it('leaves an edit outside src/ and tests/ as it was, staged and not', () => {
+    const dir = scratch()
+    write(dir, { 'README.md': 'staged\n' })
+    git(dir, 'add', 'README.md')
+    write(dir, { 'README.md': 'not staged\n' })
+    expect(prove(dir).status).toBe(0)
+    expect(git(dir, 'show', ':README.md')).toBe('staged')
+    expect(readFileSync(join(dir, 'README.md'), 'utf8')).toBe('not staged\n')
+    expect(git(dir, 'status', '--porcelain')).toBe('MM README.md')
+  })
+
   // The sentence in the script's header. A signal that cannot be caught, which Windows does not have; the job runs on a Mac.
   it.skipIf(process.platform === 'win32').each([
     ['red', [{ report: null, killScript: true }]],
     ['old', [{ report: RED }, { report: GREEN }, { report: null, killScript: true }]]
   ] as [string, Turn[]][])('a run killed during the %s run leaves a checkout that the command in the header repairs', (_, plan) => {
     const dir = scratch()
-    expect(prove(dir, plan).status).toBeNull()
+    const got = prove(dir, plan)
+    expect(got.status).toBeNull()
+    // The killed script could not remove its folder of reports: it goes with the folders of these tests.
+    const reports = dirname(got.calls.at(-1)!.args.at(-1)!.slice('--outputFile='.length))
+    expect(basename(reports)).toMatch(/^fix-gates-(?!test-)/)
+    made.push(reports)
     expect(git(dir, 'status', '--porcelain')).not.toBe('')
     const header = readFileSync(SCRIPT, 'utf8').split('\nimport ')[0]!
     const repair = /`git (checkout [^`]+)`/.exec(header)?.[1]
