@@ -25,20 +25,20 @@ function run(args: string[], env: Record<string, string> = {}) {
 
 // These tests run a zsh script under scripts/ (needs zsh and macOS tools); not available on Windows.
 describe.skipIf(process.platform === 'win32')('scripts/build-app-copy.sh', () => {
-  it('prune keeps the newest 3 builds and lists only older stamped folders under the builds dir (dry run)', () => {
+  it('prune keeps only the newest build (decision 2746) and lists only older stamped folders under the builds dir (dry run)', () => {
     const builds = join(scratch(), 'builds')
     for (const stamp of ['20261101-090000', '20261102-090000', '20261103-090000', '20261104-090000', '20261105-090000']) mkdirSync(join(builds, stamp, 'mac-arm64'), { recursive: true })
     mkdirSync(join(builds, 'notes'))
     const r = run(['--prune-only', '--dry-run', '--builds-dir', builds])
     expect(r.status).toBe(0)
     const trashed = r.stdout.split('\n').filter((l) => l.startsWith('would trash: ')).map((l) => l.slice('would trash: '.length))
-    expect(trashed.sort()).toEqual([join(builds, '20261101-090000'), join(builds, '20261102-090000')])
+    expect(trashed.sort()).toEqual(['20261101-090000', '20261102-090000', '20261103-090000', '20261104-090000'].map((d) => join(builds, d)))
     expect(r.stdout).not.toContain('notes')
   })
 
-  it('prune with 3 or fewer builds trashes nothing', () => {
+  it('prune with one build trashes nothing', () => {
     const builds = join(scratch(), 'builds')
-    for (const stamp of ['20261103-090000', '20261104-090000']) mkdirSync(join(builds, stamp), { recursive: true })
+    for (const stamp of ['20261104-090000']) mkdirSync(join(builds, stamp), { recursive: true })
     const r = run(['--prune-only', '--dry-run', '--builds-dir', builds])
     expect(r.status).toBe(0)
     expect(r.stdout).not.toContain('would trash')
@@ -55,7 +55,7 @@ describe.skipIf(process.platform === 'win32')('scripts/build-app-copy.sh', () =>
 
   it('skips an old build that a copy still runs from', async () => {
     const builds = join(scratch(), 'builds')
-    const stamps = ['20261101-090000', '20261102-090000', '20261103-090000', '20261104-090000']
+    const stamps = ['20261101-090000', '20261104-090000']
     for (const stamp of stamps) mkdirSync(join(builds, stamp, 'mac-arm64'), { recursive: true })
     children.push(spawn('zsh', ['-c', 'sleep 30; true', join(builds, '20261101-090000', 'mac-arm64/Dozer.app/Contents/MacOS/Dozer')], { stdio: 'ignore' }))
     await new Promise((r) => setTimeout(r, 300))

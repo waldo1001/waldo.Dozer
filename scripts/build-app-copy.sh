@@ -5,7 +5,7 @@
 #   scripts/build-app-copy.sh [--adhoc]
 #
 # Default: Developer ID signed (same identity as scripts/release.sh). --adhoc signs ad hoc (smoke tests, no keychain).
-# Never writes into dist/ or dist-next/. Refuses when a copy runs from the target folder. Keeps the newest 3 builds and
+# Never writes into dist/ or dist-next/. Refuses when a copy runs from the target folder. Keeps only the newest build and
 # moves older ones (and only folders under builds/) to the Trash through Finder; nothing is ever hard-deleted here.
 #
 # Other modes:
@@ -19,7 +19,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BUILDS="$ROOT/builds"
 ADHOC=0 PRUNE_ONLY=0 CHECK_ONLY=0 DRY_RUN=0 TRASH_ONE=""
-KEEP=3
+KEEP=1 # decision 2746
 
 while [ $# -gt 0 ]; do
   case "$1" in

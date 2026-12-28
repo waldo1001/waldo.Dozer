@@ -121,8 +121,8 @@ back to you as a relaunch; fix, commit, push the branch, stop again.
      When GitHub later reports a conflict on the PR, a new "land" message sends you back to 1.
    Never push to `main` directly and never force-push it. Do not check out main: in a worktree it is checked out elsewhere.
    After the merge `gh` may print a worktree cleanup hint (`git worktree remove`, `git branch -D`) or a local-branch warning: do not run it. The merge stands.
-   Who created the worktree removes it once the PR is `MERGED`: the `/dev-loop` session in the loop, you when you made it by hand. From the main checkout:
-   `node scripts/worktree-done.mjs <worktree>` (decision 2745). It checks that nothing is lost and takes the build output along. `stays: <reason>` (exit 1): leave the
+   Once the PR is `MERGED`, the session that merged it or saw it merged removes the worktree: the parent session after `ready to merge`, the `/dev-loop` session in the loop,
+   otherwise you. In the main checkout: `node <worktree>/scripts/worktree-done.mjs <worktree>` (decision 2745). With `awaiting approval`, put that command in the report, to run after the merge. It checks that nothing is lost and takes the build output along. `stays: <reason>` (exit 1): leave the
    worktree and put the reason in the report; never `git worktree remove --force`.
 6. Report `landed`, the PR URL and the merged sha (or `ready to merge` or `awaiting approval` and the PR URL, see 5).
 

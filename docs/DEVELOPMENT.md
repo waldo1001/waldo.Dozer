@@ -562,7 +562,7 @@ scripts/build-app-copy.sh --adhoc    # ad-hoc signed, no keychain needed (both f
 ```
 
 It prints the `open` command for the new copy, refuses to build into a folder a copy runs from, retries the
-electron-builder step up to 3 times (the Electron download sometimes answers 504), keeps the newest 3 builds and moves older
+electron-builder step up to 3 times (the Electron download sometimes answers 504), keeps only the newest build and moves older
 ones to the Trash through Finder. `builds/` is ignored by git. Switch builds by quitting the running app and opening the new
 one; sessions resume. After a build it also prints two lines that start the new copy as a test copy on one new scratch folder (`mktemp`), `scripts/smoke.sh` for a session (hidden window, run from the root of the checkout) and a direct launch for Terminal (visible window); it runs neither.
 
@@ -599,7 +599,7 @@ three differ.
 **Deploy (slice 18b, decisions 81, 82).** `scripts/deploy.sh` installs the signed release into `/Applications/Dozer.app`
 (latest, `--version X.Y.Z`, a local `--zip`, or `--local`). It downloads with `gh`, checks the SHA-256, the
 Developer ID team (`92A2K3Q7NH`), `codesign` and Gatekeeper, stages the verified bundle under `builds/release-<version>/` and only
-then installs; the previous install goes to the Trash through Finder, and older `release-*` stages are pruned. It never kills a
+then installs; the previous install goes to the Trash through Finder, and older `release-*` stages are pruned right after staging, also when the install has to wait. It never kills a
 process and never overwrites a running bundle: when a copy runs from the target it exits 3 and tells you to quit (Cmd+Q) and rerun.
 `--quit` asks the app politely once and waits up to 60 s; it is refused inside a Dozer session (`DOZER_SESSION=1`), where
 the script stages, prints the `open` command and leaves the switch to you. `--dry-run` prints the plan. The `dozer-deploy` skill
