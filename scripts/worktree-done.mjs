@@ -74,7 +74,7 @@ for (const line of git(path, 'ls-files', '-v', '-z').split('\0')) if (/^[Sa-z] /
 git(main, 'fetch', '-q', 'origin')
 const head = git(path, 'rev-parse', 'HEAD').trim()
 let merged = ''
-if (run('git', ['merge-base', '--is-ancestor', head, 'origin/main'], path).status === 0) merged = 'its commit is in origin/main'
+if (run('git', ['merge-base', '--is-ancestor', head, 'refs/remotes/origin/main'], path).status === 0) merged = 'its commit is in origin/main'
 else {
   const r = run('gh', ['api', `repos/{owner}/{repo}/commits/${head}/pulls`], main)
   const prs = r.status === 0 ? JSON.parse(r.stdout) : []

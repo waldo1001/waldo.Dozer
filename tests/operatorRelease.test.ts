@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { addUnreleased, changelogLines, judgeCommits, lastReleaseTag, nextPatch, releaseGate, runState } from '../scripts/lib/operatorRelease.mjs'
 import type { Commit, Pull } from '../scripts/lib/operatorRelease.mjs'
+import { tagLikeBranch } from './fakes/tagLikeBranch'
 
 // Slice 230a (decisions 2608, 2609, 2619, 2631): no test reaches GitHub or npm; `gh` and `npm` are fakes written into a temp dir.
 const SLUG = 'dozer-app'
@@ -275,6 +276,16 @@ describe('operator-release.mjs check', () => {
     const r = w.run(['check'])
     expect(r.status).toBe(1)
     expect(r.stderr).toContain(`operator-release: ${w.bump} is not a bump merge`)
+  }, 30_000)
+
+  // Decision 2694: git takes the short name `origin/main` for a tag of that name before it looks at the branch, and this command fetches the tags.
+  it('reads the branch main, not a tag named origin/main', () => {
+    const w = world()
+    tagLikeBranch(w.root, 'origin/main', w.git('rev-parse', 'v1.2.0^{commit}'))
+    const r = w.run(['check'])
+    expect(r.stderr).toBe('')
+    expect(r.status).toBe(0)
+    expect(r.stdout).toContain(`releasable: 1.2.1 (since v1.2.0, main ${w.head})`)
   }, 30_000)
 
   it('wait-head says that a run waits for approval', () => {

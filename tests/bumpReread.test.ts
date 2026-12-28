@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { allowedPush, argvChangeIsCommentOnly, argvKeys, cleanHeadRefusal, isClaudeBump, markArgs, tripwireStrings } from '../scripts/lib/bumpReread.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
+import { tagLikeBranch, tagMainWhereItWas } from './fakes/tagLikeBranch'
 
 // Slice 226: the automated re-read of a Claude bump. Temp dirs, scratch git repos and a fake `gh`; no network, no install, no `claude`.
 const SCRIPT = resolve(__dirname, '../scripts/bump-reread.mjs')
@@ -245,5 +246,78 @@ describe('mark', () => {
       expect(got.status).toBe(status)
       expect(got.calls.filter((c) => c[0] === 'api')).toEqual([])
     }
+  })
+})
+
+// The fake npm is a shell script.
+describe.skipIf(process.platform === 'win32')('prepare', () => {
+  // GIT_DIR points the script's git at a scratch clone of a local origin; the fake npm logs what it is asked to install and stops there.
+  function scratch() {
+    const dir = temp()
+    const origin = join(dir, 'origin.git')
+    const work = join(dir, 'work')
+    const git = (...args: string[]): string => {
+      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: work, encoding: 'utf8' })
+      if (r.status !== 0) throw new Error(r.stderr)
+      return r.stdout.trim()
+    }
+    const pin = (version: string): string => {
+      writeFileSync(join(work, 'package.json'), JSON.stringify({ dependencies: { '@anthropic-ai/claude-agent-sdk': version } }))
+      writeFileSync(join(work, 'package-lock.json'), JSON.stringify({ packages: {}, version }))
+      git('add', '-A')
+      git('commit', '-q', '-m', version)
+      return git('rev-parse', 'HEAD')
+    }
+    mkdirSync(work)
+    git('init', '-q', '--bare', '-b', 'main', origin)
+    git('init', '-q', '-b', 'main')
+    git('remote', 'add', 'origin', origin)
+    const onMain = (version: string): string => {
+      const sha = pin(version)
+      git('push', '-q', 'origin', 'main')
+      return sha
+    }
+    const pullRequest = (version: string): string => {
+      git('checkout', '-q', '-b', `agents/claude-${version}`)
+      const sha = pin(version)
+      git('push', '-q', 'origin', 'HEAD:refs/pull/178/head')
+      return sha
+    }
+    return { dir, work, onMain, pullRequest }
+  }
+  /** What `prepare` asks npm to install first, the old SDK, and what it says. */
+  function firstInstall(dir: string, work: string, head: string) {
+    const gh = join(dir, 'gh.mjs')
+    const pr = { author: { login: 'app/github-actions' }, headRefName: 'agents/claude-0.3.357', isCrossRepository: false, headRefOid: head, files: [{ path: 'package.json' }], state: 'OPEN', baseRefName: 'main' }
+    writeFileSync(gh, `process.stdout.write(${JSON.stringify(JSON.stringify(pr))})\n`)
+    const bin = join(dir, 'bin')
+    const log = join(dir, 'npm.log')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'npm'), `#!/bin/sh\necho "$@" >> '${log}'\nexit 1\n`)
+    chmodSync(join(bin, 'npm'), 0o755)
+    const env = { ...process.env, BUMP_REREAD_GH: gh, GIT_DIR: join(work, '.git'), GIT_ALLOW_PROTOCOL: 'file', TMPDIR: dir, PATH: `${bin}${delimiter}${process.env.PATH ?? ''}` }
+    const r = spawnSync(process.execPath, [SCRIPT, 'prepare', '178'], { encoding: 'utf8', env })
+    return { stderr: r.stderr, install: existsSync(log) ? readFileSync(log, 'utf8') : '' }
+  }
+
+  // Decision 2694: git takes the short name `origin/main` for a tag of that name before it looks at the branch.
+  it('takes the old SDK from the branch main, not from a tag named origin/main', () => {
+    const { dir, work, onMain, pullRequest } = scratch()
+    onMain('0.3.355')
+    const head = pullRequest('0.3.357')
+    tagLikeBranch(work, 'origin/main', head)
+    const r = firstInstall(dir, work, head)
+    expect(r.stderr).not.toContain('does not change @anthropic-ai/claude-agent-sdk')
+    expect(r.install).toMatch(/^install .* @anthropic-ai\/claude-agent-sdk@0\.3\.355\n$/)
+  })
+
+  // The source of a fetch is a short name too: `git fetch origin main` takes a tag `main` of origin and leaves the branch main as it was.
+  it('fetches the branch main, not a tag named main: the old SDK is the one of the new main', () => {
+    const { dir, work, onMain, pullRequest } = scratch()
+    const old = onMain('0.3.353')
+    onMain('0.3.355')
+    const head = pullRequest('0.3.357')
+    tagMainWhereItWas(work, old)
+    expect(firstInstall(dir, work, head).install).toMatch(/^install .* @anthropic-ai\/claude-agent-sdk@0\.3\.355\n$/)
   })
 })

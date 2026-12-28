@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, wr
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { tagLikeBranch } from './fakes/tagLikeBranch'
 
 const SCRIPT = resolve(__dirname, '../scripts/worktree-done.mjs')
 const dirs: string[] = []
@@ -95,6 +96,16 @@ describe.skipIf(process.platform === 'win32')('scripts/worktree-done.mjs', () =>
     s.commit()
     expect(s.run([s.wt]).stderr).toContain('not merged')
     s.gh({ message: 'No commit found' }, 1)
+    const r = s.run([s.wt])
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('not merged')
+    expect(existsSync(s.wt)).toBe(true)
+  })
+
+  // Decision 2694: git takes the short name `origin/main` for a tag of that name before it looks at the branch.
+  it('refuses when the commits are only in a tag named origin/main, not in the branch', () => {
+    const s = setup()
+    tagLikeBranch(s.repo, 'origin/main', s.commit())
     const r = s.run([s.wt])
     expect(r.status).toBe(1)
     expect(r.stderr).toContain('not merged')

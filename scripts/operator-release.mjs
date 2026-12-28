@@ -83,7 +83,7 @@ function versionsAt(base, providers) {
 /** What a release of origin/main would be, or why there is none. */
 function releasable() {
   git(['fetch', '--quiet', '--tags', 'origin', '+refs/heads/main:refs/remotes/origin/main'])
-  const base = git(['rev-parse', 'origin/main']).trim()
+  const base = git(['rev-parse', 'refs/remotes/origin/main']).trim()
   const tag = lastReleaseTag(lines(git(['tag', '--merged', base])))
   if (!tag) throw new Error('main has no v* tag')
   const repo = repository()

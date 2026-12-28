@@ -18,6 +18,7 @@ import {
   type WatchState
 } from '../scripts/lib/githubWatch.mjs'
 import { rmGitTree } from './fakes/rmGitTree'
+import { tagLikeBranch, tagMainWhereItWas } from './fakes/tagLikeBranch'
 
 // Slice 208b: the watch merges main into a conflicting trusted PR (decisions 2320-2330): the pure rules run everywhere; the CLI tests use a temp
 // repo with a bare origin (`refs/pull/<n>/head` set on it) and a fake gh that logs its calls and answers from a routes file, as the other watch tests do.
@@ -203,7 +204,9 @@ function g(cwd: string, ...args: string[]): string {
 }
 
 // The first route whose `match` starts the call (arguments joined by a space) wins; a `-F body=@file` argument is copied to review-body.md.
-const FAKE_GH = `import { appendFileSync, copyFileSync, readFileSync } from 'node:fs'
+// A route with `git` runs that git command first: what somebody else does on origin meanwhile.
+const FAKE_GH = `import { execFileSync } from 'node:child_process'
+import { appendFileSync, copyFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 const a = process.argv.slice(2)
 const dir = process.env.FAKE
@@ -214,6 +217,7 @@ if (body) copyFileSync(body.slice(6), join(dir, 'review-body.md'))
 const routes = JSON.parse(readFileSync(join(dir, 'routes.json'), 'utf8'))
 const r = routes.find((x) => line.startsWith(x.match))
 if (!r) { process.stderr.write('unexpected gh ' + line + '\\n'); process.exit(9) }
+if (r.git) execFileSync('git', r.git)
 if (r.err) process.stderr.write(r.err + '\\n')
 process.stdout.write(r.out ?? '')
 process.exit(r.code ?? 0)
@@ -252,7 +256,7 @@ function fixture() {
   return { top, origin, root, work, fake }
 }
 type Fx = ReturnType<typeof fixture>
-type Route = { match: string; out?: string; code?: number; err?: string }
+type Route = { match: string; out?: string; code?: number; err?: string; git?: string[] }
 const routes = (fx: Fx, list: Route[]) => writeFileSync(join(fx.fake, 'routes.json'), JSON.stringify(list))
 
 function cli(fx: Fx, args: string[], extra: Record<string, string> = {}) {
@@ -580,6 +584,74 @@ describe.skipIf(process.platform === 'win32')('conflicts (rules 4 to 9)', { time
     expect(second.merged).toEqual([])
     expect(second.skipped).toEqual([{ pr: 5, why: 'still conflicting after the watch merged main' }])
     expect(g(fx.origin, 'rev-parse', 'fix/b5').trim()).toBe(to)
+  })
+
+  // Decision 2694: git takes the short name `origin/main` for a tag of that name before it looks at the branch.
+  it('merges the branch main, not a tag named origin/main', () => {
+    const fx = fixture()
+    const head = commitOn(fx, 'fix/b5', () => append(fx, 'DECISIONS.md', row(2279, 'ours') + '\n'))
+    pull(fx, 5, head)
+    const other = commitOn(fx, 'other', () => append(fx, 'DECISIONS.md', row(2299, 'not on main') + '\n'))
+    const main = commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2293, 'main') + '\n'))
+    tagLikeBranch(fx.root, 'origin/main', other)
+    routes(fx, baseRoutes([prRow(5, head)]))
+    const r = conflicts(fx)
+    expect(r.code, r.err).toBe(0)
+    expect(JSON.parse(r.out).merged).toHaveLength(1)
+    expect(g(fx.origin, 'rev-parse', 'fix/b5^2').trim()).toBe(main)
+    expect(g(fx.origin, 'show', 'fix/b5:DECISIONS.md')).toBe([DECISIONS_BASE.trimEnd(), row(2279, 'ours'), row(2293, 'main'), ''].join('\n'))
+    expect(ledger(fx, 'pr-5').mainMerge.main).toBe(main)
+  })
+
+  it('compares with the branch main, not with a tag named origin/main, when it skips a PR it merged main into before', () => {
+    const fx = fixture()
+    const old = g(fx.work, 'rev-parse', 'main').trim()
+    const head = commitOn(fx, 'fix/b5', () => append(fx, 'DECISIONS.md', row(2279, 'ours') + '\n'))
+    pull(fx, 5, head)
+    commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2293, 'main') + '\n'))
+    routes(fx, baseRoutes([prRow(5, head)]))
+    const to = JSON.parse(conflicts(fx).out).merged[0].to as string
+    pull(fx, 5, to)
+    tagLikeBranch(fx.root, 'origin/main', old)
+    routes(fx, baseRoutes([prRow(5, to)]))
+    const r = conflicts(fx, '2026-12-22T11:00:00.000Z')
+    expect(r.code, r.err).toBe(0)
+    expect(JSON.parse(r.out)).toMatchObject({ merged: [], refused: [], skipped: [{ pr: 5, why: 'still conflicting after the watch merged main' }] })
+  })
+
+  // The source of a fetch is a short name too: `git fetch origin main` takes a tag `main` of origin and leaves the branch main as it was.
+  it('fetches the branch main, not a tag named main, to see that main moved since its last merge', () => {
+    const fx = fixture()
+    const head = commitOn(fx, 'fix/b5', () => append(fx, 'DECISIONS.md', row(2279, 'ours') + '\n'))
+    pull(fx, 5, head)
+    const first = commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2293, 'main') + '\n'))
+    routes(fx, baseRoutes([prRow(5, head)]))
+    const to = JSON.parse(conflicts(fx).out).merged[0].to as string
+    pull(fx, 5, to)
+    const second = commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2294, 'main') + '\n'))
+    tagMainWhereItWas(fx.root, first)
+    routes(fx, baseRoutes([prRow(5, to)]))
+    const r = conflicts(fx, '2026-12-22T11:00:00.000Z')
+    expect(r.code, r.err).toBe(0)
+    expect(JSON.parse(r.out)).toMatchObject({ merged: [{ pr: 5, from: to }], refused: [], skipped: [] })
+    expect(g(fx.origin, 'rev-parse', 'fix/b5^2').trim()).toBe(second)
+  })
+
+  it('fetches the branch main, not a tag named main, for the merge itself, also when main moves while the run reads the author', () => {
+    const fx = fixture()
+    const old = g(fx.work, 'rev-parse', 'main').trim()
+    const head = commitOn(fx, 'fix/b5', () => append(fx, 'DECISIONS.md', row(2279, 'ours') + '\n'))
+    pull(fx, 5, head)
+    commitOn(fx, 'main', () => append(fx, 'DECISIONS.md', row(2293, 'main') + '\n'))
+    const newest = commitOn(fx, 'next', () => append(fx, 'DECISIONS.md', row(2294, 'main') + '\n'))
+    tagMainWhereItWas(fx.root, old)
+    const moves: Route = { match: 'api repos/{owner}/{repo}/collaborators/PunkyGP/permission', out: 'write\n', git: ['--git-dir', fx.origin, 'update-ref', 'refs/heads/main', newest] }
+    routes(fx, [moves, ...baseRoutes([prRow(5, head)])])
+    const r = conflicts(fx)
+    expect(r.code, r.err).toBe(0)
+    expect(JSON.parse(r.out)).toMatchObject({ merged: [{ pr: 5, from: head }], refused: [] })
+    expect(g(fx.origin, 'rev-parse', 'fix/b5^2').trim()).toBe(newest)
+    expect(ledger(fx, 'pr-5').mainMerge.main).toBe(newest)
   })
 
   // Slice 216.
