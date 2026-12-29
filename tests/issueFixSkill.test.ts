@@ -134,6 +134,14 @@ describe('the issue-fix skill', () => {
 describe('the release skill (rule 11, decision 2738)', () => {
   const release = read('.claude/skills/dozer-release/SKILL.md')
 
+  it('stops while a pull request or an issue is open, before anything else (decision 2754)', () => {
+    const preconditions = release.slice(release.indexOf('## 1. Preconditions'), release.indexOf('## 2. Version'))
+    const point = preconditions.indexOf('- No pull request and no issue is open, a draft included (decision 2754): `node scripts/operator-release.mjs open-work` exits 0.')
+    expect(point).toBeGreaterThan(0)
+    expect(point).toBeLessThan(preconditions.indexOf('- `npm test'))
+    expect(preconditions).toContain('Never close, merge or change one to make a release possible.')
+  })
+
   it('lists the fixes that landed without waldo among the preconditions, after decision 1999 and before the version', () => {
     const preconditions = release.slice(release.indexOf('## 1. Preconditions'), release.indexOf('## 2. Version'))
     const point = preconditions.indexOf('- Fixes that landed without waldo since the last tag (decision 2738). `<seconds>` is what the first command prints:')

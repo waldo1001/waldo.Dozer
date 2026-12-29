@@ -25,6 +25,7 @@ export declare const RELEASE_FILES: string[]
 export declare const CI_WORKFLOW: string
 export declare function lastReleaseTag(tags: string[]): string | null
 export declare function nextPatch(version: string): string
+export declare function openWork(items: { number: number; pull: boolean }[]): string | null
 export declare function bumpProvider(pull: Pull, repo: string): Provider | null
 export declare function judgeCommits(commits: Commit[], opts: { slug: string; repo: string }): { ok: true; providers: Provider[] } | { ok: false; message: string }
 export declare function changelogLines(providers: Provider[], versions: Versions): string[]

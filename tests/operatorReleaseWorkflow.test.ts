@@ -24,7 +24,8 @@ describe('operator-release.yml', () => {
 
   it('checks with read permissions and no secret', () => {
     const c = job('check')
-    expect(c).toContain('permissions:\n      contents: read\n      pull-requests: read\n')
+    // issues: read is for the open issues of decision 2754.
+    expect(c).toContain('permissions:\n      contents: read\n      issues: read\n      pull-requests: read\n')
     expect(c).not.toContain('write')
     expect(c).not.toContain('secrets.')
     expect(c).not.toContain('environment:')
