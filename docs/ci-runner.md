@@ -1,62 +1,71 @@
 # CI runner: waldo's Mac Mini (decisions 444-446)
 
-`ci.yml` and `release.yml` run on a self-hosted GitHub Actions runner on the Mac Mini (`waldomacmini1`), not on GitHub-hosted
-runners: self-hosted jobs use no billed Actions minutes. `CI` can also run hosted (see "GitHub-hosted runners" below). Modelled on waldo.Jarvis (`docs/ci-runner-runbook.md` there).
+`ci.yml`, `release.yml` and `agents-bump.yml` run on a self-hosted GitHub Actions runner on the Mac Mini `waldomacmini2`, not on GitHub-hosted
+runners: self-hosted jobs use no billed Actions minutes. `CI` can also run hosted (see "GitHub-hosted runners" below). Until the end of 2026
+the runner was on `waldomacmini1`; that one stays online as a spare (see "The spare on waldomacmini1"). "The Mac Mini" below is `waldomacmini2`.
 
 | What | Value |
 |---|---|
-| Runner name / labels | `macmini-claunes` / `self-hosted,macOS,ARM64,claunes`; the workflows ask for `[self-hosted, claunes]` |
-| Directory on the Mac Mini | `~/actions-runner-claunes` (runner v2.338.2, auto-updates itself) |
-| Process | pm2 `claunes-ci-runner` as `waldo`, beside the Jarvis services; `pm2 save` keeps it across reboots |
-| Registered to | this repo only (a personal account's runner serves one repository; the Jarvis runner cannot take these jobs) |
+| Runner name / labels | `macmini2-claunes` / `self-hosted,macOS,ARM64,claunes`; the workflows ask for `[self-hosted, claunes]` |
+| Directory on the Mac Mini | `~/actions-runner-claunes` (auto-updates itself) |
+| Process | LaunchAgent `actions.runner.waldo1001-waldo.Dozer.macmini2-claunes` as `waldo`, made by the runner's own `svc.sh`; no pm2 |
+| Logs | `~/Library/Logs/actions.runner.waldo1001-waldo.Dozer.macmini2-claunes/` and `~/actions-runner-claunes/_diag/` |
+| Registered to | this repo only (a personal account's runner serves one repository) |
 
 It runs as `waldo` in his GUI session because the CI smoke launches the Electron test copy (decision 445); see "The GUI
-session after a reboot" below.
+session" below.
+
+What the jobs need there: Homebrew `gh`, `git`, `jq` and `node` (`setup-node` brings Node 24), the Command Line Tools (`notarytool`, `stapler`,
+`codesign`), and Rosetta for `sign-intel`. A LaunchAgent does not get the PATH of a login shell: `config.sh` writes the PATH it runs with to
+`~/actions-runner-claunes/.path`, and the runner uses that. So run `config.sh` in a login shell (`zsh -l`), or edit `.path` and restart the runner.
 
 ## Operate (on the Mac Mini)
 
 ```bash
-pm2 status                       # claunes-ci-runner online?
-pm2 restart claunes-ci-runner    # runner shows offline in Settings → Actions → Runners
-pm2 logs claunes-ci-runner
+L=actions.runner.waldo1001-waldo.Dozer.macmini2-claunes
+launchctl print gui/$(id -u)/$L | grep -E 'state|pid'                      # running?
+launchctl kickstart -k gui/$(id -u)/$L                                     # restart (ends a running job)
+launchctl bootout gui/$(id -u)/$L                                          # stop
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/$L.plist           # start
 ```
 
-From anywhere: `gh api repos/waldo1001/waldo.Dozer/actions/runners --jq '.runners[]|"\(.name) \(.status) \(.busy)"'`.
+These work over SSH too, because they name the GUI session. Do not use `svc.sh start` over SSH: it loads the runner in the session it is run from.
 
-## The GUI session after a reboot
+From anywhere: `gh api repos/waldo1001/waldo.Dozer/actions/runners --jq '.runners[]|"\(.name) \(.status) \(.busy) \([.labels[].name]|join(","))"'`.
 
-The runner only works when the pm2 daemon runs in waldo's GUI session (`Aqua`). Outside it, the runner is still online and
+## The GUI session
+
+The runner only works in waldo's GUI session (`launchctl print gui/$(id -u)` says `session = Aqua`). Outside it, the runner is still online and
 takes jobs, but the smoke step fails: "could not hide the window of pid ..." and then `read-window.mjs` crashes on
-`Cannot read properties of undefined (reading 'webSocketDebuggerUrl')`, because the test copy never opens a window. Seen on
-2026-11-13 after a reboot (three red runs on main, fixed by the restart below).
+`Cannot read properties of undefined (reading 'webSocketDebuggerUrl')`, because the test copy never opens a window.
 
-How it is set up to start in the GUI session:
+A LaunchAgent loads at the GUI login, never at boot. Automatic login is on for `waldo` (System Settings > Users & Groups), so after a reboot the
+runner comes back without anyone at the Mini. This needs FileVault off (`fdesetup status`). Never move the plist to `/Library/LaunchDaemons`.
 
-- pm2 starts from the LaunchAgent `~/Library/LaunchAgents/com.waldo.jarvis.pm2.plist` (`pm2 resurrect`, `RunAtLoad`). A
-  LaunchAgent loads at the GUI login, never at boot, so it must stay a LaunchAgent and never move to `/Library/LaunchDaemons`.
-- Automatic login is on for `waldo` (System Settings > Users & Groups > Automatically log in as), so after a reboot the GUI
-  login and the LaunchAgent come without anyone at the Mini. This needs FileVault off (`fdesetup status`).
-- After a reboot, run no `pm2` command over SSH before the Mini has logged in: when the daemon is not running, any `pm2`
-  command starts it in the session it runs in, and an SSH session is not the GUI session.
+`scripts/smoke.sh` hides its window through System Events. The first time, and possibly after a runner update, macOS asks on the Mini's screen whether
+the runner's program may control System Events: click **Allow** (Screen Sharing). Until then the smoke says
+`System Events did not answer within 10 s`; the window stays visible, the checks go on.
 
-Fix, in Terminal.app on the Mini (Screen Sharing, not SSH; `launchctl managername` there prints `Aqua`). It stops the Jarvis
-services for a few seconds:
+## The spare on waldomacmini1
+
+`macmini-claunes` in `~/actions-runner-claunes` on `waldomacmini1`, pm2 process `claunes-ci-runner`, without the label `claunes`, so it gets no job. To
+move the jobs back, when no job runs (ids from the runners list above; add first, so there is always a runner for the label):
 
 ```bash
-pm2 kill
-pm2 resurrect
-pm2 status    # every process online
+R=repos/waldo1001/waldo.Dozer/actions/runners
+OLD=$(gh api $R --jq '.runners[]|select(.name=="macmini-claunes").id'); NEW=$(gh api $R --jq '.runners[]|select(.name=="macmini2-claunes").id')
+gh api -X POST $R/$OLD/labels -f 'labels[]=claunes' && gh api -X DELETE $R/$NEW/labels/claunes
 ```
 
-Then rerun the failed job: `gh run rerun <run id> --failed`.
+Its pm2 daemon must also run in the GUI session of that Mac. That Mac runs the Jarvis services: change nothing in pm2 there outside a Jarvis session.
 
-## After an upgrade of node@22
+### After an upgrade of node@22 on waldomacmini1
 
 pm2 and everything it starts run from `/opt/homebrew/Cellar/node@22/<version>/bin/node`. `brew upgrade node@22`, also as part of another
 `brew install`, deletes that file. What runs goes on, but macOS no longer knows the program and asks again whether it may control System Events.
 Until someone answers, `scripts/smoke.sh` cannot hide its window and says `System Events did not answer within 10 s`. Seen on 2026-12-27.
 
-In Terminal.app on the Mini, when no job runs. It stops every pm2 service for about a minute:
+In Terminal.app on `waldomacmini1`, when no job runs. It stops every pm2 service for about a minute:
 
 ```bash
 grep -c 'Cellar/node' ~/.pm2/dump.pm2    # must print 0; if not, stop here and read below
@@ -77,10 +86,12 @@ pm2 status    # every process online
 1. Download `actions-runner-osx-arm64-<V>.tar.gz` from github.com/actions/runner releases, check its SHA-256 against the release
    notes, unpack it into `~/actions-runner-claunes`.
 2. Token (valid one hour): `gh api -X POST repos/waldo1001/waldo.Dozer/actions/runners/registration-token --jq .token`.
-3. `./config.sh --url https://github.com/waldo1001/waldo.Dozer --token <token> --name macmini-claunes --labels claunes --work _work --unattended`
-4. `pm2 start ~/actions-runner-claunes/run.sh --name claunes-ci-runner --interpreter bash --cwd ~/actions-runner-claunes --restart-delay 5000 --max-restarts 20 && pm2 save`
+3. In a login shell: `./config.sh --url https://github.com/waldo1001/waldo.Dozer --token <token> --name macmini2-claunes --labels claunes --work _work --unattended`.
+   Without the token in the process arguments: leave out `--token` and put it in the environment variable `ACTIONS_RUNNER_INPUT_TOKEN`.
+4. `./svc.sh install && launchctl bootstrap gui/$(id -u) "$(cat .service)"`
 
-Remove: `./config.sh remove --token <token>`, then `pm2 delete claunes-ci-runner && pm2 save`.
+Remove: `launchctl bootout gui/$(id -u)/$(basename "$(cat .service)" .plist)`, delete that plist, then `./config.sh remove --token <token>` with a token from
+`gh api -X POST repos/waldo1001/waldo.Dozer/actions/runners/remove-token --jq .token`.
 
 ## Intel runner: Gunter's Mac (slice 53c)
 
@@ -205,13 +216,13 @@ approval setting, not the files, protects our machines.
 
 1. Before landing: create the token above and store it as `RUNNER_STATUS_TOKEN`. Before the proof run: agree to the billed minutes
    (the worst case, all three workflows at their timeout, is about $4.32 while the repo is private).
-2. Wait until no job runs, then stop the three runners: Mac Mini `pm2 stop claunes-ci-runner`; Gunter's Intel Mac `./svc.sh stop`;
+2. Wait until no job runs, then stop the three runners: Mac Mini `launchctl bootout` (see Operate); Gunter's Intel Mac `./svc.sh stop`;
    the runner service on Gunter's Windows PC. Settings > Actions > Runners must show all three offline.
 3. Make the repo public. Then Settings > Actions > General: choose "Require approval for all external contributors", save, reload the
    page and check it is still selected.
 4. Start the three runners again.
 5. Check: open a small pull request from a branch. With the Mac Mini online the `pick` log of `CI` says `runner: own`; `CI x64` and `CI Windows` say
-   `runner: hosted` (decision 2247). Stop the Mac Mini's runner (`pm2 stop claunes-ci-runner`) and push to the pull request again: `CI`
+   `runner: hosted` (decision 2247). Stop the Mac Mini's runner (see Operate) and push to the pull request again: `CI`
    now says `runner: hosted` too and runs on its hosted image; start the runner again. Then have an account that is not a collaborator open a pull request from a fork:
    its runs wait for approval, and once approved every `pick` says `runner: hosted`. If any of this fails, stop the three runners
    again (step 2) and leave them off.
