@@ -41,7 +41,8 @@ beforeEach(() => {
 afterEach(() => {
   if (before === undefined) delete process.env['DOZER_HOME']
   else process.env['DOZER_HOME'] = before
-  rmSync(dir, { recursive: true, force: true })
+  // Windows can still hold a file the replay just read (ENOTEMPTY/EBUSY/EPERM); rmSync retries those, and does nothing extra when the first try works.
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 })
 
 async function until(condition: () => boolean, what: string): Promise<void> {
