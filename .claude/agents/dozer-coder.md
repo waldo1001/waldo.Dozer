@@ -38,6 +38,8 @@ behaviour that differs from `docs/SDK-FACTS.md`, or a smoke step that needs a lo
 - Never touch `~/.claude`, `~/.clauth`, the real `~/.dozer`, `/Applications`, `dist-next/`, or the app at `DOZER_APP` (until M5 also `CLAUNES_AGENTS_APP`).
   Never `pgrep -l`/`ps` output into a report. Never log in or out. Never quit or kill the running app.
 - Stay inside the files your slice owns; shared files only as `docs/slices/README.md` allows.
+- A test or check that needs a process to die uses `process.kill(process.pid, 'SIGKILL')`, never `process.abort()` and never filling the memory:
+  those two make macOS write a crash report and show waldo a crash of Dozer. Vitest reports a worker killed either way the same.
 - Every dependency stays pinned. No new dependency without a `P<n>` in the report.
 
 ## Report

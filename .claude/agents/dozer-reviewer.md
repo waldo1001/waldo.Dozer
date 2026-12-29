@@ -25,6 +25,10 @@ report (tests, mutation, smoke). Read the diff: `git diff origin/main...HEAD` in
    `pgrep` patterns, quoting, SIGPIPE under pipefail.
 7. **Smoke**: the report's smoke matches the spec's; nothing touched a real account or `/Applications`. Set `DOZER_HOME` on the launch command itself: export does not carry over between Bash calls, and a direct launch without a safe home is refused. Restart with `SMOKE_RESTART=<pid>`.
 
+A check of yours that needs a process to die (a test worker, a script) uses `process.kill(process.pid, 'SIGKILL')`, never `process.abort()` and
+never filling the memory: those two make macOS write a crash report and show waldo a crash of Dozer. Vitest reports a worker killed either way
+the same. A test in the diff that aborts or fills the memory is a `FIX`.
+
 ## Output
 Verdict first: `LAND`, `FIX` (list what, the coder is relaunched with it), or `BLOCK` (a safety rule or a decision for waldo).
 Then findings ranked by severity, each with file:line, the failing scenario, and the fix in one sentence. Then what you verified
