@@ -159,7 +159,9 @@ left by a failed release stops the next one: waldo deletes it). Then:
 
 `node scripts/operator-release.mjs check`
 
-Exit 1: no release; keep its line for the report (`nothing to release`, or the commit that is not a bump merge, decision 2608).
+Exit 1: no release; keep its line for the report (`nothing to release`, the commit that is not a bump merge, decision 2608, or
+the pull requests and issues that are still open: waldo releases only when none is, a draft included (decision 2754)). Never close,
+merge or change one to make a release possible.
 Exit 0: it prints the next version `X.Y.Z` and the changelog lines. Keep the highest id of
 `gh run list --workflow operator-release.yml --limit 5 --json databaseId,status,conclusion,url` (none: 0). Then
 `gh workflow run operator-release.yml` and follow it:

@@ -208,6 +208,12 @@ describe('the bump autopilot skill', () => {
     expect(start).toContain('not dispatched again')
   })
 
+  it('does not release while a pull request or an issue is open (decision 2754)', () => {
+    const release = between('## 4. Release', '## 5. Report').replace(/\s+/g, ' ')
+    expect(release).toContain('the pull requests and issues that are still open: waldo releases only when none is, a draft included (decision 2754)')
+    expect(release).toContain('Never close, merge or change one to make a release possible.')
+  })
+
   // Slice 251c (rule 8): a fix merge is a code push to main too, so no release starts beside one.
   it('waits for an unfinished fix merge before it releases', () => {
     expect(between('## 4. Release', '## 5. Report')).toContain('no `bump-merge.yml`, `fix-merge.yml` or `operator-release.yml` run is unfinished')

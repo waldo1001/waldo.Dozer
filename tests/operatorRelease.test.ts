@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { addUnreleased, changelogLines, judgeCommits, lastReleaseTag, nextPatch, releaseGate, runState } from '../scripts/lib/operatorRelease.mjs'
+import { addUnreleased, changelogLines, judgeCommits, lastReleaseTag, nextPatch, openWork, releaseGate, runState } from '../scripts/lib/operatorRelease.mjs'
 import type { Commit, Pull } from '../scripts/lib/operatorRelease.mjs'
 import { tagLikeBranch } from './fakes/tagLikeBranch'
 
@@ -59,6 +59,17 @@ describe('which commits are releasable', () => {
 
   it('no commit since the tag: nothing to release', () => {
     expect(refusal([])).toBe('nothing to release')
+  })
+})
+
+// Decision 2754: waldo releases only when no pull request and no issue is open.
+describe('open work', () => {
+  it('is null when nothing is open', () => expect(openWork([])).toBeNull())
+
+  it('names every open pull request and issue by number, lowest first', () => {
+    expect(openWork([{ number: 300, pull: false }, { number: 143, pull: true }, { number: 20, pull: false }])).toBe(
+      'no release while a pull request or an issue is open (decision 2754): issue #20, PR #143, issue #300'
+    )
   })
 })
 
@@ -176,7 +187,7 @@ describe('the state of a CI run', () => {
 const repoRoot = resolve(__dirname, '..')
 const script = join(repoRoot, 'scripts/operator-release.mjs')
 
-function world(options: { extraCommit?: boolean; merger?: string; runs?: object[] } = {}) {
+function world(options: { extraCommit?: boolean; merger?: string; runs?: object[]; open?: object[] | 'fails' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'dozer-oprel-'))
   const root = join(dir, 'work')
   const origin = join(dir, 'origin.git')
@@ -211,7 +222,7 @@ function world(options: { extraCommit?: boolean; merger?: string; runs?: object[
   git('push', '--quiet', 'origin', 'main', 'v1.2.0')
   git('fetch', '--quiet', 'origin')
 
-  const data = { bump, pull: pull(7, bump, options.merger ? { merged_by: { login: options.merger } } : {}), runs: options.runs ?? [] }
+  const data = { bump, pull: pull(7, bump, options.merger ? { merged_by: { login: options.merger } } : {}), runs: options.runs ?? [], open: options.open ?? [] }
   writeFileSync(join(dir, 'data.json'), JSON.stringify(data))
   const calls = join(dir, 'calls.log')
   const gh = join(dir, 'gh.mjs')
@@ -219,7 +230,7 @@ function world(options: { extraCommit?: boolean; merger?: string; runs?: object[
 import { appendFileSync, readFileSync } from 'node:fs'
 const args = process.argv.slice(2)
 appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n')
-const { bump, pull, runs } = JSON.parse(readFileSync(${JSON.stringify(join(dir, 'data.json'))}, 'utf8'))
+const { bump, pull, runs, open } = JSON.parse(readFileSync(${JSON.stringify(join(dir, 'data.json'))}, 'utf8'))
 const path = args.find((a) => a.startsWith('repos/') || a.startsWith('users/'))
 const out = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v))
 if (args[0] === 'pr' && args[1] === 'create') out('https://github.com/${REPO}/pull/9')
@@ -228,6 +239,7 @@ else if (path === 'repos/{owner}/{repo}/commits/' + bump + '/pulls') out([pull])
 else if (/commits\\/[0-9a-f]{40}\\/pulls$/.test(path ?? '')) out([])
 else if (path === 'repos/{owner}/{repo}/pulls/7') out(pull)
 else if (path?.startsWith('users/')) out('12345')
+else if (path === 'repos/{owner}/{repo}/issues?state=open&per_page=100' && open !== 'fails') for (const o of open) out(o)
 else if (path?.includes('/actions/runs?head_sha=')) for (const r of runs) out(r)
 else if (/actions\\/runs\\/\\d+\\/jobs/.test(path ?? '')) out('')
 else { console.error('fake gh: unexpected ' + args.join(' ')); process.exit(1) }
@@ -277,6 +289,27 @@ describe('operator-release.mjs check', () => {
     expect(r.status).toBe(1)
     expect(r.stderr).toContain(`operator-release: ${w.bump} is not a bump merge`)
   }, 30_000)
+
+  // Decision 2754: a bump-only main is not released either while something is open.
+  it('exit 1 while a pull request or an issue is open, a draft included', () => {
+    const w = world({ open: [{ number: 143, pull: true }, { number: 20, pull: false }] })
+    const r = w.run(['check'])
+    expect(r.status).toBe(1)
+    expect(r.stdout).toBe('')
+    expect(r.stderr).toBe('operator-release: no release while a pull request or an issue is open (decision 2754): issue #20, PR #143\n')
+  }, 30_000)
+
+  it('open-work answers alone, whatever is on main, and an answer GitHub does not give is a no', () => {
+    const none = world({ extraCommit: true }).run(['open-work'])
+    expect([none.status, none.stdout, none.stderr]).toEqual([0, 'no open pull request and no open issue\n', ''])
+    const one = world({ open: [{ number: 143, pull: true }] }).run(['open-work'])
+    expect([one.status, one.stdout]).toEqual([1, ''])
+    expect(one.stderr).toContain('PR #143')
+    for (const command of ['open-work', 'check']) {
+      const r = world({ open: 'fails' }).run([command])
+      expect([r.status, r.stdout]).toEqual([1, ''])
+    }
+  }, 60_000)
 
   // Decision 2694: git takes the short name `origin/main` for a tag of that name before it looks at the branch, and this command fetches the tags.
   it('reads the branch main, not a tag named origin/main', () => {

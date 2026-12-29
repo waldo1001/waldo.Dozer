@@ -22,6 +22,16 @@ export function nextPatch(version) {
   return `${major}.${minor}.${patch + 1}`
 }
 
+/**
+ * Decision 2754: no release while a pull request (a draft too) or an issue is open. `items` are `{ number, pull }`. The message that
+ * refuses, or null. Numbers only: anybody can open an issue here, and a session reads this line.
+ */
+export function openWork(items) {
+  if (items.length === 0) return null
+  const names = [...items].sort((a, b) => a.number - b.number).map((i) => `${i.pull ? 'PR' : 'issue'} #${i.number}`)
+  return `no release while a pull request or an issue is open (decision 2754): ${names.join(', ')}`
+}
+
 /** The provider of a bump PR as GitHub's REST API gives it, or null. Who merged it is judged apart. */
 export function bumpProvider(pull, repo) {
   if (pull.user?.login !== 'github-actions[bot]' || pull.head?.repo?.full_name !== repo || pull.base?.ref !== 'main') return null

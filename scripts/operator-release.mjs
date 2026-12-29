@@ -3,6 +3,7 @@
 // in the workflow.
 //
 //   node scripts/operator-release.mjs check       exit 0 releasable, 1 not; prints the next version and the changelog lines
+//   node scripts/operator-release.mjs open-work   exit 0 when no pull request and no issue is open, 1 with their numbers (2754)
 //   node scripts/operator-release.mjs prepare     branch release/X.Y.Z, commit "Release X.Y.Z", push, open the PR (env GH_TOKEN: the App)
 //   node scripts/operator-release.mjs wait-head --sha <sha> --version <v> --pr <n>   wait for ci-mac on the PR head
 //   node scripts/operator-release.mjs gate --pr <n> --sha <sha> --base <sha> --version <v>   env LINES: the changelog lines (JSON)
@@ -19,12 +20,12 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  addUnreleased, changelogLines, judgeCommits, lastReleaseTag, nextPatch, RELEASE_FILES, releaseGate, runState
+  addUnreleased, changelogLines, judgeCommits, lastReleaseTag, nextPatch, openWork, RELEASE_FILES, releaseGate, runState
 } from './lib/operatorRelease.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = process.env.OPERATOR_RELEASE_ROOT || resolve(here, '..')
-const USAGE = 'usage: operator-release.mjs check | prepare | wait-head --sha <sha> --version <v> --pr <n> | gate --pr <n> --sha <sha> --base <sha> --version <v> | wait-main --pr <n> | tag --version <v> --sha <sha> --base <sha>'
+const USAGE = 'usage: operator-release.mjs check | open-work | prepare | wait-head --sha <sha> --version <v> --pr <n> | gate --pr <n> --sha <sha> --base <sha> --version <v> | wait-main --pr <n> | tag --version <v> --sha <sha> --base <sha>'
 const SDK = '@anthropic-ai/claude-agent-sdk'
 
 class Usage extends Error {}
@@ -110,8 +111,16 @@ function releasable() {
   return { base, tag, version, lines: added }
 }
 
+/** Decision 2754. Only before a release starts: the release PR of `prepare` is an open pull request itself. */
+function refuseOpenWork() {
+  // GitHub lists a pull request as an issue too, so this one list holds both.
+  const refused = openWork(list('repos/{owner}/{repo}/issues?state=open&per_page=100', '.[] | {number, pull: (.pull_request != null)}'))
+  if (refused) throw new Error(refused)
+}
+
 function check() {
   const next = releasable()
+  refuseOpenWork()
   console.log(`releasable: ${next.version} (since ${next.tag}, main ${next.base})`)
   for (const line of next.lines) console.log(line)
 }
@@ -210,6 +219,13 @@ function options(args, names) {
 /** Each command with the step it names when it fails; `check` prints its reason alone. */
 const COMMANDS = {
   check: { options: [], run: check },
+  'open-work': {
+    options: [],
+    run: () => {
+      refuseOpenWork()
+      console.log('no open pull request and no open issue')
+    }
+  },
   prepare: { options: [], step: 'open PR', run: prepare },
   'wait-head': {
     options: ['sha', 'version', 'pr'],

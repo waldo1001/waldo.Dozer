@@ -1,8 +1,8 @@
 name: Operator release
 
 # Slice 230a (decisions 2608, 2609, 2613, 2630, 2631): releases without waldo, only when every commit on main since the last v* tag is a
-# bump merge by the Dozer GitHub App. `check` judges with the job token (read only). `release` runs in the protected environment
-# `dozer-app`, opens the release PR, merges it, waits for CI on main and creates the tag, which starts release.yml (slice 229).
+# bump merge by the Dozer GitHub App, and no pull request and no issue is open (decision 2754). `check` judges with the job token
+# (read only). `release` runs in the protected environment `dozer-app`, opens the release PR, merges it, waits for CI on main and creates the tag, which starts release.yml (slice 229).
 # The job token only reads; every write uses a token of the App, minted just before it (one lives an hour, the two waits can take
 # longer). The job installs no npm package. Nothing is retried: a failed run leaves the rest to waldo.
 
@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      issues: read
       pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,7 +30,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
-      - name: Is everything since the last tag a bump?
+      - name: Is everything since the last tag a bump, and is nothing open?
         env:
           GH_TOKEN: ${{ github.token }}
           DOZER_APP_SLUG: ${{ vars.DOZER_APP_SLUG }}

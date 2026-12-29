@@ -15,6 +15,8 @@ quit-and-open instruction. This skill never quits, restarts or kills the app.**
 
 ## 1. Preconditions (stop and report if one fails)
 - `git status` clean, on `main`, `git fetch` and up to date with `origin/main`.
+- No pull request and no issue is open, a draft included (decision 2754): `node scripts/operator-release.mjs open-work` exits 0. Exit 1: stop before
+  `bump-version.sh` and give waldo what it printed, with links. Never close, merge or change one to make a release possible.
 - `npm test && npm run typecheck && npm run build` green locally.
 - No landed slice still waits for waldo's own check (decision 1999). Run this in the repo root; it must print nothing:
 
