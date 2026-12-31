@@ -121,7 +121,8 @@ export function sessionManager(): SessionManager {
     stateHistory = history
     // Slice 258b (B4.6): the notices for sends of other computers wait here until that computer takes them.
     const remoteNotices = createRemoteNoticeStore({ call: (name, method, payload) => remoteLinks().call(name, method, payload), log })
-    remoteLinks().onUp((name) => void remoteNotices.flush(name))
+    // `true`: a call still waiting on a connection that was replaced must not hold the notices back (decision 2819).
+    remoteLinks().onUp((name) => void remoteNotices.flush(name, true))
     try {
       history.prune()
     } catch (error) {

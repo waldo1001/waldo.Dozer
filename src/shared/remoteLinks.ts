@@ -4,6 +4,8 @@ export const LINK_CALL_PREFIX = 'links:'
 export const LINK_CALL_TIMEOUT_MS = 30_000
 export const REMOTE_WAIT_POLL_MS = 2_000
 export const REMOTE_NOTICES_MAX = 200
+/** The title a sender on another computer brings is cut at this many characters on arrival (decision 2820). */
+export const REMOTE_TITLE_MAX = 200
 
 export const LINK_METHODS = ['list', 'peek', 'send', 'notices', 'read', 'waitCheck', 'spaces', 'profiles', 'target', 'start', 'countStarted', 'markDone'] as const
 export type LinkMethod = (typeof LINK_METHODS)[number]

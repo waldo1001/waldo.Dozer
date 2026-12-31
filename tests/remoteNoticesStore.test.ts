@@ -78,4 +78,68 @@ describe('the remote notice store', () => {
     expect(call).toHaveBeenLastCalledWith('Laptop', 'notices', { notices: [notice('n1')] })
     expect(store.waiting('Laptop')).toBe(0)
   })
+
+  describe('after a switch of the connection (decision 2819)', () => {
+    /** Each call waits until the test answers it. */
+    function held() {
+      const calls: Array<{ ids: string[]; take(): void; fail(): void }> = []
+      const call = vi.fn(
+        (_name: string, _method: unknown, payload: unknown) =>
+          new Promise<unknown>((done, fail) => {
+            const ids = (payload as { notices: RemoteNotice[] }).notices.map((n) => n.id)
+            calls.push({ ids, take: () => done({ taken: ids }), fail: () => fail(new Error('Laptop did not answer.')) })
+          })
+      )
+      return { calls, store: createRemoteNoticeStore({ call, log: vi.fn() }) }
+    }
+
+    it('a call that hangs on the old connection does not delay the notices', async () => {
+      const { calls, store } = held()
+      store.push('Laptop', notice('n1'))
+      store.push('Laptop', notice('n2'))
+      void store.flush('Laptop', true)
+      expect(calls.map((c) => c.ids)).toEqual([['n1'], ['n1', 'n2']])
+      calls[1]!.take()
+      await flush()
+      expect(store.waiting('Laptop')).toBe(0)
+      calls[0]!.fail()
+      await flush()
+      expect(calls).toHaveLength(2)
+      expect(store.waiting('Laptop')).toBe(0)
+    })
+
+    it('a late failure of the old call starts nothing, also with a flush remembered for it', async () => {
+      const { calls, store } = held()
+      store.push('Laptop', notice('n1'))
+      store.push('Laptop', notice('n2')) // remembered for the old call
+      void store.flush('Laptop', true)
+      calls[1]!.fail()
+      await flush()
+      calls[0]!.fail()
+      await flush()
+      expect(calls).toHaveLength(2)
+      expect(store.waiting('Laptop')).toBe(2)
+      void store.flush('Laptop')
+      expect(calls[2]!.ids).toEqual(['n1', 'n2'])
+    })
+
+    it('a late answer of the old call removes only what it took, and the new call stays the running one', async () => {
+      const { calls, store } = held()
+      store.push('Laptop', notice('n1'))
+      void store.flush('Laptop', true)
+      store.push('Laptop', notice('n2')) // the running call is now the new one: remembered for it
+      calls[0]!.take()
+      await flush()
+      expect(store.waiting('Laptop')).toBe(1)
+      void store.flush('Laptop')
+      expect(calls).toHaveLength(2)
+      calls[1]!.take()
+      await flush()
+      expect(calls.map((c) => c.ids)).toEqual([['n1'], ['n1'], ['n2']])
+      calls[2]!.take()
+      await flush()
+      expect(store.waiting('Laptop')).toBe(0)
+      expect(calls).toHaveLength(3)
+    })
+  })
 })

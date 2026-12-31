@@ -41,8 +41,9 @@ export function resolvePeers(
     names.set(source.key, source.name)
     announced.set(lower(source.announced), source.name)
   }
-  // Oldest first: the first of two computers with one announced name is the one.
-  for (const source of sources.filter((s) => s.kind === 'client').sort((a, b) => a.since - b.since)) {
+  // Newest first (decision 2819): a computer that connected again is reached over its new connection, whether or not the old one dropped.
+  // Of two with the same `since`, the later one in the list.
+  for (const source of sources.filter((s) => s.kind === 'client').reverse().sort((a, b) => b.since - a.since)) {
     const same = announced.get(lower(source.announced))
     if (same !== undefined) {
       names.set(source.key, same)

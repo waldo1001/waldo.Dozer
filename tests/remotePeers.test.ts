@@ -40,11 +40,20 @@ describe('resolvePeers', () => {
     ])
   })
 
-  it('two clients with the same announced name are one, the first that connected', () => {
-    const r = resolvePeers([client('c2', 'laptop', 9), client('c1', 'Laptop', 2)], [])
-    expect([...r.reachable.values()].map((s) => s.key)).toEqual(['client:c1'])
-    expect(r.computers).toEqual([{ name: 'Laptop', connected: true, note: null }])
-    expect(r.nameOf('client:c2')).toBe('Laptop')
+  it('two clients with the same announced name are one, the newest connection (decision 2819)', () => {
+    for (const sources of [[client('c1', 'Laptop', 2), client('c2', 'laptop', 9)], [client('c2', 'laptop', 9), client('c1', 'Laptop', 2)]]) {
+      const r = resolvePeers(sources, [])
+      expect([...r.reachable.values()].map((s) => s.key)).toEqual(['client:c2'])
+      expect(r.computers).toEqual([{ name: 'laptop', connected: true, note: null }])
+      // A call that still comes in over the older connection is served under the same name.
+      expect(r.nameOf('client:c1')).toBe('laptop')
+      expect(r.nameOf('client:c2')).toBe('laptop')
+    }
+  })
+
+  it('two connections of the same millisecond: the one that came later in the list', () => {
+    const r = resolvePeers([client('c1', 'Laptop', 5), client('c2', 'Laptop', 5)], [])
+    expect([...r.reachable.values()].map((s) => s.key)).toEqual(['client:c2'])
   })
 
   it('a client with the name of an entry that is not connected is that entry, one row', () => {
@@ -124,11 +133,12 @@ describe('a change of the connection in use (B4.8, decision 2816)', () => {
     const p = port()
     const up: string[] = []
     p.links.onUp((name) => up.push(name))
-    p.state.sources = [client('c1', 'Laptop', 1), client('c2', 'Laptop', 2)]
+    p.state.sources = [client('c1', 'Laptop', 1)]
     p.links.refresh()
     p.links.refresh()
     expect(up).toEqual(['Laptop'])
-    p.state.sources = [client('c2', 'Laptop', 2)]
+    // A newer connection while the old one still lives takes over at once.
+    p.state.sources = [client('c1', 'Laptop', 1), client('c2', 'Laptop', 2)]
     p.links.refresh()
     expect(up).toEqual(['Laptop', 'Laptop'])
     p.state.sources = [client('c2', 'Laptop', 3)]
@@ -154,6 +164,25 @@ describe('a change of the connection in use (B4.8, decision 2816)', () => {
     peersChanged()
     expect(up).toHaveLength(2)
     off()
+  })
+})
+
+describe('the newest connection of a computer wins (decision 2819)', () => {
+  it('calls go to the newest; when it drops while the older one lives, the older one is used again', async () => {
+    const p = port({ entries: () => [] })
+    const up: string[] = []
+    p.links.onUp((name) => up.push(name))
+    p.state.sources = [client('c1', 'Laptop', 1)]
+    p.links.refresh()
+    p.state.sources = [client('c1', 'Laptop', 1), client('c2', 'Laptop', 2)]
+    p.links.refresh()
+    await p.links.call('Laptop', 'list', {})
+    expect(p.send).toHaveBeenLastCalledWith('client:c2', 'list', {})
+    p.state.sources = [client('c1', 'Laptop', 1)]
+    p.links.refresh()
+    await p.links.call('Laptop', 'list', {})
+    expect(p.send).toHaveBeenLastCalledWith('client:c1', 'list', {})
+    expect(up).toEqual(['Laptop', 'Laptop', 'Laptop'])
   })
 })
 
