@@ -10,7 +10,7 @@ import type { BrowserTabInfo } from '../src/shared/contracts'
 const browser = vi.hoisted(() => ({ selectTab: vi.fn(), closeTab: vi.fn(), newTab: vi.fn() }))
 vi.mock('../src/renderer/src/lib/api', () => ({ api: { browser, on: () => () => undefined } }))
 
-import { BrowserTabStrip, BrowserTabStripView, scrollShownIntoView } from '../src/renderer/src/browser/BrowserTabStrip'
+import { BrowserTabStrip, BrowserTabStripView, keepShownInView, scrollShownIntoView } from '../src/renderer/src/browser/BrowserTabStrip'
 
 const tab = (over: Partial<BrowserTabInfo> & { id: number }): BrowserTabInfo => ({ title: '', url: '', loading: false, shown: false, claude: false, ...over })
 const two = [
@@ -177,5 +177,63 @@ describe('the + of the strip stays in sight (B2.3, B2.4; review of 254b)', () =>
 
   it('a tab scrolled into view stays clear of it', () => {
     expect(rule('.browser-tabstrip')).toContain('scroll-padding-right: 32px')
+  })
+})
+
+describe('keepShownInView (slice 255)', () => {
+  /** A `ResizeObserver` that records what it is asked and keeps its callback. */
+  function fake() {
+    const made: { callback: () => void; observed: unknown[]; disconnects: number }[] = []
+    class Observer {
+      private readonly record: (typeof made)[number]
+      constructor(callback: () => void) {
+        this.record = { callback, observed: [], disconnects: 0 }
+        made.push(this.record)
+      }
+      observe(target: unknown): void {
+        this.record.observed.push(target)
+      }
+      disconnect(): void {
+        this.record.disconnects += 1
+      }
+    }
+    return { made, Observer: Observer as unknown as typeof ResizeObserver }
+  }
+  function root(clientWidth: number) {
+    const scrollIntoView = vi.fn()
+    const querySelector = vi.fn((selector: string) => (selector === '.browser-tabitem.shown' ? { scrollIntoView } : null))
+    const element = { clientWidth, querySelector }
+    return { element, scrollIntoView, root: element as unknown as HTMLElement }
+  }
+
+  it('T10: observes the root once and scrolls to the shown tab when it has a width', () => {
+    const { made, Observer } = fake()
+    const r = root(339)
+    keepShownInView(r.root, Observer)
+    expect(made).toHaveLength(1)
+    expect(made[0]!.observed).toEqual([r.root])
+    made[0]!.callback()
+    expect(r.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
+  })
+
+  it('T11: a hidden pane (width 0) scrolls nothing; the next size does', () => {
+    const { made, Observer } = fake()
+    const r = root(0)
+    keepShownInView(r.root, Observer)
+    made[0]!.callback()
+    expect(r.scrollIntoView).not.toHaveBeenCalled()
+    r.element.clientWidth = 339
+    made[0]!.callback()
+    expect(r.scrollIntoView).toHaveBeenCalledTimes(1)
+  })
+
+  it('T12: the returned function disconnects once; without a root there is no observer', () => {
+    const { made, Observer } = fake()
+    const stop = keepShownInView(root(339).root, Observer)
+    stop()
+    expect(made[0]!.disconnects).toBe(1)
+    const none = keepShownInView(null, Observer)
+    expect(made).toHaveLength(1)
+    expect(() => none()).not.toThrow()
   })
 })

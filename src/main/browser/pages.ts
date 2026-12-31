@@ -395,6 +395,8 @@ export class BrowserPages {
       return page
     } finally {
       record.starting -= 1
+      // 255 (B2.2): a start that failed can leave the session below the limit while the bar says it is full.
+      if (this.tabs.get(sessionId) === record && record.list.length + record.starting < TAB_LIMIT) this.setLimitHint(sessionId, false)
     }
   }
 
@@ -508,6 +510,8 @@ export class BrowserPages {
       if (by !== 'claude' && !(crashed && !successor)) record.notes.push(tabClosedNote(page.tabId, successor ? { id: successor.tabId, url: successor.view.url() } : null))
     }
     if (record.list.length === 0 && record.inWindow) this.bringBack(page.sessionId)
+    // 255 (B2.1): below the limit again; this publish carries both changes.
+    record.limitHint = false
     this.publishLater(page.sessionId, record)
   }
 

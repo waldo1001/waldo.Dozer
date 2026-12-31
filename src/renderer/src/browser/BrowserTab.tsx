@@ -9,6 +9,7 @@ import { BrowserToolbar } from './BrowserToolbar'
 import { DownloadBar } from './DownloadBar'
 import { PasskeyHintBar } from './PasskeyHintBar'
 import { TabLimitBar } from './TabLimitBar'
+import { useTabNotice } from './tabNotice'
 import { useBrowser } from './useBrowser'
 import './browser.css'
 
@@ -65,7 +66,7 @@ export function BrowserTab(props: { sessionId: SessionId; active: boolean; panel
 function LocalBrowserTab({ sessionId, active, panelVisible }: { sessionId: SessionId; active: boolean; panelVisible: boolean }): React.JSX.Element {
   const state = useBrowser(sessionId)
   const [result, setResult] = useState<BrowserBoundsResult | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useTabNotice(state.tabs?.length ?? 0)
   return (
     <BrowserTabView
       sessionId={sessionId}
