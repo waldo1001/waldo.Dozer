@@ -24,11 +24,20 @@ export function registerLinkEntries(list: () => Array<{ id: string; name: string
   entries = list
 }
 
+/** B4.8: per entry, the side that carries it and since when; another side is another connection, so it gets a new `since`. */
+const carriers = new Map<string, { side: LinkSide; since: number }>()
+let carried = 0
+
 /** One source per key: while a switch is in flight the watch and the attach client can both have the same entry. */
 function liveSources(): Array<PeerSource & { side: LinkSide }> {
   const found = new Map<string, PeerSource & { side: LinkSide }>()
   for (const side of sides.values()) for (const source of side.sources()) if (!found.has(source.key)) found.set(source.key, { ...source, side })
-  return [...found.values()]
+  return [...found.values()].map((source) => {
+    if (source.kind !== 'entry') return source
+    let carrier = carriers.get(source.key)
+    if (carrier?.side !== source.side) carriers.set(source.key, (carrier = { side: source.side, since: ++carried }))
+    return { ...source, since: carrier.since }
+  })
 }
 
 const links: RemoteLinks = createRemoteLinks({
@@ -48,7 +57,7 @@ const links: RemoteLinks = createRemoteLinks({
 /** What the manager and the link service get (from part 258b on). */
 export const remoteLinks = (): RemoteLinks => links
 
-/** Each method answers this until its part lands. */
+/** Each method answers this until `setLinkServe` (the session manager's module) installs the handlers. */
 let serve: (from: string, method: LinkMethod, payload: unknown) => Promise<unknown> = async (): Promise<LinkReply> => ({ text: 'Not available yet.', isError: true })
 
 export function setLinkServe(next: typeof serve): void {

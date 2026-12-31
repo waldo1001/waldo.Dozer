@@ -30,6 +30,9 @@ import { browserPort } from '../browser/instance'
 import { assistantPort } from '../assistant/instance'
 import { helpPort } from '../help/instance'
 import { makeLinkGrants } from '../sessionLinks/grants'
+import { createRemoteNoticeStore } from '../sessionLinks/remoteNotices'
+import { createRemoteServe } from '../sessionLinks/remoteServe'
+import { remoteLinks, setLinkServe } from '../remote/peersInstance'
 import { createSessionLinks } from '../sessionLinks/instance'
 import { scheduleRuntime } from '../schedules/instance'
 import { SessionManager } from './manager'
@@ -52,6 +55,8 @@ let stateHistory: StateHistory | undefined
 let sdkOverride: SdkClient | undefined
 let codexConnector: ((account: Account) => CodexConnection) | undefined
 let copilotOpener: ((account: Account) => CopilotAccountClient) | undefined
+// Slice 258b: what this computer answers to the link calls of others. Installed with this module; the manager is built on the first call.
+setLinkServe(createRemoteServe({ manager: () => sessionManager(), targets: () => assistantPort().targets() }))
 const summaryListeners = new Set<(summary: SessionSummary) => void>()
 const taskListeners = new Set<(payload: DozerEvents['session:tasks']) => void>()
 
@@ -114,6 +119,9 @@ export function sessionManager(): SessionManager {
     // Slice 169a (A1.3): the 24-hour state history, one per app run; pruned once, here at app start.
     const history = createStateHistory({ db: getDb().db, now: () => new Date(), emit: (change) => emitEvent(() => BrowserWindow.getAllWindows(), 'brain:state', change) })
     stateHistory = history
+    // Slice 258b (B4.6): the notices for sends of other computers wait here until that computer takes them.
+    const remoteNotices = createRemoteNoticeStore({ call: (name, method, payload) => remoteLinks().call(name, method, payload), log })
+    remoteLinks().onUp((name) => void remoteNotices.flush(name))
     try {
       history.prune()
     } catch (error) {
@@ -121,6 +129,8 @@ export function sessionManager(): SessionManager {
     }
     manager = new SessionManager({
       stateHistory: history,
+      remoteLinks: remoteLinks(),
+      remoteNotices,
       brainChanged: () => brainChanged.notify(),
       promptSuggestions: () => appSettings().promptSuggestions, // slice 150
       sdk: { start: (params) => currentSdk().start(params) },

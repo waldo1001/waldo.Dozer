@@ -7,6 +7,7 @@ import { createFrameDecoder, encodeFrame, parseFrame } from './frames'
 import { answerLinkInvoke } from './linkCalls'
 import { LINK_CALL_PREFIX, type LinkMethod } from '../../shared/remoteLinks'
 import { openSessions } from './openList'
+import { cleanComputerName } from './peers'
 import { retryDelay } from './reconnect'
 
 /** The same timing as the attach connection (122d, 122f): hello within 15 s, a ping every 15 s, 45 s of silence is a lost host, SIGKILL 3 s after SIGTERM. */
@@ -386,7 +387,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
         c.cancelHello?.()
         c.cancelHello = null
         c.phase = 'list'
-        c.announced = typeof frame.name === 'string' ? frame.name : ''
+        c.announced = cleanComputerName(frame.name)
         c.lastSeen = deps.now()
         scheduleTick(e, c)
         write(c, { t: 'invoke', id: c.listId, channel: 'sessions:listOpen', args: [] })

@@ -399,3 +399,14 @@ describe('remote watch: queued events repeat no notice (127b fix 3)', () => {
     expect(r.watch.groups(null)[0]!.sessions[0]!.status).toBe('waiting')
   })
 })
+
+describe('the name a host announces (258b, B4.9)', () => {
+  it('is cleaned', async () => {
+    const r = rig()
+    r.watch.sync([A], null)
+    await r.children[0]!.reply(helloFrom(' Mac\nmini\u0007 '))
+    const id = (r.children[0]!.written.find((f) => f.t === 'invoke') as { id: number }).id
+    await r.children[0]!.reply({ t: 'result', id, ok: true, value: { sessions: [], more: 0 } })
+    expect(r.watch.announced(A.id)).toBe('Macmini')
+  })
+})

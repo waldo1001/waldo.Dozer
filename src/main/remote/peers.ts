@@ -10,6 +10,15 @@ export interface PeerSource {
   since: number
 }
 
+/**
+ * B4.9 (decision 2817): the name another computer announced, as it is kept: no control characters or lone surrogates (`encodeURIComponent`
+ * throws on one), trimmed, at most 40 code points; `Unnamed computer` when nothing is left.
+ */
+export function cleanComputerName(name: unknown): string {
+  const text = typeof name === 'string' ? name.replace(/[\u0000-\u001f\u007f-\u009f]|\p{Cs}/gu, '').trim() : ''
+  return Array.from(text).slice(0, 40).join('') || 'Unnamed computer'
+}
+
 export function resolvePeers(
   sources: readonly PeerSource[],
   entries: readonly { name: string }[]

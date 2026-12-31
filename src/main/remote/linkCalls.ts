@@ -56,13 +56,14 @@ export interface RemoteLinksDeps {
 
 export interface RemoteLinks extends RemoteLinksPort {
   nameOf(sourceKey: string): string | null
-  /** A connection came or went: the listeners of `onUp` are told of the computers that became reachable. */
+  /** A connection came or went: the listeners of `onUp` are told of the computers that became reachable or whose connection changed (B4.8). */
   refresh(): void
 }
 
 export function createRemoteLinks(deps: RemoteLinksDeps): RemoteLinks {
   const listeners = new Set<(name: string) => void>()
-  let up = new Set<string>()
+  /** Per reachable computer (lower-cased name), the connection in use: its source key and `since`. */
+  let up = new Map<string, string>()
   const resolve = (): ReturnType<typeof resolvePeers> => resolvePeers(deps.sources(), deps.entries())
 
   function withTimeout(promise: Promise<unknown>, name: string): Promise<unknown> {
@@ -109,9 +110,9 @@ export function createRemoteLinks(deps: RemoteLinksDeps): RemoteLinks {
 
     refresh() {
       const { reachable } = resolve()
-      const now = [...reachable.values()].map((s) => s.name)
-      const fresh = now.filter((name) => !up.has(name.toLowerCase()))
-      up = new Set(now.map((name) => name.toLowerCase()))
+      const inUse = (s: PeerSource): string => `${s.key}|${s.since}`
+      const fresh = [...reachable].filter(([key, s]) => up.get(key) !== inUse(s)).map(([, s]) => s.name)
+      up = new Map([...reachable].map(([key, s]) => [key, inUse(s)]))
       for (const name of fresh) for (const listener of [...listeners]) listener(name)
     }
   }
