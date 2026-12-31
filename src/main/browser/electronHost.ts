@@ -2,6 +2,7 @@ import { BrowserWindow, WebContentsView, app, session, type DownloadItem, type S
 import type { BrowserBounds } from '../../shared/contracts'
 import type { DownloadLike, PageHost, PageView } from './host'
 import { jarPartition, plainChromeUserAgent, type JarOwner } from './jar'
+import { keepLogins } from './keepLogins'
 
 /** Slice 112: the real `PageHost`. The only file of the browser that imports Electron's windows and views; nothing here is unit tested (the probe and the smoke are). */
 
@@ -252,13 +253,14 @@ export class ElectronPageHost implements PageHost {
     this.views.delete(webContentsId)
   }
 
-  /** B1.4, once per session object: no site permission, plain Chrome, and the downloads of this jar go to the page that owns the view. */
+  /** B1.4, once per session object: no site permission, plain Chrome, kept logins (slice 253), and the downloads of this jar go to the page that owns the view. */
   private prepareJar(ses: Session, onDownload: (item: DownloadLike, view: PageView) => void): void {
     if (this.prepared.has(ses)) return
     this.prepared.add(ses)
     ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
     ses.setPermissionCheckHandler(() => false)
     ses.setUserAgent(plainChromeUserAgent(ses.getUserAgent(), app.getName()))
+    keepLogins(ses.cookies)
     ses.on('will-download', (_event, item, webContents) => {
       const download = new ElectronDownload(item)
       const view = webContents ? this.views.get(webContents.id) : undefined

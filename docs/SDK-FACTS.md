@@ -1596,3 +1596,14 @@ S=$(mktemp -d /private/tmp/dozer-move.XXXXXX); node out/probe/dozer-move.mjs "$S
 - **Without the preset there is no memory at all.** A first run of the same three sessions with no `systemPrompt` option: each reply said it has no memory tool, and no tool was called. A `memory` folder under `projects/<cwd>/` is made (empty) as soon as a session with the preset starts.
 - A settings object passed inline makes the SDK print `CLAUDE_SDK_SETTINGS_ARGV_DEPRECATED` (inline settings go on the command line unless `settingsDelivery` is set). The app passes settings as a file (decision 80), so only the probe shows it.
 - **Built from it (slice 211a):** a session in the folder of an operator that keeps memory gets `settingsExtra: { autoMemoryEnabled: false }` (`sessionSetupContent` deep-merges it last into the settings file, never inline); `CLAUDE_CODE_DISABLE_AUTO_MEMORY` is not used. The built-in `Read` of a file inside the operator's memory folder (resolved with `realpathSync`) is allowed in `canUseTool` without a card; a `Write`, `Edit` or `Bash` there follows the permission mode.
+
+## Built-in browser (slice 253)
+
+Probe `npx electron scripts/probe-browser-logins.mjs --user-data-dir="$(mktemp -d)"` (Electron 45.2.3, macOS arm64, 2026-12-31; hidden window, only its own server on 127.0.0.1; it imports the app's `src/main/browser/keepLogins.ts`, and each part of it is a new start of Electron on the same user data). All checks `ok`:
+
+- **L1: a cookie without an expiry is gone after a restart**, one with `Max-Age` stays: the echoed header is `keep=k1` only. Electron 45.2.3 has no option to persist session cookies.
+- **L2, L3: set again from `cookies.on('changed')` with an `expirationDate`, it stays** (`sess=s1; keep=k1` after the restart) and keeps its flags: `session: false`, `httpOnly: true`, `sameSite: 'lax'`, `hostOnly: true` (no `domain` in the `set` call), expiry 30 days.
+- **L4: the same for a `document.cookie` cookie.**
+- **L5: a site's logout (`Max-Age=0`) still removes a kept cookie**, before and after a restart.
+- **L6: no loop**: one `set` per `Set-Cookie`; the `changed` event of the re-set has `session: false`.
+- **L7: `flushStore()` 1 s after the `set` puts it on disk**: a `SIGKILL` 1.5 s after the cookie was set, then a restart, sends `sess=s1`. A normal quit writes it too.
