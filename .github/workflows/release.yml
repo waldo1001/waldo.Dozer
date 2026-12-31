@@ -73,6 +73,7 @@ jobs:
         run: |
           [ -n "$MACOS_CERT_P12" ] || { echo "::error::MACOS_CERT_P12 is not set; refusing to publish unsigned"; exit 1; }
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV" # first, so the cleanup step removes it when this step fails halfway
           KEYCHAIN_PASSWORD=$(uuidgen)
           echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
@@ -89,13 +90,18 @@ jobs:
             F="${CA%%:*}"; H="${CA##*:}"
             curl -fsSL --retry 3 -o "$RUNNER_TEMP/$F" "https://www.apple.com/certificateauthority/$F"
             echo "$H  $RUNNER_TEMP/$F" | shasum -a 256 -c -
-            security import "$RUNNER_TEMP/$F" -k "$KEYCHAIN" -t cert
+            # A Mac that already has it installed (waldomacmini2, System keychain) refuses a second copy; that one is used then.
+            if ! OUT=$(security import "$RUNNER_TEMP/$F" -k "$KEYCHAIN" -t cert 2>&1); then
+              case "$OUT" in
+                *"already exists in the keychain"*) echo "$F is already installed on this Mac" ;;
+                *) echo "$OUT"; exit 1 ;;
+              esac
+            fi
             rm "$RUNNER_TEMP/$F"
           done
           IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')
           [ -n "$IDENTITY" ] || { echo "::error::no Developer ID Application identity in MACOS_CERT_P12"; exit 1; }
           echo "IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
-          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
 
       - name: Build, sign and notarize
         env:
@@ -273,6 +279,7 @@ jobs:
         run: |
           [ -n "$MACOS_CERT_P12" ] || { echo "::error::MACOS_CERT_P12 is not set; refusing to publish unsigned"; exit 1; }
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV" # first, so the cleanup step removes it when this step fails halfway
           KEYCHAIN_PASSWORD=$(uuidgen)
           echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
@@ -289,13 +296,18 @@ jobs:
             F="${CA%%:*}"; H="${CA##*:}"
             curl -fsSL --retry 3 -o "$RUNNER_TEMP/$F" "https://www.apple.com/certificateauthority/$F"
             echo "$H  $RUNNER_TEMP/$F" | shasum -a 256 -c -
-            security import "$RUNNER_TEMP/$F" -k "$KEYCHAIN" -t cert
+            # A Mac that already has it installed (waldomacmini2, System keychain) refuses a second copy; that one is used then.
+            if ! OUT=$(security import "$RUNNER_TEMP/$F" -k "$KEYCHAIN" -t cert 2>&1); then
+              case "$OUT" in
+                *"already exists in the keychain"*) echo "$F is already installed on this Mac" ;;
+                *) echo "$OUT"; exit 1 ;;
+              esac
+            fi
             rm "$RUNNER_TEMP/$F"
           done
           IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')
           [ -n "$IDENTITY" ] || { echo "::error::no Developer ID Application identity in MACOS_CERT_P12"; exit 1; }
           echo "IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
-          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
 
       - name: Sign and notarize
         env:

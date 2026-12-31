@@ -70,6 +70,7 @@ const ALLOWED: ReadonlyArray<readonly [string, string]> = [
   ['.github/workflows/ci-x64.yml', 'the self-hosted runner label and name are machine-side settings and keep their name; slice 191 reworks the runners'],
   ['.github/workflows/ci.yml', 'the self-hosted runner label and name are machine-side settings and keep their name; slice 191 reworks the runners'],
   ['.github/workflows/release.yml', 'the self-hosted runner label and name are machine-side settings and keep their name; slice 191 reworks the runners'],
+  ['.github/workflows/sign-check.yml', 'the self-hosted runner label and name are machine-side settings and keep their name; slice 191 reworks the runners'],
   ['scripts/deploy.sh', 'counts the old session variable as a session until waldo has switched to Dozer, M5 (decision 2197)'],
   ['.claude/skills/dozer-deploy/SKILL.md', 'names the old session variable until M5 (decision 2197)'],
   ['.claude/skills/dozer-release/SKILL.md', 'names the old session variable until M5 (decision 2197)'],
