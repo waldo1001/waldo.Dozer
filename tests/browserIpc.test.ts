@@ -15,9 +15,9 @@ function setup() {
 }
 
 describe('browser IPC (T35)', () => {
-  it('registers the ten methods of the group', () => {
+  it('registers the fourteen methods of the group', () => {
     registerBrowser()
-    expect(handled.sort()).toEqual(['answerDownload', 'back', 'bringBack', 'dismissPasskeyHint', 'forward', 'navigate', 'popOut', 'reload', 'setBounds', 'state'].map((m) => `browser:${m}`).sort())
+    expect(handled.sort()).toEqual(['answerDownload', 'back', 'bringBack', 'closeTab', 'dismissPasskeyHint', 'dismissTabLimitHint', 'forward', 'navigate', 'newTab', 'popOut', 'reload', 'selectTab', 'setBounds', 'state'].map((m) => `browser:${m}`).sort())
   })
 
   it('navigate refuses an address that is not http or https and touches nothing', async () => {

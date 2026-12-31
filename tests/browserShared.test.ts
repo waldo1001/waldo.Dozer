@@ -62,6 +62,23 @@ describe('formatBytes (T3)', () => {
   })
 })
 
+describe('tabs (T19, 254a)', () => {
+  it('labels a tab by its title, else its host, else New tab', () => {
+    expect(shared.tabLabel({ title: ' Moore You ', url: 'https://x.example/a' })).toBe('Moore You')
+    expect(shared.tabLabel({ title: '', url: 'https://x.example:8443/a' })).toBe('x.example:8443')
+    expect(shared.tabLabel({ title: '  ', url: '' })).toBe('New tab')
+    expect(shared.tabLabel({ title: '', url: 'not a url' })).toBe('New tab')
+  })
+  it('takes the placeholder title Electron gives an empty page as no title', () => {
+    expect(shared.tabLabel({ title: 'about:blank', url: '' })).toBe('New tab')
+  })
+  it('allows 8 tabs and says so', () => {
+    expect(shared.TAB_LIMIT).toBe(8)
+    expect(shared.TAB_LIMIT_TEXT).toBe('This session has 8 tabs, the most it can have. Close one first.')
+    expect(shared.TAB_LIMIT_BAR_TEXT).toBe('A page wanted to open a new tab, but this session already has 8. Close one first.')
+  })
+})
+
 describe('constants', () => {
   it('names the server, the tools and the page', () => {
     expect(BROWSER_SERVER).toBe('dozer-browser')

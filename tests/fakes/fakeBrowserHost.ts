@@ -301,14 +301,15 @@ export function createBrowserKit(over: Partial<BrowserPagesDeps> & { stagingRoot
     ...(over.now ? { now: over.now } : {}),
     ...(over.pointerColors ? { pointerColors: over.pointerColors } : {}),
     ...(over.confirmLeave ? { confirmLeave: over.confirmLeave } : {}),
-    ...(over.modeOf ? { modeOf: over.modeOf } : {})
+    ...(over.modeOf ? { modeOf: over.modeOf } : {}),
+    ...(over.window ? { window: over.window } : {})
   })
-  const viewOf = async (sessionId: string): Promise<FakeView> => {
-    await pages.ensure(sessionId)
-    return host.views.filter((v) => !v.closed).at(-1) as FakeView
-  }
+  /** The view of Claude's tab (tab 1 is made when there is none). */
+  const viewOf = async (sessionId: string): Promise<FakeView> => (await pages.ensure(sessionId)).view as FakeView
+  /** 254a: the views of the session's tabs, in the order of the tabs. */
+  const viewsOf = (sessionId: string): FakeView[] => pages.tabsOf(sessionId).map((page) => page.view as FakeView)
   const states = (sessionId?: string) =>
     published.filter((p) => p.event === 'browser:state' && (sessionId === undefined || (p.payload as DozerEvents['browser:state']).sessionId === sessionId)).map((p) => p.payload as DozerEvents['browser:state'])
   const activity = () => published.filter((p) => p.event === 'browser:activity').map((p) => p.payload as DozerEvents['browser:activity'])
-  return { host, pages, published, viewOf, states, activity }
+  return { host, pages, published, viewOf, viewsOf, states, activity }
 }
