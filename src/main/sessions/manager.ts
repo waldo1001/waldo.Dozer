@@ -105,7 +105,7 @@ import { chainOf } from '../sessionLinks/instance'
 import { DONE_TOOL, LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL, SPACE_TOOLS } from '../sessionLinks/server'
 import { CardlessBrake, activityOf, renderMessageNotSent, renderMessageNotice, renderNotDelivered, renderSessionList, splitMessageNotice, type ListRow } from '../sessionLinks/messages'
 import { redact } from '../archive/index/redact'
-import type { RemoteLinksPort } from '../../shared/remoteLinks'
+import { REMOTE_TITLE_MAX, type RemoteLinksPort } from '../../shared/remoteLinks'
 import type { RemoteNoticeStore } from '../sessionLinks/remoteNotices'
 import { formatSlot } from '../schedules/format'
 import { runHeader } from '../schedules/runHeader'
@@ -2441,7 +2441,9 @@ export class SessionManager {
     if (message === '' || message.length > MESSAGE_MAX) return refuse(`Give a message of 1 to ${MESSAGE_MAX} characters.`)
     const receiver = this.sessions.get(found.id) ?? this.rehydrate(found.id)
     if (!receiver) return refuse('That session no longer exists in Dozer.')
-    const header = nestedHeader({ direction: 'peer', sessionId: input.senderId, title: headerTitle(input.senderTitle), computer: from })
+    // Cut by code points, so no character is split (decision 2820).
+    const senderTitle = Array.from(headerTitle(input.senderTitle)).slice(0, REMOTE_TITLE_MAX).join('')
+    const header = nestedHeader({ direction: 'peer', sessionId: input.senderId, title: senderTitle, computer: from })
     const entry: PendingMessage = { senderId: input.senderId, text: `${header}\n${redact(message)}`, remote: from }
     return this.handToReceiver(receiver, entry, headerTitle(receiver.summary.title), sessionLinkOf(found.id))
   }

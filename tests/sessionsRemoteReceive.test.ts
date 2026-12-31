@@ -46,7 +46,7 @@ function setup() {
   const h = createHarness(profiles, accounts, { sessionLinks: links, chatFolder: () => chat, handover, remoteNotices: { push, flush: async () => undefined, waiting: () => 0 } })
   holder.manager = h.manager
   const serve = createRemoteServe({ manager: () => h.manager, targets: () => undefined })
-  const send = (id: string, message = 'from the laptop') => serve('Laptop', 'send', { id, senderId: SENDER, senderTitle: 'Sender', message }) as Promise<{ text: string; isError: boolean }>
+  const send = (id: string, message = 'from the laptop', senderTitle = 'Sender') => serve('Laptop', 'send', { id, senderId: SENDER, senderTitle, message }) as Promise<{ text: string; isError: boolean }>
   return { ...h, push, send }
 }
 type H = ReturnType<typeof setup>
@@ -168,6 +168,18 @@ describe('a queued message that is dropped (B4.5)', () => {
     expect(h.push).toHaveBeenCalledTimes(1)
     expect(h.push.mock.calls[0]![0]).toBe('Laptop')
     expect(h.push.mock.calls[0]![1]).toMatchObject({ senderId: SENDER, kind: 'info', text: 'Message to "Receiver" not delivered: that session is done.' })
+  })
+})
+
+describe('the title of a sender (decision 2820)', () => {
+  it.each([
+    ['a long title', 'a'.repeat(500), 'a'.repeat(200)],
+    ['an emoji at the cut', `${'a'.repeat(199)}\u{1F600}b`, `${'a'.repeat(199)}\u{1F600}`]
+  ])('is cut at 200 characters on arrival: %s', async (_what, title, kept) => {
+    const h = setup()
+    const receiver = await idle(h, 'Receiver')
+    await h.send(receiver.id, 'hello', title)
+    expect(userMessages(h, receiver.id).at(-1)!.from!.title).toBe(kept)
   })
 })
 
