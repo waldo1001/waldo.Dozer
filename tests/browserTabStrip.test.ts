@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -157,5 +158,24 @@ describe('BrowserTabStrip (B2.5, T33)', () => {
     expect(querySelector).toHaveBeenCalledWith('.browser-tabitem.shown')
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
     expect(() => scrollShownIntoView(null)).not.toThrow()
+  })
+})
+
+describe('the + of the strip stays in sight (B2.3, B2.4; review of 254b)', () => {
+  const css = readFileSync(new URL('../src/renderer/src/browser/browser.css', import.meta.url), 'utf8')
+  const rule = (selector: string): string => css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.():]/g, '\\$&')} \\{[^}]*\\}`))?.[0] ?? ''
+
+  it('+ is stuck to the right edge of the scroller, on the panel background', () => {
+    for (const declaration of ['position: sticky', 'right: 0', 'background: var(--bg)', 'box-shadow: 6px 0 0 var(--bg)']) {
+      expect(rule('.browser-tabstrip .browser-icon')).toContain(declaration)
+    }
+  })
+
+  it('its hover background is opaque too', () => {
+    expect(rule('.browser-tabstrip .browser-icon:hover:not(:disabled)')).toContain('background: color-mix(in srgb, var(--accent) 15%, var(--bg))')
+  })
+
+  it('a tab scrolled into view stays clear of it', () => {
+    expect(rule('.browser-tabstrip')).toContain('scroll-padding-right: 32px')
   })
 })

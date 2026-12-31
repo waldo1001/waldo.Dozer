@@ -114,6 +114,7 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  scroll-padding-right: 32px;
 }
 .browser-tabitem {
   display: flex;
@@ -177,6 +178,14 @@
   color: var(--text);
   background: color-mix(in srgb, var(--accent) 25%, transparent);
 }
+/* + stays at the right edge while the tabs scroll under it; the shadow covers the strip's padding beside it. Both backgrounds are opaque. */
 .browser-tabstrip .browser-icon {
   flex: none;
+  position: sticky;
+  right: 0;
+  background: var(--bg);
+  box-shadow: 6px 0 0 var(--bg);
+}
+.browser-tabstrip .browser-icon:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg));
 }
