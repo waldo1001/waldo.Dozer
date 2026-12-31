@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CRASH_NOTE, tabClosedNote } from '../src/main/browser/pages'
-import { createBrowserKit, FakeDownload } from './fakes/fakeBrowserHost'
+import { createBrowserKit, FakeDownload, type FakeView } from './fakes/fakeBrowserHost'
 
 // Slice 254a (A1 to A4): the tabs of a session in the main process. Nothing here loads a page.
 
@@ -180,6 +180,93 @@ describe('tabs of a session', () => {
     other.viewsOf('s1')[0]!.onDownload(waiting, other.viewsOf('s1')[0]!)
     other.pages.close('s1')
     expect(waiting.log).toContain('cancel')
+  })
+})
+
+// Review round 1: `ensure` and `ensureShown` never answer a tab without the marker they promise, also while another tab starts.
+describe('ensure while a tab is starting', () => {
+  /** Makes the next view of the host run `prepare` before the pages get it. */
+  const nextView = (kit: ReturnType<typeof createBrowserKit>, prepare: (view: FakeView) => unknown) => {
+    const create = kit.host.create.bind(kit.host)
+    kit.host.create = async (...args) => {
+      kit.host.create = create
+      const view = await create(...args)
+      await prepare(view as FakeView)
+      return view
+    }
+  }
+
+  /** Tab 1 is the only tab; tab 2 is starting; tab 1 closes before it is up. */
+  async function onlyTabClosedWhileTheNextStarts(prepare?: (view: FakeView) => unknown) {
+    const kit = createBrowserKit()
+    await kit.pages.ensure('s1')
+    if (prepare) nextView(kit, prepare)
+    const second = kit.pages.openTab('s1', 'user')
+    second.catch(() => undefined)
+    kit.pages.closeTab('s1', 1, 'user')
+    return { ...kit, second }
+  }
+
+  it('ensure waits for that tab and answers it as Claude’s', async () => {
+    const kit = await onlyTabClosedWhileTheNextStarts()
+    const page = await kit.pages.ensure('s1')
+    expect(page.tabId).toBe(2)
+    expect(page).toBe(kit.pages.peek('s1'))
+    expect(await kit.second).toBe(page)
+    expect(kit.host.views).toHaveLength(2)
+  })
+
+  it('ensureShown waits for that tab and answers it as the shown one', async () => {
+    const kit = await onlyTabClosedWhileTheNextStarts()
+    const page = await kit.pages.ensureShown('s1')
+    expect(page.tabId).toBe(2)
+    expect(page).toBe(kit.pages.shown('s1'))
+    expect(kit.host.views).toHaveLength(2)
+  })
+
+  it('two ensure calls in that window give one tab', async () => {
+    const kit = await onlyTabClosedWhileTheNextStarts()
+    const [a, b] = await Promise.all([kit.pages.ensure('s1'), kit.pages.ensure('s1')])
+    expect(a).toBe(b)
+    expect(kit.host.views).toHaveLength(2)
+  })
+
+  it('when that tab fails to start, the waiting calls start one fresh tab', async () => {
+    const kit = await onlyTabClosedWhileTheNextStarts((view) => {
+      view.answers.set('Page.enable', () => {
+        throw new Error('boom')
+      })
+    })
+    const both = Promise.all([kit.pages.ensure('s1'), kit.pages.ensureShown('s1')])
+    expect(kit.host.views).toHaveLength(2) // nothing new while tab 2 may still come up
+    const [a, b] = await both
+    await expect(kit.second).rejects.toThrow('boom')
+    expect(a).toBe(b)
+    expect(a.tabId).toBe(3)
+    expect(kit.host.views).toHaveLength(3)
+    expect(kit.pages.tabsOf('s1')).toEqual([a])
+  })
+
+  it('when the browser is closed under that tab, a waiting call starts a fresh one', async () => {
+    const kit = await onlyTabClosedWhileTheNextStarts()
+    const waiting = kit.pages.ensure('s1')
+    kit.pages.close('s1')
+    await expect(kit.second).rejects.toThrow('The browser is not available for this session.')
+    expect((await waiting).tabId).toBe(1)
+    expect(kit.pages.tabsOf('s1')).toHaveLength(1)
+    expect(kit.host.views.filter((v) => !v.closed)).toHaveLength(1)
+  })
+
+  it('a tab another call opens that is up first is the one ensure answers', async () => {
+    const kit = createBrowserKit()
+    let release!: () => void
+    nextView(kit, () => new Promise<void>((resolve) => (release = resolve)))
+    const first = kit.pages.ensure('s1')
+    await kit.pages.openTab('s1', 'user')
+    release()
+    const page = await first
+    expect(page).toBe(kit.pages.peek('s1'))
+    expect(page.tabId).toBe(2)
   })
 })
 
