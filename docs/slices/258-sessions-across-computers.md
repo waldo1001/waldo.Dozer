@@ -192,7 +192,9 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
    and moves with `notifySenders` at `manager.ts:1760`.
 4. End of the turn (`publish`, beside `manager.ts:4137`): for each entry of `notifyRemote`, once the status is not busy, the set is cleared and
    `deps.remoteNotices.push(from, { id: randomUUID(), senderId, kind: 'turn', text })` with
-   `text = renderMessageNotice(receiver.summary, 'peer', outcome, receiver.events)` (outcome as `deliverToSender` computes it).
+   `text = renderMessageNotice(told, 'peer', redact(outcome), receiver.events)` (outcome as `deliverToSender` computes it). `told` carries the
+   receiver's id and its title masked and on one line (U+2028 and U+2029 too); the last reply is masked by `lastReply`. The composed text is
+   never masked again, because that can mask the session link in the header.
 5. A dropped queue entry of a remote sender (`settleMessages`, status done, stopped or failed): `push(from, { ..., kind: 'info', text:
    renderNotDelivered(title, status) })`.
 6. `remoteNotices.ts` (`RemoteNoticeStore`, memory only, P8): `push(peer, notice)` appends to the list of `peer` (lower-cased key); over
@@ -237,9 +239,9 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
 6. After the card: `links:send` with `senderTitle = sender.summary.title`. Its answer is the tool result. On a result that is not an error:
    `links.grantRead(senderId, id)`; when that grant is new, the info notice
    `This session can now read "<title>" on <name> (<account label>, <Provider>). What it reads goes to this session's subscription.`
-7. `links:notices` `{ notices }` arriving here (`manager.takeRemoteNotices(from, notices)`): each id is remembered in a set of the last 500;
-   a known id is taken and skipped. `kind: 'turn'`: the tail of `deliverToSender` (continuations of the sender, then queue, `sendNotice` or the
-   info line of `renderMessageNotSent`) with the text as it arrived. `kind: 'info'`: `this.notice(sender, 'info', text)`. A sender that is
+7. `links:notices` `{ notices }` arriving here (`manager.takeRemoteNotices(from, notices)`): each id is remembered in a set of the last 500,
+   kept per computer, so the full lists of several computers cannot push ids out before a resend; a known id is taken and skipped. `kind: 'turn'`: the tail of `deliverToSender` (continuations of the sender, then queue, `sendNotice` or the
+   info line of `renderMessageNotSent`) with the text as it arrived (never masked as a whole, as in B4.4: that can mask the link in the header). `kind: 'info'`: `this.notice(sender, 'info', text)`. A sender that is
    gone: one warn log line. The answer is `{ taken: [every id] }`.
 8. Tool texts (`server.ts`): `SEND_DESCRIPTION` gets the sentence ` A link ending in @<computer> is a session on another computer.` and
    `LIST_DESCRIPTION` becomes
@@ -394,7 +396,7 @@ announced(hostId: string): string | null
 export function createRemoteServe(deps: { manager(): SessionManager; targets(): TargetDeps | undefined }): (from: string, method: string, payload: unknown) => Promise<unknown>
 
 // src/main/sessionLinks/remoteNotices.ts (258b)
-export interface RemoteNoticeStore { push(peer: string, notice: RemoteNotice): void; flush(peer: string): Promise<void>; waiting(peer: string): number }
+export interface RemoteNoticeStore { push(peer: string, notice: RemoteNotice): void; flush(peer: string, switched?: boolean): Promise<void>; waiting(peer: string): number }
 export function createRemoteNoticeStore(deps: { call: RemoteLinksPort['call']; log: typeof log }): RemoteNoticeStore
 
 // src/main/sessions/manager.ts (ManagerDeps, 258b and 258c)
