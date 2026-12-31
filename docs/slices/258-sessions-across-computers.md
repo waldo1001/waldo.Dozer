@@ -7,7 +7,7 @@ notWith:
 owns.258a: src/shared/remoteLinks.ts, src/main/remote/peers.ts, src/main/remote/linkCalls.ts, src/main/remote/peersInstance.ts, tests/linkRefs.test.ts, tests/remotePeers.test.ts, tests/remoteLinkCalls.test.ts, tests/remoteLinksSwitch.test.ts
 edits.258a: src/shared/sessionLinks.ts, src/shared/nestedSessions.ts, src/shared/contracts.ts, src/main/remote/host.ts, src/main/remote/watch.ts, src/main/remote/client.ts, src/main/remote/hostInstance.ts, src/main/remote/watchInstance.ts, src/main/remote/clientInstance.ts, src/main/appSettings/store.ts, src/main/appSettings/validate.ts, CLAUDE.md, docs/slices/STATUS.md, docs/DEVELOPMENT.md
 owns.258b: src/main/sessionLinks/remoteServe.ts, src/main/sessionLinks/remoteNotices.ts, tests/remoteServeMessages.test.ts, tests/remoteNoticesStore.test.ts, tests/sessionsRemoteReceive.test.ts
-edits.258b: src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessionLinks/messages.ts, src/main/remote/peersInstance.ts, src/main/remote/linkCalls.ts, src/main/remote/host.ts, tests/remotePeers.test.ts, tests/remoteHost.test.ts, docs/slices/STATUS.md
+edits.258b: src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessionLinks/messages.ts, src/main/remote/peersInstance.ts, src/main/remote/linkCalls.ts, src/main/remote/host.ts, src/main/remote/watch.ts, src/main/remote/client.ts, src/main/remote/peers.ts, tests/remotePeers.test.ts, tests/remoteHost.test.ts, tests/remoteWatchClient.test.ts, tests/remoteClient.test.ts, docs/slices/STATUS.md
 owns.258c: tests/sessionsRemoteSend.test.ts, tests/sessionsRemoteList.test.ts, tests/sessionsRemoteNoticeIn.test.ts
 edits.258c: src/main/sessions/manager.ts, src/main/sessionLinks/server.ts, src/main/sessionLinks/remoteServe.ts, src/main/sessions/devFakeSdk.ts, docs/slices/STATUS.md
 owns.258d: tests/sessionLinksRemoteRead.test.ts, tests/sessionLinksRemoteWait.test.ts
@@ -197,12 +197,16 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
 6. `remoteNotices.ts` (`RemoteNoticeStore`, memory only, P8): `push(peer, notice)` appends to the list of `peer` (lower-cased key); over
    `REMOTE_NOTICES_MAX` (200) the oldest is dropped with one `log('warn', 'remote', 'a notice for another computer was dropped', { peer })`.
    After every push, and on `onUp(peer)`, `flush(peer)`: one `links:notices` call `{ notices }` with everything that waits; the ids in the
-   answer's `taken` leave the list; a failed call leaves everything for the next flush. One flush per peer at a time.
+   answer's `taken` leave the list; a failed call leaves everything for the next flush. One flush per peer at a time. A flush asked for while one
+   runs is remembered, and runs once more when that one ends.
 7. `links:list` `{}`: `manager.listSessionsForRemote()`: `listSessions` for a reader that is no session (no row is left out, no relation shown).
 8. Decision 2816, extends B2.7: `onUp(peer)` is also called when the connection in use for a reachable computer changes (another source key, or a
    new connection under the same key), so `flush(peer)` of B4.6 runs at once after a reconnect whose old connection has not dropped yet.
+   `peersInstance.ts` gives an entry source a new `since` when the side that carries it changes (watch or client).
 9. Decision 2817: `host.ts` `onHello` cleans the name a client announced before it keeps it: control characters (U+0000 to U+001F, U+007F to
    U+009F) removed, the result trimmed and cut at 40 characters; `Unnamed computer` when nothing is left (also when the name is no string).
+   The same cleaning applies to the name a host announces, in `watch.ts` and `client.ts`, through one shared function,
+   `cleanComputerName(name: unknown): string` in `peers.ts`. The cut at 40 counts code points, so it never splits a character.
 
 ### B5. Listing (`manager.listSessions`, 258c)
 
@@ -473,6 +477,10 @@ forget, the cap of 5), 2400 to 2429 (the operator's list and its cards), the Ass
 - same file: when that turn ends, `remoteNotices.push` got one `turn` notice for `('Laptop', senderId)`; a receiver marked Done while the message waited pushes one `info` notice with `not delivered`.
 - `tests/remoteNoticesStore.test.ts`: `push` calls `links:notices` once; a rejected call keeps the notice and the next `flush` sends it; 201 pushes with a failing call leave 200 and one warn line.
 - `tests/remotePeers.test.ts`: the source of a reachable computer changes without it going away (a second client with the same announced name takes over, or the same key with a later `since`): `onUp` is called again with its name (B4.8).
+- `tests/remotePeers.test.ts`: with the `watch` side and then the `client` side of `peersInstance.ts` carrying the same entry, the entry source gets a new `since` and `onUp` is called again (B4.8).
+- `tests/remoteNoticesStore.test.ts`: a `flush` asked for while the call of one still runs, and that call then fails, runs once more when it ends: a second `links:notices` call sends the notice (B4.6).
+- `tests/remoteHost.test.ts`: a hello with the name of 39 `a`, an emoji and `b` is listed as the 39 `a` and the whole emoji, and `encodeComputer` of it does not throw (B4.9).
+- `tests/remoteWatchClient.test.ts` and `tests/remoteClient.test.ts`: a host hello with the name `' Mac\nmini\u0007 '` gives `announced` `Macmini` (B4.9).
 - `tests/remoteHost.test.ts`: a hello with the name `' Mac\nmini\u0007 '` is listed by `peers()` as `Macmini`, a name of 50 characters is cut to 40, and an empty name or only control characters gives `Unnamed computer` (B4.9).
 
 258c
