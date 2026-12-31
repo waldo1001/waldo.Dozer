@@ -5,7 +5,10 @@
  */
 
 export const KEEP_LOGIN_SECONDS = 2_592_000
-export const KEEP_FLUSH_MS = 1_000
+/** A cookie is set again only once nothing happened to it for this long. */
+export const KEEP_SETTLE_MS = 250
+/** With the settle time, a kept login is on disk within 1 s. */
+export const KEEP_FLUSH_MS = 700
 
 /** What the rule reads of Electron's `Cookie`. */
 export interface CookieLike {
@@ -81,10 +84,21 @@ export function keepLogins(store: CookieStoreLike, deps: KeepLoginsDeps = {}): v
       store.flushStore().catch(() => {})
     }, KEEP_FLUSH_MS)
   }
+  // `changed` arrives late: by then the site may have removed or replaced the cookie in the same response, and setting the event's value again would
+  // undo that. So a cookie waits here until it is quiet, and any later change of it drops the wait.
+  const settling = new Map<string, KeptCookie>()
   store.on('changed', (_event, cookie, _cause, removed) => {
+    const key = JSON.stringify([cookie.name, cookie.domain, cookie.path || '/'])
+    settling.delete(key)
     if (removed) return
+    // The expiry counts from here, when the site set it. The change our own `set` makes has `session: false`, so it ends here the second time.
     const kept = keptCookie(cookie, now() / 1000)
-    // The change this `set` makes has `session: false`, so it ends here the second time.
-    if (kept !== null) store.set(kept).then(flushSoon, () => {})
+    if (kept === null) return
+    settling.set(key, kept)
+    setTimer(() => {
+      if (settling.get(key) !== kept) return
+      settling.delete(key)
+      store.set(kept).then(flushSoon, () => {})
+    }, KEEP_SETTLE_MS)
   })
 }

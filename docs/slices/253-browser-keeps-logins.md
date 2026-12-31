@@ -34,6 +34,7 @@ the repo: B0 turns it into `scripts/probe-browser-logins.mjs`.
 | Electron 45.2.3 has no option to persist session cookies | `grep -nE "persistSession|persist_session|restore.*session cookie" node_modules/electron/electron.d.ts` finds nothing; `Cookie.session` and `CookiesSetDetails.expirationDate` exist (`electron.d.ts:7726`, `:22404`) | The only way is to give the cookie an expiry (B1). |
 | A cookie without an expiry is gone after a restart; one with `Max-Age` stays | one-off: run 1 loads a page answering `Set-Cookie: sess=s1; Path=/; HttpOnly; SameSite=Lax` and `keep=k1; Path=/; Max-Age=3600` on `persist:probe-plain`; run 2 (same userData) sends only `keep=k1` | The problem is real and is Electron's, not Dozer's. |
 | Re-setting the cookie from `cookies.on('changed')` with `expirationDate` keeps it | one-off: same page on `persist:probe-promoted` with the listener of B1: run 1 lists `sess` as `session: false`, 30 days, still `httpOnly: true`, `sameSite: 'lax'`, `hostOnly: true`; run 2 sends `sess=s1; keep=k1; js=j1` | B1 works for HTTP and for `document.cookie` cookies (`js=j1`), and keeps the cookie's flags. |
+| `changed` arrives late: setting the event's value at once undoes what the site did right after | review of round 1 (2026-12-31), Electron 45.2.3: one response with `sess=old` then `sess=; Max-Age=0` left `sess=old`, then `sess=new; Max-Age=3600` left `sess=old`, the same through `document.cookie`; a `cookies.get` before the `set` is not enough (the redirect case failed 2 of 10) | The cookie settles first (B1.2). |
 | The re-set does not loop | one-off: one `set` per cookie; the `changed` event of the re-set has `session: false` | The `session !== true` guard ends it (B1.1). |
 | A site's logout still removes a kept cookie | one-off: `Set-Cookie: sess=; Path=/; Max-Age=0` after the promotion: the next request sends only `keep=k1` | Nothing special is needed for logout. |
 | A normal quit writes the kept cookie; a kill 0.5 s after it was set loses it | one-off: `app.quit()` then run 2 lists `sess` (`session: false`); `SIGKILL` then run 2 lists nothing | `flushStore()` within 1 s after a promotion (B1.4). |
@@ -58,9 +59,15 @@ one command runs everything. It imports `keepLogins` from the built output or co
 | L4 | jar with `keepLogins`: the page runs `document.cookie = 'js=j1; path=/'`; restart | the echo holds `js=j1` |
 | L5 | jar with `keepLogins`: set, then a page answering `Set-Cookie: sess=; Path=/; Max-Age=0` | the echo has no `sess` |
 | L6 | jar with `keepLogins`: count the `set` calls for one `Set-Cookie` | exactly 1 |
+| L8 | jar with `keepLogins`: one response sets `sess=old` and then `sess=; Max-Age=0` | the echo has no `sess` |
+| L9 | the same with `sess=old` and then `sess=new; Max-Age=3600` | `sess=new` |
+| L10 | L8 through two `document.cookie` writes in one script | the echo has no `sess` |
+| L11 | L9 through `document.cookie` | `sess=new` |
+| L12 | `sess=old` on a 302 to a page that deletes it | the echo has no `sess` |
+| L13 | one response sets `sess=s1` twice; `cookies.get` | `session: false` |
 | L7 | jar with `keepLogins`: set, wait 1.5 s, then `process.kill(process.pid, 'SIGKILL')` from inside the probe's own child; restart | the echo holds `sess=s1` (the flush of B1.4) |
 
-Record the results in `docs/SDK-FACTS.md` under a new heading `## Built-in browser (slice 253)`. If L2, L3, L4, L5 or L6 fails: stop and report (README rule 4); do not change
+Record the results in `docs/SDK-FACTS.md` under a new heading `## Built-in browser (slice 253)`. If L2, L3, L4, L5, L6 or one of L8 to L13 fails: stop and report (README rule 4); do not change
 the rule on your own.
 
 ### B1. The rule (`src/main/browser/keepLogins.ts`, pure, no Electron import)
@@ -74,12 +81,14 @@ the rule on your own.
    - `sameSite`: `cookie.sameSite`, or `'unspecified'` when missing.
    - `domain`: `cookie.domain`, only when `cookie.hostOnly === false`; the key is absent otherwise (a host-only cookie stays host-only).
    - `expirationDate`: `nowSeconds + KEEP_LOGIN_SECONDS`, with `KEEP_LOGIN_SECONDS = 2_592_000` (30 days, P1).
-2. `keepLogins(store, deps)` adds one `changed` listener to `store`. For an event with `removed === false` whose `keptCookie(cookie, now() / 1000)` is not null it calls
-   `store.set(details)`. A rejection of `set` is ignored. Every other event does nothing.
-3. The 30 days count from the moment the site sets the cookie (P5). Each time the site sets it again as a session cookie, it is kept again from that moment. A visit that does
+2. `keepLogins(store, deps)` adds one `changed` listener to `store`. The event arrives late (the site may already have removed or replaced the cookie), so a cookie settles before it is set again. Per cookie, with the key `JSON.stringify([name, domain, path or '/'])`:
+   - **Every** `changed` event of a key, removals and persistent cookies included, drops what is waiting for that key. Electron reports an overwrite as the removal of the old cookie and then the new one.
+   - An event with `removed === false` whose `keptCookie(cookie, now() / 1000)` is not null then waits `KEEP_SETTLE_MS = 250`; when the timer fires and nothing dropped or replaced it, `store.set(details)`. A finished or dropped entry is removed, so no value stays in memory after it.
+   - A rejection of `set` is ignored. Every other event does nothing.
+3. The 30 days count from the moment the site sets the cookie (P5): the expiry is computed when the event arrives, not when the timer fires. Each time the site sets it again as a session cookie, it is kept again from that moment. A visit that does
    not set the cookie does not extend it.
-4. After a `set` that resolved, `keepLogins` starts one timer of `KEEP_FLUSH_MS = 1_000` unless one is already running; when it fires it calls `store.flushStore()` once and
-   ignores a rejection. So a kept login is on disk at most 1 s after it was kept (P5).
+4. After a `set` that resolved, `keepLogins` starts one timer of `KEEP_FLUSH_MS = 700` unless one is already running; when it fires it calls `store.flushStore()` once and
+   ignores a rejection. So a kept login is on disk at most 950 ms (settle and flush) after the site set it (P5).
 5. Nothing in this file, or anywhere else, logs, returns or stores a cookie's name or value (P5). There is no log call in `keepLogins.ts` at all.
 
 ### B2. Where it runs (`src/main/browser/electronHost.ts`)
@@ -110,7 +119,8 @@ See "User guide and changelog".
 ```ts
 // src/main/browser/keepLogins.ts
 export const KEEP_LOGIN_SECONDS = 2_592_000
-export const KEEP_FLUSH_MS = 1_000
+export const KEEP_SETTLE_MS = 250
+export const KEEP_FLUSH_MS = 700
 
 /** What the rule reads of Electron's `Cookie`. */
 export interface CookieLike {
@@ -182,15 +192,23 @@ Standing: 1271, 1274 (who shares a jar), 1279 (no clear-website-data button), 12
 - T2: the same cookie with `session: false`, and with `session` absent: null both times.
 - T3: a domain cookie `{ domain: '.example.be', hostOnly: false, secure: false, path: '/app', session: true, name: 'a', value: 'b' }`: `url` is `http://example.be/app`, `domain` is `.example.be`, `path` is `/app`, `secure` and `httpOnly` are false, `sameSite` is `'unspecified'`.
 - T4: `path` absent and `path: ''` both give `path: '/'` and a `url` ending in `/`; `domain` absent, `''` and `'.'` each give null.
-- T5: `keepLogins(store, { now: () => 5_000_000 })`; fire `changed` with a session cookie and `removed: false`: `store.set` was called once with `expirationDate` 5000 + 2_592_000.
+- T5: `keepLogins(store, { now: () => 5_000_000 })`; fire `changed` with a session cookie and `removed: false`: no `set` yet, one timer of 250; run it: `store.set` was called once with `expirationDate` 5000 + 2_592_000.
 - T6: fire `changed` with `removed: true` (session cookie), and with `removed: false` and a cookie that has `session: false`: `store.set` was never called.
-- T7: no loop: the fake store's `set` fires `changed` again with the same cookie, `session: false`, `removed: false`; after one session cookie `set` was called exactly once.
-- T8: after a resolved `set`, no `flushStore` yet; run the timer: `flushStore` called once. Two session cookies before the timer runs: still one timer and one `flushStore`. A third cookie after the timer ran: a second timer, a second `flushStore`.
-- T9: a `set` that rejects: no unhandled rejection (await a tick), no timer started, and a later cookie is still kept. A `flushStore` that rejects: no unhandled rejection.
-- T10: `KEEP_LOGIN_SECONDS` is 2_592_000 and `KEEP_FLUSH_MS` is 1_000.
+- T7: no loop: the fake store's `set` fires the removal of the cookie and then the same cookie with `session: false`; after one session cookie and its settle timer `set` was called exactly once and no timer waits.
+- T8: two session cookies, run the settle timers, after the resolved `set`s no `flushStore` yet and one timer of 700; run it: `flushStore` called once. A third cookie after that: a second timer, a second `flushStore`.
+- T9: a `set` that rejects: no unhandled rejection (await a tick), no flush timer started, and a later cookie is still kept. A `flushStore` that rejects: no unhandled rejection. (The settle timer is run first.)
+- T10: `KEEP_LOGIN_SECONDS` is 2_592_000, `KEEP_SETTLE_MS` is 250 and `KEEP_FLUSH_MS` is 700.
 - T11 (source check, in the same file): the text of `src/main/browser/keepLogins.ts` contains none of `console.`, `log(` and `import { log`; the text of `src/main/browser/electronHost.ts` contains `keepLogins(ses.cookies)` exactly once.
+- T12: a session cookie, then its removal, then the settle timer: no `set`.
+- T13: a session cookie, then a cookie of the same key with `session: false`: no `set`.
+- T14: a session cookie, its removal, the same key with value `s2` and then `s3`: one `set`, with `s3`.
+- T15: the same name on another domain, on the domain cookie `.client.example.be` and on another path, and `sessc` on `lient.example.be`: all are set.
+- T16: `KEEP_SETTLE_MS + KEEP_FLUSH_MS` is at most 1000.
+- T17: the time moves on between the event and the settle timer: the expiry counts from the event.
 
 **Mutation (required):** in `keptCookie`, return `expirationDate: nowSeconds` (without the 30 days): T1 and T5 must fail. Run the suite red, restore, green.
+
+**Mutation of round 1 (required):** drop the line that removes the waiting entry on a later event of the same key: T12 and T13 must fail.
 
 ## Smoke
 

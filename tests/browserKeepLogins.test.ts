@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { KEEP_FLUSH_MS, KEEP_LOGIN_SECONDS, keepLogins, keptCookie, type CookieLike, type CookieStoreLike, type KeptCookie } from '../src/main/browser/keepLogins'
+import { KEEP_FLUSH_MS, KEEP_LOGIN_SECONDS, KEEP_SETTLE_MS, keepLogins, keptCookie, type CookieLike, type CookieStoreLike, type KeptCookie } from '../src/main/browser/keepLogins'
 
 type Changed = Parameters<CookieStoreLike['on']>[1]
 
@@ -30,14 +30,28 @@ class FakeStore implements CookieStoreLike {
   }
 }
 
-/** Timers that run when the test says so. */
+/** Timers that run when the test says so, by their delay: 250 is the settle time of a cookie, 700 the flush. */
 function fakeTimers() {
   const timers: { run: () => void; ms: number }[] = []
+  const run = (ms: number): void => {
+    const due = timers.filter((t) => t.ms === ms)
+    for (const t of due) timers.splice(timers.indexOf(t), 1)
+    for (const t of due) t.run()
+  }
   return {
     timers,
-    setTimer: (run: () => void, ms: number) => timers.push({ run, ms }),
-    runAll: () => timers.splice(0).forEach((t) => t.run()),
+    setTimer: (fn: () => void, ms: number) => timers.push({ run: fn, ms }),
+    settle: () => run(250),
+    flush: () => run(700),
   }
+}
+
+/** A store with the rule installed, and its timers. */
+function kept(now: () => number = () => 5_000_000) {
+  const store = new FakeStore()
+  const clock = fakeTimers()
+  keepLogins(store, { now, setTimer: clock.setTimer })
+  return { store, ...clock }
 }
 
 const sessionCookie: CookieLike = { name: 'sess', value: 's1', domain: 'client.example.be', hostOnly: true, path: '/', secure: true, httpOnly: true, session: true, sameSite: 'lax' }
@@ -81,45 +95,52 @@ describe('browser kept logins', () => {
     for (const cookie of [noDomain, { ...sessionCookie, domain: '' }, { ...sessionCookie, domain: '.' }]) expect(keptCookie(cookie, 0)).toBeNull()
   })
 
-  it('T5 sets a session cookie again with its expiry', () => {
-    const store = new FakeStore()
-    keepLogins(store, { now: () => 5_000_000, setTimer: fakeTimers().setTimer })
+  it('T5 sets a session cookie again with its expiry, once it has settled', () => {
+    const { store, timers, settle } = kept()
     store.fire(sessionCookie)
+    expect(store.sets).toHaveLength(0)
+    expect(timers.map((t) => t.ms)).toEqual([250])
+    settle()
     expect(store.sets).toHaveLength(1)
     expect(store.sets[0]?.expirationDate).toBe(5000 + 2_592_000)
   })
 
   it('T6 does nothing for a removal or a cookie with an expiry', () => {
-    const store = new FakeStore()
-    keepLogins(store, { setTimer: fakeTimers().setTimer })
+    const { store, timers } = kept()
     store.fire(sessionCookie, true)
     store.fire({ ...sessionCookie, session: false })
+    expect(timers).toHaveLength(0)
     expect(store.sets).toHaveLength(0)
   })
 
   it('T7 does not loop on its own change', () => {
-    const store = new FakeStore()
-    store.onSet = () => store.fire({ ...sessionCookie, session: false })
-    keepLogins(store, { setTimer: fakeTimers().setTimer })
+    const { store, timers, settle } = kept()
+    // Electron reports an overwrite as the removal of the old cookie and then the new one.
+    store.onSet = () => {
+      store.fire(sessionCookie, true)
+      store.fire({ ...sessionCookie, session: false })
+    }
     store.fire(sessionCookie)
+    settle()
+    expect(timers).toHaveLength(0)
     expect(store.sets).toHaveLength(1)
   })
 
   it('T8 flushes once after a set, one timer at a time', async () => {
-    const store = new FakeStore()
-    const { timers, setTimer, runAll } = fakeTimers()
-    keepLogins(store, { setTimer })
+    const { store, timers, settle, flush } = kept()
     store.fire(sessionCookie)
     store.fire({ ...sessionCookie, name: 'other' })
+    settle()
     await tick()
     expect(store.flushes).toBe(0)
-    expect(timers.map((t) => t.ms)).toEqual([1_000])
-    runAll()
+    expect(timers.map((t) => t.ms)).toEqual([700])
+    flush()
     expect(store.flushes).toBe(1)
     store.fire({ ...sessionCookie, name: 'third' })
+    settle()
     await tick()
     expect(timers).toHaveLength(1)
-    runAll()
+    flush()
     expect(store.flushes).toBe(2)
   })
 
@@ -128,19 +149,19 @@ describe('browser kept logins', () => {
     const seen = (reason: unknown): void => void unhandled.push(reason)
     process.on('unhandledRejection', seen)
     try {
-      const store = new FakeStore()
-      const { timers, setTimer, runAll } = fakeTimers()
-      keepLogins(store, { setTimer })
+      const { store, timers, settle, flush } = kept()
       store.setResult = () => Promise.reject(new Error('no'))
       store.fire(sessionCookie)
+      settle()
       await tick()
       expect(timers).toHaveLength(0)
       store.setResult = () => Promise.resolve()
       store.fire(sessionCookie)
+      settle()
       await tick()
       expect(store.sets).toHaveLength(2)
       store.flushResult = () => Promise.reject(new Error('no'))
-      runAll()
+      flush()
       await tick()
       await tick()
       expect(unhandled).toEqual([])
@@ -149,9 +170,10 @@ describe('browser kept logins', () => {
     }
   })
 
-  it('T10 keeps for 30 days and flushes after 1 s', () => {
+  it('T10 keeps for 30 days, settles for 250 ms and flushes after 700 ms', () => {
     expect(KEEP_LOGIN_SECONDS).toBe(2_592_000)
-    expect(KEEP_FLUSH_MS).toBe(1_000)
+    expect(KEEP_SETTLE_MS).toBe(250)
+    expect(KEEP_FLUSH_MS).toBe(700)
   })
 
   it('T11 never logs, and the host installs it once', () => {
@@ -159,5 +181,58 @@ describe('browser kept logins', () => {
     for (const banned of ['console.', 'log(', 'import { log']) expect(rule).not.toContain(banned)
     const host = readFileSync(join(__dirname, '..', 'src', 'main', 'browser', 'electronHost.ts'), 'utf8')
     expect(host.split('keepLogins(ses.cookies)')).toHaveLength(2)
+  })
+
+  it('T12 does not bring back a cookie the site removed right after', () => {
+    const { store, settle } = kept()
+    store.fire(sessionCookie)
+    store.fire(sessionCookie, true)
+    settle()
+    expect(store.sets).toHaveLength(0)
+  })
+
+  it('T13 does not undo a cookie with an expiry that replaced it', () => {
+    const { store, settle } = kept()
+    store.fire(sessionCookie)
+    store.fire({ ...sessionCookie, value: 'new', session: false })
+    settle()
+    expect(store.sets).toHaveLength(0)
+  })
+
+  it('T14 keeps only the newest value of a cookie that was replaced', () => {
+    const { store, settle } = kept()
+    store.fire(sessionCookie)
+    store.fire(sessionCookie, true)
+    store.fire({ ...sessionCookie, value: 's2' })
+    store.fire({ ...sessionCookie, value: 's3' })
+    settle()
+    expect(store.sets.map((c) => c.value)).toEqual(['s3'])
+  })
+
+  it('T15 settles each cookie on its own, by name, domain and path', () => {
+    const { store, settle } = kept()
+    const cookies: CookieLike[] = [
+      sessionCookie,
+      { ...sessionCookie, domain: 'other.example.be' },
+      { ...sessionCookie, domain: '.client.example.be', hostOnly: false },
+      { ...sessionCookie, path: '/app' },
+      { ...sessionCookie, name: 'sessc', domain: 'lient.example.be' },
+    ]
+    for (const cookie of cookies) store.fire(cookie)
+    settle()
+    expect(store.sets).toHaveLength(cookies.length)
+  })
+
+  it('T16 has a kept login on disk within 1 s', () => {
+    expect(KEEP_SETTLE_MS + KEEP_FLUSH_MS).toBeLessThanOrEqual(1_000)
+  })
+
+  it('T17 counts the 30 days from the moment the site set the cookie', () => {
+    let time = 5_000_000
+    const { store, settle } = kept(() => time)
+    store.fire(sessionCookie)
+    time = 9_000_000
+    settle()
+    expect(store.sets[0]?.expirationDate).toBe(5000 + 2_592_000)
   })
 })

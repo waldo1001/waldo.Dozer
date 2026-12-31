@@ -18,6 +18,16 @@ const run = flag('run')
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const check = (name, ok, detail = '') => console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` | ${String(detail).slice(0, 200)}` : ''}`)
 
+/** The pages that set a session cookie and take it back or replace it at once: in one response, by script, and over a redirect. */
+const AT_ONCE = {
+  '/delete': ['sess=old; Path=/', 'sess=; Path=/; Max-Age=0'],
+  '/replace': ['sess=old; Path=/', 'sess=new; Path=/; Max-Age=3600'],
+  '/twice': ['sess=s1; Path=/', 'sess=s1; Path=/'],
+}
+const AT_ONCE_JS = {
+  '/js-delete': "document.cookie='sess=old; path=/';document.cookie='sess=; path=/; max-age=0'",
+  '/js-replace': "document.cookie='sess=old; path=/';document.cookie='sess=new; path=/; max-age=3600'",
+}
 const SET_JS = `<!doctype html><title>js</title><script>document.cookie='js=j1; path=/'</script>`
 
 function startServer(port) {
@@ -26,6 +36,12 @@ function startServer(port) {
       res.setHeader('content-type', 'text/html')
       if (req.url === '/set') res.setHeader('set-cookie', ['sess=s1; Path=/; HttpOnly; SameSite=Lax', 'keep=k1; Path=/; Max-Age=3600'])
       if (req.url === '/set-one') res.setHeader('set-cookie', ['sess=s1; Path=/; HttpOnly; SameSite=Lax'])
+      if (Object.hasOwn(AT_ONCE, req.url)) res.setHeader('set-cookie', AT_ONCE[req.url])
+      if (req.url === '/redirect') {
+        res.writeHead(302, { 'set-cookie': 'sess=old; Path=/', location: '/logout' })
+        return res.end()
+      }
+      if (Object.hasOwn(AT_ONCE_JS, req.url)) return res.end(`<!doctype html><title>js</title><script>${AT_ONCE_JS[req.url]}</script>`)
       if (req.url === '/logout') res.setHeader('set-cookie', ['sess=; Path=/; Max-Age=0'])
       if (req.url === '/echo') return res.end(`<!doctype html><title>echo</title><body>${req.headers.cookie ?? 'none'}`)
       res.end(req.url === '/js' ? SET_JS : '<!doctype html><title>ok</title>')
@@ -52,7 +68,8 @@ function makeJar(window, name, keep) {
   window.contentView.addChildView(view)
   const load = async (url) => {
     await Promise.race([view.webContents.loadURL(url), wait(STEP_TIMEOUT_MS).then(() => Promise.reject(new Error(`timeout: ${url}`)))])
-    await wait(300)
+    // Longer than the settle time and the flush of the rule together.
+    await wait(1_200)
   }
   const echo = async (base) => {
     await load(`${base}/echo`)
@@ -83,6 +100,23 @@ async function part(base, window) {
     const once = makeJar(window, 'once', true)
     await once.load(`${base}/set-one`)
     check('L6 one set for one Set-Cookie', once.counter.sets === 1, `${once.counter.sets} set calls`)
+    const atOnce = [
+      ['L8 set and deleted in one response stays deleted', '/delete', 'none'],
+      ['L9 set and replaced in one response keeps the new value', '/replace', 'sess=new'],
+      ['L10 set and deleted by script stays deleted', '/js-delete', 'none'],
+      ['L11 set and replaced by script keeps the new value', '/js-replace', 'sess=new'],
+      ['L12 set, redirect, delete stays deleted', '/redirect', 'none'],
+    ]
+    for (const [name, path, expected] of atOnce) {
+      const jar = makeJar(window, path.slice(1), true)
+      await jar.load(`${base}${path}`)
+      const got = await jar.echo(base)
+      check(name, got === expected, got)
+    }
+    const twice = makeJar(window, 'twice', true)
+    await twice.load(`${base}/twice`)
+    const [same] = await twice.cookies.get({ name: 'sess' })
+    check('L13 the same session cookie set twice is still kept', same?.session === false, `session: ${same?.session}`)
     return
   }
   if (run === '2') {
@@ -132,7 +166,7 @@ if (userData === undefined) {
       lines.push(line)
     }
   }
-  const ok = lines.length === 7 + 1 && lines.every((line) => line.startsWith('ok'))
+  const ok = lines.length === 13 + 1 && lines.every((line) => line.startsWith('ok'))
   console.log(`RESULT ${ok ? 'ok' : 'FAIL'}`)
   app.exit(ok ? 0 : 1)
 } else {
