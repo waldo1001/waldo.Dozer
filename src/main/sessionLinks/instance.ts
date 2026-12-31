@@ -90,6 +90,7 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
       if (isNew) deps.brainChanged?.()
       return isNew
     },
+    hasGrant: (readerId, targetId) => deps.grants.has(readerId, targetId),
     schedule: deps.scheduleHandlers !== undefined,
     // Slice 213a (B3.3): read when a Codex or Copilot runner is made, as `serverFor` reads it at a Claude launch.
     get scheduleHandlers() {

@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -9,7 +9,7 @@ import { createSessionLinks } from '../src/main/sessionLinks/instance'
 import { createRemoteServe } from '../src/main/sessionLinks/remoteServe'
 import type { PermissionRequest, SessionSummary } from '../src/shared/contracts'
 import { nestedHeader } from '../src/shared/nestedSessions'
-import type { RemoteNotice } from '../src/shared/remoteLinks'
+import type { LinkMethod, RemoteLinksPort, RemoteNotice } from '../src/shared/remoteLinks'
 import { sessionLinkOf } from '../src/shared/sessionLinks'
 import { assistantText, resultSuccess } from './fakes/fakeSdk'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
@@ -29,17 +29,28 @@ afterEach(() => {
 
 const THERE = '0b7c1111-2222-4333-8444-555566667777'
 
+/** `here.on` is the switch `remoteLinks` of this computer. */
 function setup() {
+  const here = { on: true }
+  const port: RemoteLinksPort = {
+    computers: () => [{ name: 'Mini', connected: true, note: null }],
+    find: () => 'Mini',
+    call: async (_name: string, method: LinkMethod) =>
+      method === 'peek' ? { id: THERE, title: 'Far', accountLabel: 'Test-Gamma', provider: 'Claude', projectPath: '/p' } : { text: 'Sent.', isError: false },
+    onUp: () => () => undefined
+  }
   const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha' })]
   const profiles = [makeProfile({ id: 'p1', name: 'Test-On-Alpha', accountId: 'a1' })]
   const holder: { manager?: SessionManager } = {}
   const grants: LinkGrants = makeLinkGrants(cdb)
   const links = createSessionLinks({ grants, getSummary: (id) => holder.manager!.list().find((s) => s.id === id), manager: () => holder.manager!, now: () => Date.now() })
-  const h = createHarness(profiles, accounts, { sessionLinks: links })
+  const chat = join(dir, 'chat-cwd')
+  mkdirSync(chat, { recursive: true })
+  const h = createHarness(profiles, accounts, { sessionLinks: links, chatFolder: () => chat, remoteLinks: port, remoteLinksOn: () => here.on })
   holder.manager = h.manager
   const serve = createRemoteServe({ manager: () => h.manager, targets: () => undefined })
   const take = (notices: unknown, from = 'Mini') => serve(from, 'notices', { notices }) as Promise<{ taken: string[] }>
-  return { ...h, grants, take }
+  return { ...h, grants, take, here }
 }
 type H = ReturnType<typeof setup>
 
@@ -194,5 +205,131 @@ describe('text of another computer is never a message the user typed', () => {
     await settle()
     expect(h.grants.has(sender.id, target.id)).toBe(false)
     expect(brakeOf(h).count(`${sender.id}>x`)).toBe(1)
+  })
+})
+
+describe('with the switch off here, a turn needs an earlier send (decision 2821)', () => {
+  /** A session with a real send to the session `THERE` behind it, the card allowed; idle afterwards. */
+  async function sent(h: H): Promise<SessionSummary> {
+    const { id: senderId } = await start(h, 'Sender')
+    const sender = h.repository.get(senderId)!
+    const promise = h.manager.sendToSession(senderId, { link: `${sessionLinkOf(THERE)}@Mini`, message: 'hello' })
+    await settle()
+    await h.manager.answer(senderId, pendingOf(h, senderId)[0]!.id, { kind: 'allow_once' })
+    expect((await promise).isError).toBe(false)
+    runOf(h, senderId).emit(resultSuccess(senderId))
+    await settle()
+    return sender
+  }
+  const turnsOf = (h: H, id: string) => userMessages(h, id).filter((m) => m.text === turnText())
+  const lastInfo = (h: H, id: string) => notices(h, id).at(-1)
+
+  it('an earlier send gives a turn', async () => {
+    const h = setup()
+    const sender = await sent(h)
+    h.here.on = false
+    await h.take([turn(sender.id)])
+    await settle()
+    expect(turnsOf(h, sender.id)).toHaveLength(1)
+  })
+
+  it('without one an idle session gets an info line, no turn, no grant, and the notice is taken', async () => {
+    const h = setup()
+    const sender = await idle(h, 'Sender')
+    h.here.on = false
+    const key = `${sender.id}>x`
+    brakeOf(h).add(key)
+    expect(await h.take([turn(sender.id)])).toEqual({ taken: ['n1'] })
+    await settle()
+    expect(turnsOf(h, sender.id)).toHaveLength(0)
+    expect(lastInfo(h, sender.id)).toMatchObject({ level: 'info', text: turnText() })
+    expect(h.grants.has(sender.id, THERE)).toBe(false)
+    expect(brakeOf(h).count(key)).toBe(1)
+  })
+
+  it('without one a working session queues nothing', async () => {
+    const h = setup()
+    const sender = await start(h, 'Sender')
+    h.here.on = false
+    await h.take([turn(sender.id)])
+    await settle()
+    expect(lastInfo(h, sender.id)).toMatchObject({ level: 'info', text: turnText() })
+    runOf(h, sender.id).emit(resultSuccess(sender.id))
+    await settle()
+    expect(turnsOf(h, sender.id)).toHaveLength(0)
+  })
+
+  it.each([
+    ['a chat', undefined],
+    ['the Assistant', { assistant: true } as const]
+  ])('without one %s gets an info line and no turn', async (_what, opts) => {
+    const h = setup()
+    const chat = await h.manager.startChat({ accountId: 'a1', firstMessage: 'hi' }, opts)
+    runOf(h, chat.id).emit(resultSuccess(chat.id))
+    await settle()
+    h.here.on = false
+    await h.take([turn(chat.id)])
+    await settle()
+    expect(turnsOf(h, chat.id)).toHaveLength(0)
+    expect(lastInfo(h, chat.id)).toMatchObject({ level: 'info', text: turnText() })
+  })
+
+  it('a grant of another sender or for another session does not count', async () => {
+    const h = setup()
+    const sender = await idle(h, 'Sender')
+    const other = await idle(h, 'Other')
+    h.grants.add(other.id, THERE, '2026-12-31T00:00:00.000Z')
+    h.grants.add(sender.id, '99999999-1111-4222-8333-444455556666', '2026-12-31T00:00:00.000Z')
+    h.here.on = false
+    await h.take([turn(sender.id)])
+    await settle()
+    expect(turnsOf(h, sender.id)).toHaveLength(0)
+  })
+
+  it('the id the notice was addressed to counts, not that of a continuation', async () => {
+    const h = setup()
+    const sender = await idle(h, 'Sender')
+    const next = await idle(h, 'Next')
+    h.repository.upsert({ ...h.repository.get(next.id)!, continuedFromId: sender.id })
+    h.grants.add(sender.id, THERE, '2026-12-31T00:00:00.000Z')
+    h.here.on = false
+    await h.take([turn(sender.id)])
+    await settle()
+    expect(turnsOf(h, next.id)).toHaveLength(1)
+  })
+
+  it('a grant on a session of this computer is no proof of a send', async () => {
+    const h = setup()
+    const sender = await idle(h, 'Sender')
+    const local = await idle(h, 'Local')
+    h.grants.add(sender.id, local.id, '2026-12-31T00:00:00.000Z')
+    h.here.on = false
+    const text = turnText().replace(THERE, local.id)
+    await h.take([turn(sender.id, 'n1', text)])
+    await settle()
+    expect(userMessages(h, sender.id).filter((m) => m.text === text)).toHaveLength(0)
+    expect(lastInfo(h, sender.id)).toMatchObject({ level: 'info', text })
+  })
+
+  it('the earlier send still counts after the store is opened again', async () => {
+    const before = setup()
+    const sender = await sent(before)
+    const summary = before.repository.get(sender.id)!
+    cdb.close()
+    cdb = openDatabase(join(dir, 'dozer.db'))
+    const h = setup()
+    h.repository.upsert({ ...summary, status: 'idle' })
+    h.here.on = false
+    await h.take([turn(sender.id)])
+    await settle()
+    expect(turnsOf(h, sender.id)).toHaveLength(1)
+  })
+
+  it('with the switch on a notice without a send still gives a turn', async () => {
+    const h = setup()
+    const sender = await idle(h, 'Sender')
+    await h.take([turn(sender.id)])
+    await settle()
+    expect(turnsOf(h, sender.id)).toHaveLength(1)
   })
 })

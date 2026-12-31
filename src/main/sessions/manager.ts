@@ -182,6 +182,8 @@ export interface SessionLinksPort {
   grantChild(parentId: string, childId: string): void
   /** Slice 121 (B5.10): the sender may read the receiver after an allowed send. True when the grant is new. */
   grantRead(readerId: string, targetId: string): boolean
+  /** Slice 258c (decision 2821): whether the stored grants hold this pair, for this exact id. A successful send leaves such a row. */
+  hasGrant?(readerId: string, targetId: string): boolean
   /** Slice 78a (B2): the service behind the tools, for a Codex session's `item/tool/call`. Absent where it is not wired. */
   service?: Pick<LinkService, 'read' | 'wait' | 'start' | 'send' | 'list' | 'listSpaces' | 'listProfiles' | 'markDone'>
 }
@@ -194,6 +196,8 @@ export interface SessionManagerDeps {
   /** Slice 258: the other computers this one reaches, and the notices that wait for them. Absent: no other computer. */
   remoteLinks?: RemoteLinksPort
   remoteNotices?: RemoteNoticeStore
+  /** Slice 258c (decision 2821): the switch `remoteLinks` of this computer. Absent: on. */
+  remoteLinksOn?: () => boolean
   /** Slice 150: the app-wide switch, read at every launch and for every arriving suggestion. Absent: off. */
   promptSuggestions?: () => boolean
   /** Slice 111 (B7): stores a lasting grant on the account; throws on a store error. Absent in tests that do not need it: allow_always then throws `Always allow is not available.` */
@@ -2712,6 +2716,15 @@ export class SessionManager {
   }
 
   /**
+   * Decision 2821: whether this computer sent to the session `receiverId` of another computer from `senderId`, the id the notice was addressed
+   * to. A grant on a session of this computer proves nothing: the other computer chooses the id in its header.
+   */
+  private sentTo(senderId: SessionId, receiverId: SessionId): boolean {
+    if (this.sessions.has(receiverId) || this.deps.repository.get(receiverId) !== undefined) return false
+    return this.deps.sessionLinks?.hasGrant?.(senderId, receiverId) === true
+  }
+
+  /**
    * A turn notice becomes a turn only when its first line is the header of a session of `from`: without it `beginTurn` would take the text
    * as typed by the user (read grants on the links in it, the brake reset). Any other text is only a line in the log, which no model reads.
    */
@@ -2735,6 +2748,8 @@ export class SessionManager {
       log('warn', 'sessions', 'a notice of another computer has no header of that computer', { sessionId: targetId })
       return this.notice(sender, 'info', text)
     }
+    // Decision 2821: with the switch off only the answer to a send of this computer runs; the rest is shown, and no model reads it.
+    if (this.deps.remoteLinksOn?.() === false && !this.sentTo(senderId, header.sessionId)) return this.notice(sender, 'info', text)
     // An error over several lines is not what `splitMessageNotice` reads: then its first line is the outcome.
     const outcome = splitMessageNotice(text)?.outcome ?? /\nThe turn after your message (.*?)\.?(?:\n|$)/.exec(text)?.[1] ?? 'ended'
     this.handNotice(sender, text, header.title, outcome)
