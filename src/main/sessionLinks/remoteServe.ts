@@ -16,8 +16,9 @@ export function createRemoteServe(deps: { manager(): SessionManager; targets(): 
         return deps.manager().peekForRemote(text('id'))
       case 'send':
         return deps.manager().receiveFromRemote(from, { id: text('id'), senderId: text('senderId'), senderTitle: text('senderTitle'), message: text('message') })
+      case 'notices':
+        return deps.manager().takeRemoteNotices(from, input.notices)
       default:
-        // `notices` too until 258c: an answer without `taken`, so the other computer keeps them.
         return { text: 'Not available yet.', isError: true }
     }
   }

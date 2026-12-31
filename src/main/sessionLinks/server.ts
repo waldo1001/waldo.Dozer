@@ -23,7 +23,7 @@ export const SEND_TOOL = MESSAGE_TOOLS[0]
 const SERVER_TIMEOUT_MS = 660_000
 
 const INSTRUCTIONS =
-  "A link like dozer://session/<id> in the user's message names another Dozer session; use these dozer-links tools for it, never SendMessage or ListAgents. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first."
+  "A link like dozer://session/<id> in the user's message names another Dozer session; use these dozer-links tools for it, never SendMessage or ListAgents. A link that ends in @<computer> names a session on another computer; use the link exactly as given. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first."
 
 /** Slice 64 (B2): the instructions of one server; a session without Chrome tools is told so, and how to turn them on. */
 export function linkInstructions(opts: { nest: boolean; message?: boolean; chrome?: ChromeNote; schedule?: ScheduleFlags; signIn?: SignInNote }): string {
@@ -50,8 +50,8 @@ const DONE_DESCRIPTION =
   'Mark a Dozer session Done, given by its dozer://session/ link: only a nested or linked session this session started. Use it when that session\'s work is finished and you no longer need it. A working or waiting session is refused. Done only hides it; it stays in the archive.'
 
 const SEND_DESCRIPTION =
-  'Send a message into another Dozer session, given by its dozer://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
-const LIST_DESCRIPTION = 'List the open Dozer sessions on this Mac: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.'
+  'Send a message into another Dozer session, given by its dozer://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends. A link ending in @<computer> is a session on another computer.'
+const LIST_DESCRIPTION = 'List the open Dozer sessions on this computer and on every connected computer: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.'
 
 export interface LinkHandlers {
   read(input: unknown, signal?: AbortSignal): Promise<LinkResult>

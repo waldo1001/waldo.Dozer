@@ -52,7 +52,7 @@ describe('start_session on the link server (slice 62, B2-B4)', () => {
   it('the instruction is the same exact text for every launch', () => {
     const { service } = fakeService()
     const text =
-      "A link like dozer://session/<id> in the user's message names another Dozer session; use these dozer-links tools for it, never SendMessage or ListAgents. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first."
+      "A link like dozer://session/<id> in the user's message names another Dozer session; use these dozer-links tools for it, never SendMessage or ListAgents. A link that ends in @<computer> names a session on another computer; use the link exactly as given. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first."
     for (const opts of [{ nest: true }, { nest: false }, undefined]) {
       const server = (linkServer(service, 'p', opts) as unknown as { instance: { server: { _instructions?: string } } }).instance.server
       expect(server._instructions).toBe(opts?.nest ? `${text} Use mark_session_done on a nested or linked session you started once its work is finished.` : text)
