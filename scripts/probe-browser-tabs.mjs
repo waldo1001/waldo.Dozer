@@ -82,8 +82,10 @@ const CASES = {
   'popup-then-foo': { code: () => `const w = window.open(''); w.location = 'foo://x'; 1` },
   'popup-then-mailto': { code: () => `const w = window.open(''); w.location = 'mailto:nobody@example.invalid'; 1` },
   'blocked-then-http': { expect: '/target', code: () => `location.href = 'foo://x'; location.href = '/target'; 1` },
-  'blocked-then-http-next-task': { expect: '/target', code: () => `location.href = ${BLOB}; setTimeout(() => (location.href = '/target'), 0); 1` },
-  'blocked-then-app-load': { expect: '/target', code: () => `location.href = ${BLOB}; 1`, appLoad: '/target' },
+  // The next two may end on either page: main may not have heard of the http navigation yet when the stop runs, and then it is lost with the blocked one
+  // (accepted; docs/SDK-FACTS.md, slice 254). What must hold: the process lives and nothing blocked loaded.
+  'blocked-then-http-next-task': { either: true, expect: '/target', code: () => `location.href = ${BLOB}; setTimeout(() => (location.href = '/target'), 0); 1` },
+  'blocked-then-app-load': { either: true, expect: '/target', code: () => `location.href = ${BLOB}; 1`, appLoad: '/target' },
   'cdp-file-is-stopped': { cdp: 'file:///etc/hosts' }
 }
 
@@ -142,8 +144,10 @@ async function guardChecks(only) {
     const { died, result } = await child(name, file)
     const expected = spec.expect ?? '/opener'
     const allowed = (url) => url === '' || url === 'about:blank' || url.startsWith('/')
-    const ok = died === null && result !== null && result.answers === 2 && result.urls[0] === expected && result.urls.every(allowed)
-    check(`G ${name}: the process lives, the blocked address is not loaded${spec.expect ? ', the http address is' : ''}`, ok, died ? `the process died: ${died}` : JSON.stringify(result))
+    const landed = spec.either ? [expected, '/opener'] : [expected]
+    const ok = died === null && result !== null && result.answers === 2 && landed.includes(result.urls[0]) && result.urls.every(allowed)
+    if (spec.either && ok) info(`G ${name}`, result.urls[0] === expected ? `the http address loaded (${expected})` : 'the http navigation was lost, the old page stayed (/opener)')
+    check(`G ${name}: the process lives, the blocked address is not loaded${spec.expect && !spec.either ? ', the http address is' : ''}`, ok, died ? `the process died: ${died}` : JSON.stringify(result))
   }
 }
 
