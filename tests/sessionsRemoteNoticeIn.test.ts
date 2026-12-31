@@ -208,7 +208,7 @@ describe('text of another computer is never a message the user typed', () => {
   })
 })
 
-describe('with the switch off here, a turn needs an earlier send (decision 2821)', () => {
+describe('with the switch off here, a turn needs an earlier send (decision 2822)', () => {
   /** A session with a real send to the session `THERE` behind it, the card allowed; idle afterwards. */
   async function sent(h: H): Promise<SessionSummary> {
     const { id: senderId } = await start(h, 'Sender')

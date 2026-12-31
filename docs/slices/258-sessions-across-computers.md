@@ -11,7 +11,7 @@ edits.258b: src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/ma
 owns.258c: tests/sessionsRemoteSend.test.ts, tests/sessionsRemoteList.test.ts, tests/sessionsRemoteNoticeIn.test.ts
 edits.258c: src/main/sessions/manager.ts, src/main/sessionLinks/server.ts, src/main/sessionLinks/remoteServe.ts, src/main/sessions/devFakeSdk.ts, src/main/sessionLinks/instance.ts, src/main/sessions/singleton.ts, tests/sessionMessagesManager.test.ts, tests/sessionMessagesServer.test.ts, tests/nestedServer.test.ts, tests/sessionLinksChromeNote.test.ts, DECISIONS.md, CLAUDE.md, docs/slices/STATUS.md
 owns.258d: tests/sessionLinksRemoteRead.test.ts, tests/sessionLinksRemoteWait.test.ts
-edits.258d: src/main/sessionLinks/service.ts, src/main/sessionLinks/instance.ts, src/main/sessionLinks/remoteServe.ts, src/main/sessions/manager.ts, docs/slices/STATUS.md
+edits.258d: src/main/sessionLinks/service.ts, src/main/sessionLinks/instance.ts, src/main/sessionLinks/remoteServe.ts, src/main/sessions/manager.ts, src/main/remote/peers.ts, tests/remotePeers.test.ts, docs/slices/STATUS.md
 owns.258e: tests/sessionsRemoteStart.test.ts, tests/remoteServeStart.test.ts
 edits.258e: src/main/sessions/manager.ts, src/main/sessionLinks/server.ts, src/main/sessionLinks/service.ts, src/main/sessionLinks/instance.ts, src/main/sessionLinks/remoteServe.ts, src/main/assistant/targets.ts, docs/slices/STATUS.md
 owns.258f: tests/sessionsRemoteProviders.test.ts
@@ -169,7 +169,7 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
    `{ off: true }`, on host and client side. The caller turns that into the refusal
    `<name> does not let other computers reach its sessions. Turn on "Let sessions on my other computers reach sessions here" in its Settings.`
    Outgoing calls of this computer are not affected. An arriving turn notice starts a turn then only as the answer to an earlier send (B6.7,
-   decision 2821).
+   decision 2822).
 8. A call from a clash (B2.3) is answered
    `{ text: 'This computer cannot tell your computer apart from another one with the same name.', isError: true }`.
 9. `RemoteLinksPort` (Interfaces) is what the manager and the link service get: `computers`, `find`, `call`, `onUp`. `call` rejects
@@ -249,7 +249,7 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
 7. `links:notices` `{ notices }` arriving here (`manager.takeRemoteNotices(from, notices)`): each id is remembered in a set of the last 500,
    kept per computer, so the full lists of several computers cannot push ids out before a resend; a known id is taken and skipped. `kind: 'turn'`: only when the first line of the text is a header with the direction `peer` whose computer is `from`
    (ignoring case); any other text is only an info line in the sender, which no model reads: no turn, no read grant, no brake reset.
-   Decision 2821: with `remoteLinks` off here it also becomes only that info line unless this computer sent to that session earlier: the
+   Decision 2822: with `remoteLinks` off here it also becomes only that info line unless this computer sent to that session earlier: the
    stored grants (`session_links`, so this holds after a restart) have the notice's own `senderId`, before any continuation is followed, with
    the session id of the header, and that id is no session known on this computer. This holds for every kind of receiver, chats and the
    Assistant included. The notice is taken either way. Accepted: a real reply shows only as info after a send that timed out here but arrived,
@@ -264,19 +264,24 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
 
 ### B7. Reading and waiting (`service.ts`, `instance.ts`, `remoteServe.ts`, 258d)
 
-1. `LinkService.check` uses `parseSessionRef`. With a computer: `name = remote.find(computer)` or the refusal of B3.9; access when
+1. `LinkService.check` uses `parseSessionRef`. With a computer: `name = remote.find(computer)` or the refusal of B3.9. Then, before the
+   access check and so before the `readAsk` card: an `id` that is a session known on this computer is refused with
+   `That link names a session on another computer, but its id is also a session on this computer, so it cannot be read there.` (grants name no
+   computer, as in B6.6; not `NO_ACCESS`, whose text tells the user to paste the link, which cannot help). Access when
    `grants.has(readerId, id)` or `sessionRead(readerId, id)`, for the exact id only (no chain: the chain lives on the other computer); else
    `NO_ACCESS`, or for a `readAsk` reader the card of `manager.askReadAccess(readerId, id, signal, { title, computer: name, accountLabel,
-   provider })` after a `links:peek` (a peek refusal answers `GONE`). As in B6.6: for an `id` that is a session known on this computer no grant
-   is written for a link with a computer (grants name no computer), and that link gets `NO_ACCESS`.
+   provider })` after a `links:peek` (a peek refusal answers `GONE`).
 2. A typed link with a computer (`recordLinks` in `instance.ts`, through `findSessionRefs`): when `find(computer)` is not `null` or a Remote
    hosts entry has that label, `grants.add(reader.id, id, now)`, never for an `id` that is a session known on this computer (B6.6). No notice is written for it.
+   From this part on a typed link with a computer also counts as the earlier send of B6.7 (decision 2822), because the user named that session.
 3. `read`: `links:read` `{ id, before, after, entry }`; there `manager.linkSubject(id)` (none: `GONE`), then `renderRead(subject, await
    manager.linkEvents(id), ...)`. The answer is the tool result.
 4. `wait`: the loop of `service.ts:106-123` with `REMOTE_WAIT_POLL_MS` (2,000) and `links:waitCheck` `{ id, waitedMs }` in place of
    `subject`: there `stopReason(subject, waitedMs)` (the exported `reasonToStop`) gives `{ done: false }` or
    `{ done: true, text: renderWait(...) }`; no subject: the `GONE` refusal. A call that fails ends the wait with its error text as a refusal.
 5. `activity` (the Agents view) is not told of reads and waits on another computer.
+6. Extends B4.9: `cleanComputerName` (`peers.ts`) also removes the bidi control characters of B6.3 (U+061C, U+200E, U+200F, U+202A to U+202E,
+   U+2066 to U+2069) from a computer name, before the trim and the cut.
 
 ### B8. Starting, spaces, profiles, Done (`manager.ts`, `server.ts`, `service.ts`, `remoteServe.ts`, 258e)
 
@@ -302,7 +307,8 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
    `permissionMode: mode === 'auto' ? 'auto' : 'default'`, the first message `nestedHeader({ direction: 'peer', sessionId: starterId, title:
    starterTitle, computer: from })` plus the prompt, and `{ title, linkedFromSessionId: starterId }`. Answer:
    `{ text: 'Started linked session "<title>": <its plain link>, in <space name>. It runs on its own; read it with read_session, or wait for it with wait_for_session if you need its result.', isError: false, id }`.
-   The caller appends ` It runs on <name>.` and grants read on `id`.
+   The caller appends ` It runs on <name>.` and grants read on `id`. That grant is never written for an `id` that is a session
+   known on this computer (B6.6).
 7. `mark_session_done` with a link that has a computer: `links:markDone` `{ id, starterIds, starterTitle }` with `starterIds` the chain of the
    caller. There: `markStartedDone` with `starters = starterIds`, and the info line
    `Marked done by "<starterTitle>" on <from> (<link of starterIds[0] with the computer>).`
@@ -475,7 +481,7 @@ forget, the cap of 5), 2400 to 2429 (the operator's list and its cards), the Ass
 9. A click on a link with a computer opens that session inline when the computer is in Remote hosts; else nothing happens (B11.3).
 10. While the window shows another computer, an operator's space picker lists only that computer's spaces (B11.5).
 11. With the switch off, notices for sends this computer made earlier still arrive (B3.7); any other turn notice is only an info line
-    (B6.7, decision 2821).
+    (B6.7, decision 2822).
 12. The Agents view shows nothing of calls to another computer (B7.5).
 
 ## Tests (Red first)
@@ -515,6 +521,8 @@ forget, the cap of 5), 2400 to 2429 (the operator's list and its cards), the Ass
 
 258d
 - `tests/sessionLinksRemoteRead.test.ts`: without a grant `read` of `...@Mini` answers the no access text and calls nothing; with a grant it returns the port's text; a typed `...@Mini` link adds the grant.
+- `tests/sessionLinksRemoteRead.test.ts`: `read` of `<local id>@Mini` by a `readAsk` reader answers the text of B7.1 about an id that is also a session here, raises no card and calls nothing.
+- `tests/remotePeers.test.ts`: `cleanComputerName` of a name with each bidi control character of B6.3 between its letters gives the letters alone; of only such characters, `Unnamed computer`.
 - `tests/sessionLinksRemoteWait.test.ts`: `waitCheck` answers `{ done: false }` twice, then done: the wait returns that text after three calls 2,000 ms apart (fake sleep); a rejected call ends the wait with its text as an error.
 
 258e
