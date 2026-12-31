@@ -6,6 +6,7 @@
 - Claude can open, switch and close browser tabs, so it can work in several web apps in one task.
 - The built-in browser keeps you signed in to websites after you restart Dozer, also on sites that only remember you until the browser closes. Such a login is kept for 30 days.
 - The built-in browser shows PDF previews that a web app opens in a new tab, instead of an empty tab.
+- A web page in the built-in browser can no longer crash Dozer by going to an address the browser blocks.
 - On a Mac, an update no longer leaves old copies of Dozer in the Trash: Dozer keeps only the previous version, in its own folder.
 - Copies already in the Trash stay until you delete them; see Updates in the guide.
 - The tabs of the right panel fit at its normal width again, without a scrollbar at the bottom of the window.
