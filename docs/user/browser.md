@@ -8,6 +8,8 @@ Every Claude session and plain chat gets a browser page of its own. Claude drive
 
 Website logins are kept per profile (per account for chats), separate from every other browser. Two chats on two accounts can use a browser at the same time. You need no Claude in Chrome extension and no Chrome.
 
+A site that signs you in only until the browser closes stays signed in for 30 days, also after you restart Dozer. A site can still sign you out itself, for example after half an hour without activity; then you log in again.
+
 The page is always 1280 pixels wide, scaled to fit the tab. When Claude clicks, an arrow glides to the spot, so you can follow it.
 
 ## How to use it
