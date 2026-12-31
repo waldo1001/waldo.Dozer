@@ -59,6 +59,15 @@ gh api -X POST $R/$OLD/labels -f 'labels[]=claunes' && gh api -X DELETE $R/$NEW/
 
 Its pm2 daemon must also run in the GUI session of that Mac. That Mac runs the Jarvis services: change nothing in pm2 there outside a Jarvis session.
 
+### Check that a Mac can sign
+
+After a new Mac, a macOS update or a moved label, before the next release: `gh workflow run sign-check.yml -R waldo1001/waldo.Dozer`. It signs one
+scratch file on the Mac that has the label, and publishes nothing.
+
+On 2026-12-31 signing on waldomacmini2 (macOS 27.3) failed with `unable to build chain to self-signed root`: Apple's intermediate certificate in the
+temporary keychain was not found. waldo installed `DeveloperIDG2CA.cer` in the System keychain there; the import step accepts a certificate that is
+already installed.
+
 ### After an upgrade of node@22 on waldomacmini1
 
 pm2 and everything it starts run from `/opt/homebrew/Cellar/node@22/<version>/bin/node`. `brew upgrade node@22`, also as part of another
@@ -231,6 +240,6 @@ approval setting, not the files, protects our machines.
 
 - CI: fake SDK, scratch `DOZER_HOME`, the test copy stops only its own pid (`scripts/smoke.sh`). It never touches a Dozer app running on
   the Mac Mini or its `~/.claude`.
-- Release: the Mac Mini runner reads the signing and notary secrets only through the environment `release` (jobs `publish` and `sign-intel`, slice 223).
+- Release: the Mac Mini runner reads the signing and notary secrets only through the environment `release` (jobs `publish` and `sign-intel`, slice 223; the manual `Sign check` reads only the certificate).
 - Release: the Developer ID certificate and notary key are written to `RUNNER_TEMP` and a temporary keychain, which the
   `Clean up keychain` step deletes even when a step fails. The login keychain is only on the search list, never written to.

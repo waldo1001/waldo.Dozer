@@ -1,0 +1,71 @@
+name: Sign check
+
+# Signs one scratch file with the Developer ID on the Mac that builds the releases, to see that signing works there before a release
+# needs it. By hand only: gh workflow run sign-check.yml -R waldo1001/waldo.Dozer
+# It publishes and notarizes nothing and checks out no code. The import step is the one of release.yml (tests/signingImport.test.ts).
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sign-check:
+    runs-on: [self-hosted, claunes] # old name: the runner label stays (slice 191 reworks the runners)
+    environment: release
+    timeout-minutes: 10
+    steps:
+      - name: Import signing certificate
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          [ -n "$MACOS_CERT_P12" ] || { echo "::error::MACOS_CERT_P12 is not set; refusing to publish unsigned"; exit 1; }
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV" # first, so the cleanup step removes it when this step fails halfway
+          KEYCHAIN_PASSWORD=$(uuidgen)
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          # The Mac Mini has no Xcode, so Apple's Developer ID intermediates are not installed and find-identity -v finds no
+          # valid identity. Import them, pinned by hash, into this temporary keychain only.
+          for CA in DeveloperIDG2CA.cer:f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a \
+                    DeveloperIDCA.cer:7afc9d01a62f03a2de9637936d4afe68090d2de18d03f29c88cfb0b1ba63587f; do
+            F="${CA%%:*}"; H="${CA##*:}"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/$F" "https://www.apple.com/certificateauthority/$F"
+            echo "$H  $RUNNER_TEMP/$F" | shasum -a 256 -c -
+            # A Mac that already has it installed (waldomacmini2, System keychain) refuses a second copy; that one is used then.
+            if ! OUT=$(security import "$RUNNER_TEMP/$F" -k "$KEYCHAIN" -t cert 2>&1); then
+              case "$OUT" in
+                *"already exists in the keychain"*) echo "$F is already installed on this Mac" ;;
+                *) echo "$OUT"; exit 1 ;;
+              esac
+            fi
+            rm "$RUNNER_TEMP/$F"
+          done
+          IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')
+          [ -n "$IDENTITY" ] || { echo "::error::no Developer ID Application identity in MACOS_CERT_P12"; exit 1; }
+          echo "IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Sign a scratch file
+        run: |
+          echo "runner $RUNNER_NAME, macOS $(sw_vers -productVersion)"
+          F="$RUNNER_TEMP/sign-check"
+          cp /usr/bin/true "$F"
+          codesign --force --timestamp --options runtime --sign "$IDENTITY" "$F"
+          codesign --verify --strict --verbose=2 "$F"
+          INFO=$(codesign -dvv "$F" 2>&1)
+          echo "$INFO"
+          grep -q "^Authority=Developer ID Certification Authority$" <<< "$INFO"
+          grep -q "^TeamIdentifier=92A2K3Q7NH$" <<< "$INFO"
+
+      - name: Clean up keychain
+        if: always()
+        run: |
+          [ -n "${KEYCHAIN:-}" ] && security delete-keychain "$KEYCHAIN" || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/sign-check"
