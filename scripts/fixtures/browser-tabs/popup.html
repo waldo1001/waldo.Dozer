@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>popup</title>
+<body>
+<p><button id="done" onclick="window.close()">Done</button></p>
+<script>
+  if (window.opener) window.opener.postMessage('hello', '*')
+</script>

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { APPEARANCE_CDP, DOWNLOAD_MAX_BYTES, PAGE_DEFAULT_HEIGHT, PAGE_WIDTH, TAB_LIMIT, TAB_LIMIT_TEXT, fitPage, openableUrl } from '../../shared/browser'
+import { APPEARANCE_CDP, DOWNLOAD_MAX_BYTES, PAGE_DEFAULT_HEIGHT, PAGE_WIDTH, TAB_LIMIT, TAB_LIMIT_NOTE, TAB_LIMIT_TEXT, fitPage, openableUrl } from '../../shared/browser'
 import type { BrowserBounds, BrowserBoundsResult, BrowserPlacement, BrowserState, BrowserTabInfo, DozerEvents, PendingDownload, SessionId } from '../../shared/contracts'
 import { realBrowserFs, safeFileName, uniqueName, type BrowserFs } from './downloads'
 import type { DownloadLike, PageHost, PageView } from './host'
@@ -40,6 +40,17 @@ export function tabClosedNote(closed: number, now: { id: number; url: string } |
   if (now === null) return `Tab ${closed} was closed. No tabs are left.`
   return `Tab ${closed} was closed. You are now in tab ${now.id}: ${now.url === '' ? 'about:blank' : now.url}.`
 }
+
+/** 254c (C2.4): a tab a page opens this long after a tool action on it is still Claude's (P9 rule 4). */
+export const CLAUDE_TAB_WINDOW_MS = 2_000
+
+/** 254c (C2.5): what Claude is told when its click opened a tab; `url` is the address the page asked for. */
+export function tabOpenedNote(id: number, url: string): string {
+  return `A new tab opened: tab ${id}, ${url === '' ? 'about:blank' : url}. You are working in it now.`
+}
+
+/** The protocols a page may open a tab for (P9 rule 3), besides the empty page that loads later. */
+const mayOpen = (url: string): boolean => url === '' || url === 'about:blank' || openableUrl(url) !== null
 
 export interface BrowserPagesDeps {
   host: PageHost
@@ -103,6 +114,10 @@ interface LoadWaiter {
 export class Page {
   /** 254: the tab that opened this one; null for a tab of the user, of Claude or the first. */
   openerId: number | null = null
+  /** 254c: when the last tool action on this tab ended; 0 before its first. */
+  lastActionAt = 0
+  /** 254c: set when the tab this page asked for is Claude's, read when the tab opens (inside the same call of Electron). */
+  nextTabIsClaudes = false
   readonly console: ConsoleEntry[] = []
   placement: BrowserPlacement = 'parked'
   /** 120a B2.1: the page's height in CSS px as the frame it was last shown in made it; the width is always 1280. */
@@ -381,6 +396,79 @@ export class BrowserPages {
     }
   }
 
+  claudeTabId(sessionId: SessionId): number | null {
+    return this.tabs.get(sessionId)?.claudeId ?? null
+  }
+
+  shownTabId(sessionId: SessionId): number | null {
+    return this.tabs.get(sessionId)?.shownId ?? null
+  }
+
+  /** 254c (C3.3): the notes that wait for the session, whatever tab they came from. */
+  takeNotes(sessionId: SessionId): string[] {
+    const notes = this.tabs.get(sessionId)?.notes
+    return notes ? notes.splice(0, notes.length) : []
+  }
+
+  private now(): number {
+    return this.deps.now?.() ?? Date.now()
+  }
+
+  /** 254c (C2.1, C2.2, C2.4): whether `opener` may open a tab for `url`, and whose it will be. */
+  private tabAsked(opener: Page, url: string): boolean {
+    const record = this.tabs.get(opener.sessionId)
+    if (!record?.list.includes(opener) || !mayOpen(url)) return false
+    const turn = this.turns.get(opener.jar)
+    const byClaude = (turn?.running === true && turn.holder === opener) || (opener.lastActionAt > 0 && this.now() - opener.lastActionAt <= CLAUDE_TAB_WINDOW_MS)
+    if (record.list.length + record.starting >= TAB_LIMIT) {
+      this.flagTabLimit(opener.sessionId)
+      // A page that asks again and again is told of once.
+      if (byClaude && record.notes.at(-1) !== TAB_LIMIT_NOTE) record.notes.push(TAB_LIMIT_NOTE)
+      return false
+    }
+    opener.nextTabIsClaudes = byClaude
+    return true
+  }
+
+  /** 254c (C2.3): the view a page opened becomes a tab, shown at once. It loads by itself, so no `about:blank` first. */
+  private adopt(opener: Page, view: PageView, url: string): void {
+    const record = this.tabs.get(opener.sessionId)
+    if (!record?.list.includes(opener)) {
+      this.closeView(view)
+      return
+    }
+    const page = new Page(opener.sessionId, view, record.jar, record.nextId++, record)
+    page.openerId = opener.tabId
+    this.wire(page)
+    record.list.push(page)
+    record.list.sort((a, b) => a.tabId - b.tabId)
+    try {
+      this.place(page, 'parking', parked(page), 1)
+    } catch {
+      // the next setBounds places it
+    }
+    if (opener.nextTabIsClaudes) {
+      record.claudeId = page.tabId
+      record.notes.push(tabOpenedNote(page.tabId, url))
+    }
+    this.show(record, page)
+    this.changed(page)
+    void this.startAdopted(record, page)
+  }
+
+  private async startAdopted(record: Tabs, page: Page): Promise<void> {
+    try {
+      await page.view.send('Runtime.enable')
+      await page.view.send('Page.enable')
+      await page.view.send('Emulation.setFocusEmulationEnabled', { enabled: true })
+    } catch {
+      // closed meanwhile (a download-only tab): nothing left to do
+      if (this.live(page)) this.removeTab(record, page, 'page', false)
+      return
+    }
+    if (this.live(page) && this.appearanceOf(page.sessionId) === 'dark') await this.applyAppearance(page, 'dark')
+  }
+
   /** 254 (A1.9): the user's click moves what they see; Claude's switch moves both (P1). */
   selectTab(sessionId: SessionId, tabId: number, by: 'user' | 'claude'): Page {
     const record = this.tabs.get(sessionId)
@@ -540,9 +628,11 @@ export class BrowserPages {
       record.notes.push(CRASH_NOTE)
       this.removeTab(record, page, 'page', true)
     })
-    view.on('popup', (url: string) => {
-      const target = openableUrl(String(url))
-      if (target !== null) void view.load(target)
+    view.onTabAsked((url) => this.tabAsked(page, url))
+    view.on('tab-opened', (opened: PageView, url: string) => this.adopt(page, opened, url))
+    view.on('closed', () => {
+      const record = this.tabs.get(page.sessionId)
+      if (record?.list.includes(page)) this.removeTab(record, page, 'page', false)
     })
     view.on('will-leave', (url: string) => {
       let protocol = ''
@@ -667,6 +757,7 @@ export class BrowserPages {
       }
       return await action()
     } finally {
+      page.lastActionAt = this.now()
       // B10.7: every shown page of the jar, the acting one included (its action may have left it on an origin with another zoom).
       for (const shown of this.shownPagesOf(page.jar)) this.reapplyZoom(shown)
       this.releaseTurn(page.jar)
@@ -834,7 +925,7 @@ export class BrowserPages {
     page.lastPlace = { window, bounds, zoom }
   }
 
-  /** B6.4 to B6.7 (decision 1292): a download of one of the pages. It is written to a staging folder and reaches the project folder only on Save. */
+  /** A download of one of the pages; an empty tab that a page opened only for it closes by itself (254c, C2.7, P9 rule 6). */
   private onDownload(item: DownloadLike, view: PageView): void {
     const page = this.allPages().find((p) => p.view === view)
     const record = page && this.tabs.get(page.sessionId)
@@ -842,6 +933,17 @@ export class BrowserPages {
       item.cancel() // B6.1
       return
     }
+    this.takeDownload(item, page, record)
+    const url = page.view.url()
+    if (page.openerId === null || (url !== '' && url !== 'about:blank')) return
+    // After the event of the download: the view is not destroyed inside its own `will-download`.
+    setImmediate(() => {
+      if (this.live(page)) this.removeTab(record, page, 'page', false)
+    })
+  }
+
+  /** B6.4 to B6.7 (decision 1292): it is written to a staging folder and reaches the project folder only on Save. */
+  private takeDownload(item: DownloadLike, page: Page, record: Tabs): void {
     const name = safeFileName(item.filename())
     const finalDir = this.deps.downloadDirOf(page.sessionId)
     if (finalDir === null) {

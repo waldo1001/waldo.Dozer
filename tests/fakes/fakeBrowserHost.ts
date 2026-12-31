@@ -52,13 +52,16 @@ export class FakeView implements PageView {
   /** 148: while true, load, reload, goBack and goForward ask the decide function first; on `false` (or without one) they change nothing and fire no event. */
   staysOn = false
   private decide: (() => boolean) | null = null
+  /** 254c: the answer to a page that asks for a new tab; `spawn` is how the host makes the view a page opened. */
+  private tabDecide: ((url: string) => boolean) | null = null
   private readonly listeners = new Map<string, Array<(...args: any[]) => void>>()
 
   constructor(
     readonly owner: JarOwner,
     readonly onDownload: (item: DownloadLike, view: PageView) => void,
     /** `<partition> <origin>` to zoom, shared by every view of the host (B10.6). */
-    private readonly zooms: Map<string, number> = new Map()
+    private readonly zooms: Map<string, number> = new Map(),
+    private readonly spawn: (() => FakeView) | null = null
   ) {
     this.partition = jarPartition(owner)
   }
@@ -111,6 +114,23 @@ export class FakeView implements PageView {
 
   onStayAsked(decide: () => boolean): void {
     this.decide = decide
+  }
+
+  onTabAsked(decide: (url: string) => boolean): void {
+    this.tabDecide = decide
+  }
+
+  /** 254c: calls the decide function as the real window open handler would; false when there is none. */
+  askTab(url: string): boolean {
+    return this.tabDecide === null ? false : this.tabDecide(url)
+  }
+
+  /** 254c: what the real view does on `window.open`: asks, and on yes makes the new view (not yet in a window) and fires `tab-opened`. */
+  openTab(url: string): FakeView | null {
+    if (!this.askTab(url) || this.spawn === null) return null
+    const view = this.spawn()
+    this.fire('tab-opened', view, url)
+    return view
   }
 
   /** Calls the decide function as the real view would (a page that asks to stay); false when there is none. */
@@ -186,9 +206,12 @@ export class FakeView implements PageView {
   on(event: string, listener: (...args: any[]) => void): void {
     this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener])
   }
+  /** As the real view: `closed` fires once, when its contents are destroyed (by the app or by the page's own `window.close()`). */
   close(): void {
+    if (this.closed) return
     this.closed = true
     this.log.push('close')
+    this.fire('closed')
   }
 
   /** Fires an event as the real view would. */
@@ -265,9 +288,15 @@ export class FakeBrowserHost implements PageHost {
   readonly zooms = { main: 1, own: 1 }
   /** B10.6: the zoom Electron keeps per partition and origin, shared by every view. */
   readonly sharedZooms = new Map<string, number>()
+  /** 254c: called with every view the host makes, before anyone uses it (to script its answers). */
+  onViewMade: ((view: FakeView) => void) | null = null
   async create(owner: JarOwner, onDownload: (item: DownloadLike, view: PageView) => void): Promise<PageView> {
-    const view = new FakeView(owner, onDownload, this.sharedZooms)
+    return this.make(owner, onDownload)
+  }
+  private make(owner: JarOwner, onDownload: (item: DownloadLike, view: PageView) => void): FakeView {
+    const view: FakeView = new FakeView(owner, onDownload, this.sharedZooms, () => this.make(owner, onDownload))
     this.views.push(view)
+    this.onViewMade?.(view)
     return view
   }
   hostZoom(window: 'main' | 'own'): number {

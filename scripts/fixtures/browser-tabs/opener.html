@@ -1,0 +1,9 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>opener</title>
+<body>
+<p><button id="popup" onclick="window.open('popup.html')">Open the sign-in window</button></p>
+<p><a id="blank" href="other.html" target="_blank">Open the other page in a new tab</a></p>
+<script>
+  window.addEventListener('message', (event) => { document.title = 'got:' + event.data })
+</script>

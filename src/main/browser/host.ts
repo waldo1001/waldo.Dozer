@@ -26,9 +26,12 @@ export interface PageView {
   place(window: 'parking' | 'main' | 'own', bounds: BrowserBounds, zoom: number): void
   /**
    * `loaded` (did-stop-loading), `failed` (code, description, url; main frame only), `navigated` (url; did-navigate and in-page), `title`, `loading` (did-start-loading),
-   * `console` (the params of `Runtime.consoleAPICalled`), `gone` (render-process-gone), `popup` (url), `will-leave` (url; a main-frame navigation that is not in-page), `zoom-changed` (the user zoomed with the wheel; the page puts its zoom back).
+   * `console` (the params of `Runtime.consoleAPICalled`), `gone` (render-process-gone), `tab-opened` (view, url; the page opened a tab: `view` is the new, adopted view, not yet in any window, `url` the address asked for),
+   * `closed` (the contents were destroyed, also by the page's own `window.close()`), `will-leave` (url; a main-frame navigation that is not in-page), `zoom-changed` (the user zoomed with the wheel; the page puts its zoom back).
    */
-  on(event: 'loaded' | 'failed' | 'navigated' | 'title' | 'loading' | 'console' | 'gone' | 'popup' | 'will-leave' | 'zoom-changed', listener: (...args: any[]) => void): void
+  on(event: 'loaded' | 'failed' | 'navigated' | 'title' | 'loading' | 'console' | 'gone' | 'tab-opened' | 'closed' | 'will-leave' | 'zoom-changed', listener: (...args: any[]) => void): void
+  /** 254c (C1): `decide` is called at once, inside Electron's window open handler, with the address the page asked for. Exactly `true` opens a tab; anything else opens nothing. One function; a later call replaces it. */
+  onTabAsked(decide: (url: string) => boolean): void
   /** 148: `decide` is called at once when the page asks to stay (Electron `will-prevent-unload`); exactly `true` leaves the page anyway. One function; a later call replaces it. */
   onStayAsked(decide: () => boolean): void
   close(): void

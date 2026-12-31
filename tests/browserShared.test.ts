@@ -77,13 +77,17 @@ describe('tabs (T19, 254a)', () => {
     expect(shared.TAB_LIMIT_TEXT).toBe('This session has 8 tabs, the most it can have. Close one first.')
     expect(shared.TAB_LIMIT_BAR_TEXT).toBe('A page wanted to open a new tab, but this session already has 8. Close one first.')
   })
+  it('has the two texts Claude gets at the limit (254c)', () => {
+    expect(shared.TAB_LIMIT_TOOL_TEXT).toBe('This session has 8 tabs, the most it can have. Close one with close_tab first.')
+    expect(shared.TAB_LIMIT_NOTE).toBe('The page wanted to open a new tab, but this session already has 8. Close one with close_tab first.')
+  })
 })
 
 describe('constants', () => {
   it('names the server, the tools and the page', () => {
     expect(BROWSER_SERVER).toBe('dozer-browser')
-    expect([...BROWSER_READ_TOOLS]).toEqual(['screenshot', 'read_page', 'read_console', 'wait_for', 'read_table'])
-    expect([...BROWSER_ACTION_TOOLS]).toEqual(['navigate', 'go_back', 'go_forward', 'reload', 'click', 'type', 'press_key', 'scroll', 'run_javascript'])
+    expect([...BROWSER_READ_TOOLS]).toEqual(['screenshot', 'read_page', 'read_console', 'wait_for', 'read_table', 'list_tabs', 'switch_tab'])
+    expect([...BROWSER_ACTION_TOOLS]).toEqual(['navigate', 'go_back', 'go_forward', 'reload', 'click', 'type', 'press_key', 'scroll', 'run_javascript', 'new_tab', 'close_tab'])
     expect(browserToolName('click')).toBe('mcp__dozer-browser__click')
     expect([PAGE_WIDTH, PAGE_DEFAULT_HEIGHT, DOWNLOAD_MAX_BYTES]).toEqual([1280, 800, 524_288_000])
   })
