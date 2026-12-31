@@ -20,6 +20,7 @@ import { deviceWord } from '../../shared/device'
 import { remoteClientSupported } from './clientPlatform'
 import { asSshChild, sshArgs, sshBinary, sshEnv } from './ssh'
 import { createVariants } from './variants'
+import { peersChanged, registerLinkSide, serveLink } from './peersInstance'
 import { inlineInstance, windowGateFor, type InlineRoute, type InlineRouter } from './inline'
 
 /**
@@ -106,6 +107,7 @@ export const onHostCatchUp = (listener: CatchUpListener): (() => void) => listen
 function publishStatus(status: RemoteStatus): void {
   emitEvent(() => BrowserWindow.getAllWindows(), 'remote:status', status)
   each(statusListeners, status)
+  peersChanged()
 }
 
 /** B6.7: `RemoteStatus.localWaiting`; a change emits `remote:status`. */
@@ -219,6 +221,7 @@ export function startRemoteClient(): void {
     onCatchUp: (sessions, hostName) => each(catchUpListeners, sessions, hostName),
     spawn: spawnSsh,
     log,
+    onLinkCall: (host, method, payload) => serveLink(`entry:${host.id}`, method, payload),
     appVersion: app.getVersion(),
     name: thisMacName(),
     device: deviceWord(process.platform === 'win32'),
@@ -244,6 +247,16 @@ export function startRemoteClient(): void {
     now: () => Date.now()
   })
   client = next
+  // Slice 258a: the host the window shows has no watch connection; its link calls go over this one.
+  registerLinkSide('client', {
+    sources: () => {
+      const announced = next.announced()
+      const id = next.status().hostId
+      const entry = announced === null ? undefined : remoteHosts().find((h) => h.id === id)
+      return entry === undefined || announced === null ? [] : [{ key: `entry:${entry.id}`, kind: 'entry', name: entry.name, announced, since: 0 }]
+    },
+    send: (_sourceKey, method, payload) => next.invoke(`links:${method}`, [payload])
+  })
   const variantDeps = {
     saveDialog: async (defaultName: string, filter: { name: string; extensions: string[] }, message?: string) => {
       const options = { defaultPath: defaultName, filters: [filter], ...(message ? { message } : {}), properties: ['createDirectory' as const, 'showOverwriteConfirmation' as const] }

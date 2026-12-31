@@ -12,7 +12,7 @@ const BRAIN_LENSES: readonly string[] = ['accounts', 'spaces', 'timeline', 'need
 export const isBrainLens = (v: unknown): v is BrainLens => typeof v === 'string' && BRAIN_LENSES.includes(v)
 
 /** Decision 104: app-wide settings. */
-export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], operatorMaxOpen: OPERATOR_MAX_OPEN.default, operatorMaxSchedules: OPERATOR_MAX_SCHEDULES.default }
+export const DEFAULT_APP_SETTINGS: AppSettings = { usageMeter: true, theme: DEFAULT_THEME, themeAnimations: true, keepAwake: true, autoUpdate: true, diffLayout: 'unified', customThemes: [], customTheme: null, brain3d: false, brainLens: 'accounts', timelineSpan: 8, remoteHost: false, remoteLinks: true, promptSuggestions: true, seasonalDecorations: true, seasonalPacksOff: [], operatorMaxOpen: OPERATOR_MAX_OPEN.default, operatorMaxSchedules: OPERATOR_MAX_SCHEDULES.default }
 
 export function appSettingsFile(env: NodeJS.ProcessEnv = process.env): string {
   return join(paths.home(env), 'app-settings.json')
@@ -74,6 +74,7 @@ export function loadAppSettings(file: string): AppSettings {
     brainLens: isBrainLens(raw?.['brainLens']) ? raw['brainLens'] : DEFAULT_APP_SETTINGS.brainLens,
     timelineSpan: raw?.['timelineSpan'] === 2 || raw?.['timelineSpan'] === 8 || raw?.['timelineSpan'] === 24 ? raw['timelineSpan'] : DEFAULT_APP_SETTINGS.timelineSpan,
     remoteHost: typeof raw?.['remoteHost'] === 'boolean' ? raw['remoteHost'] : DEFAULT_APP_SETTINGS.remoteHost,
+    remoteLinks: typeof raw?.['remoteLinks'] === 'boolean' ? raw['remoteLinks'] : DEFAULT_APP_SETTINGS.remoteLinks,
     promptSuggestions: typeof raw?.['promptSuggestions'] === 'boolean' ? raw['promptSuggestions'] : DEFAULT_APP_SETTINGS.promptSuggestions,
     seasonalDecorations: typeof raw?.['seasonalDecorations'] === 'boolean' ? raw['seasonalDecorations'] : DEFAULT_APP_SETTINGS.seasonalDecorations,
     seasonalPacksOff: loadPacksOff(raw?.['seasonalPacksOff']),
@@ -84,7 +85,7 @@ export function loadAppSettings(file: string): AppSettings {
 
 /** Keeps keys this version does not know; temp file first, then rename. Throws on a write error. */
 export function saveAppSettings(file: string, settings: AppSettings): void {
-  const next = { ...(readObject(file) ?? {}), usageMeter: settings.usageMeter, theme: settings.theme, themeAnimations: settings.themeAnimations, keepAwake: settings.keepAwake, autoUpdate: settings.autoUpdate, diffLayout: settings.diffLayout, customThemes: settings.customThemes, customTheme: settings.customTheme, brain3d: settings.brain3d, brainLens: settings.brainLens, timelineSpan: settings.timelineSpan, remoteHost: settings.remoteHost, promptSuggestions: settings.promptSuggestions, seasonalDecorations: settings.seasonalDecorations, seasonalPacksOff: settings.seasonalPacksOff, operatorMaxOpen: settings.operatorMaxOpen, operatorMaxSchedules: settings.operatorMaxSchedules }
+  const next = { ...(readObject(file) ?? {}), usageMeter: settings.usageMeter, theme: settings.theme, themeAnimations: settings.themeAnimations, keepAwake: settings.keepAwake, autoUpdate: settings.autoUpdate, diffLayout: settings.diffLayout, customThemes: settings.customThemes, customTheme: settings.customTheme, brain3d: settings.brain3d, brainLens: settings.brainLens, timelineSpan: settings.timelineSpan, remoteHost: settings.remoteHost, remoteLinks: settings.remoteLinks, promptSuggestions: settings.promptSuggestions, seasonalDecorations: settings.seasonalDecorations, seasonalPacksOff: settings.seasonalPacksOff, operatorMaxOpen: settings.operatorMaxOpen, operatorMaxSchedules: settings.operatorMaxSchedules }
   mkdirSync(dirname(file), { recursive: true })
   const temp = `${file}.tmp`
   writeFileSync(temp, JSON.stringify(next, null, 2) + '\n')

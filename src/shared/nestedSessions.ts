@@ -1,5 +1,5 @@
 import { OLD_HEADER_PREFIX } from './oldNames'
-import { SESSION_LINK_PREFIXES } from './sessionLinks'
+import { COMPUTER_TOKEN, decodeComputer, encodeComputer, SESSION_LINK_PREFIXES } from './sessionLinks'
 
 /**
  * Slice 62 (decisions 581-604): the fixed first line of a nested message. The only place that knows its form. Pure.
@@ -27,14 +27,16 @@ export interface NestedFrom {
   direction: NestedDirection
   sessionId: string
   title: string
+  /** Slice 258a (B1.6): the computer the message came from, as this computer calls it; absent for this computer. */
+  computer?: string
 }
 
-const HEADER = new RegExp(`^${HEADER_LEAD}From (parent session|nested session|session) "(.*)" ${LINK_SCHEME}([0-9a-f-]{36})$`)
+const HEADER = new RegExp(`^${HEADER_LEAD}From (parent session|nested session|session) "(.*)" ${LINK_SCHEME}([0-9a-f-]{36})(?:@(${COMPUTER_TOKEN}))?$`)
 
 /** The header line. A title is one line: line breaks in it become a space, so the header stays the first line. */
 export function nestedHeader(from: NestedFrom): string {
   const who = from.direction === 'parent' ? 'parent session' : from.direction === 'child' ? 'nested session' : 'session'
-  return `[Dozer] From ${who} "${from.title.replace(/\s*[\r\n]+\s*/g, ' ')}" dozer://session/${from.sessionId}`
+  return `[Dozer] From ${who} "${from.title.replace(/\s*[\r\n]+\s*/g, ' ')}" dozer://session/${from.sessionId}${from.computer === undefined ? '' : `@${encodeComputer(from.computer)}`}`
 }
 
 /** B1: the header when the FIRST line of `text` is one, with the body after the first line break; else null. */
@@ -43,8 +45,14 @@ export function parseNestedHeader(text: string): { from: NestedFrom; body: strin
   const first = cut === -1 ? text : text.slice(0, cut)
   const match = HEADER.exec(first)
   if (!match) return null
+  const computer = match[4] === undefined ? null : decodeComputer(match[4])
   return {
-    from: { direction: match[1] === 'parent session' ? 'parent' : match[1] === 'nested session' ? 'child' : 'peer', title: match[2] as string, sessionId: match[3] as string },
+    from: {
+      direction: match[1] === 'parent session' ? 'parent' : match[1] === 'nested session' ? 'child' : 'peer',
+      title: match[2] as string,
+      sessionId: match[3] as string,
+      ...(computer === null ? {} : { computer })
+    },
     body: cut === -1 ? '' : text.slice(cut + 1)
   }
 }

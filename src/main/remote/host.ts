@@ -2,8 +2,9 @@ import { chmodSync, lstatSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import net from 'node:net'
 import { dirname } from 'node:path'
 import type { SessionSummary } from '../../shared/contracts'
-import { MAX_ANSWER_BYTES, MAX_REMOTE_CLIENTS, MAX_WATCH_CLIENTS, REMOTE_PROTOCOL, RESULT_PART_BYTES, type RemoteFrame } from '../../shared/remote'
+import { MAX_ANSWER_BYTES, MAX_FRAME_BYTES, MAX_REMOTE_CLIENTS, MAX_WATCH_CLIENTS, REMOTE_PROTOCOL, RESULT_PART_BYTES, type RemoteFrame } from '../../shared/remote'
 import type { RemoteClass, RemoteEventClass } from '../../shared/remoteClasses'
+import { LINK_CALL_PREFIX, type LinkMethod } from '../../shared/remoteLinks'
 import { createFrameDecoder, encodeFrame } from './frames'
 
 export interface RemoteHostDeps {
@@ -24,6 +25,10 @@ export interface RemoteHostDeps {
   slowClientGraceMs?: number
   /** Slice 134: adds `originKey` to the summaries of `sessions:listOpen` and `session:summary`. A throw leaves the summary as is. */
   decorate?(summary: SessionSummary): SessionSummary
+  /** Slice 258a (B3.2): the answer to a `links:` call of a client, watch or full. */
+  links?(clientKey: string, method: string, payload: unknown): Promise<unknown>
+  /** Slice 258a: a client said hello or went away. */
+  onPeers?(): void
 }
 export interface RemoteHost {
   start(): Promise<void>
@@ -33,6 +38,10 @@ export interface RemoteHost {
   clients(): number
   /** Slice 127a (decision 1494): attached and watch clients together, what the host's own silence is judged on. */
   connected(): number
+  /** Slice 258a (B3.3): a `links:` call to one client; rejects when the client goes away. */
+  call(clientKey: string, method: LinkMethod, payload: unknown): Promise<unknown>
+  /** The clients that said hello, watch and full, with the name each announced. */
+  peers(): Array<{ key: string; name: string; since: number }>
 }
 
 /** A unix socket path holds at most 103 bytes on macOS. */
@@ -53,6 +62,13 @@ interface Client {
   watch: boolean
   lastSeen: number
   closed: boolean
+  key: string
+  /** The name of the hello, and when it arrived. */
+  name: string
+  since: number
+  /** Slice 258a: the calls this host made to the client, by their own id from 1. */
+  calls: Map<number, { resolve(value: unknown): void; reject(error: Error): void }>
+  nextCall: number
 }
 
 const modeOf = (path: string): number => statSync(path).mode & 0o777
@@ -83,6 +99,15 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
   let server: net.Server | null = null
   let timer: NodeJS.Timeout | null = null
   let stopping = false
+  let accepted = 0
+
+  /** The client is gone: the calls made to it end, and whoever lists the peers hears of it. */
+  function leftClient(client: Client): void {
+    const waiting = [...client.calls.values()]
+    client.calls.clear()
+    for (const call of waiting) call.reject(new Error(`The connection to ${client.name} was lost.`))
+    if (!stopping) deps.onPeers?.()
+  }
 
   const attachedCount = (): number => [...all].filter((c) => c.attached && !c.watch && !c.closed).length
   /** Slice 134 (P5): the summary with the optional `decorate` applied; the summary as it was when `decorate` throws. */
@@ -100,10 +125,12 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
   function drop(client: Client): void {
     if (client.closed) return
     client.closed = true
+    const wasPeer = client.attached
     const wasAttached = client.attached && !client.watch
     client.attached = false
     all.delete(client)
     client.socket.destroy()
+    if (wasPeer) leftClient(client)
     if (wasAttached && !stopping) deps.onClients(attachedCount())
   }
 
@@ -143,8 +170,10 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
 
   function goodbye(client: Client, reason: 'host quit' | 'slow client'): void {
     if (client.closed) return
+    const wasPeer = client.attached
     const wasAttached = client.attached && !client.watch
     client.attached = false
+    if (wasPeer) leftClient(client)
     client.socket.end(encodeFrame({ t: 'bye', reason }))
     const kill = setTimeout(() => drop(client), reason === 'slow client' ? (deps.slowClientGraceMs ?? 2000) : 500)
     kill.unref()
@@ -164,8 +193,11 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
     if (watch ? watchCount() >= MAX_WATCH_CLIENTS : attachedCount() >= MAX_REMOTE_CLIENTS) return refuse(client, 'too many clients')
     client.attached = true
     client.watch = watch
+    client.name = typeof frame.name === 'string' ? frame.name : ''
+    client.since = deps.now()
     write(client, encodeFrame({ t: 'hello', protocol: REMOTE_PROTOCOL, appVersion: deps.appVersion, name: deps.name, testCopy: deps.testCopy }))
     if (!watch) deps.onClients(attachedCount())
+    deps.onPeers?.()
   }
 
   async function onInvoke(client: Client, frame: Extract<RemoteFrame, { t: 'invoke' }>): Promise<void> {
@@ -175,6 +207,16 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
       if (bytes <= RESULT_PART_BYTES) return void write(client, line)
       if (bytes > (deps.maxAnswerBytes ?? MAX_ANSWER_BYTES)) return void write(client, encodeFrame({ t: 'result', id: frame.id, ok: false, error: 'The answer is too large.' }))
       void writeParts(client, frame.id, line.slice(0, -1))
+    }
+    // Slice 258a (B3.2): a link call comes first: watch and full clients alike, and it is no method of the window, so `classOf` never sees it.
+    if (frame.channel.startsWith(LINK_CALL_PREFIX)) {
+      if (!deps.links) return answer({ t: 'result', id: frame.id, ok: false, error: 'Not available from another computer.' })
+      try {
+        answer({ t: 'result', id: frame.id, ok: true, value: await deps.links(client.key, frame.channel.slice(LINK_CALL_PREFIX.length), frame.args[0]) })
+      } catch (error) {
+        answer({ t: 'result', id: frame.id, ok: false, error: error instanceof Error ? error.message : String(error) })
+      }
+      return
     }
     if (client.watch && !WATCH_CHANNELS.includes(frame.channel)) return answer({ t: 'result', id: frame.id, ok: false, error: 'Not available to a watch connection.' })
     let cls: RemoteClass
@@ -214,13 +256,22 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
       case 'invoke':
         void onInvoke(client, frame)
         return
+      case 'result': {
+        // Slice 258a (B3.3): the answer to a call this host made; an unknown id is ignored.
+        const call = client.calls.get(frame.id)
+        if (!call) return
+        client.calls.delete(frame.id)
+        if (frame.ok) call.resolve(frame.value)
+        else call.reject(new Error(frame.error))
+        return
+      }
       default:
         return drop(client) // a second hello, or a frame only a host sends
     }
   }
 
   function accept(socket: net.Socket): void {
-    const client: Client = { socket, attached: false, watch: false, lastSeen: deps.now(), closed: false }
+    const client: Client = { socket, attached: false, watch: false, lastSeen: deps.now(), closed: false, key: `c${++accepted}`, name: '', since: 0, calls: new Map(), nextCall: 1 }
     // A client that never said hello and is being refused is already ending; it is counted by nobody.
     all.add(client)
     const decoder = createFrameDecoder(
@@ -312,7 +363,9 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
       const done = new Promise<void>((resolve) => closing.close(() => resolve()))
       for (const client of [...all]) {
         if (client.closed) continue
+        const wasPeer = client.attached
         client.attached = false
+        if (wasPeer) leftClient(client)
         client.socket.end(encodeFrame({ t: 'bye', reason: 'host quit' }))
         setTimeout(() => drop(client), 300).unref()
       }
@@ -322,6 +375,20 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
     },
 
     clients: attachedCount,
-    connected: () => attachedCount() + watchCount()
+    connected: () => attachedCount() + watchCount(),
+
+    call(clientKey, method, payload) {
+      const client = [...all].find((c) => c.key === clientKey && c.attached && !c.closed)
+      if (!client) return Promise.reject(new Error('The connection was lost.'))
+      const id = client.nextCall++
+      return new Promise<unknown>((resolve, reject) => {
+        const line = encodeFrame({ t: 'invoke', id, channel: `${LINK_CALL_PREFIX}${method}`, args: [payload] })
+        if (Buffer.byteLength(line) > MAX_FRAME_BYTES) return reject(new Error('The request is too large.'))
+        client.calls.set(id, { resolve, reject })
+        write(client, line)
+      })
+    },
+
+    peers: () => [...all].filter((c) => c.attached && !c.closed).map((c) => ({ key: c.key, name: c.name, since: c.since }))
   }
 }

@@ -3,6 +3,7 @@ import type { SessionSummary } from '../../shared/contracts'
 import type { Device } from '../../shared/device'
 import { EVENT_LISTS } from '../../shared/remoteClasses'
 import { createFrameDecoder, encodeFrame, parseFrame } from './frames'
+import { answerLinkInvoke } from './linkCalls'
 import { retryDelay } from './reconnect'
 
 /** What the client needs of the `ssh` child (`ChildProcess` fits). Tests pass pass-through streams. */
@@ -38,6 +39,8 @@ export interface RemoteClientDeps {
   loadedAttached?(): boolean
   /** B6.5 and B6.8 (beyond the interface of the spec, named in the report): the host's session list of a catch-up, before its summaries are passed on. */
   onCatchUp?(sessions: SessionSummary[], hostName: string): void
+  /** Slice 258a (B3.4): a `links:` call of the host. */
+  onLinkCall?(host: RemoteHostEntry, method: string, payload: unknown): Promise<unknown>
   // 126a:
   /** Decision 1487: every failed remote call is logged here (channel and error text, never arguments or results). The app passes its `log`. */
   log?(level: 'warn', scope: string, message: string, data: Record<string, unknown>): void
@@ -54,6 +57,8 @@ export interface RemoteClient {
   stop(): Promise<void>
   /** B6.2: while `reconnecting` and waiting for the next try, tries at once. */
   retryNow(): void
+  /** Slice 258a: the name the host sent in its hello, while attached; else null. */
+  announced(): string | null
 }
 
 /** B3.5: the answer to `hello` is awaited this long. */
@@ -77,6 +82,8 @@ interface Conn {
   host: RemoteHostEntry
   child: SshChild
   phase: 'hello' | 'live'
+  /** Slice 258a: the name of the host's hello. */
+  announced: string
   lastSeen: number
   pending: Map<number, Pending>
   nextId: number
@@ -376,7 +383,10 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
   function onFrame(c: Conn, frame: RemoteFrame): void {
     if (conn !== c || c.killed) return
     if (c.phase === 'hello') {
-      if (frame.t === 'hello') return becomeAttached(c)
+      if (frame.t === 'hello') {
+        c.announced = typeof frame.name === 'string' ? frame.name : ''
+        return becomeAttached(c)
+      }
       if (frame.t === 'refused') {
         const text = hostRefusedText(c, frame)
         if (c.retrying) refuseRetry(c, text)
@@ -404,10 +414,25 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
         return
       case 'ping':
         return
+      case 'invoke':
+        void answerLink(c, frame)
+        return
       case 'bye':
         return lost(c)
       default:
-        return lost(c) // a hello, a refusal or an invoke after the handshake: not a host we understand
+        return lost(c) // a hello or a refusal after the handshake: not a host we understand
+    }
+  }
+
+  /** Slice 258a (B3.4): the host calls this computer. */
+  async function answerLink(c: Conn, frame: Extract<RemoteFrame, { t: 'invoke' }>): Promise<void> {
+    const onLinkCall = deps.onLinkCall
+    const line = await answerLinkInvoke(frame, onLinkCall && ((method, payload) => onLinkCall(c.host, method, payload)))
+    if (conn !== c || c.killed) return
+    try {
+      c.child.stdin.write(line)
+    } catch {
+      // the child is ending; its exit says so
     }
   }
 
@@ -468,6 +493,7 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
       host,
       child,
       phase: 'hello',
+      announced: '',
       lastSeen: deps.now(),
       pending: new Map(),
       nextId: 1,
@@ -630,6 +656,8 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     },
 
     status,
+
+    announced: () => (state === 'attached' && conn !== null && conn.phase === 'live' && !conn.killed ? conn.announced : null),
 
     stop() {
       stopped = true
