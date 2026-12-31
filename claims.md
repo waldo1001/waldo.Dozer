@@ -10,3 +10,4 @@ Written only by node scripts/slice-queue.mjs claim, release, unblock and claims-
 | 158b | blocked (Mac half waits for probe M1 (waldo, Mac); Windows half landed in #121 (decision 2179)) |
 | 199a | blocked (Gunter's: he codes it on PR #143 (P22); he runs unblock and claim from his PC) |
 | 256 | in progress (since 2026-12-31, waldo@waldos-Mac-3, branch feat/loop-256) |
+| 257 | in progress (since 2026-12-31, waldo@waldos-Mac-3, branch feat/loop-257) |
