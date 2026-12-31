@@ -1223,6 +1223,12 @@ export interface DozerApi {
     bringBack(sessionId: SessionId): Promise<void>
     /** Slice 146: hides the passkey hint bar of this session's page until its next load of a passkey page. */
     dismissPasskeyHint(sessionId: SessionId): Promise<void>
+    /** Slice 254: a new empty tab, shown at once. Rejects with `This session has 8 tabs, the most it can have. Close one first.` at 8. */
+    newTab(sessionId: SessionId): Promise<void>
+    /** Slice 254: the tab the user sees. Claude's tab does not change. */
+    selectTab(sessionId: SessionId, tabId: number): Promise<void>
+    closeTab(sessionId: SessionId, tabId: number): Promise<void>
+    dismissTabLimitHint(sessionId: SessionId): Promise<void>
   }
   /** Slice 122: remote hosts. */
   remote: {
@@ -1345,6 +1351,18 @@ export interface PendingDownload {
   bytes: number | null
 }
 export type BrowserPlacement = 'parked' | 'panel' | 'window'
+/** Slice 254: one tab of a session's browser. */
+export interface BrowserTabInfo {
+  id: number
+  title: string
+  /** '' for about:blank. */
+  url: string
+  loading: boolean
+  /** The tab the user sees. */
+  shown: boolean
+  /** The tab Claude's tools work in. */
+  claude: boolean
+}
 export interface BrowserState {
   exists: boolean
   /** '' when there is no page or it shows about:blank. */
@@ -1357,6 +1375,10 @@ export interface BrowserState {
   downloads: PendingDownload[]
   /** Slice 146: the page is Entra's passkey page and the user has not dismissed the hint. */
   passkeyHint?: boolean
+  /** Slice 254: the tabs of the session, in opening order; [] when it has none. */
+  tabs?: BrowserTabInfo[]
+  /** Slice 254: a page asked for a ninth tab and the user has not dismissed the bar. */
+  tabLimitHint?: boolean
 }
 export type BrowserBounds = { x: number; y: number; width: number; height: number }
 export type BrowserBoundsResult = 'shown' | 'hidden' | 'too-narrow' | 'elsewhere' | 'no-page'

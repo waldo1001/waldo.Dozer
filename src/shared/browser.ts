@@ -13,6 +13,25 @@ export const PAGE_MAX_HEIGHT = 1600
 export const PAGE_DEFAULT_HEIGHT = 800
 export const ZOOM_MIN = 0.25
 export const DOWNLOAD_MAX_BYTES = 524_288_000
+/** Slice 254 (P3): the most tabs one session has, the ones still starting included. */
+export const TAB_LIMIT = 8
+export const TAB_LIMIT_TEXT = 'This session has 8 tabs, the most it can have. Close one first.'
+/** Slice 254: the bar under the toolbar when a page asked for a ninth tab. */
+export const TAB_LIMIT_BAR_TEXT = 'A page wanted to open a new tab, but this session already has 8. Close one first.'
+
+/** Slice 254 (P10): what a tab is called: its title, else the host of its address, else `New tab`. */
+export function tabLabel(tab: { title: string; url: string }): string {
+  const title = tab.title.trim()
+  // Electron titles an empty page `about:blank`.
+  if (title !== '' && title !== 'about:blank') return title
+  try {
+    const { host } = new URL(tab.url)
+    if (host !== '') return host
+  } catch {
+    // no address, or one that does not parse
+  }
+  return 'New tab'
+}
 
 /** Slice 146 (B3): the text of the passkey hint bar. */
 export const PASSKEY_HINT_BAR_TEXT = 'This sign-in asks for a passkey. Dozer cannot use passkeys for this site. Choose "Sign in another way".'
