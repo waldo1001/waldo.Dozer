@@ -102,6 +102,8 @@ the rule on your own.
 A site that expires its own session still signs waldo out (P2). The jar stays per profile (P3). Nothing deletes a jar or a cookie (P4). A cookie that already has an expiry is
 never touched.
 
+Accepted limits (decision 2776, amends 2759): a `Partitioned` session cookie gets a second, unpartitioned copy that the site's logout does not remove (it can stay for up to 30 days), and a site that deletes its cookie about 250 to 252 ms after setting it can get the old one back. A cookie set less than 250 ms before Dozer quits is not kept.
+
 ### B4. `CLAUDE.md`
 
 Line 36, the bullet that starts `The built-in browser's jars`, becomes exactly (P6; `253` is this slice):
