@@ -114,7 +114,7 @@ import { scheduleToolNames, type ScheduleFlags, type ScheduleHandlers } from '..
 import { CODEX_RUN_MODES, COPILOT_RUN_MODES } from '../schedules/providerTools'
 import { outcomeOf, renderNotSent, renderNotice, renderRunNotSent, splitNotice } from '../nested/notice'
 import { waitingOn, type LinkSubject } from '../sessionLinks/view'
-import type { LinkService } from '../sessionLinks/service'
+import type { LinkService, RemoteReadTarget } from '../sessionLinks/service'
 import { codexModeWords, type CodexLinks } from './codex/linkTools'
 import { copilotModeWords } from './copilot/linkTools'
 import { toConnectorView, toContextUsageView, ACCOUNT_SOURCE } from './panelInfo'
@@ -2487,7 +2487,7 @@ export class SessionManager {
       const reply = replyOf(await port.call(name, 'send', { id: peek.id, senderId, senderTitle: headerTitle(sender.summary.title), message: masked }))
       if (reply.isError) return reply
       // The other computer chose this id, and a grant names no computer: for a session of this computer it would open that one to the sender.
-      if (this.sessions.has(peek.id) || this.deps.repository.get(peek.id) !== undefined) {
+      if (this.knowsSession(peek.id)) {
         log('warn', 'sessions', 'a session of another computer has the id of a session here: no read access is granted', { sessionId: senderId, receiverId: peek.id })
         return reply
       }
@@ -2720,7 +2720,7 @@ export class SessionManager {
    * to. A grant on a session of this computer proves nothing: the other computer chooses the id in its header.
    */
   private sentTo(senderId: SessionId, receiverId: SessionId): boolean {
-    if (this.sessions.has(receiverId) || this.deps.repository.get(receiverId) !== undefined) return false
+    if (this.knowsSession(receiverId)) return false
     return this.deps.sessionLinks?.hasGrant?.(senderId, receiverId) === true
   }
 
@@ -3792,24 +3792,49 @@ export class SessionManager {
    * D8: the card of an Assistant chat that reads a session it has no grant for. Allow holds until the chat is Done. A target that is not a Dozer
    * session asks nothing (the service answers that it is gone). `signal` is the tool call's.
    */
-  async askReadAccess(readerId: SessionId, targetId: SessionId, signal?: AbortSignal): Promise<boolean> {
-    const subject = this.linkSubject(targetId)
-    if (!subject || subject.summary.origin !== 'dozer') return false
-    const title = subject.summary.title.replace(/\s*[\r\n]+\s*/g, ' ')
-    const answer = await this.askCard(
-      readerId,
-      READ_SESSION_TOOL,
-      { link: sessionLinkOf(targetId), title: subject.summary.title },
-      {
-        signal,
-        decisionReason: `Reads "${redact(title)}" on ${subject.accountLabel} (${this.providerWord(subject.summary)}), in ${subject.summary.projectPath}. What it reads goes to this chat's subscription. Allow lets this chat read that session until the chat is Done.`
-      }
-    )
+  async askReadAccess(readerId: SessionId, targetId: SessionId, signal?: AbortSignal, remote?: RemoteReadTarget): Promise<boolean> {
+    const card = remote ? this.remoteReadCard(targetId, remote) : this.localReadCard(targetId)
+    if (!card) return false
+    const answer = await this.askCard(readerId, READ_SESSION_TOOL, card.input, {
+      signal,
+      decisionReason: `${card.reads} What it reads goes to this chat's subscription. Allow lets this chat read that session until the chat is Done.`
+    })
     if (answer.behavior !== 'allow') return false
     const set = this.assistantReads.get(readerId) ?? new Set<SessionId>()
     set.add(targetId)
     this.assistantReads.set(readerId, set)
     return true
+  }
+
+  private localReadCard(targetId: SessionId): { input: Record<string, unknown>; reads: string } | null {
+    const subject = this.linkSubject(targetId)
+    if (!subject || subject.summary.origin !== 'dozer') return null
+    const title = subject.summary.title.replace(/\s*[\r\n]+\s*/g, ' ')
+    return {
+      input: { link: sessionLinkOf(targetId), title: subject.summary.title },
+      reads: `Reads "${redact(title)}" on ${subject.accountLabel} (${this.providerWord(subject.summary)}), in ${subject.summary.projectPath}.`
+    }
+  }
+
+  /** Slice 258d (B7.1): the read card of a session on another computer; its texts are cleaned and cut as those of the send card (B6.3). */
+  private remoteReadCard(targetId: SessionId, target: RemoteReadTarget): { input: Record<string, unknown>; reads: string } {
+    const title = cut(headerTitle(cardText(target.title)), REMOTE_TITLE_MAX)
+    const label = cut(collapsed(cardText(target.accountLabel)), PEEK_LABEL_MAX)
+    const provider = target.provider === 'Codex' || target.provider === 'Copilot' ? target.provider : 'Claude'
+    return {
+      input: { link: sessionRefOf({ id: targetId, computer: target.computer }), title, computer: target.computer },
+      reads: `Reads "${title}" on ${target.computer}, on ${label} (${provider}).`
+    }
+  }
+
+  /** Slice 258d: the other computers, for the link tools; absent where none can be reached. */
+  remotePort(): RemoteLinksPort | undefined {
+    return this.deps.remoteLinks
+  }
+
+  /** Slice 258 (B6.6, B7.1): whether the id is a session of this computer. A grant names no computer. */
+  knowsSession(id: SessionId): boolean {
+    return this.sessions.has(id) || this.deps.repository.get(id) !== undefined
   }
 
   /** D3.5: the sessions this Assistant chat started that are not Done, in memory first and then in the repository. */
@@ -4061,7 +4086,7 @@ export class SessionManager {
           case 'report_run':
             return handlers ? handlers.report(readerId, a) : Promise.resolve({ text: `Dozer has no tool ${tool}.`, isError: true })
           case 'read_session':
-            return service.read(readerId, { link: String(a['link']), before: a['before'] as number | undefined, after: a['after'] as number | undefined, entry: a['entry'] as number | undefined })
+            return service.read(readerId, { link: String(a['link']), before: a['before'] as number | undefined, after: a['after'] as number | undefined, entry: a['entry'] as number | undefined }, {}, signal)
           case 'wait_for_session':
             return service.wait(readerId, { link: String(a['link']) }, signal)
           case 'start_session':

@@ -11,11 +11,11 @@ export interface PeerSource {
 }
 
 /**
- * B4.9 (decision 2817): the name another computer announced, as it is kept: no control characters or lone surrogates (`encodeURIComponent`
- * throws on one), trimmed, at most 40 code points; `Unnamed computer` when nothing is left.
+ * B4.9 (decision 2817): the name another computer announced, as it is kept: no control characters, line or paragraph separators, bidi controls
+ * (slice 258d, B7.6) or lone surrogates (`encodeURIComponent` throws on one), trimmed, at most 40 code points; `Unnamed computer` when nothing is left.
  */
 export function cleanComputerName(name: unknown): string {
-  const text = typeof name === 'string' ? name.replace(/[\u0000-\u001f\u007f-\u009f]|\p{Cs}/gu, '').trim() : ''
+  const text = typeof name === 'string' ? name.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]|\p{Cs}/gu, '').trim() : ''
   return Array.from(text).slice(0, 40).join('') || 'Unnamed computer'
 }
 
