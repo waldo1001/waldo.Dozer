@@ -647,7 +647,8 @@ export class BrowserPages {
       }
       if (protocol === 'http:' || protocol === 'https:' || protocol === 'about:') return
       // Never inside the event (`did-start-navigation`): `stop()` there takes the whole main process down, so every session with it (docs/SDK-FACTS.md).
-      // `stop()` ends whatever is loading by then, so a newer navigation that started meanwhile is left alone: it replaced the blocked one.
+      // `stop()` ends whatever is loading by then, so it is skipped when main has already heard of a newer navigation: that one replaced the blocked one.
+      // One that main hears of only after the stop can still be lost with the blocked one (accepted, docs/SDK-FACTS.md, slice 254).
       setImmediate(() => {
         if (this.live(page) && page.navigations === navigation) view.stop()
       })
