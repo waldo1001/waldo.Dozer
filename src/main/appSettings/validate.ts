@@ -58,6 +58,9 @@ export function parseSettingsChanges(raw: unknown): Partial<AppSettings> {
     } else if (key === 'remoteHost') {
       if (typeof value !== 'boolean') throw new Error('remoteHost must be true or false')
       changes.remoteHost = value
+    } else if (key === 'remoteLinks') {
+      if (typeof value !== 'boolean') throw new Error('remoteLinks must be true or false')
+      changes.remoteLinks = value
     } else if (key === 'promptSuggestions') {
       if (typeof value !== 'boolean') throw new Error('promptSuggestions must be true or false')
       changes.promptSuggestions = value

@@ -10,6 +10,7 @@ import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { spaceOriginKey } from '../spaces/origin'
 import { createRemoteHost, type RemoteHost } from './host'
+import { peersChanged, registerLinkSide, serveLink } from './peersInstance'
 
 /** Slice 122 (P23): hosts and clients are Macs only; on another platform nothing of the slice shows or runs. */
 export function remoteSupported(platform: NodeJS.Platform = process.platform): boolean {
@@ -72,6 +73,9 @@ async function reconcile(): Promise<void> {
         clients = count
         publish()
       },
+      // Slice 258a: the link calls of the computers connected to this one.
+      links: (clientKey, method, payload) => serveLink(`client:${clientKey}`, method, payload),
+      onPeers: peersChanged,
       now: () => Date.now()
     })
     try {
@@ -96,6 +100,7 @@ async function reconcile(): Promise<void> {
     listening = false
     clients = 0
     error = null
+    peersChanged()
   } else if (!want) {
     error = null
   }
@@ -110,6 +115,10 @@ function schedule(): void {
 export function startRemoteHost(): void {
   if (started) return
   started = true
+  registerLinkSide('host', {
+    sources: () => (host?.peers() ?? []).map((p) => ({ key: `client:${p.key}`, kind: 'client', name: p.name, announced: p.name, since: p.since })),
+    send: (sourceKey, method, payload) => (host ? host.call(sourceKey.slice('client:'.length), method, payload) : Promise.reject(new Error('The connection was lost.')))
+  })
   setting = appSettings().remoteHost
   removeSink = addEventSink((event, payload) => host?.send(event, payload))
   schedule()

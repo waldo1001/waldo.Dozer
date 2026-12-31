@@ -4,6 +4,8 @@ import type { Device } from '../../shared/device'
 import { EVENT_LISTS } from '../../shared/remoteClasses'
 import type { SshChild } from './client'
 import { createFrameDecoder, encodeFrame, parseFrame } from './frames'
+import { answerLinkInvoke } from './linkCalls'
+import { LINK_CALL_PREFIX, type LinkMethod } from '../../shared/remoteLinks'
 import { openSessions } from './openList'
 import { retryDelay } from './reconnect'
 
@@ -40,6 +42,8 @@ export interface RemoteWatchDeps {
   onFull?(host: RemoteHostEntry, state: FullState, error: string | null): void
   /** Slice 128a: an event of the forwarded list that arrived over the full connection of `host` (a `session:summary` also updates the group). */
   onFullEvent?(host: RemoteHostEntry, event: string, payload: unknown): void
+  /** Slice 258a (B3.4): a `links:` call of the host. */
+  onLinkCall?(host: RemoteHostEntry, method: string, payload: unknown): Promise<unknown>
 }
 
 export interface RemoteWatch {
@@ -71,6 +75,10 @@ export interface RemoteWatch {
   setFull(hostId: string | null): void
   /** Slice 128a: one call over the full connection of `hostId`; rejects `Not connected to <name>.` while there is none that is live. */
   invoke(hostId: string, channel: string, args: unknown[]): Promise<unknown>
+  /** Slice 258a (B3.5): a `links:` call over the live connection of `hostId`, watch or full; rejects `Not connected to <name>.` without one. */
+  link(hostId: string, method: LinkMethod, payload: unknown): Promise<unknown>
+  /** The name the host sent in its hello, while its connection is live; else null. */
+  announced(hostId: string): string | null
   /** Ends every ssh child (SIGTERM, SIGKILL after 3 s) and every retry. */
   stop(): Promise<void>
 }
@@ -95,6 +103,8 @@ interface Conn {
   pending: Map<number, CallPending>
   nextId: number
   phase: 'hello' | 'list' | 'live'
+  /** Slice 258a: the name of the host's hello. */
+  announced: string
   lastSeen: number
   listId: number
   parts: Pending | null
@@ -304,6 +314,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
       pending: new Map(),
       nextId: 2,
       phase: 'hello',
+      announced: '',
       lastSeen: deps.now(),
       listId: 1,
       parts: null,
@@ -375,6 +386,7 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
         c.cancelHello?.()
         c.cancelHello = null
         c.phase = 'list'
+        c.announced = typeof frame.name === 'string' ? frame.name : ''
         c.lastSeen = deps.now()
         scheduleTick(e, c)
         write(c, { t: 'invoke', id: c.listId, channel: 'sessions:listOpen', args: [] })
@@ -415,8 +427,23 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
         return
       case 'ping':
         return
+      case 'invoke':
+        void answerLink(e, c, frame)
+        return
       default:
         return connFailed(e, c) // a bye, or a frame a host never sends after the handshake
+    }
+  }
+
+  /** Slice 258a (B3.4): the host calls this computer. */
+  async function answerLink(e: Entry, c: Conn, frame: Extract<RemoteFrame, { t: 'invoke' }>): Promise<void> {
+    const onLinkCall = deps.onLinkCall
+    const line = await answerLinkInvoke(frame, onLinkCall && ((method, payload) => onLinkCall(e.host, method, payload)))
+    if (e.conn !== c || c.killed) return
+    try {
+      c.child.stdin.write(line)
+    } catch {
+      // the child is ending; its exit says so
     }
   }
 
@@ -564,8 +591,41 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
     if (c) {
       rejectPending(c, `Not connected to ${e.host.name}.`)
       void endChild(c)
+      changed() // slice 258a: the computer is away until the new connection is live
     }
     tryConnect(e)
+  }
+
+  /** One call on the live connection `c`; `hostName` is for the text when there is none. A failure is logged (channel and error only). */
+  function callOn(c: Conn | null, hostName: string | undefined, channel: string, args: unknown[]): Promise<unknown> {
+    const fail = (message: string): Promise<unknown> => {
+      log('remote call failed', { channel, error: message })
+      return Promise.reject(new Error(message))
+    }
+    if (!c || c.phase !== 'live' || c.killed) return fail(`Not connected to ${hostName ?? 'the host'}.`)
+    const id = c.nextId++
+    let line: string
+    try {
+      line = encodeFrame({ t: 'invoke', id, channel, args })
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error))
+    }
+    if (Buffer.byteLength(line) > MAX_FRAME_BYTES) return fail('The request is too large.')
+    return new Promise<unknown>((resolve, reject) => {
+      c.pending.set(id, { parts: null, resolve, reject })
+      try {
+        c.child.stdin.write(line)
+      } catch (error) {
+        c.pending.delete(id)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    }).then(
+      (value) => value,
+      (error: unknown) => {
+        log('remote call failed', { channel, error: error instanceof Error ? error.message : String(error) })
+        throw error
+      }
+    )
   }
 
   return {
@@ -671,34 +731,17 @@ export function createRemoteWatch(deps: RemoteWatchDeps): RemoteWatch {
     invoke(hostId, channel, args) {
       const e = entries.get(hostId)
       const c = e?.conn
-      const fail = (message: string): Promise<unknown> => {
-        log('remote call failed', { channel, error: message })
-        return Promise.reject(new Error(message))
-      }
-      if (e === undefined || !c || !c.full || c.phase !== 'live' || c.killed) return fail(`Not connected to ${e?.host.name ?? 'the host'}.`)
-      const id = c.nextId++
-      let line: string
-      try {
-        line = encodeFrame({ t: 'invoke', id, channel, args })
-      } catch (error) {
-        return fail(error instanceof Error ? error.message : String(error))
-      }
-      if (Buffer.byteLength(line) > MAX_FRAME_BYTES) return fail('The request is too large.')
-      return new Promise<unknown>((resolve, reject) => {
-        c.pending.set(id, { parts: null, resolve, reject })
-        try {
-          c.child.stdin.write(line)
-        } catch (error) {
-          c.pending.delete(id)
-          reject(error instanceof Error ? error : new Error(String(error)))
-        }
-      }).then(
-        (value) => value,
-        (error: unknown) => {
-          log('remote call failed', { channel, error: error instanceof Error ? error.message : String(error) })
-          throw error
-        }
-      )
+      return callOn(c && c.full ? c : null, e?.host.name, channel, args)
+    },
+
+    link(hostId, method, payload) {
+      const e = entries.get(hostId)
+      return callOn(e?.conn ?? null, e?.host.name, `${LINK_CALL_PREFIX}${method}`, [payload])
+    },
+
+    announced(hostId) {
+      const c = entries.get(hostId)?.conn
+      return c && c.phase === 'live' && !c.killed ? c.announced : null
     },
 
     stop() {

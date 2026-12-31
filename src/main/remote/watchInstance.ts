@@ -12,6 +12,7 @@ import { createInline, inlineInstance, parseInlineTarget, setInlineInstance } fr
 import { createStartDialog, setStartDialogInstance, startDialogInstance } from './startDialog'
 import { spaceLinksRepo } from '../db/repositories'
 import { createRemoteWatch, type RemoteWatch } from './watch'
+import { peersChanged, registerLinkEntries, registerLinkSide, serveLink } from './peersInstance'
 
 /** The local manager's changes reach the groups (This Mac, while attached) at most this often. */
 const LOCAL_COALESCE_MS = 250
@@ -123,7 +124,9 @@ export function startRemoteWatch(): void {
     },
     now: () => Date.now(),
     log,
+    onLinkCall: (host, method, payload) => serveLink(`entry:${host.id}`, method, payload),
     onChange: () => {
+      peersChanged()
       emitOpen()
       emitOperators()
       for (const listener of [...changeListeners]) listener()
@@ -136,6 +139,16 @@ export function startRemoteWatch(): void {
       startDialogInstance()?.onFull(host, state, error) // slice 135: the start dialog's hold
     },
     onFullEvent: (host, event, payload) => inlineInstance()?.onFullEvent(host, event, payload)
+  })
+  // Slice 258a: one link source per host whose connection is live, and the labels of Settings.
+  registerLinkEntries(remoteHosts)
+  registerLinkSide('watch', {
+    sources: () =>
+      remoteHosts().flatMap((h) => {
+        const announced = watch?.announced(h.id) ?? null
+        return announced === null ? [] : [{ key: `entry:${h.id}`, kind: 'entry' as const, name: h.name, announced, since: 0 }]
+      }),
+    send: (sourceKey, method, payload) => watch!.link(sourceKey.slice('entry:'.length), method, payload)
   })
   // Slice 128a (decisions 1502-1510): the session open inline, its routing and its status.
   setInlineInstance(

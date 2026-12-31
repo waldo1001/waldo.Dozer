@@ -809,6 +809,8 @@ export interface AppSettings {
   timelineSpan: 2 | 8 | 24
   /** Slice 122 (B2.1, decision 1422): this Mac lets other Macs attach through ssh. Off by default; macOS only. */
   remoteHost: boolean
+  /** Slice 258a (P15): sessions on a connected computer can reach the sessions of this one. Default true. */
+  remoteLinks: boolean
   /** Slice 150: ask Claude sessions for a likely next message and show it in the composer. Default true. */
   promptSuggestions: boolean
   /** Slice 165 (P19): holiday decorations. Default true. */
