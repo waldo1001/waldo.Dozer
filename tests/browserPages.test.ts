@@ -7,6 +7,8 @@ import { FakeBrowserHost, FakeDownload, createBrowserKit } from './fakes/fakeBro
 
 afterEach(() => vi.useRealTimers())
 
+const nextTask = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
 describe('ensure (T6, T7, T8)', () => {
   it('T6: twice for one session makes one view, started in the order of B2.3', async () => {
     const { pages, host } = createBrowserKit()
@@ -212,14 +214,45 @@ describe('the address guard (T10, T11)', () => {
     const { viewOf } = createBrowserKit()
     const view = await viewOf('s1')
     view.fire('will-leave', 'file:///etc/hosts')
+    await nextTask()
     expect(view.stopped).toBe(1)
     view.fire('will-leave', 'https://a.example')
     view.fire('will-leave', 'about:blank')
     view.fire('will-leave', 'http://127.0.0.1:8765/')
+    await nextTask()
     expect(view.stopped).toBe(1)
-    view.fire('will-leave', 'chrome://settings')
-    view.fire('will-leave', 'not a url')
-    expect(view.stopped).toBe(3)
+  })
+
+  // 254c review: `stop()` inside `did-start-navigation` takes the whole main process down (docs/SDK-FACTS.md).
+  it('does not stop inside the event that reports the navigation', async () => {
+    const { viewOf } = createBrowserKit()
+    const view = await viewOf('s1')
+    view.fire('will-leave', 'blob:https://a.example/1')
+    expect(view.stopped).toBe(0)
+    await nextTask()
+    expect(view.stopped).toBe(1)
+  })
+
+  it('does not stop a newer navigation that started before the stop', async () => {
+    const { viewOf } = createBrowserKit()
+    const view = await viewOf('s1')
+    view.fire('will-leave', 'foo://x')
+    view.fire('will-leave', 'https://a.example/next')
+    await nextTask()
+    expect(view.stopped).toBe(0)
+    view.fire('will-leave', 'foo://x')
+    view.fire('will-leave', 'mailto:a@example.invalid')
+    await nextTask()
+    expect(view.stopped).toBe(1)
+  })
+
+  it('stops nothing on a tab that closed meanwhile', async () => {
+    const { pages, viewOf } = createBrowserKit()
+    const view = await viewOf('s1')
+    view.fire('will-leave', 'foo://x')
+    pages.closeTab('s1', 1, 'user')
+    await nextTask()
+    expect(view.stopped).toBe(0)
   })
 })
 

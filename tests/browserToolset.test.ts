@@ -90,6 +90,9 @@ describe('a session without a browser', () => {
     for (const t of BROWSER_TOOL_LIST.filter((t) => !('session' in t) || t.name === 'new_tab')) {
       expect(await tools[t.name as keyof typeof tools]({})).toEqual({ text: 'The browser is not available for this session.', isError: true })
     }
+    expect(await tools.list_tabs({})).toEqual({ text: 'No tabs yet. navigate or new_tab opens one.' })
+    expect(await tools.switch_tab({ tab: 1 })).toEqual({ text: 'There is no tab 1. list_tabs shows the tabs.', isError: true })
+    expect(await tools.close_tab({})).toEqual({ text: 'No tabs yet. navigate or new_tab opens one.', isError: true })
     expect(Object.keys(tools)).toHaveLength(18)
   })
 })

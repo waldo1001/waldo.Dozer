@@ -101,6 +101,17 @@ describe('the limit (T44)', () => {
     await kit.pages.act(kit.page, async () => kit.view.askTab('https://a.example/'))
     expect(kit.page.takeNotes()).toEqual([TAB_LIMIT_NOTE])
   })
+
+  it('a page that keeps asking is told of once while the note waits, and again after it was read', async () => {
+    const kit = await one()
+    for (let i = 0; i < 7; i += 1) await kit.pages.openTab('s1', 'user')
+    const ask = () => kit.pages.act(kit.page, async () => [kit.view.askTab('https://a.example/'), kit.view.askTab('https://a.example/')])
+    await ask()
+    await ask()
+    expect(kit.page.takeNotes()).toEqual([TAB_LIMIT_NOTE])
+    await ask()
+    expect(kit.page.takeNotes()).toEqual([TAB_LIMIT_NOTE])
+  })
 })
 
 describe('closing (T45, T46)', () => {
@@ -135,6 +146,9 @@ describe('closing (T45, T46)', () => {
     expect(kit.view.askTab('https://a.example/')).toBe(false)
     const late = (await (await one()).view.openTab('https://a.example/'))!
     kit.view.fire('tab-opened', late, 'https://a.example/')
+    // Not inside the event: the real one is the window open handler of the contents.
+    expect(late.closed).toBe(false)
+    await settle()
     expect(late.closed).toBe(true)
     expect(kit.pages.tabsOf('s1')).toEqual([])
   })

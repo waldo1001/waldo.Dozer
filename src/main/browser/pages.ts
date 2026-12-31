@@ -118,6 +118,8 @@ export class Page {
   lastActionAt = 0
   /** 254c: set when the tab this page asked for is Claude's, read when the tab opens (inside the same call of Electron). */
   nextTabIsClaudes = false
+  /** 254c: the main-frame navigations of this tab so far; a stop that is still to come checks that no newer one started. */
+  navigations = 0
   readonly console: ConsoleEntry[] = []
   placement: BrowserPlacement = 'parked'
   /** 120a B2.1: the page's height in CSS px as the frame it was last shown in made it; the width is always 1280. */
@@ -434,7 +436,8 @@ export class BrowserPages {
   private adopt(opener: Page, view: PageView, url: string): void {
     const record = this.tabs.get(opener.sessionId)
     if (!record?.list.includes(opener)) {
-      this.closeView(view)
+      // This runs inside the window open handler of the contents: they are not closed until it has returned.
+      setImmediate(() => this.closeView(view))
       return
     }
     const page = new Page(opener.sessionId, view, record.jar, record.nextId++, record)
@@ -635,13 +638,19 @@ export class BrowserPages {
       if (record?.list.includes(page)) this.removeTab(record, page, 'page', false)
     })
     view.on('will-leave', (url: string) => {
+      const navigation = ++page.navigations
       let protocol = ''
       try {
         protocol = new URL(String(url)).protocol
       } catch {
         // an address that does not parse is not one to follow
       }
-      if (protocol !== 'http:' && protocol !== 'https:' && protocol !== 'about:') view.stop()
+      if (protocol === 'http:' || protocol === 'https:' || protocol === 'about:') return
+      // Never inside the event (`did-start-navigation`): `stop()` there takes the whole main process down, so every session with it (docs/SDK-FACTS.md).
+      // `stop()` ends whatever is loading by then, so a newer navigation that started meanwhile is left alone: it replaced the blocked one.
+      setImmediate(() => {
+        if (this.live(page) && page.navigations === navigation) view.stop()
+      })
     })
   }
 

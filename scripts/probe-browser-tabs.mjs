@@ -3,7 +3,13 @@
 // Every view is made as `src/main/browser/electronHost.ts` makes it (sandboxed, no preload, no Node). Loads only pages of its own server on
 // 127.0.0.1, an in-memory partition, a hidden window. Prints one line per check ("ok" or "FAIL"; "info" lines are findings, not checks), then
 // "RESULT ok" and exit 0, or "RESULT FAIL" and exit 1.
+// The N checks build their views by hand. The G checks run the app's REAL `ElectronPageHost` and `BrowserPages` (bundled into scratch), each case in its
+// own child process: the guard they test failed by taking the whole main process down (SIGTRAP), and a child that dies is a FAIL.
+// `--only=G` or `--only=<name,...>` runs a part of it.
 import { app, BrowserWindow, WebContentsView, session } from 'electron'
+import { execFile } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createServer } from 'node:http'
 import { mkdtempSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -60,8 +66,108 @@ function startServer() {
   })
 }
 
+// --- G: the real host and pages -------------------------------------------------------------------------------------------------
+
+const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
+const BLOB = "URL.createObjectURL(new Blob(['preview'], { type: 'text/html' }))"
+/** What each case runs in the first tab (a page of the probe's own server), and what the addresses of all tabs must be afterwards. */
+const CASES = {
+  'same-tab-blob': { code: () => `location.href = ${BLOB}; 1` },
+  'same-tab-foo': { code: () => `location.href = 'foo://x'; 1` },
+  'same-tab-mailto': { code: () => `location.href = 'mailto:nobody@example.invalid'; 1` },
+  'popup-then-blob': { code: () => `const w = window.open(''); w.location = ${BLOB}; 1` },
+  'popup-then-blob-later': { code: () => `const b = ${BLOB}; const w = window.open(''); setTimeout(() => (w.location = b), 100); 1` },
+  'popup-page-then-blob': { code: () => `const b = ${BLOB}; const w = window.open('/target'); setTimeout(() => (w.location = b), 500); 1` },
+  'popup-then-blob-claude': { claude: true, code: () => `const w = window.open(''); w.location = ${BLOB}; 1` },
+  'popup-then-foo': { code: () => `const w = window.open(''); w.location = 'foo://x'; 1` },
+  'popup-then-mailto': { code: () => `const w = window.open(''); w.location = 'mailto:nobody@example.invalid'; 1` },
+  'blocked-then-http': { expect: '/target', code: () => `location.href = 'foo://x'; location.href = '/target'; 1` },
+  'blocked-then-http-next-task': { expect: '/target', code: () => `location.href = ${BLOB}; setTimeout(() => (location.href = '/target'), 0); 1` },
+  'blocked-then-app-load': { expect: '/target', code: () => `location.href = ${BLOB}; 1`, appLoad: '/target' },
+  'cdp-file-is-stopped': { cdp: 'file:///etc/hosts' }
+}
+
+async function bundle(dir) {
+  const { build } = await import('rolldown')
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const entry = join(dir, 'entry.mjs')
+  writeFileSync(entry, ['electronHost', 'pages'].map((f) => `export * from ${JSON.stringify(join(root, 'src/main/browser', `${f}.ts`))}`).join('\n'))
+  const file = join(dir, 'real.mjs')
+  await build({ input: entry, platform: 'node', external: ['electron', /^node:/], output: { file, format: 'esm' }, logLevel: 'silent' })
+  return file
+}
+
+/** One case, in a child: exit 0 with a JSON line, or the process dies. */
+async function runCase(name) {
+  const spec = CASES[name]
+  const { ElectronPageHost, BrowserPages } = await import(pathToFileURL(arg('bundle')).href)
+  const server = await startServer()
+  const base = `http://127.0.0.1:${server.address().port}`
+  const pages = new BrowserPages({
+    host: new ElectronPageHost({ mainWindow: () => undefined, ownWindow: () => undefined }),
+    ownerOf: () => ({ kind: 'profile', id: 'probe' }),
+    downloadDirOf: () => null,
+    isViewed: () => false,
+    publish: () => undefined,
+    stagingRoot: join(app.getPath('userData'), 'downloads')
+  })
+  const page = await pages.ensure('s1')
+  await page.view.load(`${base}/opener`)
+  const run = () => page.view.send('Runtime.evaluate', { expression: `(() => { ${spec.code().replace(/1$/, 'return 1')} })()`, userGesture: true, returnByValue: true })
+  if (spec.cdp) await page.view.send('Page.navigate', { url: spec.cdp })
+  else if (spec.claude) await pages.act(page, run)
+  else await run()
+  // At once, while the stop of the blocked address is still to come.
+  if (spec.appLoad) await new Promise((resolve) => setImmediate(resolve)).then(() => page.view.load(`${base}${spec.appLoad}`))
+  await sleep(1_500)
+  const urls = pages.tabsOf('s1').map((p) => p.view.url().replace(base, ''))
+  const answers = (await page.view.send('Runtime.evaluate', { expression: '1+1', returnByValue: true })).result.value
+  console.log(`CASE ${JSON.stringify({ urls, answers })}`)
+}
+
+function child(name, file) {
+  const args = [fileURLToPath(import.meta.url), `--case=${name}`, `--bundle=${file}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'probe-tabs-case-'))}`]
+  return new Promise((resolve) => {
+    execFile(process.execPath, args, { timeout: 30_000 }, (error, stdout) => {
+      const line = stdout.split('\n').find((l) => l.startsWith('CASE '))
+      resolve({ died: error ? (error.signal ?? `exit ${error.code}`) : null, result: line ? JSON.parse(line.slice(5)) : null })
+    })
+  })
+}
+
+async function guardChecks(only) {
+  const file = await bundle(mkdtempSync(join(tmpdir(), 'probe-tabs-bundle-')))
+  for (const [name, spec] of Object.entries(CASES)) {
+    if (only && only !== 'G' && !only.split(',').includes(name)) continue
+    const { died, result } = await child(name, file)
+    const expected = spec.expect ?? '/opener'
+    const allowed = (url) => url === '' || url === 'about:blank' || url.startsWith('/')
+    const ok = died === null && result !== null && result.answers === 2 && result.urls[0] === expected && result.urls.every(allowed)
+    check(`G ${name}: the process lives, the blocked address is not loaded${spec.expect ? ', the http address is' : ''}`, ok, died ? `the process died: ${died}` : JSON.stringify(result))
+  }
+}
+
 app.dock?.hide()
+app.on('window-all-closed', () => undefined)
 app.whenReady().then(async () => {
+  if (arg('case')) {
+    try {
+      await runCase(arg('case'))
+      app.exit(0)
+    } catch (error) {
+      console.log(`CASEERROR ${error?.stack ?? error}`)
+      app.exit(3)
+    }
+    return
+  }
+  const only = arg('only')
+  if (only) {
+    await guardChecks(only)
+    const ok = results.length > 0 && results.every(Boolean)
+    console.log(ok ? 'RESULT ok' : 'RESULT FAIL')
+    app.exit(ok ? 0 : 1)
+    return
+  }
   const server = await startServer()
   const base = `http://127.0.0.1:${server.address().port}`
   const window = new BrowserWindow({ width: 1280, height: 1600, show: false, skipTaskbar: true, focusable: false })
@@ -261,6 +367,7 @@ app.whenReady().then(async () => {
     const isNull = await evaluate(opener, `window.open(${JSON.stringify(`${base}/popup`)}) === null`)
     check('N10: with deny, window.open returns null', isNull === true, `null ${isNull}`)
 
+    await guardChecks()
     exit = results.every(Boolean) ? 0 : 1
   } catch (error) {
     check('probe ran to the end', false, String(error?.message ?? error))

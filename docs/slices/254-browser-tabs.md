@@ -241,6 +241,8 @@ Record the results in `docs/SDK-FACTS.md` under `## Built-in browser (slice 254)
 7. A download whose tab has an `openerId` and whose `view.url()` is `''` or `about:blank` (P9 rule 6): the download is tracked as always, then
    `closeTab(sessionId, tabId, 'page')`. The download's own note (`A download of ... is waiting ...`) comes before the note of A2.3.
 8. The will-leave guard, the stay rule (slice 148), the passkey hint and the console buffer apply to every tab, as `wire` gives them.
+   Amended in the review of 254c: the guard never calls `stop()` inside `did-start-navigation` (that can crash the main process, `docs/SDK-FACTS.md`, slice 254); it
+   does so in a later task, and only when no newer main-frame navigation of the tab started meanwhile. A blocked preview in a new tab leaves an empty `about:blank` tab.
 
 #### C3. Claude's four tools (`src/main/browser/toolset/tabs.ts`)
 
