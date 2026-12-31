@@ -7,7 +7,7 @@ notWith:
 owns.258a: src/shared/remoteLinks.ts, src/main/remote/peers.ts, src/main/remote/linkCalls.ts, src/main/remote/peersInstance.ts, tests/linkRefs.test.ts, tests/remotePeers.test.ts, tests/remoteLinkCalls.test.ts, tests/remoteLinksSwitch.test.ts
 edits.258a: src/shared/sessionLinks.ts, src/shared/nestedSessions.ts, src/shared/contracts.ts, src/main/remote/host.ts, src/main/remote/watch.ts, src/main/remote/client.ts, src/main/remote/hostInstance.ts, src/main/remote/watchInstance.ts, src/main/remote/clientInstance.ts, src/main/appSettings/store.ts, src/main/appSettings/validate.ts, CLAUDE.md, docs/slices/STATUS.md, docs/DEVELOPMENT.md
 owns.258b: src/main/sessionLinks/remoteServe.ts, src/main/sessionLinks/remoteNotices.ts, tests/remoteServeMessages.test.ts, tests/remoteNoticesStore.test.ts, tests/sessionsRemoteReceive.test.ts
-edits.258b: src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessionLinks/messages.ts, src/main/remote/peersInstance.ts, docs/slices/STATUS.md
+edits.258b: src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessionLinks/messages.ts, src/main/remote/peersInstance.ts, src/main/remote/linkCalls.ts, src/main/remote/host.ts, tests/remotePeers.test.ts, tests/remoteHost.test.ts, docs/slices/STATUS.md
 owns.258c: tests/sessionsRemoteSend.test.ts, tests/sessionsRemoteList.test.ts, tests/sessionsRemoteNoticeIn.test.ts
 edits.258c: src/main/sessions/manager.ts, src/main/sessionLinks/server.ts, src/main/sessionLinks/remoteServe.ts, src/main/sessions/devFakeSdk.ts, docs/slices/STATUS.md
 owns.258d: tests/sessionLinksRemoteRead.test.ts, tests/sessionLinksRemoteWait.test.ts
@@ -133,13 +133,16 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
    (`since`): one whose `announced` equals, ignoring case, the `announced` of a reachable kind (a) source or of an earlier kind (b) source is the
    same computer and is dropped; one whose name equals, ignoring case, the label of a reachable source is a **clash** and is not reachable; any
    other is reachable under its name.
+   A kind (b) source with the name of a Remote hosts entry that has no live connection counts as that entry: one row, `connected: true`; only a
+   reachable entry makes a clash, so when the entry's own computer connects the other one becomes a clash (decision 2818).
 4. `computers()`: one `LinkComputer` per Remote hosts entry in the order of Settings (`connected` true when it has a source), then the
    reachable kind (b) computers by name, then one per clash with `connected: false` and
    `note: 'Two connected computers are called "<name>". Only the first can be reached.'`
 5. `find(name)`: the reachable computer whose name equals `name` ignoring case; its name as stored (the casing of the label), or `null`.
 6. `nameOf(sourceKey)`: the name under which an incoming call of that connection is served: the name of the reachable computer it belongs to
    (for a dropped kind (b) source: the label of the kind (a) source it equals); `null` for a clash.
-7. `onUp(listener)`: called with the name each time a computer becomes reachable (a first source, or again after none).
+7. `onUp(listener)`: called with the name each time a computer becomes reachable (a first source, or again after none). From 258b also
+   when its connection changes (B4.8, decision 2816).
 
 ### B3. Link calls on the connections (`src/main/remote/linkCalls.ts`, `host.ts`, `watch.ts`, `client.ts`, 258a)
 
@@ -196,6 +199,10 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
    After every push, and on `onUp(peer)`, `flush(peer)`: one `links:notices` call `{ notices }` with everything that waits; the ids in the
    answer's `taken` leave the list; a failed call leaves everything for the next flush. One flush per peer at a time.
 7. `links:list` `{}`: `manager.listSessionsForRemote()`: `listSessions` for a reader that is no session (no row is left out, no relation shown).
+8. Decision 2816, extends B2.7: `onUp(peer)` is also called when the connection in use for a reachable computer changes (another source key, or a
+   new connection under the same key), so `flush(peer)` of B4.6 runs at once after a reconnect whose old connection has not dropped yet.
+9. Decision 2817: `host.ts` `onHello` cleans the name a client announced before it keeps it: control characters (U+0000 to U+001F, U+007F to
+   U+009F) removed, the result trimmed and cut at 40 characters; `Unnamed computer` when nothing is left (also when the name is no string).
 
 ### B5. Listing (`manager.listSessions`, 258c)
 
@@ -430,7 +437,8 @@ forget, the cap of 5), 2400 to 2429 (the operator's list and its cards), the Ass
 ### Small rules (P20)
 
 1. Two connected computers with the same announced name count as one, the first that connected. A connected computer whose name equals a
-   Remote hosts label of another computer cannot be reached (B2.3, B2.4).
+   Remote hosts label of another computer cannot be reached (B2.3, B2.4). A Remote hosts entry with no
+   live connection makes no clash: a connected computer with its name counts as that entry, one row (B2.3, decision 2818).
 2. A grant on a session of another computer holds for the exact id only; after that session was continued on another account, its new link is
    needed (B7.1).
 3. A typed link with a computer grants read without a notice (B7.2). The first allowed send writes the info notice always (B6.6).
@@ -464,6 +472,8 @@ forget, the cap of 5), 2400 to 2429 (the operator's list and its cards), the Ass
 - `tests/sessionsRemoteReceive.test.ts`: `send` to a waiting session answers `Queued for ...`; after the card is answered the message is delivered.
 - same file: when that turn ends, `remoteNotices.push` got one `turn` notice for `('Laptop', senderId)`; a receiver marked Done while the message waited pushes one `info` notice with `not delivered`.
 - `tests/remoteNoticesStore.test.ts`: `push` calls `links:notices` once; a rejected call keeps the notice and the next `flush` sends it; 201 pushes with a failing call leave 200 and one warn line.
+- `tests/remotePeers.test.ts`: the source of a reachable computer changes without it going away (a second client with the same announced name takes over, or the same key with a later `since`): `onUp` is called again with its name (B4.8).
+- `tests/remoteHost.test.ts`: a hello with the name `' Mac\nmini\u0007 '` is listed by `peers()` as `Macmini`, a name of 50 characters is cut to 40, and an empty name or only control characters gives `Unnamed computer` (B4.9).
 
 258c
 - `tests/sessionsRemoteSend.test.ts` (a fake `RemoteLinksPort`): a send to `...@Mini` shows a card whose input has `computer: 'Mini'`; Allow calls `send` once; the result is the port's text; a grant row `(sender, id)` exists.
@@ -544,8 +554,7 @@ launch command itself. No real ssh, no real host.
 ## Files
 
 See the frontmatter for every part's owned and edited files. Shared files, one line each: `contracts.ts` (add-only, 258a and 258g), `STATUS.md`
-(one row per part), `docs/DEVELOPMENT.md` (one dev log line per part), `CLAUDE.md` (258a: one sentence added to the third exception, "over
-that same connection the sessions of both computers can call each other's link tools (slice 258), unless `remoteLinks` is off"),
+(one row per part), `docs/DEVELOPMENT.md` (one dev log line per part), `CLAUDE.md` (258a: one sentence added to the third exception, "over that same connection the sessions of both computers can call each other's link tools (slice 258); a computer with `remoteLinks` off refuses all of them except notices for messages it sent earlier", decision 2815),
 `DECISIONS.md` (the numbers at release).
 
 ## Done when
