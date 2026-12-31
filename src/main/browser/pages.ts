@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { APPEARANCE_CDP, DOWNLOAD_MAX_BYTES, PAGE_DEFAULT_HEIGHT, PAGE_WIDTH, TAB_LIMIT, TAB_LIMIT_NOTE, TAB_LIMIT_TEXT, fitPage, openableUrl } from '../../shared/browser'
+import { APPEARANCE_CDP, DOWNLOAD_MAX_BYTES, PAGE_DEFAULT_HEIGHT, PAGE_WIDTH, TAB_LIMIT, TAB_LIMIT_NOTE, TAB_LIMIT_TEXT, blobSite, fitPage, openableUrl } from '../../shared/browser'
 import type { BrowserBounds, BrowserBoundsResult, BrowserPlacement, BrowserState, BrowserTabInfo, DozerEvents, PendingDownload, SessionId } from '../../shared/contracts'
 import { realBrowserFs, safeFileName, uniqueName, type BrowserFs } from './downloads'
 import type { DownloadLike, PageHost, PageView } from './host'
@@ -49,8 +49,8 @@ export function tabOpenedNote(id: number, url: string): string {
   return `A new tab opened: tab ${id}, ${url === '' ? 'about:blank' : url}. You are working in it now.`
 }
 
-/** The protocols a page may open a tab for (P9 rule 3), besides the empty page that loads later. */
-const mayOpen = (url: string): boolean => url === '' || url === 'about:blank' || openableUrl(url) !== null
+/** What a page may open a tab for (P9 rule 3, 256 B1.2): http, https, a `blob:` of such a site, and the empty page that loads later. */
+const mayOpen = (url: string): boolean => url === '' || url === 'about:blank' || openableUrl(url) !== null || blobSite(url) !== null
 
 export interface BrowserPagesDeps {
   host: PageHost
@@ -650,6 +650,8 @@ export class BrowserPages {
         // an address that does not parse is not one to follow
       }
       if (protocol === 'http:' || protocol === 'https:' || protocol === 'about:') return
+      // 256 (B1.3): a preview an http or https site made itself loads too.
+      if (blobSite(String(url)) !== null) return
       // Never inside the event (`did-start-navigation`): `stop()` there takes the whole main process down, so every session with it (docs/SDK-FACTS.md).
       // `stop()` ends whatever is loading by then, so it is skipped when main has already heard of a newer navigation: that one replaced the blocked one.
       // One that main hears of only after the stop can still be lost with the blocked one (accepted, docs/SDK-FACTS.md, slice 254).
@@ -978,11 +980,11 @@ export class BrowserPages {
       page.note(`The download of ${name} was cancelled: too many files with that name.`)
       return
     }
-    let site = ''
+    let site = blobSite(item.url()) ?? ''
     try {
-      site = new URL(item.url()).host
+      site ||= new URL(item.url()).host
     } catch {
-      // a blob: or data: address has no host to show
+      // an address that does not parse has no host to show
     }
     const total = item.totalBytes()
     const id = randomUUID()

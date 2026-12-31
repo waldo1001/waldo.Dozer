@@ -41,6 +41,28 @@ const PAGES = {
   '/target': `<!doctype html><title>target</title><script>document.title = 'target-opener-' + (window.opener ? 'yes' : 'no')</script>`
 }
 
+/** A one-page PDF with a correct cross-reference table. */
+const PDF = (() => {
+  const stream = 'BT /F1 24 Tf 40 100 Td (Probe PDF) Tj ET'
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`
+  ]
+  let body = '%PDF-1.4\n'
+  const offsets = objects.map((object, i) => {
+    const at = body.length
+    body += `${i + 1} 0 obj\n${object}\nendobj\n`
+    return at
+  })
+  const xref = body.length
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(body, 'latin1')
+})()
+
 function startServer() {
   return new Promise((resolve) => {
     const server = createServer((req, res) => {
@@ -59,6 +81,10 @@ function startServer() {
         }
         return pump()
       }
+      if (path === '/f.pdf') {
+        res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': String(PDF.length) })
+        return res.end(PDF)
+      }
       res.setHeader('content-type', 'text/html')
       res.end(PAGES[path] ?? PAGES['/target'])
     })
@@ -71,21 +97,28 @@ function startServer() {
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 const BLOB = "URL.createObjectURL(new Blob(['preview'], { type: 'text/html' }))"
 /** What each case runs in the first tab (a page of the probe's own server), and what the addresses of all tabs must be afterwards. */
+const PDF_BLOB = "fetch('/f.pdf').then((r) => r.arrayBuffer()).then((b) => window.open(URL.createObjectURL(new Blob([b], { type: 'application/pdf' }))))"
+/** A sandboxed frame has the origin `null`, and so has a blob of its own. */
+const NULL_FRAME = `<script>const b = URL.createObjectURL(new Blob(['x'], { type: 'text/html' })); window.open(b); parent.postMessage('asked', '*')</` + 'script>'
+/** `blob`: the tab (0 or 1) that must end on a `blob:http` address; a second tab leaves the first on `/opener`. `pdf`: the last tab is a PDF and says so. */
 const CASES = {
-  'same-tab-blob': { code: () => `location.href = ${BLOB}; 1` },
+  'same-tab-blob': { blob: 0, code: () => `location.href = ${BLOB}; 1` },
   'same-tab-foo': { code: () => `location.href = 'foo://x'; 1` },
   'same-tab-mailto': { code: () => `location.href = 'mailto:nobody@example.invalid'; 1` },
-  'popup-then-blob': { code: () => `const w = window.open(''); w.location = ${BLOB}; 1` },
-  'popup-then-blob-later': { code: () => `const b = ${BLOB}; const w = window.open(''); setTimeout(() => (w.location = b), 100); 1` },
-  'popup-page-then-blob': { code: () => `const b = ${BLOB}; const w = window.open('/target'); setTimeout(() => (w.location = b), 500); 1` },
-  'popup-then-blob-claude': { claude: true, code: () => `const w = window.open(''); w.location = ${BLOB}; 1` },
+  'popup-then-blob': { blob: 1, code: () => `const w = window.open(''); w.location = ${BLOB}; 1` },
+  'popup-then-blob-later': { blob: 1, code: () => `const b = ${BLOB}; const w = window.open(''); setTimeout(() => (w.location = b), 100); 1` },
+  'popup-page-then-blob': { blob: 1, code: () => `const b = ${BLOB}; const w = window.open('/target'); setTimeout(() => (w.location = b), 500); 1` },
+  'popup-then-blob-claude': { blob: 1, claude: true, code: () => `const w = window.open(''); w.location = ${BLOB}; 1` },
+  'popup-pdf': { blob: 1, pdf: true, code: () => `${PDF_BLOB}; 1` },
+  'http-pdf': { expect: '/f.pdf', pdf: true, code: () => `location.href = '/f.pdf'; 1` },
+  'popup-null-blob': { asked: true, code: () => `const f = document.createElement('iframe'); f.sandbox = 'allow-scripts allow-popups'; f.srcdoc = ${JSON.stringify(NULL_FRAME)}; document.body.appendChild(f); 1` },
   'popup-then-foo': { code: () => `const w = window.open(''); w.location = 'foo://x'; 1` },
   'popup-then-mailto': { code: () => `const w = window.open(''); w.location = 'mailto:nobody@example.invalid'; 1` },
   'blocked-then-http': { expect: '/target', code: () => `location.href = 'foo://x'; location.href = '/target'; 1` },
   // The next two may end on either page: main may not have heard of the http navigation yet when the stop runs, and then it is lost with the blocked one
   // (accepted; docs/SDK-FACTS.md, slice 254). What must hold: the process lives and nothing blocked loaded.
-  'blocked-then-http-next-task': { either: true, expect: '/target', code: () => `location.href = ${BLOB}; setTimeout(() => (location.href = '/target'), 0); 1` },
-  'blocked-then-app-load': { either: true, expect: '/target', code: () => `location.href = ${BLOB}; 1`, appLoad: '/target' },
+  'blocked-then-http-next-task': { either: true, expect: '/target', code: () => `location.href = 'foo://x'; setTimeout(() => (location.href = '/target'), 0); 1` },
+  'blocked-then-app-load': { either: true, expect: '/target', code: () => `location.href = 'foo://x'; 1`, appLoad: '/target' },
   'cdp-file-is-stopped': { cdp: 'file:///etc/hosts' }
 }
 
@@ -93,7 +126,7 @@ async function bundle(dir) {
   const { build } = await import('rolldown')
   const root = fileURLToPath(new URL('..', import.meta.url))
   const entry = join(dir, 'entry.mjs')
-  writeFileSync(entry, ['electronHost', 'pages'].map((f) => `export * from ${JSON.stringify(join(root, 'src/main/browser', `${f}.ts`))}`).join('\n'))
+  writeFileSync(entry, ['electronHost', 'pages', 'readPage'].map((f) => `export * from ${JSON.stringify(join(root, 'src/main/browser', `${f}.ts`))}`).join('\n'))
   const file = join(dir, 'real.mjs')
   await build({ input: entry, platform: 'node', external: ['electron', /^node:/], output: { file, format: 'esm' }, logLevel: 'silent' })
   return file
@@ -102,7 +135,7 @@ async function bundle(dir) {
 /** One case, in a child: exit 0 with a JSON line, or the process dies. */
 async function runCase(name) {
   const spec = CASES[name]
-  const { ElectronPageHost, BrowserPages } = await import(pathToFileURL(arg('bundle')).href)
+  const { ElectronPageHost, BrowserPages, READ_PAGE_SCRIPT } = await import(pathToFileURL(arg('bundle')).href)
   const server = await startServer()
   const base = `http://127.0.0.1:${server.address().port}`
   const pages = new BrowserPages({
@@ -122,9 +155,12 @@ async function runCase(name) {
   // At once, while the stop of the blocked address is still to come.
   if (spec.appLoad) await new Promise((resolve) => setImmediate(resolve)).then(() => page.view.load(`${base}${spec.appLoad}`))
   await sleep(1_500)
-  const urls = pages.tabsOf('s1').map((p) => p.view.url().replace(base, ''))
+  const tabs = pages.tabsOf('s1')
+  const urls = tabs.map((p) => (p.view.url().startsWith(base) ? p.view.url().slice(base.length) : p.view.url()))
   const answers = (await page.view.send('Runtime.evaluate', { expression: '1+1', returnByValue: true })).result.value
-  console.log(`CASE ${JSON.stringify({ urls, answers })}`)
+  const pdf = spec.pdf ? (await tabs[tabs.length - 1].view.send('Runtime.evaluate', { expression: READ_PAGE_SCRIPT, returnByValue: true })).result.value.pdf : undefined
+  const asked = spec.asked ? (await page.view.send('Runtime.evaluate', { expression: 'document.title', returnByValue: true })).result.value : undefined
+  console.log(`CASE ${JSON.stringify({ urls, answers, pdf, asked })}`)
 }
 
 function child(name, file) {
@@ -143,11 +179,16 @@ async function guardChecks(only) {
     if (only && only !== 'G' && !only.split(',').includes(name)) continue
     const { died, result } = await child(name, file)
     const expected = spec.expect ?? '/opener'
-    const allowed = (url) => url === '' || url === 'about:blank' || url.startsWith('/')
+    const isBlob = (url) => /^blob:http:\/\/127\.0\.0\.1:\d+\//.test(url ?? '')
+    const allowed = (url) => url === '' || url === 'about:blank' || url.startsWith('/') || isBlob(url)
     const landed = spec.either ? [expected, '/opener'] : [expected]
-    const ok = died === null && result !== null && result.answers === 2 && landed.includes(result.urls[0]) && result.urls.every(allowed)
+    const first = spec.blob === 0 ? isBlob(result?.urls[0]) : landed.includes(result?.urls[0])
+    const second = spec.blob !== 1 || isBlob(result?.urls[1])
+    const said = (!spec.pdf || result?.pdf === true) && (!spec.asked || result?.asked === 'got:asked')
+    const ok = died === null && result !== null && result.answers === 2 && first && second && said && result.urls.every(allowed)
     if (spec.either && ok) info(`G ${name}`, result.urls[0] === expected ? `the http address loaded (${expected})` : 'the http navigation was lost, the old page stayed (/opener)')
-    check(`G ${name}: the process lives, the blocked address is not loaded${spec.expect && !spec.either ? ', the http address is' : ''}`, ok, died ? `the process died: ${died}` : JSON.stringify(result))
+    const says = spec.blob !== undefined ? ', the preview loads' : spec.expect && !spec.either ? ', the http address is loaded' : ', the blocked address is not loaded'
+    check(`G ${name}: the process lives${says}${spec.pdf ? ', read_page knows a PDF' : ''}`, ok, died ? `the process died: ${died}` : JSON.stringify(result))
   }
 }
 

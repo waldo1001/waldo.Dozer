@@ -28,7 +28,8 @@ In the profile form, **Built-in browser** is a choice of three. **Standard** giv
 
 ## Limits
 
-- Only `http` and `https` addresses open. Permissions of a site (camera, location and so on) are denied.
+- Only `http` and `https` addresses open, and previews a web page makes itself, such as a PDF. Permissions of a site (camera, location and so on) are denied.
+- A preview can be gone when you press **Reload**; open it again from the web app.
 - At most 8 tabs per session. Closing a tab never asks, also when the page has unsaved work.
 - Tabs are not kept over a restart of Dozer; your logins are.
 - Passkeys do not work. When a Microsoft sign-in waits for one, a bar says `This sign-in asks for a passkey. Dozer cannot use passkeys for this site. Choose "Sign in another way".`
