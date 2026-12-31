@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFrameDecoder, encodeFrame } from '../src/main/remote/frames'
 import { createRemoteHost, type RemoteHost, type RemoteHostDeps } from '../src/main/remote/host'
 import { REMOTE_PROTOCOL, type RemoteFrame } from '../src/shared/remote'
+import { encodeComputer } from '../src/shared/sessionLinks'
 import { classOf, eventClassOf } from '../src/shared/remoteClasses'
 
 // Remote access is Mac-only (slice 122 P23): the host socket needs POSIX modes 0700/0600. Skipped on Windows only; the Mac runs it (slice 124).
@@ -279,5 +280,27 @@ describe.skipIf(macOnly)('remote host (122c, B2.4-B2.8)', () => {
     await host.stop()
     expect(await c.next()).toEqual({ t: 'bye', reason: 'host quit' })
     await c.closed
+  })
+})
+
+describe.skipIf(macOnly)('the name a client announces (258b, B4.9)', () => {
+  async function nameOf(name: string): Promise<string> {
+    const h = await startHost()
+    const c = await h.attach(hello({ name }))
+    await c.next()
+    return h.host.peers()[0]!.name
+  }
+
+  it('loses its control characters and surrounding spaces, is cut to 40, and is Unnamed computer when empty', async () => {
+    expect(await nameOf(' Mac\nmini\u0007 ')).toBe('Macmini')
+    expect(await nameOf('x'.repeat(50))).toBe('x'.repeat(40))
+    expect(await nameOf('')).toBe('Unnamed computer')
+    expect(await nameOf('\u0001\u0002\n')).toBe('Unnamed computer')
+  })
+
+  it('is cut between characters, never inside one', async () => {
+    const name = await nameOf(`${'a'.repeat(39)}\u{1F600}b`)
+    expect(name).toBe(`${'a'.repeat(39)}\u{1F600}`)
+    expect(() => encodeComputer(name)).not.toThrow()
   })
 })

@@ -4,6 +4,7 @@ import type { Device } from '../../shared/device'
 import { EVENT_LISTS } from '../../shared/remoteClasses'
 import { createFrameDecoder, encodeFrame, parseFrame } from './frames'
 import { answerLinkInvoke } from './linkCalls'
+import { cleanComputerName } from './peers'
 import { retryDelay } from './reconnect'
 
 /** What the client needs of the `ssh` child (`ChildProcess` fits). Tests pass pass-through streams. */
@@ -384,7 +385,7 @@ export function createRemoteClient(deps: RemoteClientDeps): RemoteClient {
     if (conn !== c || c.killed) return
     if (c.phase === 'hello') {
       if (frame.t === 'hello') {
-        c.announced = typeof frame.name === 'string' ? frame.name : ''
+        c.announced = cleanComputerName(frame.name)
         return becomeAttached(c)
       }
       if (frame.t === 'refused') {

@@ -105,6 +105,8 @@ import { chainOf } from '../sessionLinks/instance'
 import { DONE_TOOL, LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL, SPACE_TOOLS } from '../sessionLinks/server'
 import { CardlessBrake, activityOf, renderMessageNotSent, renderMessageNotice, renderNotDelivered, renderSessionList, splitMessageNotice, type ListRow } from '../sessionLinks/messages'
 import { redact } from '../archive/index/redact'
+import type { RemoteLinksPort } from '../../shared/remoteLinks'
+import type { RemoteNoticeStore } from '../sessionLinks/remoteNotices'
 import { formatSlot } from '../schedules/format'
 import { runHeader } from '../schedules/runHeader'
 import type { ScheduleRecord } from '../schedules/store'
@@ -189,6 +191,9 @@ export const HANDOVER_STOP_TIMEOUT_MS = 5000
 
 export interface SessionManagerDeps {
   sdk: SdkClient
+  /** Slice 258: the other computers this one reaches, and the notices that wait for them. Absent: no other computer. */
+  remoteLinks?: RemoteLinksPort
+  remoteNotices?: RemoteNoticeStore
   /** Slice 150: the app-wide switch, read at every launch and for every arriving suggestion. Absent: off. */
   promptSuggestions?: () => boolean
   /** Slice 111 (B7): stores a lasting grant on the account; throws on a store error. Absent in tests that do not need it: allow_always then throws `Always allow is not available.` */
@@ -300,6 +305,22 @@ export interface LinkedStart {
   linkedFromSessionId: SessionId
 }
 
+/** Slice 121 (B7): a message that waits for its receiver. `remote` (slice 258b): the computer its sender is on; absent for this one. */
+interface PendingMessage {
+  senderId: SessionId
+  text: string
+  remote?: string
+}
+
+/** Slice 258b (B4.1): the answer to `links:peek`. */
+export interface RemotePeek {
+  id: SessionId
+  title: string
+  accountLabel: string
+  provider: 'Claude' | 'Codex' | 'Copilot'
+  projectPath: string
+}
+
 interface LiveSession {
   summary: SessionSummary
   /** In-memory event log, replayed to a renderer that (re)opens the session. */
@@ -346,9 +367,11 @@ interface LiveSession {
   /** Slice 62 (B15, B18): done notices for a busy parent, sent one by one when its turn ends. Memory only. */
   pendingNotices: string[]
   /** Slice 121 (B7): messages from other sessions that wait because this session waits on the user or is handed over. Memory only (decision 1390). */
-  pendingMessages: Array<{ senderId: SessionId; text: string }>
+  pendingMessages: PendingMessage[]
   /** Slice 121 (B8): the senders told when the turn they started or joined ends. Memory only. */
   notifySenders: Set<SessionId>
+  /** Slice 258b (B4.3): the senders on other computers to tell when this turn ends, as `<computer>\n<senderId>`. Memory only. */
+  notifyRemote: Set<string>
   /** Slice 63 (B5): this launch passed `--chrome` and the first `result` still has to check that the bridge connected. */
   chromeCheck: boolean
   /** Slice 68 (B1.2): the Codex runner of a Codex session, made by its first message; `run` stays null for its whole life. */
@@ -754,6 +777,7 @@ export class SessionManager {
       pendingNotices: [],
       pendingMessages: [],
       notifySenders: new Set<SessionId>(),
+      notifyRemote: new Set<string>(),
       chromeCheck: false,
       codex: null,
       copilot: null
@@ -1738,6 +1762,7 @@ export class SessionManager {
       pendingNotices: [],
       pendingMessages: [],
       notifySenders: new Set<SessionId>(),
+      notifyRemote: new Set<string>(),
       chromeCheck: false,
       codex: null,
       copilot: null
@@ -1759,6 +1784,8 @@ export class SessionManager {
     continuation.pendingMessages.push(...sourceLive.pendingMessages.splice(0))
     for (const senderId of sourceLive.notifySenders) continuation.notifySenders.add(senderId)
     sourceLive.notifySenders.clear()
+    for (const entry of sourceLive.notifyRemote) continuation.notifyRemote.add(entry)
+    sourceLive.notifyRemote.clear()
     this.settleMessages(continuation)
     try {
       this.deps.schedules?.repointSource(source.id, continuation.summary.id) // slice 88b (B6.6, P35): the schedules this session made follow its continuation
@@ -2258,7 +2285,7 @@ export class SessionManager {
   }
 
   /** B4.3 to B4.6: the receiver behind a link, following continuations; a refusal text otherwise. Run once before the card and once after. */
-  private messageReceiver(senderId: SessionId, startId: SessionId): { id: SessionId; subject: LinkSubject } | { text: string; isError: true } {
+  private messageReceiver(senderId: SessionId | null, startId: SessionId): { id: SessionId; subject: LinkSubject } | { text: string; isError: true } {
     const refuse = (text: string): { text: string; isError: true } => ({ text, isError: true })
     let id: SessionId = startId
     for (let step = 0; step < 20; step++) {
@@ -2362,26 +2389,64 @@ export class SessionManager {
     const text = `${nestedHeader({ direction, sessionId: senderId, title: sender.summary.title })}\n${masked}`
     const title = oneLine(redact(target.title))
     const link = sessionLinkOf(again.id)
+    return this.handToReceiver(receiver, { senderId, text }, title, link)
+  }
+
+  /** Slice 121 (B6.3): the message goes to the receiver now, or waits while it asks the user; the three result texts. */
+  private async handToReceiver(receiver: LiveSession, entry: PendingMessage, title: string, link: string): Promise<{ text: string; isError: boolean }> {
     const status = this.statusForNesting(receiver)
     const queued = (): { text: string; isError: boolean } => {
-      const what = this.broker.pending(again.id).map(waitingOn).join(' | ') || 'a handover'
+      const what = this.broker.pending(receiver.summary.id).map(waitingOn).join(' | ') || 'a handover'
       return { text: `Queued for "${title}": it is waiting for the user (${what}). It is delivered when the user has answered. Tell the user.`, isError: false }
     }
     if (status === 'waiting' || receiver.handingOver) {
-      receiver.pendingMessages.push({ senderId, text })
+      receiver.pendingMessages.push(entry)
       return queued()
     }
     try {
       // 121a review, finding 1: the receiver may have raised a card while the delivery awaited; then the entry is queued after all.
-      if (!(await this.deliverMessage(receiver, senderId, text))) {
-        receiver.pendingMessages.push({ senderId, text })
+      if (!(await this.deliverMessage(receiver, entry))) {
+        receiver.pendingMessages.push(entry)
         return queued()
       }
     } catch (error) {
-      return refuse(`Could not send the message: ${error instanceof Error ? error.message : String(error)}`)
+      return { text: `Could not send the message: ${error instanceof Error ? error.message : String(error)}`, isError: true }
     }
     const how = status === 'working' ? 'It was working and got the message in its running turn.' : 'It was idle and started a turn.'
     return { text: `Sent to "${title}": ${link}. ${how} You get a message when that turn ends. You can read it with read_session.`, isError: false }
+  }
+
+  /** Slice 258b (B4.1): what a send from another computer would reach, after the refusals of slice 121; no card, nothing changed. */
+  peekForRemote(id: string): RemotePeek | { text: string; isError: true } {
+    const found = this.messageReceiver(null, id)
+    if ('text' in found) return found
+    const { summary, accountLabel } = found.subject
+    return { id: found.id, title: redact(summary.title), accountLabel, provider: this.providerWord(summary), projectPath: summary.projectPath }
+  }
+
+  /**
+   * Slice 258b (B4.2): a message of a session on the computer `from` (its name here, from the connection). No card and no grant here: the
+   * card was the sender's.
+   */
+  async receiveFromRemote(from: string, input: { id: string; senderId: string; senderTitle: string; message: string }): Promise<{ text: string; isError: boolean }> {
+    const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
+    // The id goes into the header line: any other text would make the message read as one the user typed.
+    if (!/^[0-9a-f-]{36}$/.test(input.senderId)) return refuse('That sender is not a session.')
+    const found = this.messageReceiver(null, input.id)
+    if ('text' in found) return found
+    const message = input.message.trim()
+    if (message === '' || message.length > MESSAGE_MAX) return refuse(`Give a message of 1 to ${MESSAGE_MAX} characters.`)
+    const receiver = this.sessions.get(found.id) ?? this.rehydrate(found.id)
+    if (!receiver) return refuse('That session no longer exists in Dozer.')
+    const oneLine = (text: string): string => text.replace(/[\s\u2028\u2029]+/g, ' ')
+    const header = nestedHeader({ direction: 'peer', sessionId: input.senderId, title: oneLine(redact(input.senderTitle)), computer: from })
+    const entry: PendingMessage = { senderId: input.senderId, text: `${header}\n${redact(message)}`, remote: from }
+    return this.handToReceiver(receiver, entry, oneLine(redact(receiver.summary.title)), sessionLinkOf(found.id))
+  }
+
+  /** Slice 258b (B4.7): the list of `list_sessions` for a reader that is no session here: no row left out, no relation shown. */
+  listSessionsForRemote(): Promise<{ text: string; isError: boolean }> {
+    return this.listSessions('')
   }
 
   /**
@@ -2389,7 +2454,8 @@ export class SessionManager {
    * message, without the idle checks. A working session takes it into its running turn. Throws when the turn cannot start. Returns false,
    * with nothing done, when the receiver began waiting for the user (or a handover) during the awaits: the caller queues the entry (121a review, finding 1).
    */
-  private async deliverMessage(receiver: LiveSession, senderId: SessionId, text: string): Promise<boolean> {
+  private async deliverMessage(receiver: LiveSession, entry: PendingMessage): Promise<boolean> {
+    const { text } = entry
     const from = this.noticeFrom(text)
     const blocked = (): boolean => this.statusForNesting(receiver) === 'waiting' || receiver.handingOver
     let had: boolean
@@ -2399,7 +2465,7 @@ export class SessionManager {
       if (blocked()) return false
       delete receiver.summary.started // a thread will exist (absent = started), as `send` does
       had = this.beginTurnKeeping(receiver, text, null, from, built.files)
-      this.armSender(receiver, senderId, had)
+      this.armSender(receiver, entry, had)
       await this.sendToCodex(receiver, built.input)
       return true
     }
@@ -2409,7 +2475,7 @@ export class SessionManager {
       if (blocked()) return false
       delete receiver.summary.started
       had = this.beginTurnKeeping(receiver, text, null, from, built.files)
-      this.armSender(receiver, senderId, had)
+      this.armSender(receiver, entry, had)
       await this.sendToCopilot(receiver, built.prompt, built.attachments)
       return true
     }
@@ -2418,12 +2484,16 @@ export class SessionManager {
     if (receiver.launching || !receiver.run) await this.ensureRun(receiver)
     if (blocked()) return false
     had = this.beginTurnKeeping(receiver, text, built, from)
-    this.armSender(receiver, senderId, had)
+    this.armSender(receiver, entry, had)
     return true
   }
 
   /** B6.6: tell the sender when the turn ends, unless the task notice of its own child already covers that turn (one notice, not two). */
-  private armSender(receiver: LiveSession, senderId: SessionId, hadTaskNotice: boolean): void {
+  private armSender(receiver: LiveSession, { senderId, remote }: PendingMessage, hadTaskNotice: boolean): void {
+    if (remote !== undefined) {
+      receiver.notifyRemote.add(`${remote}\n${senderId}`)
+      return
+    }
     if (hadTaskNotice && receiver.summary.parentSessionId === senderId) return
     receiver.notifySenders.add(senderId)
   }
@@ -2440,6 +2510,11 @@ export class SessionManager {
     }
     for (const entry of entries) {
       try {
+        if (entry.remote !== undefined) {
+          const dropped = renderNotDelivered(live.summary.title.replace(/\s*[\r\n]+\s*/g, ' '), status as 'done' | 'interrupted' | 'error')
+          this.pushRemote(entry.remote, entry.senderId, 'info', dropped)
+          continue
+        }
         const sender = this.sessions.get(entry.senderId) ?? this.rehydrate(entry.senderId)
         if (!sender) {
           log('warn', 'sessions', 'the sender of a session message is gone', { sessionId: live.summary.id, senderId: entry.senderId })
@@ -2452,18 +2527,23 @@ export class SessionManager {
     }
   }
 
-  private async deliverQueued(live: LiveSession, entries: Array<{ senderId: SessionId; text: string }>): Promise<void> {
+  private async deliverQueued(live: LiveSession, entries: PendingMessage[]): Promise<void> {
     for (const [index, entry] of entries.entries()) {
       try {
-        if (!(await this.deliverMessage(live, entry.senderId, entry.text))) {
+        if (!(await this.deliverMessage(live, entry))) {
           // The receiver asks the user again: this entry and the ones behind it go back to the front, in order.
           live.pendingMessages.unshift(...entries.slice(index))
           return
         }
       } catch (error) {
         log('warn', 'sessions', 'delivering a queued session message failed', { sessionId: live.summary.id, error: String(error) })
+        const failed = `Message to "${live.summary.title.replace(/\s*[\r\n]+\s*/g, ' ')}" not delivered: ${error instanceof Error ? error.message : String(error)}`
+        if (entry.remote !== undefined) {
+          this.pushRemote(entry.remote, entry.senderId, 'info', failed)
+          continue
+        }
         const sender = this.sessions.get(entry.senderId) ?? this.rehydrate(entry.senderId)
-        if (sender) this.notice(sender, 'warning', `Message to "${live.summary.title.replace(/\s*[\r\n]+\s*/g, ' ')}" not delivered: ${error instanceof Error ? error.message : String(error)}`)
+        if (sender) this.notice(sender, 'warning', failed)
       }
     }
   }
@@ -2493,6 +2573,21 @@ export class SessionManager {
     } catch (error) {
       log('warn', 'sessions', 'telling a sender about the end of its message failed', { sessionId: receiver.summary.id, error: String(error) })
     }
+  }
+
+  /** Slice 258b (B4.4): `deliverToSender` for a sender on another computer: the same notice, handed to the store of that computer. Never throws. */
+  private deliverToRemote(receiver: LiveSession, computer: string, senderId: SessionId): void {
+    try {
+      const outcome = outcomeOf({ ...receiver.summary, status: this.statusForNesting(receiver) }, receiver.events, this.continuationOf(receiver.summary.id))
+      this.pushRemote(computer, senderId, 'turn', renderMessageNotice(receiver.summary, 'peer', outcome, receiver.events))
+    } catch (error) {
+      log('warn', 'sessions', 'telling a sender about the end of its message failed', { sessionId: receiver.summary.id, error: String(error) })
+    }
+  }
+
+  /** Every text that leaves this computer is masked (decisions 370, 1392). */
+  private pushRemote(computer: string, senderId: SessionId, kind: 'turn' | 'info', text: string): void {
+    this.deps.remoteNotices?.push(computer, { id: randomUUID(), senderId, kind, text: redact(text) })
   }
 
   /** Slice 121 (B9, decisions 1389, 1391): the open project sessions of every account, newest activity first, at most LIST_MAX. Never an error result. */
@@ -4139,6 +4234,15 @@ export class SessionManager {
       live.notifySenders.clear()
       for (const senderId of senders) this.deliverToSender(live, senderId)
     }
+    // Slice 258b (B4.4): and the senders on other computers.
+    if (live.notifyRemote.size > 0 && !isBusy(live.summary.status)) {
+      const entries = [...live.notifyRemote]
+      live.notifyRemote.clear()
+      for (const entry of entries) {
+        const cut = entry.lastIndexOf('\n')
+        this.deliverToRemote(live, entry.slice(0, cut), entry.slice(cut + 1))
+      }
+    }
     this.settleMessages(live)
   }
 
@@ -4184,6 +4288,7 @@ export class SessionManager {
       pendingNotices: [],
       pendingMessages: [],
       notifySenders: new Set<SessionId>(),
+      notifyRemote: new Set<string>(),
       chromeCheck: false,
       codex: null,
       copilot: null

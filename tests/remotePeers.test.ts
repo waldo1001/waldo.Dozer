@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { resolvePeers, type PeerSource } from '../src/main/remote/peers'
+import { cleanComputerName, resolvePeers, type PeerSource } from '../src/main/remote/peers'
 import { createRemoteLinks, type RemoteLinksDeps } from '../src/main/remote/linkCalls'
+import { peersChanged, registerLinkEntries, registerLinkSide, remoteLinks } from '../src/main/remote/peersInstance'
 
 /** Slice 258a (B2): which computers this one reaches, and under which name. */
 const entry = (id: string, name: string, announced = name): PeerSource => ({ key: `entry:${id}`, kind: 'entry', name, announced, since: 0 })
@@ -115,5 +116,52 @@ describe('the port of the computers (B2.5, B2.7, B3.9)', () => {
 
   it('a call over an entry connection that is not live yet is served under the label', () => {
     expect(port().links.nameOf('entry:a')).toBe('Mini')
+  })
+})
+
+describe('a change of the connection in use (B4.8, decision 2816)', () => {
+  it('onUp is told again when another source takes over, and when the same key has a later since', () => {
+    const p = port()
+    const up: string[] = []
+    p.links.onUp((name) => up.push(name))
+    p.state.sources = [client('c1', 'Laptop', 1), client('c2', 'Laptop', 2)]
+    p.links.refresh()
+    p.links.refresh()
+    expect(up).toEqual(['Laptop'])
+    p.state.sources = [client('c2', 'Laptop', 2)]
+    p.links.refresh()
+    expect(up).toEqual(['Laptop', 'Laptop'])
+    p.state.sources = [client('c2', 'Laptop', 3)]
+    p.links.refresh()
+    expect(up).toHaveLength(3)
+  })
+
+  it('peersInstance: the watch side and then the client side carry one entry: a new since, and onUp again', () => {
+    let watching = true
+    const source = (since: number): PeerSource[] => [{ key: 'entry:a', kind: 'entry', name: 'Mini', announced: 'mini', since }]
+    const send = async (): Promise<unknown> => undefined
+    registerLinkEntries(() => [{ id: 'a', name: 'Mini' }])
+    registerLinkSide('watch', { sources: () => (watching ? source(0) : []), send })
+    registerLinkSide('client', { sources: () => source(0), send })
+    const up: string[] = []
+    const off = remoteLinks().onUp((name) => up.push(name))
+    peersChanged()
+    peersChanged()
+    expect(up).toEqual(['Mini'])
+    watching = false
+    peersChanged()
+    expect(up).toEqual(['Mini', 'Mini'])
+    peersChanged()
+    expect(up).toHaveLength(2)
+    off()
+  })
+})
+
+describe('cleanComputerName (B4.9, decision 2817)', () => {
+  it('removes control characters and lone surrogates, trims, cuts at 40 code points', () => {
+    expect(cleanComputerName(' Mac\nmini\u0007\u009f ')).toBe('Macmini')
+    expect(cleanComputerName(`${'a'.repeat(39)}\u{1F600}b`)).toBe(`${'a'.repeat(39)}\u{1F600}`)
+    expect(cleanComputerName('Mi\ud800ni')).toBe('Mini')
+    for (const name of ['', '   ', '\u0001\n', undefined, 5]) expect(cleanComputerName(name)).toBe('Unnamed computer')
   })
 })

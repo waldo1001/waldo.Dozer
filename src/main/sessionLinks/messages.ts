@@ -1,6 +1,6 @@
 import type { ChatEvent, SessionStatus, SessionSummary } from '../../shared/contracts'
 import { HEADER_LEAD, LINK_SCHEME, LIST_MAX, nestedHeader, type NestedDirection } from '../../shared/nestedSessions'
-import { sessionLinkOf } from '../../shared/sessionLinks'
+import { COMPUTER_TOKEN, sessionLinkOf } from '../../shared/sessionLinks'
 import { redact } from '../archive/index/redact'
 import { lastReply } from '../nested/notice'
 import { statusLine, waitingOn, type LinkSubject } from './view'
@@ -71,7 +71,7 @@ export function renderMessageNotice(receiver: Pick<SessionSummary, 'id' | 'title
 
 /** B8.3: the title and the outcome of a text made by `renderMessageNotice`; null for any other text. */
 export function splitMessageNotice(text: string): { title: string; outcome: string } | null {
-  const header = new RegExp(`^${HEADER_LEAD}From (?:parent session|nested session|session) "(.*)" ${LINK_SCHEME}[0-9a-f-]{36}\\nThe turn after your message (.*)\\.\\n`).exec(text)
+  const header = new RegExp(`^${HEADER_LEAD}From (?:parent session|nested session|session) "(.*)" ${LINK_SCHEME}[0-9a-f-]{36}(?:@${COMPUTER_TOKEN})?\\nThe turn after your message (.*)\\.\\n`).exec(text)
   return header ? { title: header[1] as string, outcome: header[2] as string } : null
 }
 

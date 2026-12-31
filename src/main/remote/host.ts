@@ -6,6 +6,7 @@ import { MAX_ANSWER_BYTES, MAX_FRAME_BYTES, MAX_REMOTE_CLIENTS, MAX_WATCH_CLIENT
 import type { RemoteClass, RemoteEventClass } from '../../shared/remoteClasses'
 import { LINK_CALL_PREFIX, type LinkMethod } from '../../shared/remoteLinks'
 import { createFrameDecoder, encodeFrame } from './frames'
+import { cleanComputerName } from './peers'
 
 export interface RemoteHostDeps {
   socketPath: string
@@ -193,7 +194,7 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
     if (watch ? watchCount() >= MAX_WATCH_CLIENTS : attachedCount() >= MAX_REMOTE_CLIENTS) return refuse(client, 'too many clients')
     client.attached = true
     client.watch = watch
-    client.name = typeof frame.name === 'string' ? frame.name : ''
+    client.name = cleanComputerName(frame.name)
     client.since = deps.now()
     write(client, encodeFrame({ t: 'hello', protocol: REMOTE_PROTOCOL, appVersion: deps.appVersion, name: deps.name, testCopy: deps.testCopy }))
     if (!watch) deps.onClients(attachedCount())

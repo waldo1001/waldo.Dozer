@@ -442,3 +442,14 @@ describe('remote client, detach and stop (122d, B3.6, B3.11)', () => {
     expect(s.client.status().supported).toBe(true)
   })
 })
+
+describe('the name a host announces (258b, B4.9)', () => {
+  it('is cleaned', async () => {
+    const s = setup()
+    const done = s.client.attach(MINI)
+    await flush()
+    await s.children[0]!.reply(helloFrom(' Mac\nmini\u0007 '))
+    await done
+    expect(s.client.announced()).toBe('Macmini')
+  })
+})
