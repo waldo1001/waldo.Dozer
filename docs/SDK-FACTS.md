@@ -1606,4 +1606,5 @@ Probe `npx electron scripts/probe-browser-logins.mjs --user-data-dir="$(mktemp -
 - **L4: the same for a `document.cookie` cookie.**
 - **L5: a site's logout (`Max-Age=0`) still removes a kept cookie**, before and after a restart.
 - **L6: no loop**: one `set` per `Set-Cookie`; the `changed` event of the re-set has `session: false`.
-- **L7: `flushStore()` 1 s after the `set` puts it on disk**: a `SIGKILL` 1.5 s after the cookie was set, then a restart, sends `sess=s1`. A normal quit writes it too.
+- **`changed` is asynchronous, so its cookie may be gone already (review of round 1).** Setting the event's value at once brought back a cookie deleted or replaced in the same response or script (`sess=old` then `Max-Age=0` or a new persistent value left `sess=old`). The rule therefore waits 250 ms per cookie (name, domain, path) and any later `changed` of it drops the wait. **L8 to L12** `ok`: delete and replace in one response, the same through `document.cookie`, and set, 302, delete all end as without the rule. **L13:** the same session cookie set twice in one response is still kept.
+- **L7: `flushStore()` 700 ms after the `set` puts it on disk**: a `SIGKILL` 1.5 s after the cookie was set, then a restart, sends `sess=s1`. A normal quit writes it too.
