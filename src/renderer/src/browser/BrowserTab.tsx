@@ -4,9 +4,11 @@ import { api } from '../lib/api'
 import { useRemote } from '../remote/useRemote'
 import { ELSEWHERE_TEXT, NO_PAGE_TEXT, TOO_NARROW_TEXT, bodyKind, effectiveResult } from './browserModel'
 import { BrowserSurface } from './BrowserSurface'
+import { BrowserTabStrip } from './BrowserTabStrip'
 import { BrowserToolbar } from './BrowserToolbar'
 import { DownloadBar } from './DownloadBar'
 import { PasskeyHintBar } from './PasskeyHintBar'
+import { TabLimitBar } from './TabLimitBar'
 import { useBrowser } from './useBrowser'
 import './browser.css'
 
@@ -17,16 +19,22 @@ interface BrowserTabViewProps {
   result: BrowserBoundsResult | null
   visible: boolean
   onResult: (result: BrowserBoundsResult) => void
+  /** Slice 254b: what the tab strip had to say, shown under the toolbar, and where the strip says it. */
+  notice?: string | null
+  onNotice?: (message: string | null) => void
 }
 
-/** B7.2: the toolbar, the download bar when something waits, then the body. Pure in its inputs, so a static render shows each state. */
-export function BrowserTabView({ sessionId, state, result, visible, onResult }: BrowserTabViewProps): React.JSX.Element {
+/** B7.2: the tab strip when there is a page (254b), the toolbar, the bars when they apply, then the body. Pure in its inputs, so a static render shows each state. */
+export function BrowserTabView({ sessionId, state, result, visible, onResult, notice = null, onNotice = () => undefined }: BrowserTabViewProps): React.JSX.Element {
   const kind = bodyKind(state.exists, result)
   const oldest = state.downloads[0]
+  const tabs = state.tabs ?? []
   return (
     <div className="browser-tab">
-      <BrowserToolbar sessionId={sessionId} state={state} windowButton={{ label: 'Open in window', onClick: () => void api.browser.popOut(sessionId).catch(() => undefined) }} />
+      {state.exists ? <BrowserTabStrip sessionId={sessionId} tabs={tabs} onNotice={onNotice} /> : null}
+      <BrowserToolbar key={tabs.find((tab) => tab.shown)?.id ?? 0} sessionId={sessionId} state={state} notice={notice} windowButton={{ label: 'Open in window', onClick: () => void api.browser.popOut(sessionId).catch(() => undefined) }} />
       {state.passkeyHint ? <PasskeyHintBar onDismiss={() => void api.browser.dismissPasskeyHint(sessionId).catch(() => undefined)} /> : null}
+      {state.tabLimitHint === true ? <TabLimitBar onDismiss={() => void api.browser.dismissTabLimitHint(sessionId).catch(() => undefined)} /> : null}
       {oldest ? <DownloadBar download={oldest} onAnswer={(answer) => void api.browser.answerDownload(sessionId, oldest.id, answer).catch(() => undefined)} /> : null}
       {kind === 'no-page' ? (
         <p className="browser-note">{NO_PAGE_TEXT}</p>
@@ -57,5 +65,16 @@ export function BrowserTab(props: { sessionId: SessionId; active: boolean; panel
 function LocalBrowserTab({ sessionId, active, panelVisible }: { sessionId: SessionId; active: boolean; panelVisible: boolean }): React.JSX.Element {
   const state = useBrowser(sessionId)
   const [result, setResult] = useState<BrowserBoundsResult | null>(null)
-  return <BrowserTabView sessionId={sessionId} state={state} result={effectiveResult(state.placement, result)} visible={active && panelVisible} onResult={setResult} />
+  const [notice, setNotice] = useState<string | null>(null)
+  return (
+    <BrowserTabView
+      sessionId={sessionId}
+      state={state}
+      result={effectiveResult(state.placement, result)}
+      visible={active && panelVisible}
+      onResult={setResult}
+      notice={notice}
+      onNotice={setNotice}
+    />
+  )
 }

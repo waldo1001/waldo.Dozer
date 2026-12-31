@@ -15,7 +15,8 @@ const browser = vi.hoisted(() => ({
   setBounds: vi.fn(),
   answerDownload: vi.fn(),
   popOut: vi.fn(),
-  bringBack: vi.fn()
+  bringBack: vi.fn(),
+  dismissTabLimitHint: vi.fn()
 }))
 vi.mock('../src/renderer/src/lib/api', () => ({ api: { browser, on: () => () => undefined } }))
 
@@ -23,6 +24,7 @@ import { BrowserWindowAppView } from '../src/renderer/src/browser/BrowserWindowA
 import { BrowserSurface } from '../src/renderer/src/browser/BrowserSurface'
 import { BrowserToolbar } from '../src/renderer/src/browser/BrowserToolbar'
 import { DownloadBar } from '../src/renderer/src/browser/DownloadBar'
+import { TabLimitBar } from '../src/renderer/src/browser/TabLimitBar'
 
 const blank: BrowserState = { exists: false, url: '', title: '', loading: false, canGoBack: false, canGoForward: false, placement: 'parked', downloads: [] }
 const page: BrowserState = { ...blank, exists: true, url: 'https://a.example/', title: 'A', placement: 'window' }
@@ -40,6 +42,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   browser.bringBack.mockResolvedValue(undefined)
   browser.answerDownload.mockResolvedValue(undefined)
+  browser.dismissTabLimitHint.mockResolvedValue(undefined)
 })
 
 describe('BrowserWindowApp (T48, B8.3)', () => {
@@ -74,5 +77,35 @@ describe('BrowserWindowApp (T48, B8.3)', () => {
     ;(bar.props as { onAnswer: (a: 'save' | 'refuse') => void }).onAnswer('save')
     expect(browser.answerDownload).toHaveBeenCalledWith('s1', 'd1', 'save')
     expect(find(BrowserWindowAppView({ sessionId: 's1', state: page }), (el) => el.type === DownloadBar)).toHaveLength(0)
+  })
+})
+
+describe('tabs in the window (slice 254b, T34 to T36)', () => {
+  const tabbed: BrowserState = { ...page, tabs: [{ id: 3, title: 'A', url: 'https://a.example/', loading: false, shown: true, claude: true }] }
+  const html = (state: BrowserState): string => renderToStaticMarkup(createElement(BrowserWindowAppView, { sessionId: 's1', state }))
+
+  it('T34: the strip comes before the toolbar', () => {
+    const out = html(tabbed)
+    expect(out.indexOf('role="tablist"')).toBeGreaterThan(-1)
+    expect(out.indexOf('role="tablist"')).toBeLessThan(out.indexOf('aria-label="Address"'))
+  })
+
+  it('T35: without a page there is no strip', () => {
+    expect(html(blank)).not.toContain('role="tablist"')
+  })
+
+  it('T36: the tab limit bar shows and Dismiss calls dismissTabLimitHint', () => {
+    expect(html({ ...tabbed, tabLimitHint: true })).toContain('A page wanted to open a new tab, but this session already has 8. Close one first.')
+    expect(html(tabbed)).not.toContain('A page wanted to open a new tab')
+    const tree = BrowserWindowAppView({ sessionId: 's1', state: { ...tabbed, tabLimitHint: true } })
+    const bar = find(tree, (el) => el.type === TabLimitBar)[0]!
+    ;(bar.props as { onDismiss: () => void }).onDismiss()
+    expect(browser.dismissTabLimitHint).toHaveBeenCalledWith('s1')
+  })
+
+  it('the toolbar is keyed by the shown tab and gets the notice', () => {
+    const toolbar = find(BrowserWindowAppView({ sessionId: 's1', state: tabbed, notice: 'x' }), (el) => el.type === BrowserToolbar)[0]!
+    expect(toolbar.key).toBe('3')
+    expect((toolbar.props as { notice: string }).notice).toBe('x')
   })
 })

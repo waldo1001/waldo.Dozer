@@ -1,7 +1,7 @@
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserBoundsResult, BrowserState, PendingDownload } from '../src/shared/contracts'
+import type { BrowserBoundsResult, BrowserState, BrowserTabInfo, PendingDownload } from '../src/shared/contracts'
 
 // Slice 112b, B7.2 and B7.7 (T40, T42): the Browser tab. The repo has no DOM library and static markup runs no effects, so the tab is a pure view
 // (`BrowserTabView`: state and the last `setBounds` result come in as props) and the clicks are called through the element tree.
@@ -15,12 +15,16 @@ const browser = vi.hoisted(() => ({
   setBounds: vi.fn(),
   answerDownload: vi.fn(),
   popOut: vi.fn(),
-  bringBack: vi.fn()
+  bringBack: vi.fn(),
+  dismissTabLimitHint: vi.fn(),
+  dismissPasskeyHint: vi.fn()
 }))
 vi.mock('../src/renderer/src/lib/api', () => ({ api: { browser, on: () => () => undefined } }))
 
 import { BrowserTabView } from '../src/renderer/src/browser/BrowserTab'
 import { BrowserToolbar } from '../src/renderer/src/browser/BrowserToolbar'
+import { BrowserTabStrip } from '../src/renderer/src/browser/BrowserTabStrip'
+import { TabLimitBar } from '../src/renderer/src/browser/TabLimitBar'
 import { effectiveResult } from '../src/renderer/src/browser/browserModel'
 import { DownloadBar } from '../src/renderer/src/browser/DownloadBar'
 
@@ -51,6 +55,7 @@ beforeEach(() => {
   browser.answerDownload.mockResolvedValue(undefined)
   browser.popOut.mockResolvedValue(undefined)
   browser.bringBack.mockResolvedValue(undefined)
+  browser.dismissTabLimitHint.mockResolvedValue(undefined)
 })
 
 describe('the Browser tab body (T40, B7.2)', () => {
@@ -165,5 +170,69 @@ describe('what the tab acts on (effectiveResult, B7.2, B8.4)', () => {
     expect(effectiveResult('panel', 'shown')).toBe('shown')
     expect(effectiveResult('parked', 'too-narrow')).toBe('too-narrow')
     expect(effectiveResult('parked', null)).toBeNull()
+  })
+})
+
+const oneTab: BrowserTabInfo = { id: 3, title: 'A', url: 'https://a.example/', loading: false, shown: true, claude: true }
+const LIMIT = 'A page wanted to open a new tab, but this session already has 8. Close one first.'
+const tabbed: BrowserState = { ...page, tabs: [oneTab] }
+
+describe('the tab strip in the Browser tab (B1, T34, T35)', () => {
+  it('T34: with a page the strip comes before the toolbar, also with one tab', () => {
+    const out = html(tabbed, 'shown')
+    expect(out.indexOf('role="tablist"')).toBeGreaterThan(-1)
+    expect(out.indexOf('role="tablist"')).toBeLessThan(out.indexOf('aria-label="Address"'))
+  })
+
+  it('T35: without a page there is no strip and the no-page note shows', () => {
+    const out = html({ ...blank, tabs: [] })
+    expect(out).not.toContain('role="tablist"')
+    expect(out).toContain(NO_PAGE)
+  })
+
+  it('the toolbar is keyed by the shown tab, so a typed address does not move to another one', () => {
+    const toolbarOf = (state: BrowserState): ReactElement => find(BrowserTabView({ sessionId: 's1', state, result: 'shown', visible: true, onResult: () => undefined }), (el) => el.type === BrowserToolbar)[0]!
+    expect(toolbarOf(tabbed).key).toBe('3')
+    expect(toolbarOf(blank).key).toBe('0')
+  })
+
+  it('the notice goes to the toolbar and the strip reports to onNotice', () => {
+    const onNotice = vi.fn()
+    const tree = BrowserTabView({ sessionId: 's1', state: tabbed, result: 'shown', visible: true, onResult: () => undefined, notice: 'x', onNotice })
+    expect((find(tree, (el) => el.type === BrowserToolbar)[0]!.props as { notice: string }).notice).toBe('x')
+    const strip = find(tree, (el) => el.type === BrowserTabStrip)[0]!.props as { sessionId: string; tabs: BrowserTabInfo[]; onNotice: (m: string | null) => void }
+    expect(strip.sessionId).toBe('s1')
+    expect(strip.tabs).toEqual([oneTab])
+    strip.onNotice('y')
+    expect(onNotice).toHaveBeenCalledWith('y')
+  })
+})
+
+describe('the tab limit bar (B3, T36)', () => {
+  it('T36: tabLimitHint true shows the text with a Dismiss button; false and absent show nothing', () => {
+    const out = html({ ...tabbed, tabLimitHint: true }, 'shown')
+    expect(out).toContain(LIMIT)
+    expect(out).toContain('aria-label="Tabs"')
+    expect(out).toMatch(/<button[^>]*>Dismiss<\/button>/)
+    expect(html({ ...tabbed, tabLimitHint: false }, 'shown')).not.toContain(LIMIT)
+    expect(html(tabbed, 'shown')).not.toContain(LIMIT)
+  })
+
+  it('T36: Dismiss calls dismissTabLimitHint for the session', () => {
+    const tree = BrowserTabView({ sessionId: 's1', state: { ...tabbed, tabLimitHint: true }, result: 'shown', visible: true, onResult: () => undefined })
+    const bar = find(tree, (el) => el.type === TabLimitBar)[0]!
+    const button = find(TabLimitBar(bar.props as { onDismiss: () => void }), (el) => el.type === 'button')[0]!
+    ;(button.props as { onClick: () => void }).onClick()
+    expect(browser.dismissTabLimitHint).toHaveBeenCalledWith('s1')
+  })
+
+  it('T36: the bar sits after the passkey bar and before the download bar', () => {
+    const out = html({ ...tabbed, passkeyHint: true, tabLimitHint: true, downloads: [report] }, 'shown')
+    const passkey = out.indexOf('aria-label="Passkey"')
+    const limit = out.indexOf('aria-label="Tabs"')
+    const download = out.indexOf('report.bin')
+    expect(passkey).toBeGreaterThan(-1)
+    expect(limit).toBeGreaterThan(passkey)
+    expect(download).toBeGreaterThan(limit)
   })
 })

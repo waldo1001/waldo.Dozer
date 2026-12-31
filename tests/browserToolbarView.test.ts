@@ -8,7 +8,7 @@ import type { BrowserState } from '../src/shared/contracts'
 const browser = vi.hoisted(() => ({ state: vi.fn(), navigate: vi.fn(), back: vi.fn(), forward: vi.fn(), reload: vi.fn(), setBounds: vi.fn(), answerDownload: vi.fn() }))
 vi.mock('../src/renderer/src/lib/api', () => ({ api: { browser, on: () => () => undefined } }))
 
-import { BrowserToolbar, BrowserToolbarView, submitFromToolbar } from '../src/renderer/src/browser/BrowserToolbar'
+import { BrowserToolbar, BrowserToolbarView, submitFromToolbar, toolbarAlert } from '../src/renderer/src/browser/BrowserToolbar'
 
 const blank: BrowserState = { exists: false, url: '', title: '', loading: false, canGoBack: false, canGoForward: false, placement: 'parked', downloads: [] }
 const page: BrowserState = { ...blank, exists: true, url: 'https://a.example/x', title: 'A', canGoBack: true }
@@ -130,5 +130,26 @@ describe('BrowserToolbar (stateful)', () => {
     const out = renderToStaticMarkup(createElement(BrowserToolbar, { sessionId: 's1', state: page }))
     expect(out).toContain('value="https://a.example/x"')
     expect(out).not.toContain('role="alert"')
+  })
+})
+
+describe('the notice of the tab strip in the toolbar (slice 254b, T37)', () => {
+  const render = (notice: string | null): string => renderToStaticMarkup(createElement(BrowserToolbar, { sessionId: 's1', state: page, notice }))
+
+  it('T37: a notice and no error of its own shows one alert with it', () => {
+    const out = render('x')
+    expect(out.match(/role="alert"/g)).toHaveLength(1)
+    expect(out).toMatch(/role="alert"[^>]*>x</)
+  })
+
+  it('T37: no notice and no error shows no alert', () => {
+    expect(render(null)).not.toContain('role="alert"')
+  })
+
+  it('T37: an address error of its own wins over the notice', () => {
+    expect(toolbarAlert('own', 'x')).toBe('own')
+    expect(toolbarAlert(null, 'x')).toBe('x')
+    expect(toolbarAlert(null, null)).toBeNull()
+    expect(toolbarAlert(null, undefined)).toBeNull()
   })
 })
