@@ -234,6 +234,8 @@ interface Tabs {
   jar: string
   /** Tabs that are starting; they count for the limit. */
   starting: number
+  /** The starts that are not settled yet, so that `ensure` can wait for one instead of starting another tab. */
+  pending: Set<Promise<Page>>
 }
 
 const tabOf = (record: Tabs, tabId: number | null): Page | undefined => record.list.find((p) => p.tabId === tabId)
@@ -242,7 +244,7 @@ const isFiniteWithin = (n: unknown): n is number => typeof n === 'number' && Num
 
 export class BrowserPages {
   private readonly tabs = new Map<SessionId, Tabs>()
-  /** The first tab of a session while it starts, so that two calls share it. */
+  /** The first tab `ensure` or `ensureShown` started, while it starts: every call shares it and its failure. */
   private readonly starting = new Map<SessionId, Promise<Page>>()
   private readonly timers = new Map<SessionId, ReturnType<typeof setTimeout>>()
   /** B10.3: the turn of each jar. `running` is true from the grant to the release; `waiting` is the queue, oldest first. */
@@ -276,17 +278,29 @@ export class BrowserPages {
 
   /** B2.1: Claude's tab, made as the first one on the first call. A session without an owner (B1.2) is refused. */
   ensure(sessionId: SessionId): Promise<Page> {
-    return this.firstOr(sessionId, this.peek(sessionId))
+    return this.firstOr(sessionId, () => this.peek(sessionId))
   }
 
   /** The tab the user sees, made as the first one when there is none. */
   ensureShown(sessionId: SessionId): Promise<Page> {
-    return this.firstOr(sessionId, this.shown(sessionId))
+    return this.firstOr(sessionId, () => this.shown(sessionId))
   }
 
-  private firstOr(sessionId: SessionId, existing: Page | undefined): Promise<Page> {
-    if (existing) return Promise.resolve(existing)
-    return this.starting.get(sessionId) ?? this.launch(sessionId, 'first')
+  /**
+   * The tab `pick` names, asked again after every wait: the tab that was started is not always the one that got the marker. A session without a tab waits
+   * for one that is already starting; only when none is (or the one of another caller failed) it starts one itself. Each turn of the loop either ends
+   * or waits for a start to settle.
+   */
+  private async firstOr(sessionId: SessionId, pick: () => Page | undefined): Promise<Page> {
+    for (;;) {
+      const page = pick()
+      if (page) return page
+      const shared = this.starting.get(sessionId)
+      const others = this.tabs.get(sessionId)?.pending
+      if (shared) await shared
+      else if (others?.size) await Promise.race(others).catch(() => undefined)
+      else await this.launch(sessionId, 'first')
+    }
   }
 
   /** 254 (A1.8): a new tab, shown at once; Claude's too when Claude opens it or it is the first one. */
@@ -305,16 +319,18 @@ export class BrowserPages {
     let record = this.tabs.get(sessionId)
     if (record && record.list.length + record.starting >= TAB_LIMIT) return Promise.reject(new Error(TAB_LIMIT_TEXT))
     if (!record) {
-      record = { list: [], shownId: null, claudeId: null, nextId: 1, inWindow: false, surface: null, notes: [], downloads: [], saving: [], limitHint: false, jar: jarPartition(owner), starting: 0 }
+      record = { list: [], shownId: null, claudeId: null, nextId: 1, inWindow: false, surface: null, notes: [], downloads: [], saving: [], limitHint: false, jar: jarPartition(owner), starting: 0, pending: new Set() }
       this.tabs.set(sessionId, record)
     }
     record.jar = jarPartition(owner)
     record.starting += 1
-    const first = record.list.length === 0 && !this.starting.has(sessionId)
+    const { pending } = record
     const promise: Promise<Page> = this.start(record, sessionId, owner, record.nextId++, by).finally(() => {
+      pending.delete(promise)
       if (this.starting.get(sessionId) === promise) this.starting.delete(sessionId)
     })
-    if (first) this.starting.set(sessionId, promise)
+    pending.add(promise)
+    if (by === 'first') this.starting.set(sessionId, promise)
     return promise
   }
 
