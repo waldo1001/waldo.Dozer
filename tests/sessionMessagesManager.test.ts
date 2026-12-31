@@ -145,7 +145,7 @@ describe('the refusals (B4)', () => {
     const refuse = (text: string) => ({ text, isError: true })
 
     expect(await h.manager.sendToSession('nope', { link: sessionLinkOf(idle.id), message: 'hi' })).toEqual(refuse('Could not send the message: Unknown session nope'))
-    expect(await call('not a link')).toEqual(refuse('That is not a session link. A link looks like dozer://session/<id>.'))
+    expect(await call('not a link')).toEqual(refuse('That is not a session link. A link looks like dozer://session/<id>, or dozer://session/<id>@<computer> for another computer.'))
     expect(await call(sessionLinkOf(sender.id))).toEqual(refuse('That link is this session itself.'))
     expect(await call(sessionLinkOf('12345678-1111-4222-8333-444455556666'))).toEqual(refuse('That session no longer exists in Dozer.'))
     expect(await call(sessionLinkOf(chat.id))).toEqual(refuse('That session is a plain chat. Messages go only to sessions in a folder.'))

@@ -17,7 +17,7 @@ import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessions
 
 /** `server.ts:15` as of 0.7.15, copied here on purpose: the note is added to it, never replaces it. */
 const TODAY =
-  "A link like dozer://session/<id> in the user's message names another Dozer session; use these dozer-links tools for it, never SendMessage or ListAgents. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first."
+  "A link like dozer://session/<id> in the user's message names another Dozer session; use these dozer-links tools for it, never SendMessage or ListAgents. A link that ends in @<computer> names a session on another computer; use the link exactly as given. Use read_session to see it and wait_for_session to wait for it. Read-only. Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user with AskUserQuestion first."
 
 const OFF_LITERAL =
   'Claude in Chrome is off for the profile of this session, so it has no mcp__claude-in-chrome__* browser tools. When a task needs the browser, tell the user that the switch Claude in Chrome in the profile form turns it on for sessions started after that, nested sessions included. Do not start claude --chrome or another browser bridge from Bash on your own: it runs outside the approval cards of Dozer. Do it only when the user asks for it.'

@@ -43,7 +43,7 @@ import type { OperatorReachPort } from '../operators/reach/port'
 import { OPERATOR_SERVER, OPERATOR_TOOLS, pathKey, spaceNameOf, spacesOf } from '../../shared/operatorReach'
 import { isCodexAccount, isCopilotAccount, isLocalAccount, providerOf, withProvider } from '../../shared/provider'
 import { LIST_MAX, MESSAGE_CARDLESS_MAX, MESSAGE_MAX, NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedDirection, type NestedFrom } from '../../shared/nestedSessions'
-import { parseSessionLink, sessionLinkOf } from '../../shared/sessionLinks'
+import { parseSessionRef, sessionRefOf, sessionLinkOf } from '../../shared/sessionLinks'
 import { canTransition, transition, type SessionEvent } from '../../shared/sessionState'
 import { refusedCommand, toCommandRows } from '../../shared/slashCommands'
 import { formatBytes, usageLimitFrom, usageNoticeText } from '../../shared/usageLimit'
@@ -105,7 +105,7 @@ import { chainOf } from '../sessionLinks/instance'
 import { DONE_TOOL, LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL, SPACE_TOOLS } from '../sessionLinks/server'
 import { CardlessBrake, activityOf, renderMessageNotSent, renderMessageNotice, renderNotDelivered, renderSessionList, splitMessageNotice, type ListRow } from '../sessionLinks/messages'
 import { redact } from '../archive/index/redact'
-import { REMOTE_TITLE_MAX, type RemoteLinksPort } from '../../shared/remoteLinks'
+import { REMOTE_TITLE_MAX, type LinkComputer, type LinkReply, type RemoteLinksPort } from '../../shared/remoteLinks'
 import type { RemoteNoticeStore } from '../sessionLinks/remoteNotices'
 import { formatSlot } from '../schedules/format'
 import { runHeader } from '../schedules/runHeader'
@@ -322,6 +322,31 @@ export interface RemotePeek {
   accountLabel: string
   provider: 'Claude' | 'Codex' | 'Copilot'
   projectPath: string
+}
+
+/** Slice 258c (B6.7): the ids of the last notices taken from each computer. */
+const TAKEN_NOTICES_MAX = 500
+
+const collapsed = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, ' ')
+
+/** Slice 258c: an answer of another computer to a link call, read field by field. */
+const replyOf = (value: unknown): LinkReply => {
+  const reply = (typeof value === 'object' && value !== null ? value : {}) as { text?: unknown; isError?: unknown }
+  return typeof reply.text === 'string' ? { text: reply.text, isError: reply.isError === true } : { text: 'The answer could not be read.', isError: true }
+}
+
+/** Slice 258c: the answer to `links:peek`, or the refusal it is. */
+const peekOf = (value: unknown): RemotePeek | LinkReply => {
+  const peek = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  const { id, title, accountLabel, provider, projectPath } = peek
+  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id) || typeof title !== 'string') return { ...replyOf(value), isError: true }
+  return {
+    id,
+    title: Array.from(headerTitle(title)).slice(0, REMOTE_TITLE_MAX).join(''),
+    accountLabel: collapsed(String(accountLabel)),
+    provider: provider === 'Codex' || provider === 'Copilot' ? provider : 'Claude',
+    projectPath: collapsed(String(projectPath))
+  }
 }
 
 interface LiveSession {
@@ -2312,8 +2337,10 @@ export class SessionManager {
     const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
     const sender = this.sessions.get(senderId) ?? this.rehydrate(senderId)
     if (!sender) return refuse(`Could not send the message: Unknown session ${senderId}`)
-    const parsed = typeof input.link === 'string' ? parseSessionLink(input.link) : null
-    if (parsed === null) return refuse('That is not a session link. A link looks like dozer://session/<id>.')
+    const ref = typeof input.link === 'string' ? parseSessionRef(input.link) : null
+    if (ref === null) return refuse('That is not a session link. A link looks like dozer://session/<id>, or dozer://session/<id>@<computer> for another computer.')
+    if (ref.computer !== null) return this.sendToRemote(sender, { id: ref.id, computer: ref.computer }, input.message, signal)
+    const parsed = ref.id
     const first = this.messageReceiver(senderId, parsed)
     if ('text' in first) return first
     const message = typeof input.message === 'string' ? input.message.trim() : ''
@@ -2333,44 +2360,9 @@ export class SessionManager {
     // Slice 152d (D9): an Assistant chat always gets the card, whatever the grant or the account switch; nothing is counted and no session grant is offered.
     const assistantSender = sender.summary.assistant === true
     // B5.4: the card is skipped only inside one account, by the session grant (it wins) or the account switch, and only until the brake says five.
-    let by: 'session' | 'account' | null = null
-    if (!assistantSender && !crossAccount && this.brake.count(pairKey) < MESSAGE_CARDLESS_MAX) {
-      if (this.sendGrants.has(pairKey)) by = 'session'
-      else if (this.deps.getAccount(sender.summary.accountId ?? '')?.nestWithoutAsking === true) by = 'account'
-    }
-    if (by !== null) {
-      const request: PermissionRequest = {
-        id: randomUUID(),
-        sessionId: senderId,
-        toolName,
-        input: cardInput,
-        hasSuggestions: false,
-        blockedPath: null,
-        decisionReason,
-        createdAt: this.now().toISOString(),
-        autoAllowed: by
-      }
-      this.append(sender, { type: 'permission_request', request })
-      this.append(sender, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'allow_once' } })
-      this.publish(sender)
-      this.brake.add(pairKey)
-    } else {
-      const asking = this.broker.ask(senderId, toolName, cardInput, { signal: signal ?? new AbortController().signal, decisionReason, offersSession: !crossAccount && !assistantSender })
-      // `ask` registers the card before it returns: it is the newest of this session. `answer()` keeps its raw answer: the broker's result cannot tell Allow once from Allow for this session.
-      const requestId = this.broker.pending(senderId).at(-1)?.id
-      let answer: Awaited<typeof asking>
-      try {
-        answer = await asking
-      } finally {
-        if (requestId) {
-          const raw = this.codexAnswers.get(requestId)
-          this.codexAnswers.delete(requestId)
-          if (raw?.kind === 'allow_session' && !crossAccount && !assistantSender) this.sendGrants.add(pairKey)
-        }
-      }
-      if (answer.behavior !== 'allow') return refuse('The user did not allow this message.')
-      if (!assistantSender) this.brake.reset(pairKey)
-    }
+    const by = !assistantSender && !crossAccount ? this.cardlessSend(sender, pairKey) : null
+    const allowed = await this.sendCard(sender, { toolName, input: cardInput, decisionReason, pairKey, by, offersSession: !crossAccount && !assistantSender }, signal)
+    if (!allowed) return refuse('The user did not allow this message.')
 
     // B5.9: the receiver may have changed while the card waited.
     const again = this.messageReceiver(senderId, receiverId)
@@ -2393,6 +2385,105 @@ export class SessionManager {
     const title = oneLine(redact(target.title))
     const link = sessionLinkOf(again.id)
     return this.handToReceiver(receiver, { senderId, text }, title, link)
+  }
+
+  /** B5.4, slice 258c (B6.4): what lets a send go without a card, until the brake says five. */
+  private cardlessSend(sender: LiveSession, pairKey: string): 'session' | 'account' | null {
+    if (this.brake.count(pairKey) >= MESSAGE_CARDLESS_MAX) return null
+    if (this.sendGrants.has(pairKey)) return 'session'
+    return this.deps.getAccount(sender.summary.accountId ?? '')?.nestWithoutAsking === true ? 'account' : null
+  }
+
+  /** The send card, shown or (with `by`) already answered in the log; false when the user did not allow. The brake counts here. */
+  private async sendCard(
+    sender: LiveSession,
+    card: { toolName: string; input: Record<string, unknown>; decisionReason: string; pairKey: string; by: 'session' | 'account' | null; offersSession: boolean },
+    signal?: AbortSignal
+  ): Promise<boolean> {
+    const senderId = sender.summary.id
+    const { toolName, input, decisionReason, pairKey, by, offersSession } = card
+    if (by !== null) {
+      const request: PermissionRequest = {
+        id: randomUUID(),
+        sessionId: senderId,
+        toolName,
+        input,
+        hasSuggestions: false,
+        blockedPath: null,
+        decisionReason,
+        createdAt: this.now().toISOString(),
+        autoAllowed: by
+      }
+      this.append(sender, { type: 'permission_request', request })
+      this.append(sender, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'allow_once' } })
+      this.publish(sender)
+      this.brake.add(pairKey)
+      return true
+    }
+    const asking = this.broker.ask(senderId, toolName, input, { signal: signal ?? new AbortController().signal, decisionReason, offersSession })
+    // `ask` registers the card before it returns: it is the newest of this session. `answer()` keeps its raw answer: the broker's result cannot tell Allow once from Allow for this session.
+    const requestId = this.broker.pending(senderId).at(-1)?.id
+    let answer: Awaited<typeof asking>
+    try {
+      answer = await asking
+    } finally {
+      if (requestId) {
+        const raw = this.codexAnswers.get(requestId)
+        this.codexAnswers.delete(requestId)
+        if (raw?.kind === 'allow_session' && offersSession) this.sendGrants.add(pairKey)
+      }
+    }
+    if (answer.behavior !== 'allow') return false
+    if (sender.summary.assistant !== true) this.brake.reset(pairKey)
+    return true
+  }
+
+  /**
+   * Slice 258c (B6.2 to B6.6): `send_to_session` to a session on another computer. The card shows here; the accounts are not compared (P6).
+   * Every text of the other computer is read as data only.
+   */
+  private async sendToRemote(sender: LiveSession, ref: { id: string; computer: string }, raw: string, signal?: AbortSignal): Promise<LinkReply> {
+    const refuse = (text: string): LinkReply => ({ text, isError: true })
+    const senderId = sender.summary.id
+    const message = typeof raw === 'string' ? raw.trim() : ''
+    if (message === '' || message.length > MESSAGE_MAX) return refuse(`Give a message of 1 to ${MESSAGE_MAX} characters.`)
+    const port = this.deps.remoteLinks
+    const name = port?.find(ref.computer) ?? null
+    if (!port || name === null) return refuse(`No computer called "${ref.computer}" is connected. Call list_sessions to see the connected computers.`)
+    const masked = redact(message) // P12: tokens must not cross subscriptions, and not into a card either
+    try {
+      const peek = peekOf(await port.call(name, 'peek', { id: ref.id }))
+      if ('text' in peek) return peek
+      const toolName = this.isCodexLive(sender) ? 'CodexSendToSession' : this.isCopilotLive(sender) ? 'CopilotSendToSession' : SEND_TOOL
+      const link = sessionRefOf({ id: peek.id, computer: name })
+      const assistantSender = sender.summary.assistant === true
+      const pairKey = `${senderId}>${peek.id}@${name.toLowerCase()}`
+      const allowed = await this.sendCard(
+        sender,
+        {
+          toolName,
+          input: { link, title: peek.title, message: masked, computer: name },
+          decisionReason: `Sends this message to "${peek.title}" on ${name}, on ${peek.accountLabel} (${peek.provider}), in ${peek.projectPath}. It runs on that computer and that subscription, and this session may read that session afterwards.`,
+          pairKey,
+          by: assistantSender ? null : this.cardlessSend(sender, pairKey),
+          offersSession: !assistantSender
+        },
+        signal
+      )
+      if (!allowed) return refuse('The user did not allow this message.')
+      const reply = replyOf(await port.call(name, 'send', { id: peek.id, senderId, senderTitle: headerTitle(sender.summary.title), message: masked }))
+      if (reply.isError) return reply
+      try {
+        if (this.deps.sessionLinks?.grantRead(senderId, peek.id)) {
+          this.notice(sender, 'info', `This session can now read "${peek.title}" on ${name} (${peek.accountLabel}, ${peek.provider}). What it reads goes to this session's subscription.`)
+        }
+      } catch (error) {
+        log('warn', 'sessions', 'granting a sender access to its receiver failed', { sessionId: senderId, error: String(error) })
+      }
+      return reply
+    } catch (error) {
+      return refuse(error instanceof Error ? error.message : String(error))
+    }
   }
 
   /** Slice 121 (B6.3): the message goes to the receiver now, or waits while it asks the user; the three result texts. */
@@ -2450,7 +2541,7 @@ export class SessionManager {
 
   /** Slice 258b (B4.7): the list of `list_sessions` for a reader that is no session here: no row left out, no relation shown. */
   listSessionsForRemote(): Promise<{ text: string; isError: boolean }> {
-    return this.listSessions('')
+    return Promise.resolve(this.localSessionList(''))
   }
 
   /**
@@ -2568,15 +2659,69 @@ export class SessionManager {
       }
       const direction: NestedDirection = receiver.summary.parentSessionId === targetId ? 'child' : sender.summary.parentSessionId === receiver.summary.id ? 'parent' : 'peer'
       const outcome = outcomeOf({ ...receiver.summary, status: this.statusForNesting(receiver) }, receiver.events, this.continuationOf(receiver.summary.id))
-      const text = renderMessageNotice(receiver.summary, direction, outcome, receiver.events)
-      const status = this.statusForNesting(sender)
-      const { started } = sender.summary
-      if (status === 'working' || status === 'waiting' || (status === 'idle' && sender.handingOver)) sender.pendingNotices.push(text)
-      else if (status === 'idle' && started !== false) void this.sendNotice(sender, text)
-      else this.notice(sender, 'info', renderMessageNotSent(receiver.summary.title, outcome, status, started !== false, this.providerWord(sender.summary)))
+      this.handNotice(sender, renderMessageNotice(receiver.summary, direction, outcome, receiver.events), receiver.summary.title, outcome)
     } catch (error) {
       log('warn', 'sessions', 'telling a sender about the end of its message failed', { sessionId: receiver.summary.id, error: String(error) })
     }
+  }
+
+  /** B8: the tail of `deliverToSender`: the sender takes the notice now, later, or only as a line. */
+  private handNotice(sender: LiveSession, text: string, title: string, outcome: string): void {
+    const status = this.statusForNesting(sender)
+    const { started } = sender.summary
+    if (status === 'working' || status === 'waiting' || (status === 'idle' && sender.handingOver)) sender.pendingNotices.push(text)
+    else if (status === 'idle' && started !== false) void this.sendNotice(sender, text)
+    else this.notice(sender, 'info', renderMessageNotSent(title, outcome, status, started !== false, this.providerWord(sender.summary)))
+  }
+
+  /** Slice 258c (B6.7): the notices the computer `from` kept for sessions here that sent to it. The same id is taken once. */
+  takeRemoteNotices(from: string, notices: unknown): { taken: string[] } {
+    const key = from.toLowerCase()
+    let seen = this.takenNotices.get(key)
+    if (!seen) this.takenNotices.set(key, (seen = new Set()))
+    const taken: string[] = []
+    for (const item of Array.isArray(notices) ? notices : []) {
+      const notice = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>
+      const { id } = notice
+      if (typeof id !== 'string') continue
+      taken.push(id)
+      if (seen.has(id)) continue
+      seen.add(id)
+      if (seen.size > TAKEN_NOTICES_MAX) seen.delete(seen.values().next().value as string)
+      try {
+        this.takeRemoteNotice(from, notice)
+      } catch (error) {
+        log('warn', 'sessions', 'taking a notice of another computer failed', { error: String(error) })
+      }
+    }
+    return { taken }
+  }
+
+  /**
+   * A turn notice becomes a turn only when its first line is the header of a session of `from`: without it `beginTurn` would take the text
+   * as typed by the user (read grants on the links in it, the brake reset). Any other text is only a line in the log, which no model reads.
+   */
+  private takeRemoteNotice(from: string, { senderId, kind, text }: Record<string, unknown>): void {
+    if (typeof senderId !== 'string' || typeof text !== 'string') return
+    let targetId: SessionId = senderId
+    for (let step = 0; step < 20; step++) {
+      const next = this.continuationOf(targetId)
+      if (next === null) break
+      targetId = next
+    }
+    const sender = this.sessions.get(targetId) ?? this.rehydrate(targetId)
+    if (!sender) {
+      log('warn', 'sessions', 'the sender of a session message is gone', { sessionId: targetId })
+      return
+    }
+    if (kind === 'info') return this.notice(sender, 'info', text)
+    if (kind !== 'turn') return
+    const header = parseNestedHeader(text)?.from
+    if (header?.direction !== 'peer' || header.computer?.toLowerCase() !== from.toLowerCase()) {
+      log('warn', 'sessions', 'a notice of another computer has no header of that computer', { sessionId: targetId })
+      return this.notice(sender, 'info', text)
+    }
+    this.handNotice(sender, text, header.title, splitMessageNotice(text)?.outcome ?? 'finished')
   }
 
   /**
@@ -2599,8 +2744,29 @@ export class SessionManager {
     this.deps.remoteNotices?.push(computer, { id: randomUUID(), senderId, kind, text })
   }
 
-  /** Slice 121 (B9, decisions 1389, 1391): the open project sessions of every account, newest activity first, at most LIST_MAX. Never an error result. */
+  /** Slice 258c (B5): the sessions here, then one block per computer. */
   async listSessions(readerId: SessionId): Promise<{ text: string; isError: boolean }> {
+    const local = this.localSessionList(readerId)
+    const port = this.deps.remoteLinks
+    const computers = port?.computers() ?? []
+    if (!port || computers.length === 0) return local
+    const blocks = await Promise.all(computers.map((computer) => this.computerBlock(port, computer)))
+    return { text: [local.text, ...blocks].join('\n\n'), isError: false }
+  }
+
+  /** Slice 258c (B5.1, B5.2): what one computer adds to the list. Never throws. */
+  private async computerBlock(port: RemoteLinksPort, { name, connected, note }: LinkComputer): Promise<string> {
+    if (!connected) return `On ${name}: ${note ?? 'not connected.'}`
+    try {
+      const reply = replyOf(await port.call(name, 'list', {}))
+      return reply.isError ? `On ${name}: ${reply.text}` : `On ${name}:\n${reply.text}`
+    } catch (error) {
+      return `On ${name}: ${error instanceof Error ? error.message : String(error)}`
+    }
+  }
+
+  /** Slice 121 (B9, decisions 1389, 1391): the open project sessions of every account, newest activity first, at most LIST_MAX. Never an error result. */
+  private localSessionList(readerId: SessionId): { text: string; isError: boolean } {
     try {
       const byId = new Map<SessionId, SessionSummary>()
       for (const s of this.deps.repository.list()) byId.set(s.id, s)
@@ -3696,6 +3862,8 @@ export class SessionManager {
 
   /** Slice 121 (B5.7, decision 1386): `${senderId}>${receiverId}` pairs whose send card was answered "Allow for this session". Memory only, until Dozer quits. */
   private readonly sendGrants = new Set<string>()
+  /** Slice 258c (B6.7): per computer (lower-cased), the ids of the notices taken. */
+  private readonly takenNotices = new Map<string, Set<string>>()
 
   /** Slice 121 (B5.8, decision 1385): messages sent without a card, per pair. */
   private readonly brake = new CardlessBrake()

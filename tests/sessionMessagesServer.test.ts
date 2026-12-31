@@ -55,9 +55,9 @@ describe('the message tools on the link server (B3)', () => {
     const tools = (linkServer(service, 'r', { nest: true, message: true }) as unknown as { instance: { _registeredTools: Record<string, { description?: string }> } }).instance._registeredTools
     expect(Object.keys(tools).sort()).toEqual(['list_profiles', 'list_sessions', 'list_spaces', 'mark_session_done', 'read_session', 'send_to_session', 'start_session', 'wait_for_session'])
     expect(tools['send_to_session']!.description).toBe(
-      'Send a message into another Dozer session, given by its dozer://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
+      'Send a message into another Dozer session, given by its dozer://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends. A link ending in @<computer> is a session on another computer.'
     )
-    expect(tools['list_sessions']!.description).toBe('List the open Dozer sessions on this Mac: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.')
+    expect(tools['list_sessions']!.description).toBe('List the open Dozer sessions on this computer and on every connected computer: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.')
   })
 
   it('the sentence comes after the schedule sentence and before the Chrome note', () => {
