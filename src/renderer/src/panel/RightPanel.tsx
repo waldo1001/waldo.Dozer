@@ -137,7 +137,7 @@ export function RightPanel({ controller, overview, files, terminal, browser, bro
   const tabRow = useRef<HTMLDivElement>(null)
   const hasTabRow = tabs.length > 1
   // 257 (B2.3): another active tab or a label that got wider, then a row that appears or a panel of another width. A scroll by hand is left alone.
-  useEffect(() => scrollIntoSight(tabRow.current, ACTIVE_TAB), [shown, schedulesCount, browserDot, schedulesDot])
+  useEffect(() => scrollIntoSight(tabRow.current, ACTIVE_TAB), [shown, schedulesCount, browserDot, schedulesDot, tabs.length])
   useEffect(() => keepInSight(tabRow.current, ACTIVE_TAB), [hasTabRow])
 
   const startResize = (event: React.PointerEvent<HTMLDivElement>): void => {
