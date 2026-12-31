@@ -193,4 +193,11 @@ describe('cleanComputerName (B4.9, decision 2817)', () => {
     expect(cleanComputerName('Mi\ud800ni')).toBe('Mini')
     for (const name of ['', '   ', '\u0001\n', undefined, 5]) expect(cleanComputerName(name)).toBe('Unnamed computer')
   })
+
+  it('removes the bidi controls of B6.3 and the two line separators (slice 258d, B7.6)', () => {
+    const bidi = ['\u061c', '\u200e', '\u200f', '\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069', '\u2028', '\u2029']
+    expect(cleanComputerName(`M${bidi.join('n')}i`)).toBe(`M${'n'.repeat(bidi.length - 1)}i`)
+    for (const mark of bidi) expect(cleanComputerName(`Mi${mark}ni`)).toBe('Mini')
+    expect(cleanComputerName(bidi.join(''))).toBe('Unnamed computer')
+  })
 })

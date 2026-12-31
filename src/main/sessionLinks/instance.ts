@@ -1,5 +1,5 @@
 import type { SessionId, SessionSummary } from '../../shared/contracts'
-import { findSessionLinks } from '../../shared/sessionLinks'
+import { findSessionRefs } from '../../shared/sessionLinks'
 import type { ScheduleHandlers } from '../schedules/tools'
 import type { SessionLinksPort, SessionManager } from '../sessions/manager'
 import type { BrainActivity } from '../brain/activity'
@@ -14,7 +14,7 @@ export interface SessionLinksDeps {
   /** The stored summary of a session. */
   getSummary(id: string): SessionSummary | undefined
   /** Lazy: the manager is built with this port, so it is reached later. */
-  manager(): Pick<SessionManager, 'linkSubject' | 'linkEvents' | 'startNested' | 'startLinked' | 'listSpaces' | 'listProfiles' | 'sendToSession' | 'listSessions' | 'askReadAccess' | 'hasSessionRead' | 'markStartedDone'>
+  manager(): Pick<SessionManager, 'linkSubject' | 'linkEvents' | 'startNested' | 'startLinked' | 'listSpaces' | 'listProfiles' | 'sendToSession' | 'listSessions' | 'askReadAccess' | 'hasSessionRead' | 'markStartedDone' | 'remotePort' | 'knowsSession'>
   now?(): number
   sleep?(ms: number): Promise<void>
   /** Slice 88b (B4.3): the schedule tools' logic; lazy, it needs the manager. Without it no session is offered the schedule tools. */
@@ -56,18 +56,40 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
     markStartedDone: (starterId, targetId) => deps.manager().markStartedDone(starterId as SessionId, targetId as SessionId), // slice 232
     sendMessage: (senderId, input, signal) => deps.manager().sendToSession(senderId, input, signal), // slice 121 (B3.6)
     listSessions: (readerId) => deps.manager().listSessions(readerId),
-    askRead: (readerId, targetId, signal) => deps.manager().askReadAccess(readerId, targetId, signal), // slice 152d (D8)
+    askRead: (readerId, targetId, signal, remote) => deps.manager().askReadAccess(readerId, targetId, signal, remote), // slice 152d (D8)
+    // Slice 258d (B7): the port is read from the manager, which is reached later.
+    remote: {
+      find: (name) => deps.manager().remotePort()?.find(name) ?? null,
+      call: (name, method, payload) => deps.manager().remotePort()!.call(name, method, payload), // only after `find`
+      isLocal: (id) => deps.manager().knowsSession(id)
+    },
     sessionRead: (readerId, targetId) => deps.manager().hasSessionRead(readerId, targetId),
     ...(deps.activity ? { activity: deps.activity } : {}),
     now,
     sleep: deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms ?? WAIT_POLL_MS)))
   })
+  /**
+   * Slice 258d (B7.2): a typed link with a computer this one knows grants read, without a notice. Never for an id that is a session here: a
+   * grant names no computer. It also counts as the earlier send of B6.7 (decision 2822).
+   */
+  function grantRemote(readerId: string, targetId: string, computer: string): void {
+    const port = deps.manager().remotePort()
+    if (!port) return
+    const wanted = computer.toLowerCase()
+    if (port.find(computer) === null && !port.computers().some((c) => c.name.toLowerCase() === wanted)) return
+    if (deps.manager().knowsSession(targetId)) return
+    if (deps.grants.add(readerId, targetId, new Date(now()).toISOString())) deps.brainChanged?.()
+  }
   return {
     service,
     recordLinks(reader, text) {
       const out: Array<{ target: SessionSummary; isNew: boolean }> = []
-      for (const id of findSessionLinks(text)) {
+      for (const { id, computer } of findSessionRefs(text)) {
         if (id === reader.id) continue
+        if (computer !== null) {
+          grantRemote(reader.id, id, computer)
+          continue
+        }
         const target = deps.getSummary(id)
         if (!target || target.origin !== 'dozer') continue
         const isNew = deps.grants.add(reader.id, id, new Date(now()).toISOString())

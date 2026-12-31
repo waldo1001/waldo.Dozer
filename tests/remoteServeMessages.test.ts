@@ -122,6 +122,6 @@ describe('list', () => {
 
   it('a method of a later part answers Not available yet.', async () => {
     const h = setup()
-    expect(await h.serve('Laptop', 'read', {})).toEqual({ text: 'Not available yet.', isError: true })
+    expect(await h.serve('Laptop', 'spaces', {})).toEqual({ text: 'Not available yet.', isError: true })
   })
 })
