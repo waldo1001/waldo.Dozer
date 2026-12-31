@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type { BrowserState, SessionId } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { BrowserSurface } from './BrowserSurface'
@@ -7,6 +6,7 @@ import { BrowserToolbar } from './BrowserToolbar'
 import { DownloadBar } from './DownloadBar'
 import { PasskeyHintBar } from './PasskeyHintBar'
 import { TabLimitBar } from './TabLimitBar'
+import { useTabNotice } from './tabNotice'
 import { useBrowser } from './useBrowser'
 import './browser.css'
 
@@ -37,6 +37,6 @@ export function BrowserWindowAppView({ sessionId, state, notice = null, onNotice
 /** The renderer of a browser window (`?view=browser&session=<id>`): the same page as the Browser tab, in a window of its own. */
 export function BrowserWindowApp({ sessionId }: { sessionId: SessionId }): React.JSX.Element {
   const state = useBrowser(sessionId)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useTabNotice(state.tabs?.length ?? 0)
   return <BrowserWindowAppView sessionId={sessionId} state={state} notice={notice} onNotice={setNotice} />
 }

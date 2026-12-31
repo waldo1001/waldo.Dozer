@@ -416,3 +416,67 @@ describe('the state of tabs', () => {
     expect(tabClosedNote(3, null)).toBe('Tab 3 was closed. No tabs are left.')
   })
 })
+
+describe('the limit bar goes away (slice 255)', () => {
+  const hint = (kit: ReturnType<typeof createBrowserKit>) => kit.pages.state('s1').tabLimitHint
+
+  it.each(['claude', 'user', 'page'] as const)('T4: closing a tab clears the bar (%s)', async (by) => {
+    const kit = await tabs(8)
+    kit.pages.flagTabLimit('s1')
+    kit.pages.closeTab('s1', 3, by)
+    expect(hint(kit)).toBe(false)
+  })
+
+  it('T5: a tab that ends by itself clears it too', async () => {
+    const kit = await tabs(8)
+    kit.pages.flagTabLimit('s1')
+    ;(kit.pages.tabsOf('s1')[2]!.view as FakeView).close()
+    expect(hint(kit)).toBe(false)
+    expect(kit.pages.tabsOf('s1')).toHaveLength(7)
+  })
+
+  it('T6: one publish carries both changes', async () => {
+    vi.useFakeTimers()
+    const kit = await tabs(8)
+    kit.pages.flagTabLimit('s1')
+    await vi.advanceTimersByTimeAsync(500)
+    const before = kit.states('s1').length
+    kit.pages.closeTab('s1', 3, 'user')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(kit.states('s1')).toHaveLength(before + 1)
+    const last = kit.states('s1').at(-1)!.state
+    expect(last.tabs).toHaveLength(7)
+    expect(last.tabLimitHint).toBe(false)
+  })
+
+  it('T7: an eighth tab that fails to start clears it', async () => {
+    const kit = await tabs(7)
+    kit.host.onViewMade = (view) =>
+      void view.answers.set('Page.enable', () => {
+        throw new Error('boom')
+      })
+    const eighth = kit.pages.openTab('s1', 'user')
+    kit.pages.flagTabLimit('s1')
+    await expect(eighth).rejects.toThrow('boom')
+    expect(hint(kit)).toBe(false)
+  })
+
+  it('T8: an eighth tab that comes up changes nothing', async () => {
+    const kit = await tabs(7)
+    const eighth = kit.pages.openTab('s1', 'user')
+    kit.pages.flagTabLimit('s1')
+    await eighth
+    expect(kit.pages.tabsOf('s1')).toHaveLength(8)
+    expect(hint(kit)).toBe(true)
+  })
+
+  it('T9: a page that asks again at 8 sets it again', async () => {
+    const kit = await tabs(8)
+    kit.pages.flagTabLimit('s1')
+    kit.pages.closeTab('s1', 3, 'user')
+    expect(hint(kit)).toBe(false)
+    await kit.pages.openTab('s1', 'user')
+    kit.pages.flagTabLimit('s1')
+    expect(hint(kit)).toBe(true)
+  })
+})

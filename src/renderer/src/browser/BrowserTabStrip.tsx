@@ -47,11 +47,22 @@ export function scrollShownIntoView(root: HTMLElement | null): void {
   root?.querySelector('.browser-tabitem.shown')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
+/** 255 (B3.2): scrolls to the shown tab whenever the strip gets a size: back from a hidden pane, or resized. */
+export function keepShownInView(root: HTMLElement | null, Observer: typeof ResizeObserver = ResizeObserver): () => void {
+  if (!root) return () => undefined
+  const observer = new Observer(() => {
+    if (root.clientWidth > 0) scrollShownIntoView(root)
+  })
+  observer.observe(root)
+  return () => observer.disconnect()
+}
+
 /** Slice 254b (B2.5): the strip of one session's browser. `onNotice` gets the refusal of a new tab, and null after a call that went through. */
 export function BrowserTabStrip({ sessionId, tabs, onNotice }: { sessionId: SessionId; tabs: BrowserTabInfo[]; onNotice: (message: string | null) => void }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   const shownId = tabs.find((tab) => tab.shown)?.id
   useEffect(() => scrollShownIntoView(box.current), [shownId])
+  useEffect(() => keepShownInView(box.current), [])
   const resolved = (): void => onNotice(null)
   // A select or close that is refused is for a tab that is gone already.
   const ignore = (): void => undefined
