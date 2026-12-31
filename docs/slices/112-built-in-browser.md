@@ -124,7 +124,7 @@ A check that does not give its expected result: stop, report it, code nothing th
 5. Address guard. `openableUrl(input: string): string | null` (in `src/shared/browser.ts`): trim; null when empty or longer than 2,048 characters; when it does not start with
    `/^[a-z][a-z0-9+.-]*:/i`, put `http://` in front if the host part (up to the first `/`, `:` or `?`) is `localhost` or `127.0.0.1`, else `https://`; parse with `new URL`
    (a throw gives null); null unless `protocol` is `http:` or `https:`; return `url.href`. Every load (tool, toolbar, `window.open`) goes through it. On
-   `did-start-navigation` of the main frame (not same-document) to a URL whose protocol is neither `http:`, `https:` nor `about:` the page calls `webContents.stop()`.
+   `did-start-navigation` of the main frame (not same-document) to a URL whose protocol is neither `http:`, `https:` nor `about:` the page calls `webContents.stop()` (amended by slice 254c: in a later task, never inside the event, which can crash the main process).
 6. State. `BrowserPages.state(sessionId): BrowserState` (Interfaces). It is published as the event `browser:state` on `did-navigate`, `did-navigate-in-page`,
    `page-title-updated`, `did-start-loading`, `did-stop-loading`, a placement change and a download change, at most once per 100 ms per session (trailing edge).
 7. A page is closed by `close(sessionId)`: waiting downloads are cancelled, the debugger is detached, the view is removed from its window and
