@@ -132,6 +132,7 @@ export function sessionManager(): SessionManager {
       stateHistory: history,
       remoteLinks: remoteLinks(),
       remoteNotices,
+      remoteLinksOn: () => appSettings().remoteLinks, // slice 258c (decision 2821)
       brainChanged: () => brainChanged.notify(),
       promptSuggestions: () => appSettings().promptSuggestions, // slice 150
       sdk: { start: (params) => currentSdk().start(params) },
