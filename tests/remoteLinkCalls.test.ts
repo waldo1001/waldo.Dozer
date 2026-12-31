@@ -14,6 +14,7 @@ import type { RemoteHostEntry } from '../src/shared/remote'
 import { attached, fakeChild, flush, helloFrom, setup, type FakeChild } from './remoteFakeChild'
 
 /** Slice 258a (B3): link calls on the connections of slices 122 and 127, in both directions. */
+// The host socket needs POSIX modes 0700/0600 and a unix socket: Mac-only (slice 122 P23), skipped on Windows.
 const macOnly = process.platform === 'win32'
 const MINI: RemoteHostEntry = { id: 'h1', name: 'Mini', target: 'test@mini' }
 const LINK = sessionLinkOf('aaaaaaaa-1111-2222-3333-444444444444')
@@ -200,6 +201,17 @@ describe('a host invoke at the client (B3.4)', () => {
     expect(resultOf(c)).toEqual({ t: 'result', id: 7, ok: true, value: { text: 'mine', isError: false } })
     expect(r.onLinkCall).toHaveBeenCalledWith(MINI, 'list', {})
     expect(c.kills).toEqual([])
+  })
+
+  it('a switch to the full connection tells onChange at once: the computer is away until the new one is live', async () => {
+    const onChange = vi.fn()
+    const r = watchRig({ onChange })
+    await flush()
+    await live(r.children[0]!)
+    onChange.mockClear()
+    r.watch.setFull('h1')
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(r.watch.announced('h1')).toBeNull()
   })
 
   it('link rejects while there is no live connection', async () => {
