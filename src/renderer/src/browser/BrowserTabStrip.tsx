@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { tabLabel } from '../../../shared/browser'
 import type { BrowserTabInfo, SessionId } from '../../../shared/contracts'
 import { api } from '../lib/api'
+import { keepInSight, scrollIntoSight } from '../lib/keepInSight'
 import { REMOTE_PREFIX } from './BrowserToolbar'
 
 const CLAUDE_TAB_TEXT = 'Claude works in this tab'
@@ -42,19 +43,16 @@ export function BrowserTabStripView({ tabs, onSelect, onClose, onNew }: TabStrip
   )
 }
 
+const SHOWN = '.browser-tabitem.shown'
+
 /** B2.7: the shown item into view, also one far to the right of the strip. */
 export function scrollShownIntoView(root: HTMLElement | null): void {
-  root?.querySelector('.browser-tabitem.shown')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  scrollIntoSight(root, SHOWN)
 }
 
 /** 255 (B3.2): scrolls to the shown tab whenever the strip gets a size: back from a hidden pane, or resized. */
 export function keepShownInView(root: HTMLElement | null, Observer: typeof ResizeObserver = ResizeObserver): () => void {
-  if (!root) return () => undefined
-  const observer = new Observer(() => {
-    if (root.clientWidth > 0) scrollShownIntoView(root)
-  })
-  observer.observe(root)
-  return () => observer.disconnect()
+  return keepInSight(root, SHOWN, Observer)
 }
 
 /** Slice 254b (B2.5): the strip of one session's browser. `onNotice` gets the refusal of a new tab, and null after a call that went through. */

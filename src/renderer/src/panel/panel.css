@@ -24,9 +24,14 @@
   gap: 2px;
   padding: 4px 8px 0;
   border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
 .panel-tab {
-  padding: 4px 10px;
+  flex: none;
+  white-space: nowrap;
+  padding: 4px 6px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;

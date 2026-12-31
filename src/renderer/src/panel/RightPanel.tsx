@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { clampPanelWidth, loadPanelState, mergeBroadcast, panelKeyToggles, panelShownWidth, panelVisible, savePanelState } from './panelState'
 import type { PanelState, PanelTab } from './panelState'
+import { keepInSight, scrollIntoSight } from '../lib/keepInSight'
 import { tabLabel } from '../schedules/panelModel'
 import { ThemeBackdrop } from '../theme/ThemeBackdrop'
 import './panel.css'
@@ -125,12 +126,19 @@ interface RightPanelProps {
   usage?: React.ReactNode
 }
 
+const ACTIVE_TAB = '.panel-tab.active'
+
 /** The frame: a left-edge resizer (copied from the sidebar's), the tab row (Overview, Files, Terminal) and the body. */
 export function RightPanel({ controller, overview, files, terminal, browser, browserDot = false, schedules, schedulesCount = 0, schedulesDot = false, tasks, usage, tabs = DEFAULT_TABS }: RightPanelProps): React.JSX.Element {
   const { state, setWidth, setTab, shownWidth } = controller
   const widthRef = useRef(shownWidth)
   widthRef.current = shownWidth
   const shown: PanelTab = tabs.includes(state.tab) ? state.tab : (tabs[0] ?? 'overview')
+  const tabRow = useRef<HTMLDivElement>(null)
+  const hasTabRow = tabs.length > 1
+  // 257 (B2.3): another active tab or a label that got wider, then a row that appears or a panel of another width. A scroll by hand is left alone.
+  useEffect(() => scrollIntoSight(tabRow.current, ACTIVE_TAB), [shown, schedulesCount, browserDot, schedulesDot])
+  useEffect(() => keepInSight(tabRow.current, ACTIVE_TAB), [hasTabRow])
 
   const startResize = (event: React.PointerEvent<HTMLDivElement>): void => {
     event.preventDefault()
@@ -154,7 +162,7 @@ export function RightPanel({ controller, overview, files, terminal, browser, bro
       <ThemeBackdrop place="panel" />
       <div className="panel-edge" role="separator" aria-orientation="vertical" aria-label="Resize panel" onPointerDown={startResize} />
       {tabs.length > 1 && (
-        <div className="panel-tabs" role="tablist">
+        <div className="panel-tabs" role="tablist" ref={tabRow}>
           {tabs.map((tab) => (
             <button key={tab} className={`panel-tab${shown === tab ? ' active' : ''}`} role="tab" aria-selected={shown === tab} onClick={() => setTab(tab)}>
               {tab === 'schedules' ? tabLabel(schedulesCount) : TAB_LABELS[tab]}
