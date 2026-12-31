@@ -24,11 +24,36 @@ export const TAB_LIMIT_TOOL_TEXT = 'This session has 8 tabs, the most it can hav
 /** Slice 254c (C2.2): the note when Claude's click asked for a ninth tab. */
 export const TAB_LIMIT_NOTE = 'The page wanted to open a new tab, but this session already has 8. Close one with close_tab first.'
 
-/** Slice 254 (P10): what a tab is called: its title, else the host of its address, else `New tab`. */
+/** 256 (B1.1): the host of the http or https site that made this `blob:` address; null for any other address. */
+export function blobSite(url: string): string | null {
+  try {
+    const { protocol, origin } = new URL(url)
+    if (protocol !== 'blob:') return null
+    // `null` (a sandboxed frame, a `data:` page, `blob:file:`) does not parse.
+    const site = new URL(origin)
+    return site.protocol === 'http:' || site.protocol === 'https:' ? site.host : null
+  } catch {
+    return null
+  }
+}
+
+/** 256 (B2.1): the title Chromium gives a `blob:` page that has none of its own: its address, with or without `#...`, or its id. */
+function titlesOnlyTheAddress(title: string, url: string): boolean {
+  const address = url.trim()
+  const bare = address.split('#', 1)[0]!
+  return title === address || title === bare || title === bare.slice(bare.lastIndexOf('/') + 1)
+}
+
+/**
+ * Slice 254 (P10): what a tab is called: its title, else the host of its address, else `New tab`. 256 (B2): a `blob:` page is called by the site that made
+ * it, when its title is only the address or its id.
+ */
 export function tabLabel(tab: { title: string; url: string }): string {
   const title = tab.title.trim()
+  const site = blobSite(tab.url)
   // Electron titles an empty page `about:blank`.
-  if (title !== '' && title !== 'about:blank') return title
+  if (title !== '' && title !== 'about:blank' && !(site !== null && titlesOnlyTheAddress(title, tab.url))) return title
+  if (site !== null) return site
   try {
     const { host } = new URL(tab.url)
     if (host !== '') return host

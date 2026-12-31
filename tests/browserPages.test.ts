@@ -227,7 +227,7 @@ describe('the address guard (T10, T11)', () => {
   it('does not stop inside the event that reports the navigation', async () => {
     const { viewOf } = createBrowserKit()
     const view = await viewOf('s1')
-    view.fire('will-leave', 'blob:https://a.example/1')
+    view.fire('will-leave', 'foo://x')
     expect(view.stopped).toBe(0)
     await nextTask()
     expect(view.stopped).toBe(1)

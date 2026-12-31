@@ -55,7 +55,12 @@ export interface ReadValue {
   grids: ReadGrid[]
   /** Slice 147a (A1): the elements left out because they sit in a part of the page that is switched off (`inert`). */
   inert: number
+  /** 256 (B3): the tab itself shows a PDF; absent on any other page. */
+  pdf?: true
 }
+
+/** 256 (B3): what read_page says instead of the text of a PDF. */
+export const PDF_TEXT = 'This tab shows a PDF; its text cannot be read here. Use screenshot to see it.'
 
 export const ELEMENT_MAX = 300
 export const FRAME_MAX = 20
@@ -117,6 +122,7 @@ export const READ_PAGE_SCRIPT = String.raw`(() => {
   const meet = (a, b) => ({ l: Math.max(a.l, b.l), t: Math.max(a.t, b.t), r: Math.min(a.r, b.r), b: Math.min(a.b, b.b) })
   const registry = { elements: [], labels: [], frames: [], grids: [] }
   const out = { url: location.href, title: document.title, password: false, dialogs: [], frames: [], texts: [], cut: false, elements: [], total: 0, grids: [], inert: 0 }
+  if (document.contentType === 'application/pdf') out.pdf = true
   const candidates = []
   let room = TEXT_MAX
   const closestGrid = (el) => {
@@ -275,7 +281,8 @@ export function formatRead(value: ReadValue, pageHeight: number, signIn: boolean
     lines.push('')
   }
   lines.push('Text:')
-  for (const t of value.texts) {
+  if (value.pdf) lines.push(PDF_TEXT)
+  for (const t of value.pdf ? [] : value.texts) {
     if (t.frame !== 0) lines.push(`--- frame ${t.frame} ---`)
     lines.push(t.text)
   }
