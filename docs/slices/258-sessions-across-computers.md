@@ -9,7 +9,7 @@ edits.258a: src/shared/sessionLinks.ts, src/shared/nestedSessions.ts, src/shared
 owns.258b: src/main/sessionLinks/remoteServe.ts, src/main/sessionLinks/remoteNotices.ts, tests/remoteServeMessages.test.ts, tests/remoteNoticesStore.test.ts, tests/sessionsRemoteReceive.test.ts
 edits.258b: src/main/sessions/manager.ts, src/main/sessions/singleton.ts, src/main/sessionLinks/messages.ts, src/main/remote/peersInstance.ts, src/main/remote/linkCalls.ts, src/main/remote/host.ts, src/main/remote/watch.ts, src/main/remote/client.ts, src/main/remote/peers.ts, src/shared/remoteLinks.ts, tests/remotePeers.test.ts, tests/remoteHost.test.ts, tests/remoteWatchClient.test.ts, tests/remoteClient.test.ts, docs/slices/STATUS.md
 owns.258c: tests/sessionsRemoteSend.test.ts, tests/sessionsRemoteList.test.ts, tests/sessionsRemoteNoticeIn.test.ts
-edits.258c: src/main/sessions/manager.ts, src/main/sessionLinks/server.ts, src/main/sessionLinks/remoteServe.ts, src/main/sessions/devFakeSdk.ts, docs/slices/STATUS.md
+edits.258c: src/main/sessions/manager.ts, src/main/sessionLinks/server.ts, src/main/sessionLinks/remoteServe.ts, src/main/sessions/devFakeSdk.ts, src/main/sessionLinks/instance.ts, src/main/sessions/singleton.ts, tests/sessionMessagesManager.test.ts, tests/sessionMessagesServer.test.ts, tests/nestedServer.test.ts, tests/sessionLinksChromeNote.test.ts, DECISIONS.md, CLAUDE.md, docs/slices/STATUS.md
 owns.258d: tests/sessionLinksRemoteRead.test.ts, tests/sessionLinksRemoteWait.test.ts
 edits.258d: src/main/sessionLinks/service.ts, src/main/sessionLinks/instance.ts, src/main/sessionLinks/remoteServe.ts, src/main/sessions/manager.ts, docs/slices/STATUS.md
 owns.258e: tests/sessionsRemoteStart.test.ts, tests/remoteServeStart.test.ts
@@ -168,7 +168,8 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
 7. The switch (P15): `AppSettings.remoteLinks`, default `true`. Off: every incoming call but `notices` is answered with the value
    `{ off: true }`, on host and client side. The caller turns that into the refusal
    `<name> does not let other computers reach its sessions. Turn on "Let sessions on my other computers reach sessions here" in its Settings.`
-   Outgoing calls of this computer are not affected.
+   Outgoing calls of this computer are not affected. An arriving turn notice starts a turn then only as the answer to an earlier send (B6.7,
+   decision 2821).
 8. A call from a clash (B2.3) is answered
    `{ text: 'This computer cannot tell your computer apart from another one with the same name.', isError: true }`.
 9. `RemoteLinksPort` (Interfaces) is what the manager and the link service get: `computers`, `find`, `call`, `onUp`. `call` rejects
@@ -228,19 +229,32 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
    `That is not a session link. A link looks like dozer://session/<id>, or dozer://session/<id>@<computer> for another computer.`
    `computer === null`: everything as today. Else `sendToRemote`:
 2. The sender check and the message check of slice 121 B4 (1 and 7), then `name = find(computer)`; `null` refuses with the text of B3.9. Then
-   `links:peek`; a refusal there is the tool result.
+   `links:peek`; a refusal there is the tool result. A Stop of the sender while the peek runs (the tool call's `signal` is aborted): nothing is
+   sent, logged or counted, and the result is `The message was not sent: the session was stopped.`
 3. Card input `{ link: sessionRefOf({ id, computer: name }), title, message: masked, computer: name }`, tool names as today. `decisionReason`:
    `Sends this message to "<title>" on <name>, on <account label> (<Provider>), in <projectPath>. It runs on that computer and that subscription, and this session may read that session afterwards.`
+   Title, account label and folder come from the other computer: a peek without a string for each of them cannot be read
+   (`The answer could not be read.`); each loses its bidi control characters (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069), is put
+   on one line and is cut by code points, the title masked and at 200, the label at 200, the folder at 1000.
 4. The card is skipped (P3, P6) when the sender is not an Assistant chat, `brake.count(pairKey) < MESSAGE_CARDLESS_MAX`, and
    `sendGrants.has(pairKey)` (`by = 'session'`) or the sender's account has `nestWithoutAsking === true` (`by = 'account'`). The receiver's
    account is not compared. `pairKey = `${senderId}>${id}@${name.toLowerCase()}``. A shown card offers `Allow for this session`
    (`offersSession: true`) unless the sender is an Assistant chat. The brake counts and resets as in slice 121 B5.8.
 5. An Assistant chat as sender: always the card, no session grant, nothing counted (decision of slice 152d, D9, unchanged).
-6. After the card: `links:send` with `senderTitle = sender.summary.title`. Its answer is the tool result. On a result that is not an error:
+6. After the card: `links:send` with `senderTitle = sender.summary.title`, masked and on one line before it leaves. Its answer is the tool
+   result. On a result that is not an error, and only when `id` is no session known on this computer (the other computer chooses it, and a grant
+   names no computer; else one warn log line, no grant and no notice):
    `links.grantRead(senderId, id)`; when that grant is new, the info notice
    `This session can now read "<title>" on <name> (<account label>, <Provider>). What it reads goes to this session's subscription.`
 7. `links:notices` `{ notices }` arriving here (`manager.takeRemoteNotices(from, notices)`): each id is remembered in a set of the last 500,
-   kept per computer, so the full lists of several computers cannot push ids out before a resend; a known id is taken and skipped. `kind: 'turn'`: the tail of `deliverToSender` (continuations of the sender, then queue, `sendNotice` or the
+   kept per computer, so the full lists of several computers cannot push ids out before a resend; a known id is taken and skipped. `kind: 'turn'`: only when the first line of the text is a header with the direction `peer` whose computer is `from`
+   (ignoring case); any other text is only an info line in the sender, which no model reads: no turn, no read grant, no brake reset.
+   Decision 2821: with `remoteLinks` off here it also becomes only that info line unless this computer sent to that session earlier: the
+   stored grants (`session_links`, so this holds after a restart) have the notice's own `senderId`, before any continuation is followed, with
+   the session id of the header, and that id is no session known on this computer. This holds for every kind of receiver, chats and the
+   Assistant included. The notice is taken either way. Accepted: a real reply shows only as info after a send that timed out here but arrived,
+   when the receiver was continued on another account during the turn, and when the send got no grant because the id is also a session here
+   (B6.6). Then the tail of `deliverToSender` (continuations of the sender, then queue, `sendNotice` or the
    info line of `renderMessageNotSent`) with the text as it arrived (never masked as a whole, as in B4.4: that can mask the link in the header). `kind: 'info'`: `this.notice(sender, 'info', text)`. A sender that is
    gone: one warn log line. The answer is `{ taken: [every id] }`.
 8. Tool texts (`server.ts`): `SEND_DESCRIPTION` gets the sentence ` A link ending in @<computer> is a session on another computer.` and
@@ -253,9 +267,10 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
 1. `LinkService.check` uses `parseSessionRef`. With a computer: `name = remote.find(computer)` or the refusal of B3.9; access when
    `grants.has(readerId, id)` or `sessionRead(readerId, id)`, for the exact id only (no chain: the chain lives on the other computer); else
    `NO_ACCESS`, or for a `readAsk` reader the card of `manager.askReadAccess(readerId, id, signal, { title, computer: name, accountLabel,
-   provider })` after a `links:peek` (a peek refusal answers `GONE`).
+   provider })` after a `links:peek` (a peek refusal answers `GONE`). As in B6.6: for an `id` that is a session known on this computer no grant
+   is written for a link with a computer (grants name no computer), and that link gets `NO_ACCESS`.
 2. A typed link with a computer (`recordLinks` in `instance.ts`, through `findSessionRefs`): when `find(computer)` is not `null` or a Remote
-   hosts entry has that label, `grants.add(reader.id, id, now)`. No notice is written for it.
+   hosts entry has that label, `grants.add(reader.id, id, now)`, never for an `id` that is a session known on this computer (B6.6). No notice is written for it.
 3. `read`: `links:read` `{ id, before, after, entry }`; there `manager.linkSubject(id)` (none: `GONE`), then `renderRead(subject, await
    manager.linkEvents(id), ...)`. The answer is the tool result.
 4. `wait`: the loop of `service.ts:106-123` with `REMOTE_WAIT_POLL_MS` (2,000) and `links:waitCheck` `{ id, waitedMs }` in place of
@@ -459,7 +474,8 @@ forget, the cap of 5), 2400 to 2429 (the operator's list and its cards), the Ass
 8. A start on another computer always needs a space; a nested session there is refused (B8.1).
 9. A click on a link with a computer opens that session inline when the computer is in Remote hosts; else nothing happens (B11.3).
 10. While the window shows another computer, an operator's space picker lists only that computer's spaces (B11.5).
-11. With the switch off, notices for sends this computer made earlier still arrive (B3.7).
+11. With the switch off, notices for sends this computer made earlier still arrive (B3.7); any other turn notice is only an info line
+    (B6.7, decision 2821).
 12. The Agents view shows nothing of calls to another computer (B7.5).
 
 ## Tests (Red first)
@@ -556,7 +572,7 @@ launch command itself. No real ssh, no real host.
 - `docs/user/linking-sessions.md`: a new section `### Sessions on another computer` after "A message": the tools also reach the computers
   under Remote hosts and the computers connected to this one; a link to such a session ends in `@<computer>`; the card names the computer; the
   account switch covers any account there; the notice arrives when the other computer is connected again. Limits: both computers run the same
-  Dozer version and are connected; schedules stay on their own computer; 50 sessions per computer in the list; the switch in Settings. One tip,
+  Dozer version and are connected; links make a message longer when it crosses, so one just under 20,000 characters that holds links can be refused; schedules stay on their own computer; 50 sessions per computer in the list; the switch in Settings. One tip,
   "Let the laptop ask the Mac mini", with a prompt.
 - `docs/user/remote.md`: one step and one paragraph pointing there; the limit that a notice kept for a computer is lost when Dozer quits.
 - `docs/user/operators.md`: under "Spaces and schedules", that a space can be on another computer and reads `not available` while it is away.
