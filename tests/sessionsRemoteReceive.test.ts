@@ -9,9 +9,9 @@ import { createSessionLinks } from '../src/main/sessionLinks/instance'
 import { splitMessageNotice } from '../src/main/sessionLinks/messages'
 import { createRemoteServe } from '../src/main/sessionLinks/remoteServe'
 import type { PermissionRequest, SessionSummary } from '../src/shared/contracts'
-import { nestedHeader } from '../src/shared/nestedSessions'
+import { nestedHeader, parseNestedHeader } from '../src/shared/nestedSessions'
 import type { RemoteNotice } from '../src/shared/remoteLinks'
-import { assistantText, resultSuccess } from './fakes/fakeSdk'
+import { assistantText, resultError, resultSuccess } from './fakes/fakeSdk'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
 // Slice 258b (B4.2 to B4.5): a message from another computer that has to wait, and what is told back when its turn ends.
@@ -110,6 +110,38 @@ describe('the end of the turn (B4.4)', () => {
     await h.manager.send(receiver.id, 'typed by the user')
     await finishTurn(h, receiver.id)
     expect(h.push).toHaveBeenCalledTimes(1)
+  })
+
+  const secret = `sk-ant-oat01-${'a'.repeat(40)}`
+  it.each([
+    ['a title that ends in Authorization:', 'fix the header Authorization:', secret],
+    ['a title with the start of a private key', '-----BEGIN RSA PRIVATE KEY----- MIIEabc', 'MIIEabc'],
+    ['a title with a line separator', 'a\u2028b', secret],
+    ['a title with a token', `use ${secret}`, secret]
+  ])('the header of the notice still reads with %s, and no secret crosses', async (_what, title, hidden) => {
+    const h = setup()
+    const receiver = await idle(h, 'Receiver')
+    ;(liveOf(h, receiver.id) as unknown as { summary: SessionSummary }).summary.title = title
+    await h.send(receiver.id)
+    await finishTurn(h, receiver.id, `done with ${secret}`)
+    const { text } = h.push.mock.calls[0]![1]
+    expect(parseNestedHeader(text)?.from).toMatchObject({ direction: 'peer', sessionId: receiver.id })
+    expect(text).toContain('\nThe turn after your message finished.\nLast reply:\ndone with ')
+    expect(text).not.toContain(hidden)
+    expect(text).not.toContain(secret)
+  })
+
+  it('a secret in the error of a failed turn is masked in the outcome, and the header and the reply stay', async () => {
+    const h = setup()
+    const receiver = await idle(h, 'Receiver')
+    await h.send(receiver.id)
+    runOf(h, receiver.id).emit(resultError(receiver.id, [`bad key ${secret}`]))
+    await settle()
+    const { text } = h.push.mock.calls[0]![1]
+    expect(parseNestedHeader(text)?.from.sessionId).toBe(receiver.id)
+    expect(text).toContain('The turn after your message failed: bad key ')
+    expect(text).toContain('\nLast reply:\n')
+    expect(text).not.toContain(secret)
   })
 
   it('a handover takes the computers to tell to the continuation', async () => {

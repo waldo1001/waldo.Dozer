@@ -312,6 +312,9 @@ interface PendingMessage {
   remote?: string
 }
 
+/** A title as it goes into the header line of a message that crosses computers: masked, and on one line (U+2028 and U+2029 too). */
+const headerTitle = (title: string): string => redact(title).replace(/[\s\u2028\u2029]+/g, ' ')
+
 /** Slice 258b (B4.1): the answer to `links:peek`. */
 export interface RemotePeek {
   id: SessionId
@@ -2438,10 +2441,9 @@ export class SessionManager {
     if (message === '' || message.length > MESSAGE_MAX) return refuse(`Give a message of 1 to ${MESSAGE_MAX} characters.`)
     const receiver = this.sessions.get(found.id) ?? this.rehydrate(found.id)
     if (!receiver) return refuse('That session no longer exists in Dozer.')
-    const oneLine = (text: string): string => text.replace(/[\s\u2028\u2029]+/g, ' ')
-    const header = nestedHeader({ direction: 'peer', sessionId: input.senderId, title: oneLine(redact(input.senderTitle)), computer: from })
+    const header = nestedHeader({ direction: 'peer', sessionId: input.senderId, title: headerTitle(input.senderTitle), computer: from })
     const entry: PendingMessage = { senderId: input.senderId, text: `${header}\n${redact(message)}`, remote: from }
-    return this.handToReceiver(receiver, entry, oneLine(redact(receiver.summary.title)), sessionLinkOf(found.id))
+    return this.handToReceiver(receiver, entry, headerTitle(receiver.summary.title), sessionLinkOf(found.id))
   }
 
   /** Slice 258b (B4.7): the list of `list_sessions` for a reader that is no session here: no row left out, no relation shown. */
@@ -2512,7 +2514,7 @@ export class SessionManager {
       try {
         if (entry.remote !== undefined) {
           const dropped = renderNotDelivered(live.summary.title.replace(/\s*[\r\n]+\s*/g, ' '), status as 'done' | 'interrupted' | 'error')
-          this.pushRemote(entry.remote, entry.senderId, 'info', dropped)
+          this.pushRemote(entry.remote, entry.senderId, 'info', redact(dropped))
           continue
         }
         const sender = this.sessions.get(entry.senderId) ?? this.rehydrate(entry.senderId)
@@ -2539,7 +2541,7 @@ export class SessionManager {
         log('warn', 'sessions', 'delivering a queued session message failed', { sessionId: live.summary.id, error: String(error) })
         const failed = `Message to "${live.summary.title.replace(/\s*[\r\n]+\s*/g, ' ')}" not delivered: ${error instanceof Error ? error.message : String(error)}`
         if (entry.remote !== undefined) {
-          this.pushRemote(entry.remote, entry.senderId, 'info', failed)
+          this.pushRemote(entry.remote, entry.senderId, 'info', redact(failed))
           continue
         }
         const sender = this.sessions.get(entry.senderId) ?? this.rehydrate(entry.senderId)
@@ -2575,19 +2577,24 @@ export class SessionManager {
     }
   }
 
-  /** Slice 258b (B4.4): `deliverToSender` for a sender on another computer: the same notice, handed to the store of that computer. Never throws. */
+  /**
+   * Slice 258b (B4.4): `deliverToSender` for a sender on another computer: the same notice, handed to the store of that computer. Never throws.
+   * The parts are masked before they are put together (the last reply by `lastReply`): masking the composed text could take the link of the
+   * header with it, and the other computer would then read the notice as a message its user typed.
+   */
   private deliverToRemote(receiver: LiveSession, computer: string, senderId: SessionId): void {
     try {
       const outcome = outcomeOf({ ...receiver.summary, status: this.statusForNesting(receiver) }, receiver.events, this.continuationOf(receiver.summary.id))
-      this.pushRemote(computer, senderId, 'turn', renderMessageNotice(receiver.summary, 'peer', outcome, receiver.events))
+      const told = { id: receiver.summary.id, title: headerTitle(receiver.summary.title) }
+      this.pushRemote(computer, senderId, 'turn', renderMessageNotice(told, 'peer', redact(outcome), receiver.events))
     } catch (error) {
       log('warn', 'sessions', 'telling a sender about the end of its message failed', { sessionId: receiver.summary.id, error: String(error) })
     }
   }
 
-  /** Every text that leaves this computer is masked (decisions 370, 1392). */
+  /** Every text that leaves this computer is masked (decisions 370, 1392): the caller passes it masked. */
   private pushRemote(computer: string, senderId: SessionId, kind: 'turn' | 'info', text: string): void {
-    this.deps.remoteNotices?.push(computer, { id: randomUUID(), senderId, kind, text: redact(text) })
+    this.deps.remoteNotices?.push(computer, { id: randomUUID(), senderId, kind, text })
   }
 
   /** Slice 121 (B9, decisions 1389, 1391): the open project sessions of every account, newest activity first, at most LIST_MAX. Never an error result. */
