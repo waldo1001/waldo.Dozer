@@ -3,7 +3,7 @@ import type { BrowserState, SessionId } from '../../../shared/contracts'
 import { api } from '../lib/api'
 import { addressStep, type AddressModel } from './browserModel'
 
-const REMOTE_PREFIX = /^Error invoking remote method '[^']+': (Error: )?/
+export const REMOTE_PREFIX = /^Error invoking remote method '[^']+': (Error: )?/
 
 /** B7.3: Enter in the address field. A refused address never reaches main; an address main refuses anyway is shown with the same alert. */
 export function submitFromToolbar(sessionId: SessionId, model: AddressModel, shown: string, onFailure: (message: string) => void = () => undefined): { model: AddressModel } {
@@ -88,8 +88,13 @@ export function BrowserToolbarView({ state, windowButton, address, error, onType
   )
 }
 
-/** B7.3: the toolbar of one session's page. */
-export function BrowserToolbar({ sessionId, state, windowButton }: { sessionId: SessionId; state: BrowserState; windowButton?: WindowButton }): React.JSX.Element {
+/** Slice 254b (B1.3): the one line under the toolbar: an error of the address field, else what the tab strip had to say. */
+export function toolbarAlert(own: string | null, notice: string | null | undefined): string | null {
+  return own ?? notice ?? null
+}
+
+/** B7.3: the toolbar of one session's page. `notice`: what the tab strip had to say (254b). */
+export function BrowserToolbar({ sessionId, state, windowButton, notice }: { sessionId: SessionId; state: BrowserState; windowButton?: WindowButton; notice?: string | null }): React.JSX.Element {
   const [model, setModel] = useState<AddressModel>({ draft: null, error: null })
   const ignore = (): void => undefined
   return (
@@ -97,7 +102,7 @@ export function BrowserToolbar({ sessionId, state, windowButton }: { sessionId: 
       state={state}
       {...(windowButton ? { windowButton } : {})}
       address={model.draft ?? state.url}
-      error={model.error}
+      error={toolbarAlert(model.error, notice)}
       onType={(value) => setModel(addressStep(model, { type: 'type', value }).model)}
       onSubmit={() => {
         const next = submitFromToolbar(sessionId, model, state.url, (message) => setModel((current) => ({ ...current, error: message })))

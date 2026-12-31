@@ -99,3 +99,84 @@
   background: var(--accent);
   vertical-align: middle;
 }
+/* Slice 254b (B2.4): the tab strip above the toolbar. */
+.browser-tabstrip-wrap {
+  flex: none;
+  min-width: 0;
+}
+.browser-tabstrip {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.browser-tabitem {
+  display: flex;
+  flex: 0 1 180px;
+  align-items: center;
+  min-width: 80px;
+  height: 24px;
+  padding-right: 2px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.browser-tabitem.shown {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.browser-tabitem-main,
+.browser-tabitem-close {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.browser-tabitem-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 8px;
+}
+.browser-tabitem-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-tabitem.loading .browser-tabitem-label {
+  color: var(--muted);
+}
+.browser-tab-claude {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.browser-tabitem-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 4px;
+}
+.browser-tabitem-close:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.browser-tabstrip .browser-icon {
+  flex: none;
+}
