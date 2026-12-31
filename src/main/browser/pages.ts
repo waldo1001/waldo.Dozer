@@ -289,17 +289,27 @@ export class BrowserPages {
   /**
    * The tab `pick` names, asked again after every wait: the tab that was started is not always the one that got the marker. A session without a tab waits
    * for one that is already starting; only when none is (or the one of another caller failed) it starts one itself. Each turn of the loop either ends
-   * or waits for a start to settle.
+   * or waits for a start to settle. A call that waited while the session was closed rejects, whoever made the start: it must not reopen the browser (A1.12).
    */
   private async firstOr(sessionId: SessionId, pick: () => Page | undefined): Promise<Page> {
+    let record = this.tabs.get(sessionId)
     for (;;) {
       const page = pick()
       if (page) return page
       const shared = this.starting.get(sessionId)
-      const others = this.tabs.get(sessionId)?.pending
-      if (shared) await shared
-      else if (others?.size) await Promise.race(others).catch(() => undefined)
-      else await this.launch(sessionId, 'first')
+      const others = record?.pending
+      let wait: Promise<unknown>
+      if (shared) wait = shared
+      else if (others?.size) wait = Promise.race(others).catch(() => undefined)
+      else {
+        wait = this.launch(sessionId, 'first')
+        record = this.tabs.get(sessionId) // made by this launch when there was none
+      }
+      try {
+        await wait
+      } finally {
+        if (this.tabs.get(sessionId) !== record) throw new Error(NOT_AVAILABLE)
+      }
     }
   }
 

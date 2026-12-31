@@ -247,12 +247,44 @@ describe('ensure while a tab is starting', () => {
     expect(kit.pages.tabsOf('s1')).toEqual([a])
   })
 
-  it('when the browser is closed under that tab, a waiting call starts a fresh one', async () => {
+  const CLOSED = 'The browser is not available for this session.'
+  const nothingLeft = (kit: ReturnType<typeof createBrowserKit>) => {
+    expect(kit.pages.tabsOf('s1')).toEqual([])
+    expect(kit.host.views).toHaveLength(2) // tab 1 and the cancelled tab 2, no third one
+    expect(kit.host.views.every((v) => v.closed)).toBe(true)
+  }
+
+  it.each(['ensure', 'ensureShown'] as const)('a session closed under that tab makes a waiting %s reject and start nothing', async (method) => {
     const kit = await onlyTabClosedWhileTheNextStarts()
-    const waiting = kit.pages.ensure('s1')
+    const waiting = kit.pages[method]('s1')
     kit.pages.close('s1')
-    await expect(kit.second).rejects.toThrow('The browser is not available for this session.')
-    expect((await waiting).tabId).toBe(1)
+    await expect(waiting).rejects.toThrow(CLOSED)
+    await expect(kit.second).rejects.toThrow(CLOSED)
+    nothingLeft(kit)
+  })
+
+  it('a session closed under that tab makes a waiting popOut reject and open no window', async () => {
+    const opened: string[] = []
+    const kit = createBrowserKit({ window: { open: (id) => void opened.push(id), close: () => undefined } })
+    await kit.pages.ensure('s1')
+    const second = kit.pages.openTab('s1', 'user')
+    second.catch(() => undefined)
+    kit.pages.closeTab('s1', 1, 'user')
+    const waiting = kit.pages.popOut('s1')
+    kit.pages.close('s1')
+    await expect(waiting).rejects.toThrow(CLOSED)
+    expect(opened).toEqual([])
+    nothingLeft(kit)
+  })
+
+  it('an ensure after the close starts at tab 1, and the call that waited before it rejects', async () => {
+    const kit = await onlyTabClosedWhileTheNextStarts()
+    const before = kit.pages.ensure('s1')
+    before.catch(() => undefined)
+    kit.pages.close('s1')
+    const after = kit.pages.ensure('s1')
+    await expect(before).rejects.toThrow(CLOSED)
+    expect((await after).tabId).toBe(1)
     expect(kit.pages.tabsOf('s1')).toHaveLength(1)
     expect(kit.host.views.filter((v) => !v.closed)).toHaveLength(1)
   })
