@@ -79,6 +79,7 @@ describe('the tab row of the right panel (slice 257)', () => {
     expect(tabs).toContain('overflow-x: auto')
     expect(tabs).toContain('overflow-y: hidden')
     expect(tabs).toContain('scrollbar-width: none')
+    expect(tabs).toContain('flex: none')
   })
   it('T6: a tab keeps its width on one line, with 6 px beside the label', () => {
     const tab = block('.panel-tab')

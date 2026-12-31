@@ -42,7 +42,7 @@ a `.panel` inside a `.detail-body` of 940 px). It is not in the repo. "system fo
 
 ### B1. The tab row (`src/renderer/src/panel/panel.css`)
 
-1. `.panel-tabs` also gets `overflow-x: auto; overflow-y: hidden; scrollbar-width: none;`.
+1. `.panel-tabs` also gets `overflow-x: auto; overflow-y: hidden; scrollbar-width: none;`, and `flex: none;` (added at review).
 2. `.panel-tab`: `padding: 4px 6px` (was `4px 10px`), and also `flex: none; white-space: nowrap;`.
 3. Nothing else in the file changes.
 
@@ -54,7 +54,7 @@ a `.panel` inside a `.detail-body` of 940 px). It is not in the repo. "system fo
 2. `BrowserTabStrip.tsx`: `scrollShownIntoView(root)` and `keepShownInView(root, Observer)` keep their names and signatures and call the two functions with
    `'.browser-tabitem.shown'`. Behaviour and tests of 255 do not change.
 3. `RightPanel.tsx`: a ref on `div.panel-tabs`, and two effects with the selector `'.panel-tab.active'`:
-   - `scrollIntoSight` on `[shown, schedulesCount, browserDot, schedulesDot]` (another active tab, or a label that got wider);
+   - `scrollIntoSight` on `[shown, schedulesCount, browserDot, schedulesDot, tabs.length]` (another active tab, a label that got wider, or a tab that appears; `tabs.length` added at review);
    - `keepInSight` on `[tabs.length > 1]` (the row appears, or the panel gets another width).
 4. In between, a scroll by hand is left alone.
 
