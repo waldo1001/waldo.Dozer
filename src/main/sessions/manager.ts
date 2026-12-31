@@ -335,17 +335,24 @@ const replyOf = (value: unknown): LinkReply => {
   return typeof reply.text === 'string' ? { text: reply.text, isError: reply.isError === true } : { text: 'The answer could not be read.', isError: true }
 }
 
+/** Slice 258c: what the card shows of another computer is bounded: no bidi controls, and cut by code points, so no character is split. */
+const BIDI_CONTROLS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+const cardText = (text: string): string => text.replace(BIDI_CONTROLS, '')
+const cut = (text: string, max: number): string => Array.from(text).slice(0, max).join('')
+const PEEK_LABEL_MAX = 200
+const PEEK_PATH_MAX = 1000
+
 /** Slice 258c: the answer to `links:peek`, or the refusal it is. */
 const peekOf = (value: unknown): RemotePeek | LinkReply => {
   const peek = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
   const { id, title, accountLabel, provider, projectPath } = peek
-  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id) || typeof title !== 'string') return { ...replyOf(value), isError: true }
+  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id) || typeof title !== 'string' || typeof accountLabel !== 'string' || typeof projectPath !== 'string') return { ...replyOf(value), isError: true }
   return {
     id,
-    title: Array.from(headerTitle(title)).slice(0, REMOTE_TITLE_MAX).join(''),
-    accountLabel: collapsed(String(accountLabel)),
+    title: cut(headerTitle(cardText(title)), REMOTE_TITLE_MAX),
+    accountLabel: cut(collapsed(cardText(accountLabel)), PEEK_LABEL_MAX),
     provider: provider === 'Codex' || provider === 'Copilot' ? provider : 'Claude',
-    projectPath: collapsed(String(projectPath))
+    projectPath: cut(collapsed(cardText(projectPath)), PEEK_PATH_MAX)
   }
 }
 
@@ -2454,6 +2461,8 @@ export class SessionManager {
     try {
       const peek = peekOf(await port.call(name, 'peek', { id: ref.id }))
       if ('text' in peek) return peek
+      // The peek can take 30 s and a card-less send does not look at `signal` again: a Stop meanwhile sends, logs and counts nothing.
+      if (signal?.aborted) return refuse('The message was not sent: the session was stopped.')
       const toolName = this.isCodexLive(sender) ? 'CodexSendToSession' : this.isCopilotLive(sender) ? 'CopilotSendToSession' : SEND_TOOL
       const link = sessionRefOf({ id: peek.id, computer: name })
       const assistantSender = sender.summary.assistant === true
@@ -2473,6 +2482,11 @@ export class SessionManager {
       if (!allowed) return refuse('The user did not allow this message.')
       const reply = replyOf(await port.call(name, 'send', { id: peek.id, senderId, senderTitle: headerTitle(sender.summary.title), message: masked }))
       if (reply.isError) return reply
+      // The other computer chose this id, and a grant names no computer: for a session of this computer it would open that one to the sender.
+      if (this.sessions.has(peek.id) || this.deps.repository.get(peek.id) !== undefined) {
+        log('warn', 'sessions', 'a session of another computer has the id of a session here: no read access is granted', { sessionId: senderId, receiverId: peek.id })
+        return reply
+      }
       try {
         if (this.deps.sessionLinks?.grantRead(senderId, peek.id)) {
           this.notice(sender, 'info', `This session can now read "${peek.title}" on ${name} (${peek.accountLabel}, ${peek.provider}). What it reads goes to this session's subscription.`)

@@ -192,3 +192,91 @@ describe('which links go where (B6.1, B6.2)', () => {
     runOf(h, sender.id).emit(resultSuccess(sender.id))
   })
 })
+
+const brakeOf = (h: H) => (h.manager as unknown as { brake: { count(k: string): number } }).brake
+
+describe('Stop while the other computer is asked (review F1)', () => {
+  it.each([
+    ['the account switch', { nestWithoutAsking: true }],
+    ['a shown card', {}]
+  ])('sends nothing, logs no card and counts nothing, with %s', async (_what, account) => {
+    const h = setup(account)
+    const sender = await start(h, 'Sender')
+    const stop = new AbortController()
+    h.call.mockImplementationOnce(async () => {
+      stop.abort()
+      return PEEK
+    })
+    const promise = h.manager.sendToSession(sender.id, { link: LINK, message: 'hello' }, stop.signal)
+    await settle()
+    expect(h.requests(sender.id)).toHaveLength(0)
+    expect(await promise).toEqual({ text: 'The message was not sent: the session was stopped.', isError: true })
+    expect(methods(h)).toEqual(['peek'])
+    expect(brakeOf(h).count(`${sender.id}>${THERE}@mini`)).toBe(0)
+  })
+})
+
+describe('an id that is a session on this computer (review F2)', () => {
+  it.each([
+    ['without a card', { nestWithoutAsking: true }],
+    ['with a card', {}]
+  ])('gets no read grant and no notice, %s', async (_what, account) => {
+    const h = setup(account)
+    const sender = await start(h, 'Sender')
+    const local = await start(h, 'Local one')
+    h.answers.peek = { ...PEEK, id: local.id }
+    const { out } = await sendAllowed(h, sender.id)
+    expect(out).toEqual(SENT)
+    expect(methods(h)).toEqual(['peek', 'send'])
+    expect(h.grants.has(sender.id, local.id)).toBe(false)
+    expect(notices(h, sender.id)).toHaveLength(0)
+  })
+
+  it('also when that session is only stored, not open', async () => {
+    const h = setup({ nestWithoutAsking: true })
+    const sender = await start(h, 'Sender')
+    h.repository.upsert({ ...sender, id: THERE })
+    await sendAllowed(h, sender.id)
+    expect(h.grants.has(sender.id, THERE)).toBe(false)
+  })
+})
+
+describe('the card fields of the other computer are bounded (review F3)', () => {
+  it.each([
+    ['no account label', { accountLabel: undefined }],
+    ['an account label that is no string', { accountLabel: { a: 1 } }],
+    ['no folder', { projectPath: undefined }],
+    ['a folder that is no string', { projectPath: 7 }]
+  ])('a peek with %s cannot be read: no card', async (_what, change) => {
+    const h = setup()
+    const sender = await start(h, 'Sender')
+    h.answers.peek = { ...PEEK, ...change }
+    const { promise, request } = await send(h, sender.id)
+    expect(request).toBeUndefined()
+    expect(await promise).toEqual({ text: 'The answer could not be read.', isError: true })
+    expect(methods(h)).toEqual(['peek'])
+  })
+
+  it.each([
+    ['the label at 200', 'accountLabel', 'L', 200],
+    ['the folder at 1000', 'projectPath', 'P', 1000]
+  ])('cuts %s characters and never splits one', async (_what, key, letter, max) => {
+    const h = setup()
+    const sender = await start(h, 'Sender')
+    const kept = `${letter.repeat(max - 1)}\u{1F600}`
+    h.answers.peek = { ...PEEK, [key]: `${kept}tail` }
+    const { request } = await send(h, sender.id)
+    expect(request!.decisionReason).toContain(`${key === 'accountLabel' ? ', on ' : ', in '}${kept}${key === 'accountLabel' ? ' (Claude)' : '. It runs'}`)
+  })
+
+  const bidi = ['\u061C', '\u200E', '\u200F', '\u202A', '\u202B', '\u202C', '\u202D', '\u202E', '\u2066', '\u2067', '\u2068', '\u2069']
+  it.each(['title', 'accountLabel', 'projectPath'])('strips the bidi control characters from the %s', async (key) => {
+    const h = setup()
+    const sender = await start(h, 'Sender')
+    h.answers.peek = { ...PEEK, [key]: `a${bidi.join('b')}c` }
+    const { request } = await send(h, sender.id)
+    const shown = `${JSON.stringify(request!.input)}${request!.decisionReason}`
+    expect(shown).toContain(`a${'b'.repeat(bidi.length - 1)}c`)
+    for (const char of bidi) expect(shown).not.toContain(char)
+  })
+})
