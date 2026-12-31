@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { nestedHeader, parseNestedHeader } from '../src/shared/nestedSessions'
-import { decodeComputer, encodeComputer, findSessionLinks, findSessionRefs, fromWire, parseSessionLink, parseSessionRef, sessionLinkOf, sessionRefOf, toWire, SENDER_TOKEN } from '../src/shared/sessionLinks'
+import { decodeComputer, encodeComputer, findSessionLinks, findSessionRefs, fromWire, parseSessionLink, parseSessionRef, sessionLinkOf, sessionRefOf, toWire, SENDER_TOKEN, SESSION_LINK_PREFIXES } from '../src/shared/sessionLinks'
 
 /** Slice 258a (B1): a link with a computer, and how links cross between two computers. */
 const A = 'aaaaaaaa-1111-2222-3333-444444444444'
@@ -23,7 +23,7 @@ describe('a computer in a link (B1.2, B1.3)', () => {
   it('parseSessionRef reads a plain link and one with a computer; a bad token or the sender token is null', () => {
     expect(parseSessionRef(linkA)).toEqual({ id: A, computer: null })
     expect(parseSessionRef(`${linkA}@Mac%20mini`)).toEqual({ id: A, computer: 'Mac mini' })
-    expect(parseSessionRef(`claunes://session/${A}@Mini`)).toEqual({ id: A, computer: 'Mini' })
+    expect(parseSessionRef(`${SESSION_LINK_PREFIXES[1]}${A}@Mini`)).toEqual({ id: A, computer: 'Mini' })
     expect(parseSessionRef(`${linkA}@%00`)).toBeNull()
     expect(parseSessionRef(`${linkA}@%ZZ`)).toBeNull()
     expect(parseSessionRef(`${linkA}@`)).toBeNull()
