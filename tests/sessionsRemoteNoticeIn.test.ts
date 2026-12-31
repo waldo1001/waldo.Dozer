@@ -132,6 +132,16 @@ describe('a turn notice (B6.7)', () => {
     expect(notices(h, sender.id).at(-1)!.text).toBe('Session "Far": the turn after your message finished. Not sent to Claude: this session is done.')
   })
 
+  it('does not call a failed turn finished when its error spans lines', async () => {
+    const h = setup()
+    const sender = await idle(h, 'Sender')
+    await h.manager.markDone(sender.id)
+    await settle()
+    await h.take([turn(sender.id, 'n1', turnText().replace('message finished.', 'message failed: bad key\nsecond line.'))])
+    await settle()
+    expect(notices(h, sender.id).at(-1)!.text).toBe('Session "Far": the turn after your message failed: bad key. Not sent to Claude: this session is done.')
+  })
+
   it('a sender that is gone, or a notice that is not one, is taken and does nothing', async () => {
     const h = setup()
     expect(await h.take([turn(THERE, 'n1'), { id: 'n2' }, null, 'x', { senderId: THERE }])).toEqual({ taken: ['n1', 'n2'] })

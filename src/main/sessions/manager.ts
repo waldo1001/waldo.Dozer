@@ -2721,7 +2721,9 @@ export class SessionManager {
       log('warn', 'sessions', 'a notice of another computer has no header of that computer', { sessionId: targetId })
       return this.notice(sender, 'info', text)
     }
-    this.handNotice(sender, text, header.title, splitMessageNotice(text)?.outcome ?? 'finished')
+    // An error over several lines is not what `splitMessageNotice` reads: then its first line is the outcome.
+    const outcome = splitMessageNotice(text)?.outcome ?? /\nThe turn after your message (.*?)\.?(?:\n|$)/.exec(text)?.[1] ?? 'ended'
+    this.handNotice(sender, text, header.title, outcome)
   }
 
   /**
