@@ -1,4 +1,4 @@
-import { BrowserWindow, WebContentsView, app, session, type DownloadItem, type Session } from 'electron'
+import { BrowserWindow, WebContentsView, app, session, type DownloadItem, type Session, type WebContents } from 'electron'
 import type { BrowserBounds } from '../../shared/contracts'
 import type { DownloadLike, PageHost, PageView } from './host'
 import { jarPartition, plainChromeUserAgent, type JarOwner } from './jar'
@@ -51,6 +51,13 @@ class ElectronView implements PageView {
   private readonly contexts = new Map<string, number>()
   /** 148: the page's answer to "may this page be left?"; none means the page stays. */
   private decide: (() => boolean) | null = null
+  /** 254c: the page's answer to "may it open a tab?"; none means it may not. */
+  private tabDecide: ((url: string) => boolean) | null = null
+  /** Held here because `view.webContents` is undefined once the contents are destroyed (docs/SDK-FACTS.md). */
+  private readonly wc: WebContents
+  private readonly id: number
+  /** The last address the page had: what a destroyed view still answers, so a tool that closed its own tab does not report an empty address. */
+  private lastUrl = ''
 
   constructor(
     readonly view: WebContentsView,
@@ -58,14 +65,26 @@ class ElectronView implements PageView {
     private readonly sessionId: string
   ) {
     const wc = view.webContents
+    this.wc = wc
+    this.id = wc.id
+    // 254c (C1.3): a page that closes itself, or a `close()` of ours.
+    wc.once('destroyed', () => {
+      this.host.forget(this.id)
+      this.emit('closed')
+    })
     wc.on('did-stop-loading', () => this.emit('loaded'))
     wc.on('did-start-loading', () => this.emit('loading'))
     wc.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
       if (isMainFrame) this.emit('failed', code, description, url)
     })
-    wc.on('did-navigate', (_event, url) => this.emit('navigated', url))
+    wc.on('did-navigate', (_event, url) => {
+      this.lastUrl = url
+      this.emit('navigated', url)
+    })
     wc.on('did-navigate-in-page', (_event, url, isMainFrame) => {
-      if (isMainFrame) this.emit('navigated', url)
+      if (!isMainFrame) return
+      this.lastUrl = url
+      this.emit('navigated', url)
     })
     wc.on('page-title-updated', () => this.emit('title'))
     wc.on('render-process-gone', () => this.emit('gone'))
@@ -80,10 +99,21 @@ class ElectronView implements PageView {
       }
       if (leave) event.preventDefault()
     })
-    // B2.4: nothing opens a window; an address that may be opened loads in this same page (the page does that on `popup`).
+    // 254c (C1.2): a page never opens a window of its own; what it may open becomes a view of ours that the pages show as a tab. The opener's session,
+    // sandbox and missing preload are inherited (probe N1); `outlivesOpener` keeps the tab when its opener closes (probe N7).
     wc.setWindowOpenHandler(({ url }) => {
-      this.emit('popup', url)
-      return { action: 'deny' }
+      let open = false
+      try {
+        open = this.tabDecide?.(url) === true
+      } catch {
+        // an exception counts as: nothing opens
+      }
+      if (!open) return { action: 'deny' }
+      return {
+        action: 'allow',
+        outlivesOpener: true,
+        createWindow: (options) => this.host.adopt((options as { webContents: WebContents }).webContents, this, this.sessionId, url)
+      }
     })
     // B2.5: Chromium refuses file: from a page, but a CDP `Page.navigate` is not stopped by `will-navigate` (docs/SDK-FACTS.md); the page stops it here.
     wc.on('did-start-navigation', (details) => {
@@ -105,11 +135,19 @@ class ElectronView implements PageView {
     this.decide = decide
   }
 
+  onTabAsked(decide: (url: string) => boolean): void {
+    this.tabDecide = decide
+  }
+
+  private get alive(): boolean {
+    return !this.wc.isDestroyed()
+  }
+
   contextOf(frameId: string): number | null {
     return this.contexts.get(frameId) ?? null
   }
 
-  private emit(event: string, ...args: unknown[]): void {
+  emit(event: string, ...args: unknown[]): void {
     for (const listener of this.listeners.get(event) ?? []) {
       try {
         listener(...args)
@@ -124,13 +162,15 @@ class ElectronView implements PageView {
   }
 
   async capture(width: number, height: number): Promise<string | null> {
-    const image = await this.view.webContents.capturePage()
+    if (!this.alive) return null
+    const image = await this.wc.capturePage()
     if (image.isEmpty()) return null
     return image.resize({ width, height }).toPNG().toString('base64')
   }
 
   async send(method: string, params: Record<string, unknown> = {}): Promise<any> {
-    const dbg = this.view.webContents.debugger
+    if (!this.alive) throw new Error('The page was closed.')
+    const dbg = this.wc.debugger
     // The first command comes after `load('about:blank')`: a command to a view that never loaded does not answer (docs/SDK-FACTS.md).
     if (!this.attached) {
       dbg.attach('1.3')
@@ -151,44 +191,45 @@ class ElectronView implements PageView {
 
   async load(url: string): Promise<void> {
     try {
-      await this.view.webContents.loadURL(url)
+      await this.wc.loadURL(url)
     } catch {
       // the outcome of a load is the `failed` event; an aborted one (a redirect, a second navigation) is not an error
     }
   }
 
   stop(): void {
-    this.view.webContents.stop()
+    if (this.alive) this.wc.stop()
   }
   reload(): void {
-    this.view.webContents.reload()
+    if (this.alive) this.wc.reload()
   }
   goBack(): void {
-    this.view.webContents.navigationHistory.goBack()
+    if (this.alive) this.wc.navigationHistory.goBack()
   }
   goForward(): void {
-    this.view.webContents.navigationHistory.goForward()
+    if (this.alive) this.wc.navigationHistory.goForward()
   }
   canGoBack(): boolean {
-    return this.view.webContents.navigationHistory.canGoBack()
+    return this.alive && this.wc.navigationHistory.canGoBack()
   }
   canGoForward(): boolean {
-    return this.view.webContents.navigationHistory.canGoForward()
+    return this.alive && this.wc.navigationHistory.canGoForward()
   }
   url(): string {
-    return this.view.webContents.getURL()
+    return this.alive ? this.wc.getURL() : this.lastUrl
   }
   title(): string {
-    return this.view.webContents.getTitle()
+    return this.alive ? this.wc.getTitle() : ''
   }
   loading(): boolean {
-    return this.view.webContents.isLoading()
+    return this.alive && this.wc.isLoading()
   }
   zoom(): number {
-    return this.view.webContents.getZoomFactor()
+    return this.alive ? this.wc.getZoomFactor() : 1
   }
 
   place(window: 'parking' | 'main' | 'own', bounds: BrowserBounds, zoom: number): void {
+    if (!this.alive) return
     const target = this.host.windowFor(window, this.sessionId)
     if (this.parent !== null && this.parent !== target && !this.parent.isDestroyed()) this.parent.contentView.removeChildView(this.view)
     if (this.parent !== target) {
@@ -196,14 +237,13 @@ class ElectronView implements PageView {
       this.parent = target
     }
     this.view.setBounds(bounds)
-    this.view.webContents.setZoomFactor(zoom)
+    this.wc.setZoomFactor(zoom)
   }
 
   close(): void {
-    const wc = this.view.webContents
-    this.host.forget(wc.id)
+    this.host.forget(this.id)
     try {
-      if (this.attached && wc.debugger.isAttached()) wc.debugger.detach()
+      if (this.alive && this.attached && this.wc.debugger.isAttached()) this.wc.debugger.detach()
     } catch {
       // the target is gone already
     }
@@ -213,7 +253,7 @@ class ElectronView implements PageView {
       // not a child any more
     }
     this.parent = null
-    if (!wc.isDestroyed()) wc.close()
+    if (this.alive) this.wc.close()
   }
 }
 
@@ -277,6 +317,15 @@ export class ElectronPageHost implements PageHost {
     const made = new ElectronView(view, this, sessionId)
     this.views.set(view.webContents.id, made)
     return made
+  }
+
+  /** 254c (C1.2): the view of a tab a page opened. It is registered before `tab-opened`, so its downloads are found. */
+  adopt(webContents: WebContents, opener: ElectronView, sessionId: string, url: string): WebContents {
+    const view = new WebContentsView({ webContents })
+    const made = new ElectronView(view, this, sessionId)
+    this.views.set(view.webContents.id, made)
+    opener.emit('tab-opened', made, url)
+    return webContents
   }
 
   hostZoom(window: 'main' | 'own', sessionId: string): number {

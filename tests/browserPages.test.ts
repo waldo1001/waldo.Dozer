@@ -208,16 +208,6 @@ describe('a placement that is gone never blocks a load or a state event (review 
 })
 
 describe('the address guard (T10, T11)', () => {
-  it('T10: a popup loads in the same page when the address is openable and opens nothing else', async () => {
-    const { viewOf } = createBrowserKit()
-    const view = await viewOf('s1')
-    view.fire('popup', 'https://a.example/x')
-    expect(view.loads).toEqual(['about:blank', 'https://a.example/x'])
-    view.fire('popup', 'file:///etc/hosts')
-    view.fire('popup', 'javascript:alert(1)')
-    expect(view.loads).toEqual(['about:blank', 'https://a.example/x'])
-  })
-
   it('T11: a main-frame navigation to anything but http, https or about is stopped', async () => {
     const { viewOf } = createBrowserKit()
     const view = await viewOf('s1')

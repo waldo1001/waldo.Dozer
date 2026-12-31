@@ -19,19 +19,33 @@ export interface ToolContext {
   sessionId: SessionId
 }
 
-/** One tool of the browser server: its name and texts as the model sees them, and the function of one session's page. */
-export interface BrowserTool {
+/** One tool of the browser server: its name and texts as the model sees them. */
+interface ToolBase {
   /** The name the model sees, e.g. 'read_page'. */
   name: string
   kind: 'read' | 'action'
   description: string
   schema: z.ZodRawShape
+}
+
+/** A tool that works on one tab, Claude's. */
+export interface PageTool extends ToolBase {
   /** false: the tool skips the queue and the re-zoom (decision 1297). */
   queued?: false
   /** true: the call is wrapped in `withEffects` (slice 142). */
   effects?: true
   handle(page: Page, input: Record<string, unknown>, ctx: ToolContext): Promise<BrowserResult>
 }
+
+/** 254c (C3.2): a tool that works on the session's browser and not on one tab: no `ensure`, no turn of the jar, no effects. */
+export interface SessionTool extends ToolBase {
+  session(input: Record<string, unknown>, ctx: ToolContext): Promise<BrowserResult>
+  /** Never set; they keep `queued` and `effects` readable on a `BrowserTool`. */
+  queued?: never
+  effects?: never
+}
+
+export type BrowserTool = PageTool | SessionTool
 
 export const TEXT_CUT = 20_000
 

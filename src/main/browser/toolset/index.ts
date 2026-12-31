@@ -14,27 +14,40 @@ import { reload } from './reload'
 import { runJavascript } from './runJavascript'
 import { screenshot } from './screenshot'
 import { scroll } from './scroll'
+import { closeTab, listTabs, newTab, switchTab } from './tabs'
 import { type as typeTool } from './type'
 import { waitFor } from './waitFor'
 import { fail, message, type BrowserHandlers, type BrowserResult, type BrowserTool } from './types'
 
 export { KEYS } from './pressKey'
 export { READ_PAGE_SCRIPT } from './readPage'
-export type { BrowserHandlers, BrowserResult, BrowserTool, ToolContext } from './types'
+export type { BrowserHandlers, BrowserResult, BrowserTool, PageTool, SessionTool, ToolContext } from './types'
 
 /** B2.1: the tools that exist, in the order the server lists them. */
-export const BROWSER_TOOL_LIST: BrowserTool[] = [navigate, goBack, goForward, reload, screenshot, readPage, click, typeTool, pressKey, scroll, runJavascript, readConsole, waitFor, readTable].filter(
+export const BROWSER_TOOL_LIST: BrowserTool[] = [navigate, goBack, goForward, reload, screenshot, readPage, click, typeTool, pressKey, scroll, runJavascript, readConsole, waitFor, readTable, listTabs, switchTab, newTab, closeTab].filter(
   (tool): tool is BrowserTool => tool !== null
 )
 
 /**
- * The handlers of one session, one per name of the two lists. `ensure` runs first in each; its refusal and every exception become an error result; the page's notes
- * are appended. A name without a tool (wait_for before 140, read_table before 142) answers that it is not available yet.
+ * The handlers of one session, one per name of the two lists. A page tool runs `ensure` first; a session tool (254c) asks for no page. Every refusal and
+ * exception becomes an error result, and the session's notes are appended. A name without a tool answers that it is not available yet.
  */
 export function browserTools(pages: BrowserPages, sessionId: SessionId): BrowserHandlers {
+  const withNotes = (result: BrowserResult): BrowserResult => {
+    const notes = pages.takeNotes(sessionId)
+    return notes.length === 0 ? result : { ...result, text: `${result.text}${notes.map((note) => `\n\nNote: ${note}`).join('')}` }
+  }
   const run =
     (tool: BrowserTool) =>
     async (input: unknown): Promise<BrowserResult> => {
+      const args = typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
+      if ('session' in tool) {
+        try {
+          return withNotes(await tool.session(args, { pages, sessionId }))
+        } catch (error) {
+          return withNotes(fail(message(error)))
+        }
+      }
       let page: Page
       try {
         page = await pages.ensure(sessionId)
@@ -43,7 +56,6 @@ export function browserTools(pages: BrowserPages, sessionId: SessionId): Browser
       }
       let result: BrowserResult
       try {
-        const args = typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {}
         const handle = (): Promise<BrowserResult> => tool.handle(page, args, { pages, sessionId })
         const act = (): Promise<BrowserResult> => (tool.effects ? withEffects(page, args, handle) : handle())
         // B10.4 (P27): every tool but read_console takes the turn of its jar and puts its page's zoom back first; the busy rejection is an error result below.
@@ -51,8 +63,7 @@ export function browserTools(pages: BrowserPages, sessionId: SessionId): Browser
       } catch (error) {
         result = fail(message(error))
       }
-      const notes = page.takeNotes()
-      return notes.length === 0 ? result : { ...result, text: `${result.text}${notes.map((note) => `\n\nNote: ${note}`).join('')}` }
+      return withNotes(result)
     }
 
   const handlers: Record<string, (input: unknown) => Promise<BrowserResult>> = {}

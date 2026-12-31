@@ -4,8 +4,8 @@ import { BROWSER_MODES, type BrowserMode } from './contracts'
 
 export const BROWSER_SERVER = 'dozer-browser'
 // 138: the full set of names; wait_for (140) and read_table (142) are registered when their slice lands.
-export const BROWSER_READ_TOOLS = ['screenshot', 'read_page', 'read_console', 'wait_for', 'read_table'] as const
-export const BROWSER_ACTION_TOOLS = ['navigate', 'go_back', 'go_forward', 'reload', 'click', 'type', 'press_key', 'scroll', 'run_javascript'] as const
+export const BROWSER_READ_TOOLS = ['screenshot', 'read_page', 'read_console', 'wait_for', 'read_table', 'list_tabs', 'switch_tab'] as const
+export const BROWSER_ACTION_TOOLS = ['navigate', 'go_back', 'go_forward', 'reload', 'click', 'type', 'press_key', 'scroll', 'run_javascript', 'new_tab', 'close_tab'] as const
 export const browserToolName = (tool: string): string => `mcp__${BROWSER_SERVER}__${tool}`
 export const PAGE_WIDTH = 1280
 export const PAGE_MIN_HEIGHT = 400
@@ -18,6 +18,11 @@ export const TAB_LIMIT = 8
 export const TAB_LIMIT_TEXT = 'This session has 8 tabs, the most it can have. Close one first.'
 /** Slice 254: the bar under the toolbar when a page asked for a ninth tab. */
 export const TAB_LIMIT_BAR_TEXT = 'A page wanted to open a new tab, but this session already has 8. Close one first.'
+
+/** Slice 254c (C3.6): `new_tab` at the limit. */
+export const TAB_LIMIT_TOOL_TEXT = 'This session has 8 tabs, the most it can have. Close one with close_tab first.'
+/** Slice 254c (C2.2): the note when Claude's click asked for a ninth tab. */
+export const TAB_LIMIT_NOTE = 'The page wanted to open a new tab, but this session already has 8. Close one with close_tab first.'
 
 /** Slice 254 (P10): what a tab is called: its title, else the host of its address, else `New tab`. */
 export function tabLabel(tab: { title: string; url: string }): string {

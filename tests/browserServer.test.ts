@@ -8,9 +8,9 @@ import { createBrowserKit } from './fakes/fakeBrowserHost'
 const FRAMES =
   " read_page numbers the elements of the page and of its frames: click, type and scroll take such a number and bring the element into view themselves. After an action that redraws the page, use wait_for instead of repeated screenshots."
 const SESSION =
-  "This session has its own browser inside Dozer: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins of this profile. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click." + FRAMES
+  "This session has its own browser inside Dozer, with up to 8 tabs: each page is 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins of this profile. Your tools work in one tab at a time: list_tabs shows the tabs, switch_tab, new_tab and close_tab change them, and a link you click that opens a new tab moves you into it. The user sees the tab you work in in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click." + FRAMES
 const CHAT =
-  "This chat has its own browser inside Dozer: one page 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins kept for the chats of this account. The user sees it in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click." + FRAMES + " Downloads are not available in a chat."
+  "This chat has its own browser inside Dozer, with up to 8 tabs: each page is 1280 CSS px wide; its height follows the user's panel or window (400 to 1600), with the website logins kept for the chats of this account. Your tools work in one tab at a time: list_tabs shows the tabs, switch_tab, new_tab and close_tab change them, and a link you click that opens a new tab moves you into it. The user sees the tab you work in in the Browser tab of the right panel and can click and type in it too. When a site needs a login or MFA, ask the user to do it there. Coordinates are CSS pixels of the page; call read_page or screenshot before you click." + FRAMES + " Downloads are not available in a chat."
 const CHROME = " The mcp__claude-in-chrome__* tools drive the user's own Chrome instead; use them only when the user asks for Chrome."
 
 describe('browserInstructions (T29)', () => {
@@ -38,21 +38,21 @@ describe('T8: the size in the instructions', () => {
   it('names the 1280 CSS px width and not 1280x800', () => {
     for (const chat of [false, true]) {
       const text = browserInstructions({ chat, chrome: false })
-      expect(text).toContain('one page 1280 CSS px wide')
+      expect(text).toContain('each page is 1280 CSS px wide')
       expect(text).not.toContain('1280x800')
     }
   })
 })
 
 describe('browserServer (T30)', () => {
-  it('is named dozer-browser and has the fourteen handlers and registers fourteen tools', () => {
+  it('is named dozer-browser and has the eighteen handlers and registers eighteen tools', () => {
     const { pages } = createBrowserKit()
     const config = browserServer(pages, 's1', { chat: false, chrome: false })
     expect(config.name).toBe(BROWSER_SERVER)
     expect(Object.keys(browserHandlersOf(config)!).sort()).toEqual([...BROWSER_READ_TOOLS, ...BROWSER_ACTION_TOOLS].sort())
-    expect(Object.keys(browserHandlersOf(config)!)).toHaveLength(14)
-    expect(registeredBrowserTools('read')).toEqual(['screenshot', 'read_page', 'read_console', 'wait_for', 'read_table'])
-    expect(registeredBrowserTools('action')).toEqual(['navigate', 'go_back', 'go_forward', 'reload', 'click', 'type', 'press_key', 'scroll', 'run_javascript'])
+    expect(Object.keys(browserHandlersOf(config)!)).toHaveLength(18)
+    expect(registeredBrowserTools('read')).toEqual(['screenshot', 'read_page', 'read_console', 'wait_for', 'read_table', 'list_tabs', 'switch_tab'])
+    expect(registeredBrowserTools('action')).toEqual(['navigate', 'go_back', 'go_forward', 'reload', 'click', 'type', 'press_key', 'scroll', 'run_javascript', 'new_tab', 'close_tab'])
     expect(browserHandlersOf(config)).toBeDefined()
     expect(browserHandlersOf({})).toBeUndefined()
     expect(browserHandlersOf(undefined)).toBeUndefined()

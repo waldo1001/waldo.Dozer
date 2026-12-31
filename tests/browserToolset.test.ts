@@ -33,24 +33,29 @@ const DESCRIPTIONS: Record<string, string> = {
   read_console: 'Read the last console messages of the page.',
   wait_for: 'Wait until a text is on the page (text) or no longer on it (gone), in the page and its frames. timeoutMs is 10,000 by default, at most 30,000.',
   read_table:
-    'Read a grid from the last read_page by its number: every column, also the ones scrolled out of view, one line per row with tabs between the cells. columns: only these column names.'
+    'Read a grid from the last read_page by its number: every column, also the ones scrolled out of view, one line per row with tabs between the cells. columns: only these column names.',
+  list_tabs: 'List the tabs of this session\'s browser: number, title and address, and which one you are working in.',
+  switch_tab: 'Work in another tab of this session\'s browser; the user\'s Browser tab shows it too. tab: the number from list_tabs.',
+  new_tab: 'Open a new tab in this session\'s browser and work in it. url: an http or https address to open there (optional; without it the tab is empty). A session has at most 8 tabs.',
+  close_tab: 'Close a tab of this session\'s browser; what is not saved on it is lost. tab: the number from list_tabs (optional; without it the tab you are working in).'
 }
 
 describe('the tool list (T1)', () => {
-  it('T1: the fourteen tools in order, with their description, kind, effects and queue flags', () => {
-    expect(BROWSER_TOOL_LIST.map((t) => t.name)).toEqual(['navigate', 'go_back', 'go_forward', 'reload', 'screenshot', 'read_page', 'click', 'type', 'press_key', 'scroll', 'run_javascript', 'read_console', 'wait_for', 'read_table'])
+  it('T1: the eighteen tools in order, with their description, kind, effects and queue flags', () => {
+    expect(BROWSER_TOOL_LIST.map((t) => t.name)).toEqual(['navigate', 'go_back', 'go_forward', 'reload', 'screenshot', 'read_page', 'click', 'type', 'press_key', 'scroll', 'run_javascript', 'read_console', 'wait_for', 'read_table', 'list_tabs', 'switch_tab', 'new_tab', 'close_tab'])
     for (const t of BROWSER_TOOL_LIST) expect(t.description).toBe(DESCRIPTIONS[t.name])
-    expect(BROWSER_TOOL_LIST.filter((t) => t.kind === 'read').map((t) => t.name)).toEqual(['screenshot', 'read_page', 'read_console', 'wait_for', 'read_table'])
+    expect(BROWSER_TOOL_LIST.filter((t) => t.kind === 'read').map((t) => t.name)).toEqual(['screenshot', 'read_page', 'read_console', 'wait_for', 'read_table', 'list_tabs', 'switch_tab'])
     expect(BROWSER_TOOL_LIST.filter((t) => t.effects === true).map((t) => t.name)).toEqual(['click', 'type', 'press_key'])
     expect(BROWSER_TOOL_LIST.filter((t) => t.queued === false).map((t) => t.name)).toEqual(['read_console', 'wait_for'])
+    expect(BROWSER_TOOL_LIST.filter((t) => 'session' in t).map((t) => t.name)).toEqual(['list_tabs', 'switch_tab', 'new_tab', 'close_tab'])
   })
 })
 
 describe('the handlers (T2, T3)', () => {
-  it('T2: all fourteen names have a handler', async () => {
+  it('T2: all eighteen names have a handler', async () => {
     const { tools } = await setup()
     expect(Object.keys(tools).sort()).toEqual([...BROWSER_READ_TOOLS, ...BROWSER_ACTION_TOOLS].sort())
-    expect(Object.keys(tools)).toHaveLength(14)
+    expect(Object.keys(tools)).toHaveLength(18)
   })
 
   it('T3: click goes through withEffects with its input, scroll does not', async () => {
@@ -81,10 +86,11 @@ describe('a session without a browser', () => {
     const { pages } = createBrowserKit()
     const tools = browserTools(pages, 'nobody')
     // 138: the two names without a tool yet (wait_for, read_table) answer 'This tool is not available yet.' without asking for a page (T2).
-    for (const t of BROWSER_TOOL_LIST) {
+    // 254c: the four tab tools ask for no page first; only new_tab would make one, so it is the one that refuses.
+    for (const t of BROWSER_TOOL_LIST.filter((t) => !('session' in t) || t.name === 'new_tab')) {
       expect(await tools[t.name as keyof typeof tools]({})).toEqual({ text: 'The browser is not available for this session.', isError: true })
     }
-    expect(Object.keys(tools)).toHaveLength(14)
+    expect(Object.keys(tools)).toHaveLength(18)
   })
 })
 
