@@ -96,11 +96,11 @@ function startServer() {
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 const BLOB = "URL.createObjectURL(new Blob(['preview'], { type: 'text/html' }))"
-/** What each case runs in the first tab (a page of the probe's own server), and what the addresses of all tabs must be afterwards. */
 const PDF_BLOB = "fetch('/f.pdf').then((r) => r.arrayBuffer()).then((b) => window.open(URL.createObjectURL(new Blob([b], { type: 'application/pdf' }))))"
 /** A sandboxed frame has the origin `null`, and so has a blob of its own. */
 const NULL_FRAME = `<script>const b = URL.createObjectURL(new Blob(['x'], { type: 'text/html' })); window.open(b); parent.postMessage('asked', '*')</` + 'script>'
-/** `blob`: the tab (0 or 1) that must end on a `blob:http` address; a second tab leaves the first on `/opener`. `pdf`: the last tab is a PDF and says so. */
+/** What each case runs in the first tab (a page of the probe's own server), and what the addresses of all tabs must be afterwards.
+ * `blob`: the tab (0 or 1) that must end on a `blob:http` address; a second tab leaves the first on `/opener`. `pdf`: the last tab is a PDF and says so. */
 const CASES = {
   'same-tab-blob': { blob: 0, code: () => `location.href = ${BLOB}; 1` },
   'same-tab-foo': { code: () => `location.href = 'foo://x'; 1` },
