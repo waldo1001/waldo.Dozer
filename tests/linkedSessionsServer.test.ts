@@ -41,11 +41,12 @@ describe('the instructions (B5.1, T10)', () => {
 })
 
 describe('the tools (B2.1, B5.2 to B5.5, T10, T11)', () => {
-  it('start_session has optional space and profile beside title and prompt', () => {
+  it('start_session has optional space, profile and computer beside title and prompt', () => {
     const { service } = fakeService()
     const start = registered(service, { nest: true, message: true }).start_session!
     const f = fields(start)
-    expect(f.names).toEqual(['profile', 'prompt', 'space', 'title'])
+    expect(f.names).toEqual(['computer', 'profile', 'prompt', 'space', 'title'])
+    expect(f.optional('computer')).toBe(true)
     expect(f.optional('space')).toBe(true)
     expect(f.optional('profile')).toBe(true)
     expect(f.optional('title')).toBe(false)
@@ -56,10 +57,10 @@ describe('the tools (B2.1, B5.2 to B5.5, T10, T11)', () => {
     const { service } = fakeService()
     const tools = registered(service, { nest: true, message: true })
     expect(tools.start_session!.description).toBe(
-      'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in Auto mode when this session is in Auto, else in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
+      'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in Auto mode when this session is in Auto, else in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once. With computer (a name from list_spaces) and space: a linked session on that computer.'
     )
-    expect(tools.list_spaces!.description).toBe('List the user\'s spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here.')
-    expect(tools.list_profiles!.description).toBe('List the Claude profiles a linked session can use, with their account.')
+    expect(tools.list_spaces!.description).toBe('List the user\'s spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here. With computer: those of that computer.')
+    expect(tools.list_profiles!.description).toBe('List the Claude profiles a linked session can use, with their account. With computer: those of that computer.')
   })
 
   it('list_spaces and list_profiles exist only with nest, and so does the handler', () => {

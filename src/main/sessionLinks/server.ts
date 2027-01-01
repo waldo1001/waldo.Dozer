@@ -43,9 +43,9 @@ const READ_DESCRIPTION =
 const WAIT_DESCRIPTION =
   'Wait until another Dozer session, given by its dozer://session/ link, finishes, needs the user or fails, for up to 10 minutes. Call again to keep waiting.'
 const START_DESCRIPTION =
-  'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in Auto mode when this session is in Auto, else in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once.'
-const SPACES_DESCRIPTION = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here."
-const PROFILES_DESCRIPTION = 'List the Claude profiles a linked session can use, with their account.'
+  'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in Auto mode when this session is in Auto, else in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once. With computer (a name from list_spaces) and space: a linked session on that computer.'
+const SPACES_DESCRIPTION = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here. With computer: those of that computer."
+const PROFILES_DESCRIPTION = 'List the Claude profiles a linked session can use, with their account. With computer: those of that computer.'
 const DONE_DESCRIPTION =
   'Mark a Dozer session Done, given by its dozer://session/ link: only a nested or linked session this session started. Use it when that session\'s work is finished and you no longer need it. A working or waiting session is refused. Done only hides it; it stays in the archive.'
 
@@ -62,8 +62,8 @@ export interface LinkHandlers {
   send?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   list?(): Promise<LinkResult>
   /** Slice 175: only on a server built with `nest: true`, beside `start`. */
-  listSpaces?(): Promise<LinkResult>
-  listProfiles?(): Promise<LinkResult>
+  listSpaces?(input?: unknown): Promise<LinkResult>
+  listProfiles?(input?: unknown): Promise<LinkResult>
   /** Slice 232: only on a server built with `nest: true`. */
   markDone?(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   /** Slice 88b: only on a server built with the matching schedule flag and handlers. */
@@ -86,23 +86,24 @@ export function linkServer(
 ): McpSdkServerConfigWithInstance {
   const read = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => {
     const { link, before, after, entry } = input as { link: string; before?: number; after?: number; entry?: number }
-    // Slice 152d (D8): only the server of an Assistant chat asks a read card; every other call is as it was.
-    return opts.readAsk === true ? service.read(readerId, { link, before, after, entry }, { readAsk: true }, signal) : service.read(readerId, { link, before, after, entry })
+    // Slice 152d (D8): only the server of an Assistant chat asks a read card. Slice 258e (B8.0): a Stop ends a read on another computer, for every session.
+    return service.read(readerId, { link, before, after, entry }, opts.readAsk === true ? { readAsk: true } : {}, signal)
   }
   const wait = (input: unknown, signal?: AbortSignal): Promise<LinkResult> =>
     opts.readAsk === true ? service.wait(readerId, { link: (input as { link: string }).link }, signal, { readAsk: true }) : service.wait(readerId, { link: (input as { link: string }).link }, signal)
   const start = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => {
-    const { title, prompt, space, profile } = input as { title: string; prompt: string; space?: string; profile?: string }
-    return service.start(readerId, { title, prompt, ...(space !== undefined ? { space } : {}), ...(profile !== undefined ? { profile } : {}) }, signal)
+    const { title, prompt, space, profile, computer } = input as { title: string; prompt: string; space?: string; profile?: string; computer?: string }
+    return service.start(readerId, { title, prompt, ...(space !== undefined ? { space } : {}), ...(profile !== undefined ? { profile } : {}), ...(computer !== undefined ? { computer } : {}) }, signal)
   }
   const send = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => {
     const { link, message } = input as { link: string; message: string }
     return service.send(readerId, { link, message }, signal)
   }
   const list = (): Promise<LinkResult> => service.list(readerId)
-  const listSpaces = (): Promise<LinkResult> => service.listSpaces(readerId)
-  const listProfiles = (): Promise<LinkResult> => service.listProfiles(readerId)
-  const markDone = (input: unknown): Promise<LinkResult> => service.markDone(readerId, { link: (input as { link: string }).link })
+  const computerOf = (input: unknown): string | undefined => (input as { computer?: string } | undefined)?.computer
+  const listSpaces = (input?: unknown): Promise<LinkResult> => service.listSpaces(readerId, computerOf(input))
+  const listProfiles = (input?: unknown): Promise<LinkResult> => service.listProfiles(readerId, computerOf(input))
+  const markDone = (input: unknown, signal?: AbortSignal): Promise<LinkResult> => service.markDone(readerId, { link: (input as { link: string }).link }, signal)
   // Slice 88b (B4.3): the schedule tools only where the flag is set and the handlers exist; the reader id is fixed here too.
   const scheduleHandlers = opts.schedule && opts.scheduleHandlers ? opts.scheduleHandlers : undefined
   const flags: ScheduleFlags | undefined = opts.schedule && scheduleHandlers ? opts.schedule : undefined
@@ -121,18 +122,18 @@ export function linkServer(
       }),
       ...(opts.nest
         ? [
-            tool('start_session', START_DESCRIPTION, { title: z.string(), prompt: z.string(), space: z.string().optional(), profile: z.string().optional() }, async (args, extra) => asContent(await start(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
+            tool('start_session', START_DESCRIPTION, { title: z.string(), prompt: z.string(), space: z.string().optional(), profile: z.string().optional(), computer: z.string().optional() }, async (args, extra) => asContent(await start(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
               searchHint: 'dozer nested linked session start space'
             }),
-            tool('list_spaces', SPACES_DESCRIPTION, {}, async () => asContent(await listSpaces()), {
+            tool('list_spaces', SPACES_DESCRIPTION, { computer: z.string().optional() }, async (args) => asContent(await listSpaces(args)), {
               annotations: { readOnlyHint: true },
               searchHint: 'dozer list spaces folders linked session'
             }),
-            tool('list_profiles', PROFILES_DESCRIPTION, {}, async () => asContent(await listProfiles()), {
+            tool('list_profiles', PROFILES_DESCRIPTION, { computer: z.string().optional() }, async (args) => asContent(await listProfiles(args)), {
               annotations: { readOnlyHint: true },
               searchHint: 'dozer list profiles linked session'
             }),
-            tool('mark_session_done', DONE_DESCRIPTION, { link: z.string() }, async (args) => asContent(await markDone(args)), {
+            tool('mark_session_done', DONE_DESCRIPTION, { link: z.string() }, async (args, extra) => asContent(await markDone(args, (extra as { signal?: AbortSignal } | undefined)?.signal)), {
               searchHint: 'dozer mark session done close nested linked'
             })
           ]

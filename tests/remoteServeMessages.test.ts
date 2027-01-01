@@ -119,9 +119,4 @@ describe('list', () => {
     expect(out.text).toContain(`"Receiver" ${sessionLinkOf(s.id)}`)
     expect(out.text).not.toContain('nested under')
   })
-
-  it('a method of a later part answers Not available yet.', async () => {
-    const h = setup()
-    expect(await h.serve('Laptop', 'spaces', {})).toEqual({ text: 'Not available yet.', isError: true })
-  })
 })

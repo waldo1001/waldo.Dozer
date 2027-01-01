@@ -14,7 +14,7 @@ export interface SessionLinksDeps {
   /** The stored summary of a session. */
   getSummary(id: string): SessionSummary | undefined
   /** Lazy: the manager is built with this port, so it is reached later. */
-  manager(): Pick<SessionManager, 'linkSubject' | 'linkEvents' | 'startNested' | 'startLinked' | 'listSpaces' | 'listProfiles' | 'sendToSession' | 'listSessions' | 'askReadAccess' | 'hasSessionRead' | 'markStartedDone' | 'remotePort' | 'knowsSession'>
+  manager(): Pick<SessionManager, 'linkSubject' | 'linkEvents' | 'startNested' | 'startLinked' | 'startLinkedRemote' | 'listSpaces' | 'listProfiles' | 'listOn' | 'markStartedDoneRemote' | 'sendToSession' | 'listSessions' | 'askReadAccess' | 'hasSessionRead' | 'markStartedDone' | 'remotePort' | 'knowsSession'>
   now?(): number
   sleep?(ms: number): Promise<void>
   /** Slice 88b (B4.3): the schedule tools' logic; lazy, it needs the manager. Without it no session is offered the schedule tools. */
@@ -51,9 +51,11 @@ export function createSessionLinks(deps: SessionLinksDeps): SessionLinks {
     },
     startNested: (parentId, input, signal) => deps.manager().startNested(parentId, input, signal),
     startLinked: (starterId, input, signal) => deps.manager().startLinked(starterId, input, signal), // slice 175
-    listSpaces: async () => deps.manager().listSpaces(),
-    listProfiles: async () => deps.manager().listProfiles(),
-    markStartedDone: (starterId, targetId) => deps.manager().markStartedDone(starterId as SessionId, targetId as SessionId), // slice 232
+    startLinkedRemote: (starterId, input, signal) => deps.manager().startLinkedRemote(starterId, input, signal), // slice 258e
+    listSpaces: async (computer) => (computer === undefined ? deps.manager().listSpaces() : deps.manager().listOn('spaces', computer)),
+    listProfiles: async (computer) => (computer === undefined ? deps.manager().listProfiles() : deps.manager().listOn('profiles', computer)),
+    markStartedDone: (starterId, targetId, computer, signal) =>
+      computer === undefined ? deps.manager().markStartedDone(starterId as SessionId, targetId as SessionId) : deps.manager().markStartedDoneRemote(starterId as SessionId, computer, targetId as SessionId, signal), // slice 232, 258e
     sendMessage: (senderId, input, signal) => deps.manager().sendToSession(senderId, input, signal), // slice 121 (B3.6)
     listSessions: (readerId) => deps.manager().listSessions(readerId),
     askRead: (readerId, targetId, signal, remote) => deps.manager().askReadAccess(readerId, targetId, signal, remote), // slice 152d (D8)

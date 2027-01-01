@@ -36,11 +36,23 @@ const stripSlashes = (path: string): string => {
   return cut === '' ? path : cut
 }
 
-export function listSpacesText(deps: TargetDeps): string {
-  const spaces = deps
+/** The spaces the user sees, latest activity first, ties by path. */
+function shownSpaces(deps: TargetDeps): Space[] {
+  return deps
     .spaces()
     .filter((s) => !s.hidden)
     .sort((a, b) => (a.lastActivityAt < b.lastActivityAt ? 1 : a.lastActivityAt > b.lastActivityAt ? -1 : a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+}
+
+/** Slice 258e (B8.2): the same spaces as `listSpacesText`, as data. */
+export function listSpacesRows(deps: TargetDeps): Array<{ name: string; path: string; profile: string | null }> {
+  return shownSpaces(deps)
+    .slice(0, SPACES_MAX)
+    .map((s) => ({ name: s.name, path: s.path, profile: profileOfSpace(deps, s)?.profile.name ?? null }))
+}
+
+export function listSpacesText(deps: TargetDeps): string {
+  const spaces = shownSpaces(deps)
   if (spaces.length === 0) return 'There are no spaces yet. The user starts a first session in a folder with New session.'
   const rows = spaces.slice(0, SPACES_MAX).map((s, i) => {
     const target = profileOfSpace(deps, s)
