@@ -1,25 +1,33 @@
 import { createContext } from 'react'
 import type { SessionId } from '../../../shared/contracts'
-import { sessionLinkOf } from '../../../shared/sessionLinks'
+import { sessionRefOf } from '../../../shared/sessionLinks'
+
+/** Slice 258h (B11.3): `computer` is the name in a link of another computer; without one the session is one of this side. */
+export type OpenSessionLink = (id: string, computer?: string | null) => void
 
 /**
  * Slice 48b (B25, B26): set by `SessionLinkProvider` so a session link in a reply opens that session. The provider wraps the whole app, so links are clickable
  * everywhere Markdown renders inside it (the Files tab preview and plan cards too). Default `null` (no provider, as in tests): inert. This file imports nothing from main or the bridge, so `Markdown.tsx` and the tests can use it without a window.
  */
-export const OpenSessionLinkContext = createContext<((id: string) => void) | null>(null)
+export const OpenSessionLinkContext = createContext<OpenSessionLink | null>(null)
+
+export const sessionLinkTitle = (computer: string | null): string => (computer === null ? 'Open this session' : `Open this session on ${computer}`)
+
+/** A link without a computer calls `open` with the id alone. */
+export const openSessionRef = (open: OpenSessionLink, id: string, computer: string | null): void => (computer === null ? open(id) : open(id, computer))
 
 /** The anchor of a session link: a click opens the session and never navigates. Hook-free, so a test can reach `onClick`. */
-export function sessionLinkAnchor(open: (id: string) => void, id: string, children: React.ReactNode, onContextMenu?: (event: React.MouseEvent) => void): React.JSX.Element {
+export function sessionLinkAnchor(open: OpenSessionLink, id: string, children: React.ReactNode, onContextMenu?: (event: React.MouseEvent) => void, computer: string | null = null): React.JSX.Element {
   return (
     <a
-      href={sessionLinkOf(id)}
+      href={sessionRefOf({ id, computer })}
       className="md-path"
       rel="noreferrer noopener"
-      title="Open this session"
+      title={sessionLinkTitle(computer)}
       onContextMenu={onContextMenu}
       onClick={(event) => {
         event.preventDefault()
-        open(id)
+        openSessionRef(open, id, computer)
       }}
     >
       {children}

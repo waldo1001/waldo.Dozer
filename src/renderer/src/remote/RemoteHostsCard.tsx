@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { deviceWord } from '../../../shared/device'
 import { isWindowsRenderer } from '../lib/platformKeys'
+import { LinksSwitch } from './LinksSwitch'
 import { errorText, useRemote } from './useRemote'
 import './remote.css'
 
@@ -65,6 +66,7 @@ export function RemoteHostsCard(): React.JSX.Element | null {
         </div>
       )}
       {error ? <p className="muted small">{error}</p> : null}
+      <LinksSwitch />
     </section>
   )
 }

@@ -164,3 +164,22 @@ describe('paramsForMode', () => {
     for (const mode of ['workspace', 'readOnly', 'plan'] as const) expect(paramsForMode(mode, 'm', null).approvalPolicy).toBe('on-request')
   })
 })
+
+// Slice 258h (B11.1): the chat line of a link tool call names the space and the computer, as the Copilot line does.
+describe('a dynamicToolCall that reaches another computer', () => {
+  const call = (tool: string, args: Record<string, unknown>): unknown => {
+    const [event] = translateItem({ type: 'dynamicToolCall', id: 'd1', tool, arguments: args, status: 'inProgress' } as CodexItem, 'started', ctx)
+    return (event as { blocks: Array<{ input: unknown }> }).blocks[0]!.input
+  }
+
+  it('a start shows its title, space and computer, never the prompt', () => {
+    expect(call('start_session', { title: 'T', prompt: 'secret', space: '/p', computer: 'Mini' })).toEqual({ tool: 'start_session', title: 'T', space: '/p', computer: 'Mini' })
+    expect(call('start_session', { title: 'T', prompt: 'p' })).toEqual({ tool: 'start_session', title: 'T' })
+  })
+
+  it('the space and profile lists show their computer', () => {
+    expect(call('list_spaces', { computer: 'Mini' })).toEqual({ tool: 'list_spaces', computer: 'Mini' })
+    expect(call('list_profiles', { computer: 'x'.repeat(900) })).toEqual({ tool: 'list_profiles', computer: 'x'.repeat(300) })
+    expect(call('list_spaces', { computer: '' })).toEqual({ tool: 'list_spaces' })
+  })
+})

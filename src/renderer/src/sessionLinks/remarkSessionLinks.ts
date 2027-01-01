@@ -1,4 +1,4 @@
-import { SESSION_LINK_PREFIX, findSessionLinks, indexOfLinkPrefix, linkPrefixAt } from '../../../shared/sessionLinks'
+import { COMPUTER_TOKEN, SESSION_LINK_PREFIX, findSessionRefs, indexOfLinkPrefix, linkPrefixAt } from '../../../shared/sessionLinks'
 
 /** Slice 48b (B23): a minimal mdast node; the walk needs nothing more. */
 interface MdNode {
@@ -12,22 +12,26 @@ interface MdNode {
 /** Nodes that are left alone: their text is code or already a link. */
 const SKIP: ReadonlySet<string> = new Set(['code', 'inlineCode', 'link', 'linkReference', 'definition'])
 
+/** What can belong to a link after its prefix: the id, and since slice 258h `@` and the computer. */
+const RUN = /^[0-9A-Za-z_@%-]*/
+const TOKEN = new RegExp(`^@${COMPUTER_TOKEN}`)
+
 /** The links in `value` as `[start, end, link]`. `src/shared/sessionLinks.ts` stays the only place that knows the form (and the rule about ids that run on). */
 function linksIn(value: string): Array<[number, number, string]> {
   const found: Array<[number, number, string]> = []
   let from = indexOfLinkPrefix(value, 0)
   while (from !== -1) {
     const prefix = linkPrefixAt(value, from) ?? SESSION_LINK_PREFIX
-    // A window one character past the longest link, so the "id must not run on" rule of `findSessionLinks` sees the next character.
-    const window = value.slice(from, from + prefix.length + '0'.repeat(36).length + 1)
-    const id = findSessionLinks(window)[0]
-    const link = id === undefined ? null : `${prefix}${id}`
-    if (link !== null && window.startsWith(link)) {
-      found.push([from, from + link.length, link])
-      from = indexOfLinkPrefix(value, from + link.length)
-    } else {
-      from = indexOfLinkPrefix(value, from + prefix.length)
+    // The prefix and everything a link can go on with, so the "id must not run on" rule sees the next character.
+    const window = prefix + (RUN.exec(value.slice(from + prefix.length)) as RegExpExecArray)[0]
+    const ref = findSessionRefs(window)[0]
+    let end = from + prefix.length
+    if (ref !== undefined && window.startsWith(`${prefix}${ref.id}`)) {
+      end += ref.id.length
+      if (ref.computer !== null) end += (TOKEN.exec(value.slice(end)) as RegExpExecArray)[0].length
+      found.push([from, end, value.slice(from, end)])
     }
+    from = indexOfLinkPrefix(value, end)
   }
   return found
 }

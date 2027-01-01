@@ -1,6 +1,7 @@
-import type { Operator, ScheduleView, SessionSummary } from '../../../../shared/contracts'
+import type { Operator, OperatorSpace, ScheduleView, SessionSummary } from '../../../../shared/contracts'
 import { operatorOfPath } from '../../../../shared/operators'
 import { pathKey, scheduleOperatorOf, spaceNameOf } from '../../../../shared/operatorReach'
+import type { LinkComputer } from '../../../../shared/remoteLinks'
 import type { ScheduledEntry } from '../../schedules/model'
 import type { OperatorEntry } from '../model'
 
@@ -47,4 +48,20 @@ export function withReachAttention(entries: readonly OperatorEntry[], operators:
     const extra = reachAttention(entry.operator, operators, schedules, summaries)
     return extra.waiting === 0 && !extra.unread ? entry : { ...entry, waiting: entry.waiting + extra.waiting, unread: entry.unread || extra.unread }
   })
+}
+
+/** Slice 258h (B11.5): the spaces of one connected computer, as `remote.linkSpaces` answers them. */
+export interface RemoteSpaces {
+  computer: string
+  spaces: Array<{ name: string; path: string }>
+}
+
+/** Slice 258h (B11.5): the key of a row: a path on another computer is another space than the same path here. */
+export function spaceRowKey(entry: Pick<OperatorSpace, 'path' | 'computer'>): string {
+  return `${entry.computer?.toLowerCase() ?? ''}\n${pathKey(entry.path)}`
+}
+
+/** Slice 258h: whether the computer of a row is connected; `null` computers (not known) count as connected. */
+export function computerUp(computers: readonly LinkComputer[] | null, name: string): boolean {
+  return computers === null || computers.some((c) => c.connected && c.name.toLowerCase() === name.toLowerCase())
 }

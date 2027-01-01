@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reachAppend, sameSpace } from '../src/shared/operatorReach'
@@ -250,5 +250,32 @@ describe('removing a computer from Remote hosts (waldo: clear it on removal)', (
     await ipc.group['removeHost']!('nope' as never)
     expect(switches('op1')).toEqual([true, true, true, true])
     expect(ipc.log).toEqual(['host removed'])
+  })
+})
+
+// Slice 258h (B11.6): a damaged `spaces` value blocks nothing and sets nothing aside.
+describe('a damaged spaces value in operators.json (B11.6)', () => {
+  const record = (id: string, spaces: unknown, remoteSpaces?: unknown): Record<string, unknown> => ({ id, name: id, profileId: 'p', homePath: `/h/${id}`, removedAt: null, spaces, ...(remoteSpaces !== undefined ? { remoteSpaces } : {}) })
+  const there = { path: '/p', computer: 'Mini', alwaysAllow: true, addedAt: '2027-01-01T00:00:00.000Z' }
+  const here = { path: '/q', alwaysAllow: false, addedAt: '2027-01-01T00:00:01.000Z' }
+
+  it('not a list, or null and text entries: every operator loads, a save and forgetComputer work, no .broken file', () => {
+    const file = join(w.root, 'damaged.json')
+    writeFileSync(file, JSON.stringify({ version: 1, operators: [record('a', 'x', [there]), record('b', { p: 1 }), record('c', [null, 'text', 3, [], here], [null, there]), record('d', 'x')] }))
+    const store = new OperatorStore(file)
+    expect(store.list().map((o) => o.id)).toEqual(['a', 'b', 'c', 'd'])
+    expect(store.get('c')?.spaces).toEqual([there, here])
+    expect(() => store.patch('b', { name: 'B' })).not.toThrow()
+    expect(() => forgetComputer(store, 'mini')).not.toThrow()
+    expect(store.get('c')?.spaces).toEqual([{ ...there, alwaysAllow: false }, here])
+    expect(new OperatorStore(file).list()).toHaveLength(4)
+    expect(existsSync(`${file}.broken`)).toBe(false)
+  })
+
+  it('forgetComputer reads a damaged list as empty', () => {
+    const patched: unknown[] = []
+    const store = { list: () => [record('a', 'x'), record('b', [null, there])] as never, patch: (_id: string, changes: unknown) => (patched.push(changes), {} as never) }
+    expect(() => forgetComputer(store, 'Mini')).not.toThrow()
+    expect(patched).toHaveLength(1)
   })
 })

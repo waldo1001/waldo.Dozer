@@ -244,3 +244,13 @@
 .soh-note.ns-error {
   color: var(--failed);
 }
+
+/* Slice 258h: the switch at the bottom of the Remote hosts card, its hint under the label and not under the box. */
+.remote-links-switch {
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-top: 10px;
+}
+.remote-links-switch p {
+  margin: 4px 0 0 20px;
+}
