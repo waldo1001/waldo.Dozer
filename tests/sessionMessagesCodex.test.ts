@@ -52,7 +52,7 @@ describe('the Codex link tools (B11.1, B11.2)', () => {
     expect(send.description).toContain('Send a message into another Dozer session')
     const list = linkToolSpecs({ nest: false, message: true }).find((s) => s.name === 'list_sessions')!
     expect(list.inputSchema).toEqual({ type: 'object', properties: {}, additionalProperties: false })
-    expect(list.description).toContain('List the open Dozer sessions on this Mac')
+    expect(list.description).toContain('List the open Dozer sessions on this computer and on every connected computer') // slice 258f
   })
 
   it('the instruction gets the sentence of B3.4 with the flag only', () => {

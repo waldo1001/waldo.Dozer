@@ -199,7 +199,7 @@ describe('T15: the shapes', () => {
     expect(specs.map((s) => s.name)).toEqual(ALL_FIVE_PLUS)
     const start = specs.find((s) => s.name === 'start_session')!
     const schema = start.inputSchema as { properties: Record<string, unknown>; required: string[] }
-    expect(Object.keys(schema.properties)).toEqual(['title', 'prompt', 'space', 'profile'])
+    expect(Object.keys(schema.properties)).toEqual(['title', 'prompt', 'space', 'profile', 'computer']) // slice 258f
     expect(schema.required).toEqual(['title', 'prompt'])
     expect(linkToolSpecs({ nest: false, message: true }).map((s) => s.name)).toEqual(['read_session', 'wait_for_session', 'send_to_session', 'list_sessions'])
     expect(linkToolSpecs({ nest: true }).map((s) => s.name)).toEqual(['read_session', 'wait_for_session', 'start_session', 'list_spaces', 'list_profiles', 'mark_session_done'])

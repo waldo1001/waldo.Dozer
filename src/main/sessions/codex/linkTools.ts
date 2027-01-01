@@ -24,12 +24,12 @@ export type LinkToolResult = { text: string; isError: boolean }
 export interface LinkToolDeps {
   read(link: string, opts: { before?: number; after?: number; entry?: number }): Promise<LinkToolResult>
   wait(link: string): Promise<LinkToolResult>
-  /** Slice 175b (B8): with `space` (and maybe `profile`) a linked session; without, a nested one. */
-  start(title: string, prompt: string, space?: string, profile?: string): Promise<LinkToolResult>
+  /** Slice 175b (B8): with `space` (and maybe `profile`) a linked session; without, a nested one. Slice 258f: `computer` for one elsewhere. */
+  start(title: string, prompt: string, space?: string, profile?: string, computer?: string): Promise<LinkToolResult>
   /** Slice 175b (B8): `list_spaces`. */
-  listSpaces?(): Promise<LinkToolResult>
+  listSpaces?(computer?: string): Promise<LinkToolResult>
   /** Slice 175b (B8): `list_profiles`. */
-  listProfiles?(): Promise<LinkToolResult>
+  listProfiles?(computer?: string): Promise<LinkToolResult>
   /** Slice 232b (B6.1): `mark_session_done`. */
   markDone?(link: string): Promise<LinkToolResult>
   /** Slice 121b (B11.2): `send_to_session`. */
@@ -74,22 +74,23 @@ const WAIT_DESCRIPTION =
   'Wait until another Dozer session, given by its dozer://session/ link, finishes, needs the user or fails, for up to 10 minutes. Call again to keep waiting.'
 // Slice 175b (B8): the wording of `sessionLinks/server.ts` (B5.2, B5.3, B5.4), without the Claude Code notes (a Codex or Copilot session has neither SendMessage nor AskUserQuestion).
 const START_DESCRIPTION =
-  'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user first. The user may have to approve it first. Returns its link at once.'
-const SPACES_DESCRIPTION = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here."
-const PROFILES_DESCRIPTION = 'List the Claude profiles a linked session can use, with their account.'
+  'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user first. The user may have to approve it first. Returns its link at once. With computer (a name from list_spaces) and space: a linked session on that computer.'
+const SPACES_DESCRIPTION = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here. With computer: those of that computer."
+const PROFILES_DESCRIPTION = 'List the Claude profiles a linked session can use, with their account. With computer: those of that computer.'
 // Slice 232b (B6.1): the description and the sentence of `sessionLinks/server.ts` (232a, B1.2, B1.3).
 const DONE_DESCRIPTION =
   "Mark a Dozer session Done, given by its dozer://session/ link: only a nested or linked session this session started. Use it when that session's work is finished and you no longer need it. A working or waiting session is refused. Done only hides it; it stays in the archive."
-const INSTRUCTION = "A link like dozer://session/<id> in the user's message names another Dozer session. Use read_session to see it and wait_for_session to wait for it. Read-only."
+const INSTRUCTION = "A link like dozer://session/<id> in the user's message names another Dozer session. A link that ends in @<computer> names a session on another computer; use the link exactly as given. Use read_session to see it and wait_for_session to wait for it. Read-only."
 const NEST_INSTRUCTION =
   ' Use start_session when the user asks to do something in a nested session, or with a space from list_spaces to start a fresh linked session there; when more than one space could fit, ask the user first. Use mark_session_done on a nested or linked session you started once its work is finished.'
 // Slice 121b (B11.1): the descriptions of B3 and the sentence of B3.4.
 const SEND_DESCRIPTION =
-  'Send a message into another Dozer session, given by its dozer://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends.'
-const LIST_DESCRIPTION = 'List the open Dozer sessions on this Mac: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.'
+  'Send a message into another Dozer session, given by its dozer://session/ link: a nested session you started, or one found with list_sessions. It arrives like a message typed there. The user may have to approve it first. You get a message when the turn it starts ends. A link ending in @<computer> is a session on another computer.'
+const LIST_DESCRIPTION = 'List the open Dozer sessions on this computer and on every connected computer: title, link, status, account, provider and folder. Use it to find a session to send to. It gives no access to read them.'
 const MESSAGE_INSTRUCTION = ' Use list_sessions to find open sessions and send_to_session to send one a message.'
 
 const cursor = { type: 'integer', minimum: 0 }
+const computer = { type: 'string' }
 
 export function linkToolSpecs(opts: { nest: boolean; message?: boolean; schedule?: ScheduleFlags | undefined; provider?: 'codex' | 'copilot' | undefined; extra?: Pick<ExtraTools, 'specs'> | undefined }): DynamicToolSpec[] {
   const specs: DynamicToolSpec[] = [
@@ -97,9 +98,9 @@ export function linkToolSpecs(opts: { nest: boolean; message?: boolean; schedule
     { type: 'function', name: 'wait_for_session', description: WAIT_DESCRIPTION, inputSchema: { type: 'object', properties: { link: { type: 'string' } }, required: ['link'], additionalProperties: false } }
   ]
   if (opts.nest) {
-    specs.push({ type: 'function', name: 'start_session', description: START_DESCRIPTION, inputSchema: { type: 'object', properties: { title: { type: 'string' }, prompt: { type: 'string' }, space: { type: 'string' }, profile: { type: 'string' } }, required: ['title', 'prompt'], additionalProperties: false } })
-    specs.push({ type: 'function', name: 'list_spaces', description: SPACES_DESCRIPTION, inputSchema: { type: 'object', properties: {}, additionalProperties: false } })
-    specs.push({ type: 'function', name: 'list_profiles', description: PROFILES_DESCRIPTION, inputSchema: { type: 'object', properties: {}, additionalProperties: false } })
+    specs.push({ type: 'function', name: 'start_session', description: START_DESCRIPTION, inputSchema: { type: 'object', properties: { title: { type: 'string' }, prompt: { type: 'string' }, space: { type: 'string' }, profile: { type: 'string' }, computer }, required: ['title', 'prompt'], additionalProperties: false } })
+    specs.push({ type: 'function', name: 'list_spaces', description: SPACES_DESCRIPTION, inputSchema: { type: 'object', properties: { computer }, additionalProperties: false } })
+    specs.push({ type: 'function', name: 'list_profiles', description: PROFILES_DESCRIPTION, inputSchema: { type: 'object', properties: { computer }, additionalProperties: false } })
     specs.push({ type: 'function', name: 'mark_session_done', description: DONE_DESCRIPTION, inputSchema: { type: 'object', properties: { link: { type: 'string' } }, required: ['link'], additionalProperties: false } })
   }
   if (opts.message) {
@@ -131,6 +132,8 @@ export function codexModeWords(mode: CodexMode | null | undefined): string {
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const answer = (text: string, success: boolean): DynamicToolAnswer => ({ contentItems: [{ type: 'inputText', text }], success })
 const fromResult = (result: LinkToolResult): DynamicToolAnswer => answer(result.text, !result.isError)
+const COMPUTER_NOT_TEXT = 'computer is text.'
+const notText = (value: unknown): boolean => value !== undefined && typeof value !== 'string'
 const optionalCursor = (value: unknown): number | undefined | null => (value === undefined || value === null ? undefined : typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null)
 
 /** B2.2: one `item/tool/call`. Never throws: a bad argument or a failing service is an error answer the model can read. */
@@ -154,11 +157,14 @@ export async function answerToolCall(params: unknown, deps: LinkToolDeps): Promi
       case 'start_session':
         if (typeof args['title'] !== 'string' || typeof args['prompt'] !== 'string') return answer('start_session needs a title and a prompt as text.', false)
         if ((args['space'] !== undefined && typeof args['space'] !== 'string') || (args['profile'] !== undefined && typeof args['profile'] !== 'string')) return answer('space and profile are text.', false)
-        return fromResult(await deps.start(args['title'], args['prompt'], args['space'] as string | undefined, args['profile'] as string | undefined))
+        if (notText(args['computer'])) return answer(COMPUTER_NOT_TEXT, false)
+        return fromResult(await deps.start(args['title'], args['prompt'], args['space'] as string | undefined, args['profile'] as string | undefined, args['computer'] as string | undefined))
       case 'list_spaces':
-        return deps.listSpaces ? fromResult(await deps.listSpaces()) : answer('Dozer has no tool list_spaces.', false)
+        if (!deps.listSpaces) return answer('Dozer has no tool list_spaces.', false)
+        return notText(args['computer']) ? answer(COMPUTER_NOT_TEXT, false) : fromResult(await deps.listSpaces(args['computer'] as string | undefined))
       case 'list_profiles':
-        return deps.listProfiles ? fromResult(await deps.listProfiles()) : answer('Dozer has no tool list_profiles.', false)
+        if (!deps.listProfiles) return answer('Dozer has no tool list_profiles.', false)
+        return notText(args['computer']) ? answer(COMPUTER_NOT_TEXT, false) : fromResult(await deps.listProfiles(args['computer'] as string | undefined))
       case 'mark_session_done':
         if (typeof args['link'] !== 'string') return answer('mark_session_done needs a link as text.', false)
         return deps.markDone ? fromResult(await deps.markDone(args['link'])) : answer('Dozer has no tool mark_session_done.', false)
@@ -202,9 +208,9 @@ export async function answerLinkCall(params: unknown, links: CodexLinks | undefi
   return answerToolCall(params, {
     read: (link, opts) => call('read_session', { link, ...opts }),
     wait: (link) => call('wait_for_session', { link }),
-    start: (title, prompt, space, profile) => call('start_session', { title, prompt, ...(space !== undefined ? { space } : {}), ...(profile !== undefined ? { profile } : {}) }),
-    listSpaces: () => call('list_spaces', {}),
-    listProfiles: () => call('list_profiles', {}),
+    start: (title, prompt, space, profile, computer) => call('start_session', { title, prompt, ...(space !== undefined ? { space } : {}), ...(profile !== undefined ? { profile } : {}), ...(computer !== undefined ? { computer } : {}) }),
+    listSpaces: (computer) => call('list_spaces', computer !== undefined ? { computer } : {}),
+    listProfiles: (computer) => call('list_profiles', computer !== undefined ? { computer } : {}),
     markDone: (link) => call('mark_session_done', { link }),
     send: (link, message) => call('send_to_session', { link, message }),
     list: () => call('list_sessions', {}),
