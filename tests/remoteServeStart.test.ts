@@ -200,7 +200,7 @@ describe('markDone (B8.7)', () => {
     expect(get(h, id).status).not.toBe('done')
   })
 
-  it('a starter id that is a session here marks nothing: no local child, no local linked session', async () => {
+  it('a starter id that is a session here marks nothing: no local child and no local linked session', async () => {
     const h = setup()
     const parent = await h.manager.start({ profileId: 'p1', projectPath: spaceB, firstMessage: 'parent' })
     const childPromise = h.manager.startNested(parent.id, { title: 'Nested', prompt: 'p' })
@@ -213,11 +213,19 @@ describe('markDone (B8.7)', () => {
     await finishTurn(h, child.id)
     const plain = await h.manager.start({ profileId: 'p1', projectPath: spaceB, firstMessage: 'plain' })
     await finishTurn(h, plain.id)
+    // A linked session this computer started itself: the one a remote `countStarted` or `markDone` must never reach.
+    const linkedPromise = h.manager.startLinked(parent.id, { title: 'Linked', prompt: 'p', space: spaceB })
+    await settle()
+    await h.manager.answer(parent.id, h.requests(parent.id).at(-1)!.id, { kind: 'allow_once' })
+    expect((await linkedPromise).isError).toBe(false)
+    await settle()
+    const linked = h.manager.list().find((s) => s.linkedFromSessionId === parent.id)!
+    await finishTurn(h, linked.id)
+    expect(await h.call('countStarted', { starterIds: [parent.id] })).toEqual({ count: 0 })
+    expect(await h.call('markDone', { id: linked.id, starterIds: [parent.id], starterTitle: 'M' })).toEqual({ text: NOT_STARTED, isError: true })
     expect(await h.call('markDone', { id: child.id, starterIds: [parent.id], starterTitle: 'M' })).toEqual({ text: NOT_STARTED, isError: true })
     expect((await h.call('markDone', { id: plain.id, starterIds: [STARTER], starterTitle: 'M' })).text).toBe(NOT_STARTED)
-    expect(get(h, child.id).status).not.toBe('done')
-    expect(get(h, plain.id).status).not.toBe('done')
-    expect(await h.call('countStarted', { starterIds: [parent.id] })).toEqual({ count: 0 })
+    for (const id of [linked.id, child.id, plain.id]) expect(get(h, id).status).not.toBe('done')
   })
 
   it('an unknown session is gone', async () => {

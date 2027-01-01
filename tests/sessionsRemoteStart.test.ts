@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TargetDeps } from '../src/main/assistant/targets'
 import { openDatabase, type DozerDb } from '../src/main/db/database'
-import type { SessionManager } from '../src/main/sessions/manager'
+import { LOCAL_COUNT_WAIT_MS, type SessionManager } from '../src/main/sessions/manager'
+import { switchOffText } from '../src/main/remote/linkCalls'
 import { makeLinkGrants, type LinkGrants } from '../src/main/sessionLinks/grants'
 import { createSessionLinks } from '../src/main/sessionLinks/instance'
 import { LINK_SERVER, linkHandlersOf } from '../src/main/sessionLinks/server'
@@ -211,17 +212,62 @@ describe('start_session with a computer (B8.1, B8.3, B8.4)', () => {
     expect(h.grants.has(s.id, other.id)).toBe(false)
   })
 
-  it('a refusal or a failed start there grants nothing; a failure says it may have started', async () => {
+  it('a refusal or a failed start there grants nothing', async () => {
     const h = setup()
     const s = await starter(h)
     h.answers.start = { text: 'That folder no longer exists.', isError: true }
     expect((await allowed(h, s.id)).out).toEqual({ text: 'That folder no longer exists.', isError: true })
+    expect(h.grants.has(s.id, THERE)).toBe(false)
+  })
+
+  const MAYBE = 'It may still have started there: call list_sessions before you try again.'
+  const failingStart = (h: H, error: string): void => {
     h.call.mockImplementation(async (_n, method) => {
-      if (method === 'start') throw new Error('Mini did not answer.')
+      if (method === 'start') throw new Error(error)
       return h.answers[method]
     })
-    expect((await allowed(h, s.id)).out).toEqual({ text: 'Mini did not answer. It may still have started there: call list_sessions before you try again.', isError: true })
-    expect(h.grants.has(s.id, THERE)).toBe(false)
+  }
+
+  it('says it may have started only when the outcome is unknown: no answer, a connection lost after the call left', async () => {
+    for (const error of ['Mini did not answer.', 'The connection to Mini was lost.', 'Not connected to Mini.', 'The answer is too large.']) {
+      const h = setup({ nestWithoutAsking: true })
+      const s = await starter(h)
+      failingStart(h, error)
+      expect((await allowed(h, s.id)).out).toEqual({ text: `${error} ${MAYBE}`, isError: true })
+      expect(h.grants.has(s.id, THERE)).toBe(false)
+    }
+    const h = setup({ nestWithoutAsking: true })
+    const s = await starter(h)
+    h.answers.start = { nothing: 'readable' }
+    expect((await allowed(h, s.id)).out).toEqual({ text: `The answer could not be read. ${MAYBE}`, isError: true })
+  })
+
+  it('says nothing of that where nothing can have started: switch off, not connected, a refusal there', async () => {
+    for (const error of [
+      'No computer called "Mini" is connected. Call list_sessions to see the connected computers.',
+      switchOffText('Mini'),
+      'The connection was lost.',
+      'The request is too large.',
+      'Not available from another computer.'
+    ]) {
+      const h = setup({ nestWithoutAsking: true })
+      const s = await starter(h)
+      failingStart(h, error)
+      expect((await allowed(h, s.id)).out).toEqual({ text: error, isError: true })
+    }
+  })
+
+  it('a Stop while links:start runs does not take the start back: it is told and granted', async () => {
+    const h = setup({ nestWithoutAsking: true })
+    const s = await starter(h)
+    const stop = new AbortController()
+    h.call.mockImplementation(async (_n, m) => {
+      if (m === 'start') stop.abort()
+      return h.answers[m]
+    })
+    const { promise } = await ask(h, s.id, {}, stop.signal)
+    expect(await promise).toEqual({ text: `${STARTED.text} It runs on Mini.`, isError: false })
+    expect(h.grants.has(s.id, THERE)).toBe(true)
   })
 })
 
@@ -308,6 +354,130 @@ describe('the cap of 5 (B8.5)', () => {
     expect(await second.promise).toEqual({ text: CAP_TEXT, isError: true })
     finish(STARTED)
     expect((await first.promise).isError).toBe(false)
+  })
+})
+
+describe('a computer that does not answer the count', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  const never = (h: H, late?: { answer?: (v: unknown) => void }): void => {
+    h.call.mockImplementation(async (_n, method) =>
+      method === 'countStarted'
+        ? new Promise((done) => {
+            if (late) late.answer = done
+          })
+        : h.answers[method]
+    )
+  }
+  const counts = (h: H): number => methods(h).filter((m) => m === 'countStarted').length
+  /** The three local starts: the nested one, the linked one, and their tool results. */
+  const localStarts = [
+    ['nested', (h: H, id: string, signal?: AbortSignal) => h.manager.startNested(id, { title: 'Nested', prompt: 'p' }, signal)],
+    ['linked', (h: H, id: string, signal?: AbortSignal) => h.manager.startLinked(id, { title: 'Local', prompt: 'p', space: spaceB }, signal)]
+  ] as const
+
+  for (const [kind, begin] of localStarts) {
+    it(`a ${kind} start shows its card after ${LOCAL_COUNT_WAIT_MS} ms, asks once, and a late answer changes nothing`, async () => {
+      const h = setup()
+      const s = await starter(h)
+      const late: { answer?: (v: unknown) => void } = {}
+      never(h, late)
+      vi.useFakeTimers()
+      const promise = begin(h, s.id)
+      await vi.advanceTimersByTimeAsync(LOCAL_COUNT_WAIT_MS - 1)
+      expect(h.requests(s.id)).toHaveLength(0)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(h.requests(s.id)).toHaveLength(1)
+      late.answer!({ count: 5 })
+      await h.manager.answer(s.id, h.requests(s.id)[0]!.id, { kind: 'allow_once' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect((await promise).isError).toBe(false)
+      expect(counts(h)).toBe(1)
+    })
+
+    it(`Stop ends the wait of a ${kind} start at once`, async () => {
+      const h = setup()
+      const s = await starter(h)
+      never(h)
+      const stop = new AbortController()
+      vi.useFakeTimers()
+      const promise = begin(h, s.id, stop.signal)
+      await vi.advanceTimersByTimeAsync(0)
+      stop.abort()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(await promise).toEqual({ text: STOPPED_TEXT, isError: true })
+      expect(h.requests(s.id)).toHaveLength(0)
+    })
+  }
+
+  it('the computers that do answer still count', async () => {
+    const h = setup()
+    h.computers.push({ name: 'Third', connected: true, note: null })
+    const s = await starter(h)
+    h.call.mockImplementation(async (name, method) => (name === 'Third' ? new Promise(() => undefined) : method === 'countStarted' ? { count: 5 } : h.answers[method]))
+    vi.useFakeTimers()
+    const promise = h.manager.startLinked(s.id, { title: 'Local', prompt: 'p', space: spaceB })
+    await vi.advanceTimersByTimeAsync(LOCAL_COUNT_WAIT_MS)
+    expect(await promise).toEqual({ text: CAP_TEXT, isError: true })
+  })
+
+  for (const method of ['target', 'countStarted'] as const) {
+    it(`Stop ends a remote start that waits for ${method} at once; it has no short limit`, async () => {
+      const h = setup()
+      const s = await starter(h)
+      h.call.mockImplementation(async (_n, m) => (m === method ? new Promise(() => undefined) : h.answers[m]))
+      const stop = new AbortController()
+      vi.useFakeTimers()
+      let settled = false
+      const promise = h.manager.startLinkedRemote(s.id, INPUT, stop.signal).finally(() => (settled = true))
+      await vi.advanceTimersByTimeAsync(LOCAL_COUNT_WAIT_MS * 3)
+      expect(settled).toBe(false)
+      stop.abort()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(await promise).toEqual({ text: STOPPED_TEXT, isError: true })
+      expect(h.requests(s.id)).toHaveLength(0)
+    })
+  }
+})
+
+describe('three remote starts at once (B8.5)', () => {
+  it('with 4 counted there and no card, one starts and two are refused', async () => {
+    const h = setup({ nestWithoutAsking: true })
+    const s = await starter(h)
+    h.answers.countStarted = { count: 4 }
+    const out = await Promise.all([1, 2, 3].map(() => h.manager.startLinkedRemote(s.id, INPUT)))
+    expect(out.filter((o) => !o.isError)).toHaveLength(1)
+    expect(out.filter((o) => o.text === CAP_TEXT)).toHaveLength(2)
+    expect(methods(h).filter((m) => m === 'start')).toHaveLength(1)
+  })
+
+  it('with 2 counted there all three start, and no slot stays taken after a refusal, a Stop or a failure', async () => {
+    const h = setup({ nestWithoutAsking: true })
+    const s = await starter(h)
+    h.answers.countStarted = { count: 2 }
+    expect((await Promise.all([1, 2, 3].map(() => h.manager.startLinkedRemote(s.id, INPUT)))).filter((o) => !o.isError)).toHaveLength(3)
+
+    h.answers.countStarted = { count: 4 }
+    for (const ending of [
+      async () => ({ text: 'No.', isError: true }),
+      async () => {
+        throw new Error('Mini did not answer.')
+      },
+      async () => null
+    ]) {
+      h.call.mockImplementation(async (_n, m) => (m === 'start' ? ending() : h.answers[m]))
+      expect((await h.manager.startLinkedRemote(s.id, INPUT)).isError).toBe(true)
+    }
+    const stop = new AbortController()
+    let asked = 0
+    h.call.mockImplementation(async (_n, m) => {
+      if (m === 'countStarted' && ++asked === 2) stop.abort()
+      return h.answers[m]
+    })
+    expect(await h.manager.startLinkedRemote(s.id, INPUT, stop.signal)).toEqual({ text: STOPPED_TEXT, isError: true })
+    h.call.mockImplementation(async (_n, m) => h.answers[m])
+    expect((await h.manager.startLinkedRemote(s.id, INPUT)).isError).toBe(false)
   })
 })
 
