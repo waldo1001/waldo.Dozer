@@ -6,6 +6,7 @@ import { SectionToggle } from '../shell/Sidebar'
 import { useSessionRowMenu } from '../sessionLinks/useSessionRowMenu'
 import type { SessionStatus, SessionSummary } from '../../../shared/contracts'
 import { api } from '../lib/api'
+import { otherProfileOf } from '../nested/otherProfile'
 import { UiIcon } from '../icons/UiIcon'
 import { openRunCount, scheduledOf, scheduleRoute, type ScheduledEntry } from './model'
 import { SCHEDULED_OPEN_KEY, groupLabelText, groupOfSelection, parseOpenGroups, scheduledGroups, serializeOpenGroups } from './groups'
@@ -45,12 +46,14 @@ export interface ScheduledSectionViewProps {
   nameOf?(key: string): string | null
   /** Slice 212b (B9.4): the name of the operator (not removed) an `operatorId` names; a schedule of one gets the pill `by <name>`. */
   operatorNameOf?(operatorId: string | null | undefined): string | null
+  /** Slice 262c (B8.2): when given, a child row with a tag shows it after its title. */
+  profileTag?(session: SessionSummary): { name: string; title: string } | null
 }
 
 const NOT_DONE_REASON = 'Only a session that is not working can be marked done'
 
 /** B9.1, B9.2: nothing while no schedule is visible (P29). */
-export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOpenSchedule, onSelectRun, onRunMenu, doneOpen, onToggleDone, onSelectDone, onMarkDone, onMarkAllDone, notes, busy, openGroups, onToggleGroup, nameOf, operatorNameOf }: ScheduledSectionViewProps): React.JSX.Element | null {
+export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOpenSchedule, onSelectRun, onRunMenu, doneOpen, onToggleDone, onSelectDone, onMarkDone, onMarkAllDone, notes, busy, openGroups, onToggleGroup, nameOf, operatorNameOf, profileTag }: ScheduledSectionViewProps): React.JSX.Element | null {
   const { collapsedSections } = useShell()
   if (entries.length === 0) return null
   // Some tests call the view as a plain function (no hooks here): the grouping is cheap.
@@ -66,6 +69,7 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
     const runRow = (s: SessionSummary, isChild: boolean, closed: boolean): React.JSX.Element => {
       const finishedRun = canMarkDone(s.status)
       const reason = isBusy ? BUSY_LABEL : finishedRun ? 'Mark done' : NOT_DONE_REASON
+      const tag = isChild ? (profileTag?.(s) ?? null) : null
       const classes = `sp-session sch-run${isChild ? ' child' : ''}${closed ? ' done-parent' : ''}${s.id === activeId ? ' selected' : ''}`
       return (
         <div key={s.id} className={`sch-run-row${s.id === activeId ? ' selected' : ''}`}>
@@ -77,6 +81,11 @@ export function ScheduledSectionView({ entries, activeId, activeScheduleId, onOp
             )}
             <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
             <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
+            {tag && (
+              <span className="sp-profile" title={tag.title}>
+                {tag.name}
+              </span>
+            )}
           </button>
           {!closed && (
             <button className="sch-done-btn" title={reason} aria-label={reason} disabled={!finishedRun || isBusy} onClick={() => onMarkDone?.(schedule.id, s.id)}>
@@ -187,7 +196,7 @@ function readOpenGroups(): ReadonlySet<string> {
 
 /** Layout slot `tree`, after Chats (decision 1028, amends P27; order of slice 210b P16): the schedules and their open runs. */
 export function ScheduledSection(): React.JSX.Element | null {
-  const { summaries, selectedId, selectSession } = useOverview()
+  const { summaries, selectedId, selectSession, profiles, accounts } = useOverview()
   const { state, select } = useShell()
   const { schedules } = useSchedules()
   const { operators } = useOperators()
@@ -286,6 +295,7 @@ export function ScheduledSection(): React.JSX.Element | null {
         onToggleGroup={toggleGroup}
         nameOf={nameOf}
         operatorNameOf={operatorNameOf}
+        profileTag={(s) => otherProfileOf(s, summaries, profiles, accounts)}
       />
       {rowMenu.element}
     </>

@@ -155,6 +155,7 @@ export function codexCardView(request: Pick<PermissionRequest, 'toolName' | 'inp
 export function codexAnsweredLabel(answer: PermissionAnswer, request?: Pick<PermissionRequest, 'autoAllowed'>): string {
   // Slice 100 (B7): a start that skipped the card says why before the answer decides anything.
   if (request?.autoAllowed === 'account') return 'Allowed by the account setting'
+  if (request?.autoAllowed === 'otherAccount') return "Allowed by the other account's setting" // slice 262c (B7)
   if (request?.autoAllowed === 'session') return 'Allowed for this session'
   switch (answer.kind) {
     case 'allow_once':
