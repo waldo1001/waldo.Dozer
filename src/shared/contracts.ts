@@ -608,7 +608,7 @@ export interface PermissionRequest {
   createdAt: IsoDate
   /** Slice 100 (B4): the start card offers "Allow for this session". */
   offersSession?: boolean
-  /** Slice 100 (B3): no card was shown; this start was allowed by the session grant or the account switch. */
+  /** Slice 100 (B3): no card was shown; this start was allowed by the session grant, the account switch or the other account's list (slice 262a). */
   autoAllowed?: 'session' | 'account' | 'space' | 'otherAccount'
   /** Slice 212 (B4.1): the card of an operator's start offers "Always allow for this space"; the space's name. */
   alwaysSpace?: string
