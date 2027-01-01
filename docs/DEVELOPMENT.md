@@ -1023,3 +1023,13 @@ skips the card, and there is no Allow for this session. `resolveProfile` in `src
 the profile is resolved again after the card. To try it in a test copy with the fake SDK: `nestp <profile>|<title>|<prompt>`. The list in the
 window, the resolved-line label and the profile tag on the child row come with 262c.
 P1: one expected string in `tests/nestedServer.test.ts` changed (not in the spec's edits list, forced by the new `start_session` description).
+
+## Nested on another profile: the window, guide and changelog (slice 262c, decisions 2849-2870)
+
+The card **Nested sessions** on an account screen lists the other accounts under **From other accounts**; a tick lets that account's sessions
+start and message sessions here without a card, and such a start reads `Allowed by the other account's setting`. A child on another account
+than its parent shows its profile name as a tag in Spaces, Operators and Scheduled. To try it in a test copy with the fake SDK: two accounts
+with a profile each, send `nestp <other profile>|<title>|<prompt>` from a session on the first (a card), tick the first account on the second
+account's screen, and send it again (no card).
+P1: the changelog sentence is two bullets with the same words, for the 200 character line limit. P2: the Tips section `A session that messages
+another one` of `docs/user/linking-sessions.md` is removed, to keep the page within 12,000 characters.
