@@ -1,15 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Operator, OperatorResult, Space } from '../../../../shared/contracts'
-import { pathKey, spaceNameOf, spacesOf } from '../../../../shared/operatorReach'
+import { pathKey, sameSpace, spaceNameOf, spacesOf } from '../../../../shared/operatorReach'
+import type { LinkComputer } from '../../../../shared/remoteLinks'
 import { api } from '../../lib/api'
 import { useOverview } from '../../overview/OverviewProvider'
+import { useRemote } from '../../remote/useRemote'
 import { friendlyError } from '../../shell/errors'
+import { computerUp, spaceRowKey, type RemoteSpaces } from './model'
 
 /** Slice 212b (B8.1, P17): the block `Spaces` of the operator's screen. Each control calls its `api.operators` call at once, outside `Save`. */
 
 /** The spaces of the user that are not hidden and not yet on the operator's list, by name, then path (B8.1). */
 export function availableSpaces(operator: Pick<Operator, 'spaces'>, spaces: readonly Space[]): Space[] {
-  const listed = new Set(spacesOf(operator).map((s) => pathKey(s.path)))
+  // Slice 258h: a path listed for another computer does not hide the space of this one.
+  const listed = new Set(spacesOf(operator).filter((s) => !s.computer).map((s) => pathKey(s.path)))
   return spaces.filter((s) => !s.hidden && !listed.has(pathKey(s.path))).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
 }
 
@@ -23,41 +27,80 @@ export async function applySpaceCall(call: () => Promise<OperatorResult>): Promi
   }
 }
 
+/**
+ * Slice 258h (B11.5): the spaces of each connected computer, handed to `got` as they arrive, in the order of `computers`. One computer that
+ * cannot be asked (its switch is off, no answer) offers nothing and holds nobody up.
+ */
+export async function loadRemoteSpaces(computers: readonly LinkComputer[], ask: (name: string) => Promise<RemoteSpaces['spaces']>, got: (list: RemoteSpaces[]) => void): Promise<void> {
+  const names = computers.filter((c) => c.connected).map((c) => c.name)
+  const found = new Map<string, RemoteSpaces['spaces']>()
+  const tell = (): void => got(names.flatMap((computer) => (found.has(computer) ? [{ computer, spaces: found.get(computer)! }] : [])))
+  tell()
+  await Promise.all(
+    names.map((name) =>
+      ask(name).then(
+        (spaces) => {
+          found.set(name, spaces)
+          tell()
+        },
+        () => undefined
+      )
+    )
+  )
+}
+
+/** The value of an option of another computer. A path of this computer is its own value: it is absolute, so it never starts like this. */
+const REMOTE_OPTION = 'computer:'
+const remoteOption = (computer: string, path: string): string => `${REMOTE_OPTION}${JSON.stringify([computer, path])}`
+
 export interface SpacesListViewProps {
   operator: Operator
   /** Every space of the user, hidden ones too (a listed path that is not among the visible ones reads `not available`). */
   spaces: readonly Space[]
-  /** The path chosen in `Add a space`, `''` for none. */
+  /** Slice 258h: the computers the link calls reach; absent or null: not known, so no row reads `not available` for its computer. */
+  computers?: readonly LinkComputer[] | null
+  /** Slice 258h: what `Add a space` offers of other computers. */
+  remoteSpaces?: readonly RemoteSpaces[]
+  /** The option chosen in `Add a space`, `''` for none. */
   choice: string
   busy: boolean
   error: string | null
   onChoice(path: string): void
-  onAdd(path: string): void
-  onRemove(path: string): void
-  onAlwaysAllow(path: string, on: boolean): void
+  onAdd(path: string, computer?: string): void
+  onRemove(path: string, computer?: string): void
+  onAlwaysAllow(path: string, on: boolean, computer?: string): void
 }
 
-export function SpacesListView({ operator, spaces, choice, busy, error, onChoice, onAdd, onRemove, onAlwaysAllow }: SpacesListViewProps): React.JSX.Element {
+export function SpacesListView({ operator, spaces, computers = null, remoteSpaces = [], choice, busy, error, onChoice, onAdd, onRemove, onAlwaysAllow }: SpacesListViewProps): React.JSX.Element {
   const listed = spacesOf(operator)
   const visible = new Set(spaces.filter((s) => !s.hidden).map((s) => pathKey(s.path)))
   const options = availableSpaces(operator, spaces)
+  const there = remoteSpaces.flatMap(({ computer, spaces: rows }) => rows.filter((r) => !listed.some((s) => sameSpace(s, r.path, computer))).map((r) => ({ ...r, computer, value: remoteOption(computer, r.path) })))
+  const add = (): void => {
+    const other = there.find((o) => o.value === choice)
+    if (other) onAdd(other.path, other.computer)
+    else onAdd(choice)
+  }
   return (
     <div className="field op-spaces" role="group" aria-label="Spaces">
       <span className="label">Spaces</span>
       {listed.length === 0 && <p className="muted small">{`No spaces. ${operator.name} works only in its own folder.`}</p>}
       {listed.map((s) => {
         const name = spaceNameOf(s.path)
+        const computer = s.computer
+        const label = computer ? `${name} on ${computer}` : name
+        const available = computer ? computerUp(computers, computer) : visible.has(pathKey(s.path))
         return (
-          <div key={pathKey(s.path)} className="op-space-row">
-            <span className="op-space-name" title={s.path}>
-              {name}
+          <div key={spaceRowKey(s)} className="op-space-row">
+            <span className="op-space-name" title={computer ? `${s.path} on ${computer}` : s.path}>
+              {computer ? `${name} · ${computer}` : name}
             </span>
-            {!visible.has(pathKey(s.path)) && <span className="sch-pill">not available</span>}
+            {!available && <span className="sch-pill">not available</span>}
             <label className="op-space-allow">
-              <input type="checkbox" aria-label={`Always allow sessions in ${name}`} checked={s.alwaysAllow} disabled={busy} onChange={(e) => onAlwaysAllow(s.path, e.target.checked)} />
+              <input type="checkbox" aria-label={`Always allow sessions in ${label}`} checked={s.alwaysAllow} disabled={busy} onChange={(e) => (computer ? onAlwaysAllow(s.path, e.target.checked, computer) : onAlwaysAllow(s.path, e.target.checked))} />
               <span>Always allow</span>
             </label>
-            <button type="button" className="button" disabled={busy} onClick={() => onRemove(s.path)}>
+            <button type="button" className="button" disabled={busy} onClick={() => (computer ? onRemove(s.path, computer) : onRemove(s.path))}>
               Remove
             </button>
           </div>
@@ -71,8 +114,13 @@ export function SpacesListView({ operator, spaces, choice, busy, error, onChoice
               {s.name}
             </option>
           ))}
+          {there.map((o) => (
+            <option key={o.value} value={o.value} title={`${o.path} on ${o.computer}`}>
+              {`${o.name} · ${o.computer}`}
+            </option>
+          ))}
         </select>
-        <button type="button" className="button" disabled={busy || choice === ''} onClick={() => onAdd(choice)}>
+        <button type="button" className="button" disabled={busy || choice === ''} onClick={add}>
           Add
         </button>
       </div>
@@ -84,6 +132,34 @@ export function SpacesListView({ operator, spaces, choice, busy, error, onChoice
 /** The container: the user's spaces from the overview, the three calls, the error line. */
 export function SpacesList({ operator }: { operator: Operator }): React.JSX.Element {
   const { spaces } = useOverview()
+  const { status, loaded } = useRemote()
+  // Slice 258h (B11.5): the operators shown while the window shows another computer are that computer's, and `remote.*` answers for this one.
+  const local = loaded && !status.showsHost
+  const [computers, setComputers] = useState<LinkComputer[] | null>(null)
+  const [remoteSpaces, setRemoteSpaces] = useState<RemoteSpaces[]>([])
+  useEffect(() => {
+    if (!local) return
+    let current = true
+    let turn = 0
+    const take = (list: LinkComputer[]): void => {
+      const mine = ++turn
+      setComputers(list)
+      void loadRemoteSpaces(list, (name) => api.remote.linkSpaces(name), (found) => {
+        if (current && mine === turn) setRemoteSpaces(found)
+      })
+    }
+    const off = api.on('remote:link-computers', take)
+    void api.remote
+      .linkComputers()
+      .then((list) => {
+        if (current && turn === 0) take(list)
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+      off()
+    }
+  }, [local])
   const [choice, setChoice] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -100,13 +176,15 @@ export function SpacesList({ operator }: { operator: Operator }): React.JSX.Elem
     <SpacesListView
       operator={operator}
       spaces={spaces}
+      computers={local ? computers : null}
+      remoteSpaces={local ? remoteSpaces : []}
       choice={choice}
       busy={busy}
       error={error}
       onChoice={setChoice}
-      onAdd={(path) => run(() => api.operators.addSpace(operator.id, path), () => setChoice(''))}
-      onRemove={(path) => run(() => api.operators.removeSpace(operator.id, path))}
-      onAlwaysAllow={(path, on) => run(() => api.operators.setAlwaysAllow(operator.id, path, on))}
+      onAdd={(path, computer) => run(() => api.operators.addSpace(operator.id, path, computer), () => setChoice(''))}
+      onRemove={(path, computer) => run(() => api.operators.removeSpace(operator.id, path, computer))}
+      onAlwaysAllow={(path, on, computer) => run(() => api.operators.setAlwaysAllow(operator.id, path, on, computer))}
     />
   )
 }

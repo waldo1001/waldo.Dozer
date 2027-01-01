@@ -179,6 +179,9 @@ export function translateItem(item: CodexItem, phase: 'started' | 'completed', c
         const input: Record<string, unknown> = { tool: str(item.tool) }
         if (typeof args['link'] === 'string') input['link'] = args['link'].slice(0, DYNAMIC_INPUT_CUT)
         if (typeof args['title'] === 'string') input['title'] = args['title'].slice(0, DYNAMIC_INPUT_CUT)
+        // Slice 258h (B11.1): a start and the space and profile lists also name the other computer, as the Copilot line does.
+        const added = item.tool === 'start_session' ? ['space', 'computer'] : item.tool === 'list_spaces' || item.tool === 'list_profiles' ? ['computer'] : []
+        for (const key of added) if (str(args[key]) !== '') input[key] = str(args[key]).slice(0, DYNAMIC_INPUT_CUT)
         return [assistant(item, ctx, [{ type: 'tool_use', id: item.id, name: 'DozerLink', input }])]
       }
       const text = (item.contentItems ?? []).flatMap((part) => (isObject(part) && typeof part['text'] === 'string' ? [part['text']] : [])).join('\n')

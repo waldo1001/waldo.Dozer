@@ -108,3 +108,18 @@ describe('copilotCardView of CopilotSendToSession (T33)', () => {
     expect(isCopilotApproval('CopilotSendToSession')).toBe(true)
   })
 })
+
+// Slice 258h (B11.1): the send card of a Codex and of a Copilot sender names the other computer.
+describe('the send card to another computer', () => {
+  const there = { ...input, computer: 'Mini' }
+
+  it('Codex', () => {
+    expect(codexCardView(request('CodexSendToSession', { input: there })).title).toBe('Codex wants to send a message to "T" on Mini')
+    expect(codexCardView(request('CodexSendToSession')).title).toBe('Codex wants to send a message to "T"')
+  })
+
+  it('Copilot', () => {
+    expect(copilotCardView({ ...request('CopilotSendToSession', { input: there }) }).title).toBe('Copilot wants to send a message to "T" on Mini')
+    expect(copilotCardView(request('CopilotSendToSession')).title).toBe('Copilot wants to send a message to "T"')
+  })
+})

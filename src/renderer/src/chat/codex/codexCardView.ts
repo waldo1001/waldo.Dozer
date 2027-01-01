@@ -1,4 +1,5 @@
 import type { PermissionAnswer, PermissionRequest } from '../../../../shared/contracts'
+import { computerOf, onComputer } from '../dozerToolCard'
 
 /** Slice 68c, B12.4 (P3, P14, P16, P18): the Codex approval card as data, so its texts and answers are testable without a DOM. */
 export const CODEX_APPROVAL_TOOLS: readonly string[] = ['CodexCommand', 'CodexFileChange', 'CodexMcpCall', 'CodexStartSession', 'CodexSendToSession']
@@ -64,8 +65,11 @@ function paramsText(value: unknown): string | null {
   return text.length > MAX_PARAMS_CHARS ? `${text.slice(0, MAX_PARAMS_CHARS - 1)}…` : text
 }
 
+/** Slice 258h (B11.1): a start with a computer is a linked session there. */
 function startTitle(input: Record<string, unknown>): string {
   const title = asText(input['title'])
+  const computer = computerOf(input)
+  if (computer !== '') return `Codex wants to start the linked session${title === '' ? '' : ` "${title}"`} on ${computer}`
   return title === '' ? 'Codex wants to start a nested session' : `Codex wants to start a nested session "${title}"`
 }
 
@@ -83,7 +87,7 @@ function sendView(request: Pick<PermissionRequest, 'input' | 'decisionReason' | 
   buttons.push({ label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' })
   const title = asText(request.input['title'])
   return {
-    title: `Codex wants to send a message to "${title}"`,
+    title: `Codex wants to send a message to "${title}"${onComputer(request.input)}`,
     command: null,
     files: [],
     description: null,

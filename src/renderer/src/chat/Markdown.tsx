@@ -6,9 +6,9 @@ import remarkGfm from 'remark-gfm'
 import { parsePathRef, resolveDocLink } from '../../../shared/chatPaths'
 import { isExternalHref } from '../../../shared/externalUrl'
 import { commandText, hasBlockedChars, isRunnableLang, runPlatform } from '../../../shared/runnable'
-import { parseSessionLink } from '../../../shared/sessionLinks'
+import { parseSessionRef } from '../../../shared/sessionLinks'
 import { remarkSessionLinks } from '../sessionLinks/remarkSessionLinks'
-import { OpenSessionLinkContext, sessionLinkAnchor } from '../sessionLinks/openSessionLink'
+import { OpenSessionLinkContext, openSessionRef, sessionLinkAnchor, sessionLinkTitle } from '../sessionLinks/openSessionLink'
 import { CodeCopyButton, CodeCopyContext } from './CodeCopyButton'
 import { copyTextOf } from './copyBlock'
 import { DocLinkContext, pathRefOfHref } from './docLink'
@@ -28,7 +28,7 @@ import { codeBlockOf, RunScriptContext, StreamingContext } from './runScript'
  * - links never navigate the app window: http(s) links carry target="_blank", which the main process turns into
  *   shell.openExternal (setWindowOpenHandler); any other link kind is inert (a click is swallowed);
  * - a right-click on an http(s) or session link offers Copy link (slice 192); it writes to the clipboard only on a click, never on render;
- * - a session link `dozer://session/<id>` (slice 48b) survives `urlTransform` and is clickable only where `OpenSessionLinkContext` is set; it only selects a session.
+ * - a session link `dozer://session/<id>` (slice 48b), with `@<computer>` for one of another computer (slice 258h), survives `urlTransform` and is clickable only where `OpenSessionLinkContext` is set; it only selects a session.
  */
 /** A fenced block: a Copy button on every non-empty block, plus a Run button on shell blocks of a live session. */
 function CodeBlock({ node, children }: { node: unknown; children: React.ReactNode }): React.JSX.Element {
@@ -73,17 +73,17 @@ function MdCode({ className, children, ...rest }: React.ComponentProps<'code'> &
   const openSession = useContext(OpenSessionLinkContext)
   const { node: _node, ...props } = rest
   const text = typeof children === 'string' ? children : null
-  const sessionId = openSession && !className && text !== null ? parseSessionLink(text) : null
-  const { onContextMenu, menu } = useLinkMenu(sessionId !== null && text !== null ? text : null)
-  if (openSession && sessionId !== null) {
-    const open = (): void => openSession(sessionId)
+  const session = openSession && !className && text !== null ? parseSessionRef(text) : null
+  const { onContextMenu, menu } = useLinkMenu(session !== null && text !== null ? text : null)
+  if (openSession && session !== null) {
+    const open = (): void => openSessionRef(openSession, session.id, session.computer)
     return (
       <>
         <code
           className="md-path"
           role="button"
           tabIndex={0}
-          title="Open this session"
+          title={sessionLinkTitle(session.computer)}
           onClick={open}
           onContextMenu={onContextMenu}
           onKeyDown={(event) => {
@@ -123,12 +123,12 @@ function MdLink({ href, children }: { href?: string; children?: React.ReactNode 
   const openPath = useContext(OpenPathContext)
   const openSession = useContext(OpenSessionLinkContext)
   const docLink = useContext(DocLinkContext)
-  const sessionId = openSession && href ? parseSessionLink(href) : null
+  const session = openSession && href ? parseSessionRef(href) : null
   const { onContextMenu, menu } = useLinkMenu(linkToCopy(href))
-  if (openSession && sessionId !== null) {
+  if (openSession && session !== null) {
     return (
       <>
-        {sessionLinkAnchor(openSession, sessionId, children, onContextMenu)}
+        {sessionLinkAnchor(openSession, session.id, children, onContextMenu, session.computer)}
         {menu}
       </>
     )
@@ -189,7 +189,7 @@ const components: Components = {
 
 const remarkPlugins: Options['remarkPlugins'] = [remarkGfm, remarkSessionLinks]
 /** Every URL is treated as before, except a session link and a `file://` link (slice 91b), which the default would drop: both stay clickable only where their context is set, and an anchor never navigates. */
-const urlTransform: Options['urlTransform'] = (url) => (parseSessionLink(url) || /^file:\/\//i.test(url) ? url : defaultUrlTransform(url))
+const urlTransform: Options['urlTransform'] = (url) => (parseSessionRef(url) || /^file:\/\//i.test(url) ? url : defaultUrlTransform(url))
 const rehypePlugins: Options['rehypePlugins'] = [[rehypeHighlight, { detect: false, ignoreMissing: true }]]
 
 function MarkdownImpl({ text }: { text: string }): React.JSX.Element {

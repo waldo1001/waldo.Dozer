@@ -81,3 +81,12 @@ describe('CodexPermissionCard: CodexStartSession', () => {
     }
   })
 })
+
+// Slice 258h (B11.1): a start on another computer is a linked session there, and the title says so.
+describe('codexCardView: CodexStartSession on another computer', () => {
+  it('names the computer and calls it a linked session; without a computer it reads as before', () => {
+    expect(codexCardView(request({ title: 'T', prompt: 'p', computer: 'Mini' })).title).toBe('Codex wants to start the linked session "T" on Mini')
+    expect(codexCardView(request({ prompt: 'p', computer: 'Mini' })).title).toBe('Codex wants to start the linked session on Mini')
+    expect(codexCardView(request({ title: 'T', prompt: 'p' })).title).toBe('Codex wants to start a nested session "T"')
+  })
+})

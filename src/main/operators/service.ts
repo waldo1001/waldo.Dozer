@@ -57,10 +57,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Slice 210 (B2): the `operators` API. Every argument is checked here, the renderer is untrusted. Every call answers `{ ok, operator }` or
- * `{ ok: false, error }` with the text of the spec; a call about an operator that is not there throws. Each change emits the whole list.
- */
-/**
  * Slice 258g (waldo: clear it on removal): a computer removed from Remote hosts loses `alwaysAllow` on every operator's entries with its name,
  * ignoring case. The entries stay, so a computer of that name asks first. Returns whether anything changed.
  */
@@ -69,13 +65,18 @@ export function forgetComputer(store: Pick<OperatorStore, 'list' | 'patch'>, com
   const allowed = (s: OperatorSpace): boolean => s.alwaysAllow && s.computer?.toLowerCase() === name
   let any = false
   for (const operator of store.list()) {
-    if (!operator.spaces?.some(allowed)) continue
-    store.patch(operator.id, { spaces: operator.spaces.map((s) => (allowed(s) ? { ...s, alwaysAllow: false } : s)) })
+    const list = spacesOf(operator).filter((s) => typeof s === 'object' && s !== null)
+    if (!list.some(allowed)) continue
+    store.patch(operator.id, { spaces: list.map((s) => (allowed(s) ? { ...s, alwaysAllow: false } : s)) })
     any = true
   }
   return any
 }
 
+/**
+ * Slice 210 (B2): the `operators` API. Every argument is checked here, the renderer is untrusted. Every call answers `{ ok, operator }` or
+ * `{ ok: false, error }` with the text of the spec; a call about an operator that is not there throws. Each change emits the whole list.
+ */
 export function createOperatorService(deps: OperatorServiceDeps): DozerApi['operators'] {
   const now = (): Date => (deps.now ?? (() => new Date()))()
   const changed = (): void => deps.emit(deps.store.list())

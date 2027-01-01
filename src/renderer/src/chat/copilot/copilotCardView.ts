@@ -1,4 +1,5 @@
 import type { PermissionAnswer, PermissionRequest } from '../../../../shared/contracts'
+import { computerOf, onComputer } from '../dozerToolCard'
 
 /** Slice 74c, B12.4 (decisions 713, 788, 834): the Copilot approval card as data, so its texts and answers are testable without a DOM. */
 export const COPILOT_APPROVAL_TOOLS: readonly string[] = ['CopilotRequest', 'CopilotStartSession', 'CopilotSendToSession']
@@ -58,9 +59,12 @@ function startView(request: Pick<PermissionRequest, 'input' | 'decisionReason'>)
   const title = asText(request.input['title']).trim()
   const prompt = asText(request.input['prompt']).trim()
   const points = Array.from(prompt)
+  const computer = computerOf(request.input)
+  const named = title === '' ? '' : ` "${title}"`
   return {
     kind: 'start',
-    title: title === '' ? TITLES.start : `${TITLES.start} "${title}"`,
+    // Slice 258h (B11.1): a start with a computer is a linked session there.
+    title: computer === '' ? `${TITLES.start}${named}` : `Copilot wants to start the linked session${named} on ${computer}`,
     shown: '',
     diff: null,
     detail: null,
@@ -82,7 +86,7 @@ function sendView(request: Pick<PermissionRequest, 'input' | 'decisionReason' | 
   buttons.push({ label: 'Deny', answer: { kind: 'deny' }, tone: 'danger' })
   return {
     kind: 'start',
-    title: `Copilot wants to send a message to "${asText(request.input['title'])}"`,
+    title: `Copilot wants to send a message to "${asText(request.input['title'])}"${onComputer(request.input)}`,
     shown: '',
     diff: null,
     detail: null,

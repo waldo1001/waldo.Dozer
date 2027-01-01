@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Operator, OperatorSpace } from '../../shared/contracts'
+import { spacesOf } from '../../shared/operatorReach'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { renameWithRetry } from '../platform/renameRetry'
@@ -17,17 +18,22 @@ interface OperatorsDocument {
  */
 type StoredOperator = Operator & { remoteSpaces?: OperatorSpace[] }
 
+/** Slice 258h (B11.6): an entry of a damaged file that is no object is dropped. */
+const isEntry = (space: unknown): space is OperatorSpace => typeof space === 'object' && space !== null && !Array.isArray(space)
+
 const isRemote = (space: unknown): space is OperatorSpace => typeof (space as { computer?: unknown } | null)?.computer === 'string'
 
 function stored(op: Operator): StoredOperator {
-  const remote = op.spaces?.filter(isRemote) ?? []
-  return remote.length === 0 ? op : { ...op, spaces: op.spaces!.filter((s) => !isRemote(s)), remoteSpaces: remote }
+  const list = spacesOf(op)
+  const remote = list.filter(isRemote)
+  return remote.length === 0 ? op : { ...op, spaces: list.filter((s) => !isRemote(s)), remoteSpaces: remote }
 }
 
 /** One list again, in the order the entries were added. `moved`: an entry with a computer was under `spaces`, as only a build of this branch wrote it. */
 function loaded(record: StoredOperator): { operator: Operator; moved: boolean } {
   const { remoteSpaces, ...operator } = record
-  const here = Array.isArray(operator.spaces) ? operator.spaces : []
+  if (Array.isArray(operator.spaces)) operator.spaces = operator.spaces.filter(isEntry)
+  const here = spacesOf(operator)
   const there = Array.isArray(remoteSpaces) ? remoteSpaces.filter(isRemote) : []
   const moved = here.some(isRemote)
   if (there.length === 0 && !moved) return { operator, moved }

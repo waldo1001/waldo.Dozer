@@ -100,6 +100,19 @@
 }
 .op-space-name {
   font-weight: 500;
+  /* Slice 258h: a name and computer of another computer are cut in a narrow row; Always allow and Remove keep their place. */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.op-space-row .sch-pill,
+.op-space-allow {
+  white-space: nowrap;
+}
+.op-space-add select {
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 .op-space-allow {
   display: flex;
