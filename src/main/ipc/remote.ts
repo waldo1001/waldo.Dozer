@@ -3,6 +3,8 @@ import { remoteServing } from '../remote/hostInstance'
 import { BrowserWindow } from 'electron'
 import { onComputersChanged, peersChanged, remoteLinks } from '../remote/peersInstance'
 import { remoteSpaceRows } from '../../shared/remoteLinks'
+import { operatorStore } from '../operators/instance'
+import { forgetComputer } from '../operators/service'
 import type { Account, Profile, RemoteFolderList, Space } from '../../shared/contracts'
 import { spaceLinksRepo } from '../db/repositories'
 import { remoteDialogCall, remoteDialogEnd, remoteDialogOpen, remoteOpen, remoteOperators, remoteStartOnHost, retryRemoteWatch, setRemoteInline, syncRemoteWatch } from '../remote/watchInstance'
@@ -30,6 +32,9 @@ export function registerRemote(): void {
     },
     removeHost: async (id) => {
       if (typeof id !== 'string') throw new Error('Unknown host.')
+      // Slice 258g: "Always allow" for a space there follows the computer's name, so it ends with the host. First, and here in main, so it holds with no window open.
+      const name = remoteHosts().find((h) => h.id === id)?.name
+      if (name !== undefined && forgetComputer(operatorStore(), name)) emitEvent(() => BrowserWindow.getAllWindows(), 'operators:changed', operatorStore().list())
       const hosts = await removeRemoteHost(id)
       syncRemoteWatch() // slice 127b: its background connection ends
       peersChanged()

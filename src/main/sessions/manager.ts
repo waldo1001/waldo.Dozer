@@ -398,6 +398,7 @@ const noComputer = (name: string): string => `No computer called "${name}" is co
 const REMOTE_FULL = `This computer already runs ${REMOTE_WORKING_MAX} sessions started from other computers. Try again when one of them has finished.`
 /** What a space of another computer would start with, as that computer answered `links:target`. */
 export type RemoteTarget = { path: string; profile: string; accountLabel: string }
+const noLongerAllowed = (space: string): string => `The space ${space} no longer starts without asking. Try again.`
 /** Slice 258g: a cap a start is counted against. `key` holds the starts on their way, `starterIds` are what the other computers count. */
 interface Cap {
   key: string
@@ -2201,6 +2202,8 @@ export class SessionManager {
       const { no } = await this.capElsewhere(cap, signal, elsewhere)
       if (no) return no
     }
+    const withdrawn = this.accountSwitchGone(parent, by)
+    if (withdrawn) return withdrawn
 
     const from: NestedFrom = { direction: 'parent', sessionId: parentId, title: parent.summary.title }
     try {
@@ -2309,6 +2312,8 @@ export class SessionManager {
       const { no } = await this.capElsewhere(cap, signal, elsewhere)
       if (no) return no
     }
+    const withdrawn = this.accountSwitchGone(starter, by)
+    if (withdrawn) return withdrawn
     // The card may have waited: the space may be hidden or gone, or its profile may have moved to another account, since. Resolve again; start nothing if it no longer does.
     const again = resolveTarget(targets, { space: target.space.path, profile: target.profile.name })
     if (!again.ok) return refuse(again.error)
@@ -2436,6 +2441,7 @@ export class SessionManager {
     // P12 and decision 1392: every text that crosses is masked, and the card shows what crosses.
     const title = headerTitle(asked.title)
     const prompt = redact(asked.prompt)
+    let skippedBy: 'session' | 'account' | null = null
     return this.startThere({
       name,
       space: input.space,
@@ -2453,6 +2459,7 @@ export class SessionManager {
         const decisionReason = `Starts the linked session "${title}" on ${name}, on the profile ${target.profile} (${target.accountLabel}), in ${target.path}, in ${shown} mode. It runs on that computer and that subscription, and this session may read it afterwards.`
         const by: 'session' | 'account' | null = this.nestGrants.has(starterId) ? 'session' : this.deps.getAccount(starter.summary.accountId ?? '')?.nestWithoutAsking === true ? 'account' : null
         if (by !== null) {
+          skippedBy = by
           this.skippedCard(starter, toolName, cardInput, decisionReason, by)
           return null
         }
@@ -2469,8 +2476,18 @@ export class SessionManager {
           }
         }
         return answer.behavior !== 'allow' ? refuse('The user did not allow this linked session.') : null
-      }
+      },
+      recheck: () => this.accountSwitchGone(starter, skippedBy)
     })
+  }
+
+  /**
+   * Slice 258g (review F1): a card skipped on the account's switch was skipped before the other computers counted. The switch is read again
+   * after that wait. A session grant is never withdrawn, so it needs no second look.
+   */
+  private accountSwitchGone(starter: LiveSession, by: 'session' | 'account' | null): LinkReply | null {
+    if (by !== 'account' || this.deps.getAccount(starter.summary.accountId ?? '')?.nestWithoutAsking === true) return null
+    return { text: 'This account no longer starts sessions without asking. Try again.', isError: true }
   }
 
   /** The resolved line a start leaves when nobody is asked. */
@@ -2669,8 +2686,13 @@ export class SessionManager {
     const limitText = (): string => `${op.name} already has ${port.maxOpen()} open sessions it started. Ask the user to mark one Done first.`
     const cap: Cap = {
       key: `operator:${operatorId}`,
-      max: port.maxOpen(),
-      text: limitText(),
+      // Getters: the limit may be lowered while a start waits.
+      get max() {
+        return port.maxOpen()
+      },
+      get text() {
+        return limitText()
+      },
       localOpen: () => this.openStartedByOperator(operatorId).length,
       starterIds: () => this.sessionsInFolder(op)
     }
@@ -2691,25 +2713,34 @@ export class SessionManager {
       elsewhere = seen
     }
 
+    // Review F1: the list is read again after that wait, before it decides whether a card shows.
+    const current = operatorNow()
+    if (!current) return refuse('This operator was removed.')
+    const listed = entryOf(current)
+    if (!listed) return refuse(notListed)
+
     const cardInput = { title, space: target.space.path, profile: target.profile.name, prompt }
     const shown = startedMode(starter.summary) // slice 243 (B1.3): the mode the card says; read again at the start
     const decisionReason = `Starts the session "${title}" for ${op.name} on the profile ${target.profile.name} (${target.account.label}), in ${target.space.path}, in ${shown} mode. It runs on that subscription, and ${op.name} may read it afterwards.`
-    if (entry.alwaysAllow) {
+    const skipped = listed.alwaysAllow
+    if (skipped) {
       this.skippedCard(starter, OPERATOR_START_TOOL, cardInput, decisionReason, 'space')
     } else {
-      const no = await this.askOperatorStart({ starterId, operatorId, cardInput, decisionReason, alwaysSpace: spaceNameOf(entry.path), operatorNow, entryOf, signal })
+      const no = await this.askOperatorStart({ starterId, operatorId, cardInput, decisionReason, alwaysSpace: spaceNameOf(listed.path), operatorNow, entryOf, signal })
       if (no) return no
     }
     // The card may have waited: the operator, the limit, the list and the target are read again; start nothing if one no longer holds.
+    // What other computers count is asked first: nothing read after that wait is stale when the session starts.
+    if (this.othersConnected()) {
+      const { no } = await this.capElsewhere(cap, signal, elsewhere)
+      if (no) return no
+    }
     const fresh = operatorNow()
     if (!fresh) return refuse('This operator was removed.')
     if (limitReached()) return refuse(limitText())
     const freshEntry = entryOf(fresh)
     if (!freshEntry) return refuse(notListed)
-    if (this.othersConnected()) {
-      const { no } = await this.capElsewhere(cap, signal, elsewhere)
-      if (no) return no
-    }
+    if (skipped && !freshEntry.alwaysAllow) return refuse(noLongerAllowed(spaceNameOf(freshEntry.path)))
     const again = resolveTarget(targets, { space: freshEntry.path, profile: target.profile.name })
     if (!again.ok) return refuse(again.error)
     if (again.profile.id !== target.profile.id || again.account.id !== target.account.id) return refuse('The profile changed while the card was open. Call list_profiles and try again.')
@@ -2769,7 +2800,9 @@ export class SessionManager {
     if (always) {
       const now = ask.operatorNow()
       const still = now ? ask.entryOf(now) : undefined
-      if (still) this.deps.operatorReach?.setAlwaysAllow(ask.operatorId, still.path, true, still.computer)
+      // Not for a computer that is gone by now: removing it from Remote hosts has just switched these off.
+      const gone = still?.computer !== undefined && (this.deps.remoteLinks?.find(still.computer) ?? null) === null
+      if (still && !gone) this.deps.operatorReach?.setAlwaysAllow(ask.operatorId, still.path, true, still.computer)
     }
     return null
   }
@@ -2814,6 +2847,7 @@ export class SessionManager {
       const still = o.entryOf(fresh)
       return still ? { entry: still } : refuse(o.notListed)
     }
+    let skipped = false
     return this.startThere({
       name,
       space: entry.path,
@@ -2831,6 +2865,7 @@ export class SessionManager {
         const cardInput = { title, space: target.path, profile: target.profile, prompt, computer: name }
         const decisionReason = `Starts the session "${title}" for ${op.name} on ${name}, on the profile ${target.profile} (${target.accountLabel}), in ${target.path}, in ${shown} mode. It runs on that computer and that subscription, and ${op.name} may read it afterwards.`
         if (now.entry.alwaysAllow) {
+          skipped = true
           this.skippedCard(starter, OPERATOR_START_TOOL, cardInput, decisionReason, 'space')
           return null
         }
@@ -2838,7 +2873,8 @@ export class SessionManager {
       },
       recheck: () => {
         const now = listedNow()
-        return 'entry' in now ? null : now
+        if (!('entry' in now)) return now
+        return skipped && !now.entry.alwaysAllow ? refuse(noLongerAllowed(`${spaceNameOf(now.entry.path)} on ${name}`)) : null
       }
     })
   }
