@@ -294,7 +294,7 @@ describe('add_space, remove_space, set_always_allow and list_my_spaces with a co
   it('remove_space and set_always_allow act on the entry of that computer only', async () => {
     const h = await setup({ entries: ['local', 'mini'] })
     await w.service.addSpace('op1', w.alpha, 'Mini')
-    expect(await h.handlers.set_always_allow({ space: w.alpha, computer: 'Mini', on: true })).toEqual({ text: `Sessions in ${w.alpha.split('/').pop()} on Mini start without asking.`, isError: false })
+    expect(await h.handlers.set_always_allow({ space: w.alpha, computer: 'Mini', on: true })).toEqual({ text: 'Sessions in alpha on Mini start without asking.', isError: false })
     expect(w.asked.at(-1)!.decisionReason).toBe(`Lets Tank start sessions in alpha (${w.alpha}) on Mini without asking, until you switch it off on the operator's screen.`)
     expect(w.current().spaces!.map((s) => s.alwaysAllow)).toEqual([false, false, true])
     expect((await h.handlers.set_always_allow({ space: w.alpha, computer: 'Laptop', on: true })).isError).toBe(true)
@@ -328,7 +328,6 @@ describe('add_space, remove_space, set_always_allow and list_my_spaces with a co
 // Review of 258g (F1): a start reads again, after every wait, the permission it skips a card on.
 const NO_LONGER = (where: string): string => `The space ${where} no longer starts without asking. Try again.`
 const ACCOUNT_OFF = 'This account no longer starts sessions without asking. Try again.'
-const nameOf = (path: string): string => path.split('/').pop()!
 
 /** Every `countStarted` from the `from`th on waits until `release`. With two computers, one count is two calls. */
 function holdCounts(h: H, from: number) {
@@ -424,7 +423,7 @@ describe('a permission withdrawn while a start waits for a count (F1)', () => {
     const { promise } = await start(h, { space: w.alpha, computer: undefined })
     await w.service.setAlwaysAllow('op1', w.alpha, false)
     hold.release()
-    expect(await promise).toEqual({ text: NO_LONGER(nameOf(w.alpha)), isError: true })
+    expect(await promise).toEqual({ text: NO_LONGER('alpha'), isError: true })
     expect(sessions(h)).toBe(count)
   })
 
