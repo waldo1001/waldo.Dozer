@@ -78,6 +78,7 @@ export function createAccountsApi(deps: AccountsApiDeps): DozerApi['accounts'] {
     },
     update: async (id, changes) => store.updateAccount(parseId(id), { label: parseLabel(changes) }),
     setNestWithoutAsking: async (id, on) => store.updateAccount(parseId(id), { nestWithoutAsking: parseBoolean(on) }),
+    setAllowedFrom: async (id, fromId, on) => store.setAllowedFrom(parseId(id), parseId(fromId), parseBoolean(on)),
     removeAlwaysAllowedTool: async (id, toolName) => {
       if (typeof toolName !== 'string') throw new ProfileError('Invalid tool name')
       return store.removeAlwaysAllowedTool(parseId(id), toolName)

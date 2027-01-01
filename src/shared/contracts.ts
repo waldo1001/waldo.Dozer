@@ -68,6 +68,8 @@ export interface Account {
   provider?: AccountProvider
   /** Slice 100 (B2): start nested sessions of this account's sessions without a card. Absent = off. Stored in profiles.json only. */
   nestWithoutAsking?: boolean
+  /** Slice 262a: accounts whose sessions may start sessions on this account and message its sessions without a card. Absent: none. Stored in profiles.json only. */
+  allowedFromAccounts?: AccountId[]
   /** Slice 111 (B10): mcp__ tool names allowed without a card on every session and chat of this account. Absent = none. */
   alwaysAllowedTools?: string[]
   /** Slice 186a: present exactly when `provider === 'local'`. */
@@ -607,7 +609,7 @@ export interface PermissionRequest {
   /** Slice 100 (B4): the start card offers "Allow for this session". */
   offersSession?: boolean
   /** Slice 100 (B3): no card was shown; this start was allowed by the session grant or the account switch. */
-  autoAllowed?: 'session' | 'account' | 'space'
+  autoAllowed?: 'session' | 'account' | 'space' | 'otherAccount'
   /** Slice 212 (B4.1): the card of an operator's start offers "Always allow for this space"; the space's name. */
   alwaysSpace?: string
   /** Slice 111 (B4): the card offers "Always allow on <alwaysOn>"; the account label. Claude, mcp__ tools only. */
@@ -930,6 +932,8 @@ export interface DozerApi {
     update(id: AccountId, changes: Partial<NewAccount>): Promise<Account>
     /** Slice 100 (B2): turns the account switch "Start nested sessions without asking" on or off; returns the account. */
     setNestWithoutAsking(id: AccountId, on: boolean): Promise<Account>
+    /** Slice 262a: ticks or unticks `fromId` on the list of accounts that may start and message on account `id` without a card. */
+    setAllowedFrom(id: AccountId, fromId: AccountId, on: boolean): Promise<Account>
     /** Slice 111 (B11): takes a connector tool off the account's always allowed list. Adding happens only through a card answer. */
     removeAlwaysAllowedTool(id: AccountId, toolName: string): Promise<Account>
     /** Refuses while a session of the account runs or a profile is attached; moves the config dir to the Trash. */
