@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useRemoteOperators } from '../operators/remote/useRemoteOperators'
+import { nestRowsByFirst } from '../nested/tree'
 import { useOverview } from '../overview/OverviewProvider'
 import { statusBadge, statusTitle } from '../overview/sessionTree'
 import { useShell } from '../shell/ShellProvider'
@@ -47,8 +48,13 @@ export function RemoteSection(): React.JSX.Element | null {
                         <div className="remote-folder-name" title={f.key}>
                           {f.label}
                         </div>
-                        {f.sessions.map((s) => (
-                          <button key={s.id} className={`sp-session${selected !== null && selected.hostId === g.hostId && selected.sessionId === s.id ? ' selected' : ''}`} onClick={() => open({ hostId: g.hostId, sessionId: s.id })} title={`${statusTitle(s)} · ${g.name}`}>
+                        {nestRowsByFirst(f.sessions).map(({ session: s, depth }) => (
+                          <button key={s.id} className={`sp-session${depth === 1 ? ' child' : ''}${selected !== null && selected.hostId === g.hostId && selected.sessionId === s.id ? ' selected' : ''}`} onClick={() => open({ hostId: g.hostId, sessionId: s.id })} title={`${statusTitle(s)} · ${g.name}`}>
+                            {depth === 1 && (
+                              <span className="sp-child-mark" aria-hidden>
+                                ↳
+                              </span>
+                            )}
                             <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
                             <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
                           </button>

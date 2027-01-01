@@ -161,6 +161,10 @@
 .remote-folder .sp-session {
   padding-left: 22px;
 }
+/* Slice 259 (B5): a nested session of another Mac, 16px more than its neighbours. */
+.remote-folder .sp-session.child {
+  padding-left: 38px;
+}
 .remote-note {
   padding-left: 14px;
   margin: 0;

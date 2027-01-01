@@ -32,6 +32,10 @@
 .operators-section .sp-session {
   padding-left: 26px;
 }
+/* Slice 259 (B5): a nested session, local or remote, 16px more (597). */
+.operators-section .sp-session.child {
+  padding-left: 42px;
+}
 .operators-section .sp-session.done {
   padding-left: 38px;
 }
