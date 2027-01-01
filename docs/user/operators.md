@@ -29,7 +29,7 @@ An operator works in its own folder. To get work done in one of your spaces, giv
 
 In a space on its list the operator can start a session, on that space's own profile, in Auto when the operator's conversation is in Auto and else in default mode, and it may read that session afterwards. It asks first: a card shows the title, the space, the profile and account it would use, and the prompt. **Allow once** starts it just this time. **Always allow for this space** starts it and remembers that choice, so the next session there starts without a card and its line reads **Allowed for this space**; this holds even when that space's profile is on another account. To take it back, clear **Always allow** on the operator's screen, or ask the operator to switch it off. Denying a card starts nothing.
 
-A space can also be on another computer (see the page on Linking sessions). **Add a space** lists the spaces of each connected computer as `<space> · <computer>`, or ask the operator in chat to add one from that computer. Its row shows the computer after the name and reads **not available** while that computer is not connected. A start there asks the same way, with the computer on the card, and **Always allow for this space** holds for that computer only: the same folder path on your own computer is a separate row. "Always allow" for a space on another computer follows the computer's name, and removing that computer under Remote hosts switches it off. Schedules run only on your own computer. Dozer, the built-in operator, can start sessions on another computer too, and always asks. While the window shows another computer, **Add a space** lists only that computer's own spaces.
+A space can also be on another computer (see Linking sessions); it reads **not available** while that computer is away. "Always allow" for a space on another computer follows the computer's name, and removing that computer under Remote hosts switches it off.
 
 An operator can also make schedules, in its own folder or in one of its spaces. A new schedule always shows a card, also for a space that is always allowed. The schedule belongs to the operator and to the space: it shows on the operator's **Schedules** tab (each with **In its own folder** or **In <space>**), in the **Scheduled** section with the pill **by <operator>**, and on the **Schedules** tab of a session in that space as **By <operator>**. A run in a space is a plain session of that space; a run in the operator's own folder is a conversation-like session of the operator.
 
@@ -41,7 +41,7 @@ An operator is told not to change files in your spaces itself, but Dozer does no
 
 An operator lives on the Mac where it was made. The operators of every Mac under **Remote hosts** (see the page on Remote hosts) show in your **Operators** list, after your own, each with the name of its Mac: `Tank · Mac mini`. Under such a row are the operator's open conversations; click one to open it right here, or press **New conversation with <name> on <Mac>** to start one on that Mac. A row of a Mac that cannot be reached is dimmed and says so in its tooltip; it comes back when the Mac does.
 
-To change an operator or its memory, click its name: the window switches to that Mac, where the **Operators** section is that Mac's, with its own settings, memory, spaces and schedules, just as on your own Mac. Choose **This Mac** at the top of the sidebar to come back. Dozer, the built-in operator, is not listed for another Mac.
+To change an operator or its memory, click its name: the window switches to that Mac, where the **Operators** section is that Mac's, just as on your own Mac. Choose **This Mac** at the top of the sidebar to come back. Dozer, the built-in operator, is not listed for another Mac.
 
 Two things are off while the window shows another Mac: **Use an existing folder** in the **New operator** dialog and dropping a file into the inbox. Both read **Not available on <Mac>.** Typing text into the inbox works. The operator, its memory and its schedules never move or get copied: they stay on their Mac, so that Mac must be on for them to work.
 
@@ -69,13 +69,13 @@ Two things differ:
 
 - One operator per folder. A folder you gave to an operator is not listed under **Spaces**; it comes back there when you remove the operator.
 - A Claude worktree (a folder inside .claude/worktrees) cannot be an operator's folder; pick its repo instead.
-- Instructions reach new conversations. A conversation that is already open keeps the instructions it started with, even after you save new ones. They can be 20,000 characters long.
+- Instructions reach new conversations only: an open one keeps what it started with. They can be 20,000 characters long.
 - A name is 1 to 40 characters and must differ, ignoring case, from the other operators and from **Dozer**.
 - The right panel of a conversation has no **Files** and no **Terminal** unless **Show Files and Terminal** is on (it starts on for an existing folder).
-- While the window shows another Mac, the **Operators** section lists that Mac's operators (without Dozer). The limits on the **Operators** card in **Settings** are those of the Mac you are on.
+- While the window shows another Mac, the limits on the **Operators** card in **Settings** are those of the Mac you are on.
 - An operator cannot be moved to another folder.
 - An operator has at most 20 spaces, and by default at most 5 open sessions it started and 20 schedules; **Settings** has an **Operators** card for the last two. Mark a session it started **Done** to make room. A schedule made by an operator does not count towards the 20 schedules of the app.
-- A session or a schedule that an operator starts in one of your spaces runs on that space's profile, which must be a Claude or Local model profile; a space whose profile runs Codex or GitHub Copilot cannot be used for that yet.
+- A session or schedule an operator starts in your space runs on that space's profile, which must be Claude or Local model; Codex and GitHub Copilot spaces cannot be used for that yet.
 - A note is at most 20,000 characters and a title 60. Do not put passwords, keys or tokens in memory. **Dozer**, the built-in operator, has no memory.
 
 ## Tips
