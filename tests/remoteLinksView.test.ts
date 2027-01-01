@@ -15,7 +15,7 @@ import { Markdown } from '../src/renderer/src/chat/Markdown'
 import { NestedMessageView } from '../src/renderer/src/nested/NestedMessage'
 import { OpenSessionLinkContext, sessionLinkAnchor } from '../src/renderer/src/sessionLinks/openSessionLink'
 import { remarkSessionLinks } from '../src/renderer/src/sessionLinks/remarkSessionLinks'
-import { openComputerLink } from '../src/renderer/src/sessionLinks/SessionLinkProvider'
+import { openComputerLink, sessionLinkOpener } from '../src/renderer/src/sessionLinks/SessionLinkProvider'
 import { LinksSwitchView } from '../src/renderer/src/remote/LinksSwitch'
 
 // Slice 258h (B11.2 to B11.4): the block of a message from another computer, links with a computer, the switch in Remote hosts.
@@ -141,5 +141,35 @@ describe('the switch in Remote hosts (B11.4)', () => {
   it('is disabled until the setting is read, and shows an error', () => {
     expect(view(null)).toContain('disabled=""')
     expect(view(true, 'Could not save the setting: no')).toContain('Could not save the setting: no')
+  })
+})
+
+describe('sessionLinkOpener (B11.3, the wiring of the provider)', () => {
+  beforeEach(() => {
+    api.remote.hosts.mockReset().mockResolvedValue([{ id: 'h1', name: 'Mini', target: 'test@mini' }])
+    api.remote.status.mockReset().mockResolvedValue({ showsHost: false, hostId: null })
+    api.sessions.list.mockReset().mockResolvedValue([{ id: ID, status: 'idle' }])
+  })
+
+  it('a link with a computer opens it there and never asks this side, also for an unknown computer', async () => {
+    const select = vi.fn()
+    const selectSession = vi.fn()
+    const open = sessionLinkOpener(select, selectSession)
+    open(ID, 'Mini')
+    await vi.waitFor(() => expect(select).toHaveBeenCalledWith({ kind: 'remote-session', hostId: 'h1', sessionId: ID }))
+    open(ID, 'Laptop')
+    await vi.waitFor(() => expect(api.remote.hosts).toHaveBeenCalledTimes(2))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(select).toHaveBeenCalledTimes(1)
+    expect(api.sessions.list).not.toHaveBeenCalled()
+    expect(selectSession).not.toHaveBeenCalled()
+  })
+
+  it('a link without one selects the session of this side', async () => {
+    const select = vi.fn()
+    const selectSession = vi.fn()
+    sessionLinkOpener(select, selectSession)(ID, null)
+    await vi.waitFor(() => expect(selectSession).toHaveBeenCalledWith(ID))
+    expect(api.remote.hosts).not.toHaveBeenCalled()
   })
 })

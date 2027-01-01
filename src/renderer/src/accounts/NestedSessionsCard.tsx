@@ -4,7 +4,7 @@ import { NESTED_MAX_OPEN } from '../../../shared/nestedSessions'
 import { friendlyError } from '../shell/errors'
 
 /** Slice 100 (B8, P8), slice 121c (B13.5): the hint above the switch; the 5 is `NESTED_MAX_OPEN`. */
-export const NEST_SWITCH_HINT = `Sessions on this account can start up to ${NESTED_MAX_OPEN} nested sessions each, and send messages to other sessions on this account, without a card. Off, a card asks first, which stops a prompt injection from starting or steering sessions on this subscription. A message to another account always asks.`
+export const NEST_SWITCH_HINT = `Sessions on this account can start up to ${NESTED_MAX_OPEN} nested sessions each, and send messages to other sessions on this account, without a card. Off, a card asks first, which stops a prompt injection from starting or steering sessions on this subscription. A message to another account on this computer always asks. On a connected computer, messages and starts go without a card on any account there.`
 
 interface ViewProps {
   account: Pick<Account, 'nestWithoutAsking'>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Operator, OperatorResult, Space } from '../../../../shared/contracts'
+import type { DozerApi, Operator, OperatorResult, Space } from '../../../../shared/contracts'
 import { pathKey, sameSpace, spaceNameOf, spacesOf } from '../../../../shared/operatorReach'
 import type { LinkComputer } from '../../../../shared/remoteLinks'
 import { api } from '../../lib/api'
@@ -76,10 +76,13 @@ export function SpacesListView({ operator, spaces, computers = null, remoteSpace
   const visible = new Set(spaces.filter((s) => !s.hidden).map((s) => pathKey(s.path)))
   const options = availableSpaces(operator, spaces)
   const there = remoteSpaces.flatMap(({ computer, spaces: rows }) => rows.filter((r) => !listed.some((s) => sameSpace(s, r.path, computer))).map((r) => ({ ...r, computer, value: remoteOption(computer, r.path) })))
+  // A choice whose option is gone (its computer dropped, its space hidden) is none: its value is never added as a path.
+  const chosen = options.some((s) => s.path === choice) || there.some((o) => o.value === choice) ? choice : ''
   const add = (): void => {
-    const other = there.find((o) => o.value === choice)
+    if (chosen === '') return
+    const other = there.find((o) => o.value === chosen)
     if (other) onAdd(other.path, other.computer)
-    else onAdd(choice)
+    else onAdd(chosen)
   }
   return (
     <div className="field op-spaces" role="group" aria-label="Spaces">
@@ -107,7 +110,7 @@ export function SpacesListView({ operator, spaces, computers = null, remoteSpace
         )
       })}
       <div className="op-space-add">
-        <select aria-label="Add a space" value={choice} disabled={busy} onChange={(e) => onChoice(e.target.value)}>
+        <select aria-label="Add a space" value={chosen} disabled={busy} onChange={(e) => onChoice(e.target.value)}>
           <option value="">Add a space</option>
           {options.map((s) => (
             <option key={s.path} value={s.path} title={s.path}>
@@ -120,13 +123,27 @@ export function SpacesListView({ operator, spaces, computers = null, remoteSpace
             </option>
           ))}
         </select>
-        <button type="button" className="button" disabled={busy || choice === ''} onClick={add}>
+        <button type="button" className="button" disabled={busy || chosen === ''} onClick={add}>
           Add
         </button>
       </div>
       {error !== null && <p className="form-error">{error}</p>}
     </div>
   )
+}
+
+/** The three controls of the block, wired to `api.operators`: each passes the computer of its row. `added` runs after an add that went through. */
+export function spaceHandlers(
+  operators: Pick<DozerApi['operators'], 'addSpace' | 'removeSpace' | 'setAlwaysAllow'>,
+  operatorId: string,
+  run: (call: () => Promise<OperatorResult>, after?: () => void) => void,
+  added: () => void
+): Pick<SpacesListViewProps, 'onAdd' | 'onRemove' | 'onAlwaysAllow'> {
+  return {
+    onAdd: (path, computer) => run(() => operators.addSpace(operatorId, path, computer), added),
+    onRemove: (path, computer) => run(() => operators.removeSpace(operatorId, path, computer)),
+    onAlwaysAllow: (path, on, computer) => run(() => operators.setAlwaysAllow(operatorId, path, on, computer))
+  }
 }
 
 /** The container: the user's spaces from the overview, the three calls, the error line. */
@@ -182,9 +199,7 @@ export function SpacesList({ operator }: { operator: Operator }): React.JSX.Elem
       busy={busy}
       error={error}
       onChoice={setChoice}
-      onAdd={(path, computer) => run(() => api.operators.addSpace(operator.id, path, computer), () => setChoice(''))}
-      onRemove={(path, computer) => run(() => api.operators.removeSpace(operator.id, path, computer))}
-      onAlwaysAllow={(path, on, computer) => run(() => api.operators.setAlwaysAllow(operator.id, path, on, computer))}
+      {...spaceHandlers(api.operators, operator.id, run, () => setChoice(''))}
     />
   )
 }

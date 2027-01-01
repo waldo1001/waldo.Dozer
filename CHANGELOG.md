@@ -6,6 +6,7 @@
 - Sessions can talk across your computers: a session can list, message, read and start sessions on a computer under Remote hosts, and sessions there can reach back. Their links end in @<computer>.
 - Operators and Dozer can work on another computer too, and an operator's spaces can include spaces of another computer.
 - New in Settings, Remote hosts: "Let sessions on my other computers reach sessions here", on by default.
+- The account setting "Start and message sessions without asking" now also covers connected computers, on any account there.
 
 ## 1.4.0 (2026-12-31)
 
