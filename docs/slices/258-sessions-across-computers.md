@@ -17,7 +17,7 @@ edits.258e: src/main/sessions/manager.ts, src/main/sessionLinks/server.ts, src/m
 owns.258f: tests/sessionsRemoteProviders.test.ts
 edits.258f: src/main/sessions/codex/linkTools.ts, src/main/sessions/copilot/translate.ts, src/main/sessions/manager.ts, src/main/codex/devFakeCodex.ts, src/main/copilot/devFakeCopilot.ts, docs/slices/STATUS.md
 owns.258g: tests/operatorReachRemote.test.ts, tests/operatorsRemoteSpaces.test.ts, tests/assistantRemoteStart.test.ts
-edits.258g: src/shared/contracts.ts, src/shared/operatorReach.ts, src/main/operators/service.ts, src/main/operators/reach/actions.ts, src/main/operators/reach/server.ts, src/main/operators/reach/spaces.ts, src/main/operators/providers/tools.ts, src/main/assistant/server.ts, src/main/assistant/actions.ts, src/main/sessions/manager.ts, src/main/ipc/remote.ts, src/shared/remoteClasses.ts, src/shared/remoteLinks.ts, tests/remoteServeStart.test.ts, docs/slices/STATUS.md
+edits.258g: src/shared/contracts.ts, src/shared/operatorReach.ts, src/main/operators/service.ts, src/main/operators/reach/actions.ts, src/main/operators/reach/server.ts, src/main/operators/reach/spaces.ts, src/main/operators/providers/tools.ts, src/main/assistant/server.ts, src/main/assistant/actions.ts, src/main/sessions/manager.ts, src/main/ipc/remote.ts, src/shared/remoteClasses.ts, src/shared/remoteLinks.ts, src/main/operators/reach/instance.ts, src/main/operators/reach/port.ts, src/main/operators/store.ts, src/main/assistant/instance.ts, src/main/ipc/operators.ts, src/main/remote/peersInstance.ts, src/main/sessions/devFakeSdk.ts, tests/remoteServeStart.test.ts, docs/slices/STATUS.md
 owns.258h: src/renderer/src/remote/LinksSwitch.tsx, tests/remoteLinksCards.test.ts, tests/remoteLinksView.test.ts, tests/operatorsRemoteSpacesView.test.ts
 edits.258h: src/renderer/src/chat/dozerToolCard.ts, src/renderer/src/nested/NestedMessage.tsx, src/renderer/src/sessionLinks/openSessionLink.tsx, src/renderer/src/sessionLinks/SessionLinkProvider.tsx, src/renderer/src/sessionLinks/remarkSessionLinks.ts, src/renderer/src/chat/Markdown.tsx, src/renderer/src/remote/RemoteHostsCard.tsx, src/renderer/src/operators/reach/SpacesList.tsx, src/renderer/src/operators/reach/model.ts, src/renderer/src/chat/codex/codexCardView.ts, src/renderer/src/chat/copilot/copilotCardView.ts, src/main/sessions/codex/translate.ts, tests/codexNestCard.test.ts, tests/copilotNestCard.test.ts, tests/sessionMessagesCards.test.ts, tests/codexTranslate.test.ts, docs/user/linking-sessions.md, docs/user/remote.md, docs/user/operators.md, CHANGELOG.md, docs/slices/STATUS.md
 ---
@@ -392,6 +392,23 @@ take ` on <computer>` after `call-start-linked <space>` and `call-list-spaces`. 
    `DozerApi` methods (the `remote:*` group is local in `remoteClasses.ts`, so nothing joins a list); the event `remote:link-computers` carries
    the list when it changes.
 
+As built:
+
+- A start on this computer by an operator or the Assistant counts what other computers have too (a computer is waited for 2 seconds);
+  `get_operator` still shows only the sessions of this computer.
+- `add_space` and `start_in_space` refuse when the target's answer names another folder than the one asked for: nothing is added or started.
+- The service refuses a computer name or a path with control or bidirectional characters, and one over 40 or 1000 characters.
+- `links:countStarted` is asked about the 500 newest sessions of the operator's folder; `links:markDone` about 21.
+- `list_my_spaces` shows `profile: none` for a connected computer that answers with an error.
+- A permission a card is skipped on is read again after every wait for another computer's count: a space's `Always allow` (refused with
+  `The space <name>[ on <computer>] no longer starts without asking. Try again.`) and, for a nested or linked start, the account switch
+  (`This account no longer starts sessions without asking. Try again.`). A session grant is never withdrawn. The Assistant always asks. The
+  operator, the entry and the operator's limit are read after the wait too.
+- Stored (decision 2831): `operators.json` keeps the spaces of this computer under `spaces` and those of other computers under
+  `remoteSpaces`; in memory and over the API they are one list.
+- Removed host (decision 2832): `remote.removeHost` switches `alwaysAllow` off on every operator's entries with that name, before the host is
+  removed. `Always allow for this space`, clicked when that computer is gone, does not switch it on. Remote hosts has no rename.
+
 ### B11. What the user sees (renderer, 258h)
 
 1. Cards (`dozerToolCard.ts`): with `input.computer` the send card reads `send a message to "<title>" on <computer>` and the start cards
@@ -415,6 +432,9 @@ take ` on <computer>` after `call-start-linked <space>` and `call-list-spaces`. 
    spaces as `<space name> · <computer>` (from `remote.linkSpaces`). A row of another computer shows ` · <computer>` after its name and the
    pill `not available` while that computer is not connected. While the window shows another computer the picker lists only that computer's
    own spaces.
+   Must have: `SpacesList.tsx` passes the row's computer to `Remove` and to `Always allow`, and its React key holds the computer; with the
+   same path here and on another computer each row acts on its own entry only. `availableSpaces` does not hide a space of this computer whose
+   path is listed for another computer.
 
 ## Interfaces
 
@@ -601,6 +621,8 @@ forget, the cap of 5), 2400 to 2429 (the operator's list and its cards), the Ass
 - `tests/sessionMessagesCards.test.ts`: the `CopilotSendToSession` card with `computer: 'Mini'` has the title `Copilot wants to send a message to "T" on Mini`.
 - `tests/codexTranslate.test.ts`: a `dynamicToolCall` `start_session` with `space` and `computer` gives a `DozerLink` input with both; `list_spaces` with `computer` gives `{ tool, computer }`.
 - `tests/operatorsRemoteSpacesView.test.ts`: the picker shows `web · Mini`; a row of a computer that is not connected shows `not available`.
+- `tests/operatorsRemoteSpacesView.test.ts`: with `/p` here and `/p` on Mini, `Remove` and `Always allow` on the Mini row call with `'Mini'` and on the local row without a computer, and each row has its own key.
+- `tests/operatorsRemoteSpacesView.test.ts`: `availableSpaces` with only `/p` on Mini listed still offers the local `/p`.
 
 Mutations, one per part, each must fail the named test: 258a, `toWire` leaves a plain link plain (`linkRefs`, the `toWire` line); 258b,
 `receiveFromRemote` adds to `notifySenders` instead of `notifyRemote` (`sessionsRemoteReceive`, the notice line); 258c, the brake is not counted
@@ -644,7 +666,9 @@ launch command itself. No real ssh, no real host.
   something like `token=...` arrives there as `[redacted]`. From 258g (decision 2830): a computer runs at most 10 sessions started from other
   computers at the same time, and refuses a start above that.
 - `docs/user/remote.md`: one step and one paragraph pointing there; the limit that a notice kept for a computer is lost when Dozer quits.
-- `docs/user/operators.md`: under "Spaces and schedules", that a space can be on another computer and reads `not available` while it is away.
+- `docs/user/operators.md`: under "Spaces and schedules", that a space can be on another computer and reads `not available` while it is away,
+  and: `"Always allow" for a space on another computer follows the computer's name, and removing that computer under Remote hosts switches it off.`
+  (decision 2832).
 - `CHANGELOG.md`, `## Unreleased`:
   `Sessions can talk across your computers: a session can list, message, read and start sessions on a computer under Remote hosts, and sessions there can reach back. Links to such a session end in @<computer>.`
   `Operators and Dozer can work on another computer too, and an operator's spaces can include spaces of another computer.`
