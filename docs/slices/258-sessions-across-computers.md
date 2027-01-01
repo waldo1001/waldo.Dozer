@@ -324,7 +324,8 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
    `startLinked`) asks the connected computers too. It waits at most `LOCAL_COUNT_WAIT_MS` (2,000) for each answer, counts 0 for one that has
    not come, asks nobody again in the same start once it gave up on one, and ends at once on a Stop. A remote start has no short limit and
    takes its slot before the second count; a start that has no answer yet counts. Two local starts at once can still pass the cap together,
-   as before this slice.
+   as before this slice. The cap can also refuse a start one time too many while another start's answer is still on its way, or when an old
+   count is reused after a long card; a retry asks afresh.
 6. `links:start` `{ starterId, starterTitle, title, prompt, space, profile, mode }` (`mode` from `startedMode`, read again after the card as
    `manager.ts:2091` does): `manager.startForRemote(from, input)` resolves the target again (its error is the answer), then `startSession` with
    `permissionMode: mode === 'auto' ? 'auto' : 'default'`, the first message `nestedHeader({ direction: 'peer', sessionId: starterId, title:
@@ -336,7 +337,8 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
    `The profile changed while the card was open. Call list_profiles and try again.` when the account of the resolved profile has another label.
    When nobody here knows whether it was started (`did not answer.`, a connection lost after the call left, an answer that cannot be read) the
    refusal ends `It may still have started there: call list_sessions before you try again.`; no other refusal does. Nothing removes a second
-   start.
+   start. `OUTCOME_UNKNOWN` in `manager.ts` matches the error texts of `watch.ts`, `client.ts`, `host.ts` and `linkCalls.ts`: whoever rewords
+   one of those updates it.
 7. `mark_session_done` with a link that has a computer: `links:markDone` `{ id, starterIds, starterTitle }` with `starterIds` the chain of the
    caller. There: `markStartedDone` with `starters = starterIds`, and the info line
    `Marked done by "<starterTitle>" on <from> (<link of starterIds[0] with the computer>).`
