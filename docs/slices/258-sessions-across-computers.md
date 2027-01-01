@@ -182,6 +182,9 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
 1. `links:peek` `{ id }`: `manager.messageReceiver` without the "itself" check (`manager.peekForRemote(id)`): follows continuations, then the
    refusals of `manager.ts:2269-2273` with their texts. Success: `{ id, title, accountLabel, provider, projectPath }` (`provider` is
    `Claude`, `Codex` or `Copilot` from `providerWord`).
+   With `{ id, read: true }` (258d, decision 2823; the peek before a read card, B7.1): exactly the session `links:read` would read, with no
+   continuation and no Done or chat refusal. Success: `{ id, title, accountLabel, provider }`, the title masked; what `links:read` answers
+   `GONE`, this answers `GONE`. Any other value of `read` is a send's peek.
 2. `links:send` `{ id, senderId, senderTitle, message }`: `manager.receiveFromRemote(from, input)`:
    the checks of peek again; `message` trimmed must be 1 to `MESSAGE_MAX` characters (`Give a message of 1 to 20000 characters.`) and is passed
    through `redact` again; `senderTitle` is masked, put on one line and cut at `REMOTE_TITLE_MAX` (200) characters, never splitting one
@@ -270,21 +273,30 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
    computer, as in B6.6; not `NO_ACCESS`, whose text tells the user to paste the link, which cannot help). Access when
    `grants.has(readerId, id)` or `sessionRead(readerId, id)`, for the exact id only (no chain: the chain lives on the other computer); else
    `NO_ACCESS`, or for a `readAsk` reader the card of `manager.askReadAccess(readerId, id, signal, { title, computer: name, accountLabel,
-   provider })` after a `links:peek` (a peek refusal answers `GONE`).
+   provider })` after a `links:peek` `{ id, read: true }` (decision 2823; a peek refusal answers `GONE`; an answer without a string for the
+   title, account label and provider, or with another `id`, is `The answer could not be read.`), so the card and the read name one session.
+   The card has input `{ link, title, computer }` and the reason `Reads "<title>" on <name>, on <account label> (<Provider>). What it reads
+   goes to this chat's subscription. Allow lets this chat read that session until the chat is Done.` (no folder). Title and account label
+   lose their bidi controls, are put on one line and are cut as in B6.3, the title masked. A Stop during the peek or the read of `read`
+   gives `Read cancelled.` and no card.
 2. A typed link with a computer (`recordLinks` in `instance.ts`, through `findSessionRefs`): when `find(computer)` is not `null` or a Remote
    hosts entry has that label, `grants.add(reader.id, id, now)`, never for an `id` that is a session known on this computer (B6.6). No notice is written for it.
    From this part on a typed link with a computer also counts as the earlier send of B6.7 (decision 2822), because the user named that session.
-3. `read`: `links:read` `{ id, before, after, entry }`; there `manager.linkSubject(id)` (none: `GONE`), then `renderRead(subject, await
-   manager.linkEvents(id), ...)`. The answer is the tool result.
+   A link with a computer in the prompt of a schedule is such a link too: every run gets read access, without a notice (decision 2824).
+3. `read`: `links:read` `{ id, before, after, entry }`; there `manager.linkSubject(id)` (none, or not a session of origin `dozer`: `GONE`), then `renderRead(subject, await
+   manager.linkEvents(id), ...)`. The answer is the tool result; a text over 500,000 characters is `The answer is too large.`
 4. `wait`: the loop of `service.ts:106-123` with `REMOTE_WAIT_POLL_MS` (2,000) and `links:waitCheck` `{ id, waitedMs }` in place of
    `subject`: there `stopReason(subject, waitedMs)` (the exported `reasonToStop`) gives `{ done: false }` or
    `{ done: true, text: renderWait(...) }`; no subject: the `GONE` refusal. A call that fails ends the wait with its error text as a refusal.
+   A `done: false` to a call with `waitedMs` of 10 minutes or more is `The answer could not be read.`, so the loop ends.
 5. `activity` (the Agents view) is not told of reads and waits on another computer.
 6. Extends B4.9: `cleanComputerName` (`peers.ts`) also removes the bidi control characters of B6.3 (U+061C, U+200E, U+200F, U+202A to U+202E,
-   U+2066 to U+2069) from a computer name, before the trim and the cut.
+   U+2066 to U+2069) and the line and paragraph separators (U+2028, U+2029) from a computer name, before the trim and the cut.
 
 ### B8. Starting, spaces, profiles, Done (`manager.ts`, `server.ts`, `service.ts`, `remoteServe.ts`, 258e)
 
+0. Left from 258d: Claude's `read_session` in `src/main/sessionLinks/server.ts` passes the tool call's abort signal for every session, not
+   only for the Assistant's, so a Stop ends a read on another computer.
 1. `start_session`, `list_spaces` and `list_profiles` get an optional `computer: z.string().optional()` (P10). `LinkService.start`: with a
    non-empty `computer` and no `space`: `Give a space with the computer. Call list_spaces with that computer.`; with both:
    `manager.startLinkedRemote`.
@@ -521,6 +533,7 @@ forget, the cap of 5), 2400 to 2429 (the operator's list and its cards), the Ass
 
 258d
 - `tests/sessionLinksRemoteRead.test.ts`: without a grant `read` of `...@Mini` answers the no access text and calls nothing; with a grant it returns the port's text; a typed `...@Mini` link adds the grant.
+- `tests/sessionLinksRemoteRead.test.ts`: `peek` with `read: true` of a continued, a Done and a plain chat session answers for exactly that session; without it the send's rules hold; an answer with another id raises no card; a scheduled run with a `...@Mini` link in its prompt has the grant and no notice.
 - `tests/sessionLinksRemoteRead.test.ts`: `read` of `<local id>@Mini` by a `readAsk` reader answers the text of B7.1 about an id that is also a session here, raises no card and calls nothing.
 - `tests/remotePeers.test.ts`: `cleanComputerName` of a name with each bidi control character of B6.3 between its letters gives the letters alone; of only such characters, `Unnamed computer`.
 - `tests/sessionLinksRemoteWait.test.ts`: `waitCheck` answers `{ done: false }` twice, then done: the wait returns that text after three calls 2,000 ms apart (fake sleep); a rejected call ends the wait with its text as an error.
