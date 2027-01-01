@@ -13,7 +13,7 @@ edits.258c: src/main/sessions/manager.ts, src/main/sessionLinks/server.ts, src/m
 owns.258d: tests/sessionLinksRemoteRead.test.ts, tests/sessionLinksRemoteWait.test.ts
 edits.258d: src/main/sessionLinks/service.ts, src/main/sessionLinks/instance.ts, src/main/sessionLinks/remoteServe.ts, src/main/sessions/manager.ts, src/main/remote/peers.ts, tests/remotePeers.test.ts, docs/slices/STATUS.md
 owns.258e: tests/sessionsRemoteStart.test.ts, tests/remoteServeStart.test.ts
-edits.258e: src/main/sessions/manager.ts, src/main/sessionLinks/server.ts, src/main/sessionLinks/service.ts, src/main/sessionLinks/instance.ts, src/main/sessionLinks/remoteServe.ts, src/main/assistant/targets.ts, docs/slices/STATUS.md
+edits.258e: src/main/sessions/manager.ts, src/main/sessionLinks/server.ts, src/main/sessionLinks/service.ts, src/main/sessionLinks/instance.ts, src/main/sessionLinks/remoteServe.ts, src/main/assistant/targets.ts, tests/linkedSessionsServer.test.ts, tests/nestedServer.test.ts, tests/remoteServeMessages.test.ts, docs/slices/STATUS.md
 owns.258f: tests/sessionsRemoteProviders.test.ts
 edits.258f: src/main/sessions/codex/linkTools.ts, src/main/sessions/copilot/translate.ts, src/main/sessions/manager.ts, src/main/codex/devFakeCodex.ts, src/main/copilot/devFakeCopilot.ts, docs/slices/STATUS.md
 owns.258g: tests/operatorReachRemote.test.ts, tests/operatorsRemoteSpaces.test.ts, tests/assistantRemoteStart.test.ts
@@ -307,6 +307,12 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
 3. `startLinkedRemote(starterId, { title, prompt, space, profile?, computer }, signal)`: the starter, title and prompt checks of `startLinked`
    (`manager.ts:2019-2027`); `find(computer)`; `links:target` `{ space, profile? }`, answered `{ ok: true, space: { name, path }, profile,
    accountLabel }` or `{ ok: false, error }` from `resolveTarget`; the cap (B8.5); the card; the cap again; `links:start`.
+   As built: a Stop before `links:start` is sent ends the waits for `links:target` and `links:countStarted` at once and nothing is started,
+   granted, logged or shown (`The session was not started: it was stopped.`). A Stop while `links:start` runs cannot take the start back: the
+   session is granted and told as any other. A folder or profile name in the target answer that cannot be shown as it is (a control, bidi or
+   line separator character, over 1,000 or 200 characters, no string) is `The answer could not be read.`, so the card names exactly what is
+   sent back. The title, the prompt and the starter title are masked with `redact` on both computers (decision 1392): the card and the new
+   session show the masked prompt.
 4. Card: input `{ title, space: path, profile, prompt, computer: name }`, `NEST_TOOL` (Codex and Copilot names as today). `decisionReason`:
    `Starts the linked session "<title>" on <name>, on the profile <profile> (<account label>), in <path>, in <mode> mode. It runs on that computer and that subscription, and this session may read it afterwards.`
    Skipped (P9) by `nestGrants.has(starterId)` (`session`) or the starter's account switch (`account`); the account there is not compared;
@@ -314,6 +320,11 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
 5. Cap (P11): for a starter that is not a run, `openChildren + openLinked` plus the sum of `links:countStarted` `{ starterIds: [starterId] }`
    over every connected computer (a failed call counts 0) must stay under `NESTED_MAX_OPEN`; text as today. There `countStarted` counts the
    sessions that are not Done and whose `linkedFromSessionId` is one of the ids.
+   As built (decisions 1982, 2804: one shared cap that counts the session started elsewhere): a start on this computer (`startNested`,
+   `startLinked`) asks the connected computers too. It waits at most `LOCAL_COUNT_WAIT_MS` (2,000) for each answer, counts 0 for one that has
+   not come, asks nobody again in the same start once it gave up on one, and ends at once on a Stop. A remote start has no short limit and
+   takes its slot before the second count; a start that has no answer yet counts. Two local starts at once can still pass the cap together,
+   as before this slice.
 6. `links:start` `{ starterId, starterTitle, title, prompt, space, profile, mode }` (`mode` from `startedMode`, read again after the card as
    `manager.ts:2091` does): `manager.startForRemote(from, input)` resolves the target again (its error is the answer), then `startSession` with
    `permissionMode: mode === 'auto' ? 'auto' : 'default'`, the first message `nestedHeader({ direction: 'peer', sessionId: starterId, title:
@@ -321,9 +332,19 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
    `{ text: 'Started linked session "<title>": <its plain link>, in <space name>. It runs on its own; read it with read_session, or wait for it with wait_for_session if you need its result.', isError: false, id }`.
    The caller appends ` It runs on <name>.` and grants read on `id`. That grant is never written for an `id` that is a session
    known on this computer (B6.6).
+   As built: the payload also holds `accountLabel`, the one the card showed; `startForRemote` refuses with
+   `The profile changed while the card was open. Call list_profiles and try again.` when the account of the resolved profile has another label.
+   When nobody here knows whether it was started (`did not answer.`, a connection lost after the call left, an answer that cannot be read) the
+   refusal ends `It may still have started there: call list_sessions before you try again.`; no other refusal does. Nothing removes a second
+   start.
 7. `mark_session_done` with a link that has a computer: `links:markDone` `{ id, starterIds, starterTitle }` with `starterIds` the chain of the
    caller. There: `markStartedDone` with `starters = starterIds`, and the info line
    `Marked done by "<starterTitle>" on <from> (<link of starterIds[0] with the computer>).`
+   As built, on the serving side: a starter id that is a session of that computer itself is refused by `start` (`That sender is not a session.`)
+   and dropped by `countStarted` and `markDone`, and a remote `markDone` counts only `linkedFromSessionId`. So no session there can be counted
+   or marked by naming its local starter.
+   Known limit: which computer started a session is not checked. Another connected computer that knew the starter's id could count its linked
+   session or mark it Done. All of them are the user's own computers.
 8. Texts: `START_DESCRIPTION` gets ` With computer (a name from list_spaces) and space: a linked session on that computer.`;
    `SPACES_DESCRIPTION` and `PROFILES_DESCRIPTION` get ` With computer: those of that computer.`
 
@@ -594,7 +615,8 @@ launch command itself. No real ssh, no real host.
   under Remote hosts and the computers connected to this one; a link to such a session ends in `@<computer>`; the card names the computer; the
   account switch covers any account there; the notice arrives when the other computer is connected again. Limits: both computers run the same
   Dozer version and are connected; links make a message longer when it crosses, so one just under 20,000 characters that holds links can be refused; schedules stay on their own computer; 50 sessions per computer in the list; the switch in Settings. One tip,
-  "Let the laptop ask the Mac mini", with a prompt.
+  "Let the laptop ask the Mac mini", with a prompt. From 258e: also that a prompt sent to start a session on another computer is masked, so
+  something like `token=...` arrives there as `[redacted]`.
 - `docs/user/remote.md`: one step and one paragraph pointing there; the limit that a notice kept for a computer is lost when Dozer quits.
 - `docs/user/operators.md`: under "Spaces and schedules", that a space can be on another computer and reads `not available` while it is away.
 - `CHANGELOG.md`, `## Unreleased`:
