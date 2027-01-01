@@ -1013,3 +1013,13 @@ A linked start on that account, or a message to one of its sessions, from a list
 `autoAllowed: 'otherAccount'`; the list alone decides across accounts, and messages keep the brake of 5 per pair. There is no window control
 yet (262c), and nested starts on another profile come with 262b. To try it, call `window.dozer.accounts.setAllowedFrom(<paying id>, <starter id>, true)`
 in a test copy's DevTools and let the fake SDK run `link <space>|<title>|<prompt>` from a session on the listed account.
+
+## Nested on another profile: the nested start in main (slice 262b, decisions 2849-2870)
+
+`start_session` with a `profile` and no `space` starts a nested session on that profile, in the parent's folder and permission mode, also on
+another account (Claude and Local model parents; Codex and Copilot parents are refused as before). The child takes the target profile's default
+model, or the account's model for a local one. Inside one account the usual card rules hold; across accounts only the target account's list
+skips the card, and there is no Allow for this session. `resolveProfile` in `src/main/assistant/targets.ts` is shared with `resolveTarget`, and
+the profile is resolved again after the card. To try it in a test copy with the fake SDK: `nestp <profile>|<title>|<prompt>`. The list in the
+window, the resolved-line label and the profile tag on the child row come with 262c.
+P1: one expected string in `tests/nestedServer.test.ts` changed (not in the spec's edits list, forced by the new `start_session` description).

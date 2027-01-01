@@ -252,7 +252,7 @@ export class LinkService {
 
   /** Slice 62 (B6): the parent is the reader of the server this tool was built on; the manager does the checks, the card and the start. */
   async start(readerId: string, input: { title: string; prompt: string; space?: string; profile?: string; computer?: string }, signal?: AbortSignal): Promise<LinkResult> {
-    // Slice 175 (B2): a space makes it a linked session; a profile alone is refused; neither is the nested path as ever.
+    // Slice 175 (B2): a space makes it a linked session; a profile alone is a nested session on that profile (slice 262b); neither is the nested path as ever.
     const space = typeof input.space === 'string' ? input.space.trim() : ''
     const profile = typeof input.profile === 'string' ? input.profile.trim() : ''
     // Slice 258e (B8.1): on another computer there is only the linked start, in a space.
