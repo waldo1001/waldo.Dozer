@@ -16,7 +16,7 @@ export interface OperatorReachPort {
   /** The operator, removed ones included. */
   operator(id: OperatorId): Operator | undefined
   /** B3.6: `Always allow for this space` answered on a card. */
-  setAlwaysAllow(operatorId: OperatorId, path: string, on: boolean): void
+  setAlwaysAllow(operatorId: OperatorId, path: string, on: boolean, computer?: string): void
   /** B3.5: the limit of open sessions an operator may have started. */
   maxOpen(): number
 }
@@ -24,7 +24,7 @@ export interface OperatorReachPort {
 export interface OperatorReachDeps {
   operators(): Operator[]
   actions(): ReachActions
-  setAlwaysAllow(operatorId: OperatorId, path: string, on: boolean): void
+  setAlwaysAllow(operatorId: OperatorId, path: string, on: boolean, computer?: string): void
   settings(): Pick<AppSettings, 'operatorMaxOpen'>
 }
 
@@ -38,7 +38,7 @@ export function createOperatorReachPort(deps: OperatorReachDeps): OperatorReachP
     },
     owns: (projectPath) => ownerOf(projectPath) !== undefined,
     operator: (id) => deps.operators().find((o) => o.id === id),
-    setAlwaysAllow: (operatorId, path, on) => deps.setAlwaysAllow(operatorId, path, on),
+    setAlwaysAllow: (operatorId, path, on, computer) => deps.setAlwaysAllow(operatorId, path, on, computer),
     maxOpen: () => deps.settings().operatorMaxOpen
   }
 }

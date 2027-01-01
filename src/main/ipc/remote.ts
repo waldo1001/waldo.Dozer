@@ -1,10 +1,13 @@
 import { addRemoteHost, attachRemoteHost, detachRemoteHost, remoteHosts, remoteStatus, removeRemoteHost } from '../remote/clientInstance'
 import { remoteServing } from '../remote/hostInstance'
+import { BrowserWindow } from 'electron'
+import { onComputersChanged, peersChanged, remoteLinks } from '../remote/peersInstance'
+import { remoteSpaceRows } from '../../shared/remoteLinks'
 import type { Account, Profile, RemoteFolderList, Space } from '../../shared/contracts'
 import { spaceLinksRepo } from '../db/repositories'
 import { remoteDialogCall, remoteDialogEnd, remoteDialogOpen, remoteOpen, remoteOperators, remoteStartOnHost, retryRemoteWatch, setRemoteInline, syncRemoteWatch } from '../remote/watchInstance'
 import { startOperatorConversationOnHost } from '../remote/operators'
-import { registerGroup } from './registry'
+import { emitEvent, registerGroup } from './registry'
 
 /** Slice 122: the `remote` group. 122c has `serving`; 122d adds the client's methods. Every one is class `local` (`remote:*`). */
 function hostIdOf(value: unknown): string {
@@ -13,6 +16,7 @@ function hostIdOf(value: unknown): string {
 }
 
 export function registerRemote(): void {
+  onComputersChanged((list) => emitEvent(() => BrowserWindow.getAllWindows(), 'remote:link-computers', list))
   registerGroup('remote', {
     serving: async () => remoteServing(),
     status: async () => remoteStatus(),
@@ -21,12 +25,14 @@ export function registerRemote(): void {
       if (typeof name !== 'string' || typeof target !== 'string') throw new Error('Enter a name.')
       const hosts = addRemoteHost(name, target)
       syncRemoteWatch() // slice 127b: the new host gets its background connection
+      peersChanged() // slice 258g: a computer more in the list
       return hosts
     },
     removeHost: async (id) => {
       if (typeof id !== 'string') throw new Error('Unknown host.')
       const hosts = await removeRemoteHost(id)
       syncRemoteWatch() // slice 127b: its background connection ends
+      peersChanged()
       return hosts
     },
     attach: async (id) => {
@@ -62,6 +68,12 @@ export function registerRemote(): void {
       return remoteStartOnHost(hostIdOf(hostId), { spacePath: i.spacePath, profileId: i.profileId, projectPath: i.projectPath })
     },
     spaceLinks: async () => spaceLinksRepo.list(),
+    // Slice 258g (B10.7): the computers the link calls reach, and the spaces of one of them.
+    linkComputers: async () => remoteLinks().computers(),
+    linkSpaces: async (computer) => {
+      if (typeof computer !== 'string' || computer === '') throw new Error('Unknown computer.')
+      return remoteSpaceRows(await remoteLinks().call(computer, 'spaces', {}))
+    },
     // Slice 215 (decisions 2460-2476): the operators of the other Macs, and a conversation started on one of them.
     operators: async () => remoteOperators(),
     startOperatorConversation: async (hostId, operatorId, request) =>

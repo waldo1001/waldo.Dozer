@@ -13,18 +13,18 @@ const INSTRUCTIONS =
   "These tools act for the user in Dozer, and the app shows the user a card to approve start_session, schedule_prompt and update_schedule each time. list_spaces and list_profiles show where a session or a schedule can go; take a space path from list_spaces, never invent one."
 
 export interface AssistantHandlers {
-  listSpaces(): Promise<LinkResult>
-  listProfiles(): Promise<LinkResult>
+  listSpaces(computer?: string, signal?: AbortSignal): Promise<LinkResult>
+  listProfiles(computer?: string, signal?: AbortSignal): Promise<LinkResult>
   start(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   schedule(input: unknown, signal?: AbortSignal): Promise<LinkResult>
   listSchedules(): Promise<LinkResult>
   update(input: unknown, signal?: AbortSignal): Promise<LinkResult>
 }
 
-const LIST_SPACES = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space path for start_session and schedule_prompt from here."
-const LIST_PROFILES = 'List the Dozer profiles that can run a session or a schedule, with their account. Use a name from here as profile.'
+const LIST_SPACES = "List the user's spaces (folders with sessions): name, path and the profile a session there would use. Take the space path for start_session and schedule_prompt from here. With computer: those of that computer."
+const LIST_PROFILES = 'List the Dozer profiles that can run a session or a schedule, with their account. Use a name from here as profile. With computer: those of that computer.'
 const START =
-  "Start a session in one of the user's spaces, from list_spaces, with a title and the task as a prompt. The user approves it first. Returns its link; read it with read_session and wait for it with wait_for_session."
+  "Start a session in one of the user's spaces, from list_spaces, with a title and the task as a prompt. The user approves it first. Returns its link; read it with read_session and wait for it with wait_for_session. With computer (a name from list_spaces) and space: a session on that computer."
 const SCHEDULE =
   "Create a schedule in one of the user's spaces: while Dozer runs, each slot of the cron timing (5 fields, local time, at most every 30 minutes) starts a new session with the prompt. Mode (default, acceptEdits, auto, dontAsk) defaults to default. The user approves it first."
 const LIST_SCHEDULES = 'List the schedules: name, id, timing, next run or paused, folder and profile.'
@@ -37,8 +37,8 @@ const signalOf = (extra: unknown): AbortSignal | undefined => (extra as { signal
 /** The assistant id is fixed here, when the server is built; no tool input can change it. */
 export function assistantServer(actions: AssistantActions, assistantId: string): McpSdkServerConfigWithInstance {
   const handlers: AssistantHandlers = {
-    listSpaces: () => actions.listSpaces(),
-    listProfiles: () => actions.listProfiles(),
+    listSpaces: (computer, signal) => actions.listSpaces(computer, signal),
+    listProfiles: (computer, signal) => actions.listProfiles(computer, signal),
     start: (input, signal) => actions.start(assistantId, input, signal),
     schedule: (input, signal) => actions.schedule(assistantId, input, signal),
     listSchedules: () => actions.listSchedules(),
@@ -50,9 +50,9 @@ export function assistantServer(actions: AssistantActions, assistantId: string):
     timeout: SERVER_TIMEOUT_MS,
     instructions: INSTRUCTIONS,
     tools: [
-      tool('list_spaces', LIST_SPACES, {}, async () => asContent(await handlers.listSpaces()), { ...readOnly, searchHint: 'dozer assistant list spaces folders' }),
-      tool('list_profiles', LIST_PROFILES, {}, async () => asContent(await handlers.listProfiles()), { ...readOnly, searchHint: 'dozer assistant list profiles accounts' }),
-      tool('start_session', START, { space: z.string(), profile: z.string().optional(), title: z.string(), prompt: z.string() }, async (args, extra) => asContent(await handlers.start(args, signalOf(extra))), {
+      tool('list_spaces', LIST_SPACES, { computer: z.string().optional() }, async (args, extra) => asContent(await handlers.listSpaces(args.computer, signalOf(extra))), { ...readOnly, searchHint: 'dozer assistant list spaces folders' }),
+      tool('list_profiles', LIST_PROFILES, { computer: z.string().optional() }, async (args, extra) => asContent(await handlers.listProfiles(args.computer, signalOf(extra))), { ...readOnly, searchHint: 'dozer assistant list profiles accounts' }),
+      tool('start_session', START, { space: z.string(), computer: z.string().optional(), profile: z.string().optional(), title: z.string(), prompt: z.string() }, async (args, extra) => asContent(await handlers.start(args, signalOf(extra))), {
         searchHint: 'dozer assistant start session in a space'
       }),
       tool(

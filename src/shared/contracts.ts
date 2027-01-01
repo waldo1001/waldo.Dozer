@@ -264,6 +264,8 @@ export interface Operator {
 }
 /** Slice 212 (B1.1): one space on an operator's list. */
 export interface OperatorSpace {
+  /** Slice 258g (B10.1): the name of the other computer the space is on; absent: this computer. */
+  computer?: string
   path: string
   alwaysAllow: boolean
   addedAt: IsoDate
@@ -1189,9 +1191,9 @@ export interface DozerApi {
     restore(id: OperatorId): Promise<OperatorResult>
     startConversation(id: OperatorId, request?: { firstMessage?: string }): Promise<SessionSummary>
     /** Slice 212 (B1.2): the spaces of an operator. */
-    addSpace(id: OperatorId, path: string): Promise<OperatorResult>
-    removeSpace(id: OperatorId, path: string): Promise<OperatorResult>
-    setAlwaysAllow(id: OperatorId, path: string, on: boolean): Promise<OperatorResult>
+    addSpace(id: OperatorId, path: string, computer?: string): Promise<OperatorResult>
+    removeSpace(id: OperatorId, path: string, computer?: string): Promise<OperatorResult>
+    setAlwaysAllow(id: OperatorId, path: string, on: boolean, computer?: string): Promise<OperatorResult>
     /** Slice 211 (B4): the memory of an operator; each answers `This operator keeps no memory.` without `keepMemory`. */
     memory(id: OperatorId): Promise<MemoryResult<{ memory: OperatorMemory }>>
     noteRead(id: OperatorId, file: string): Promise<MemoryResult<{ title: string; text: string; version: string }>>
@@ -1266,6 +1268,10 @@ export interface DozerApi {
     operators(): Promise<import('./remote').RemoteOperatorGroup[]>
     /** Slice 215: `operators:startConversation` on that Mac. */
     startOperatorConversation(hostId: string, operatorId: OperatorId, request?: { firstMessage?: string }): Promise<SessionSummary>
+    /** Slice 258g (B10.7): the computers the link calls reach, connected or not. */
+    linkComputers(): Promise<import('./remoteLinks').LinkComputer[]>
+    /** Slice 258g (B10.7): the spaces of a connected computer. */
+    linkSpaces(computer: string): Promise<Array<{ name: string; path: string }>>
   }
   /** Slice 152b: what the banner after an update needs; it asks once at mount. */
   help: {
@@ -1321,6 +1327,8 @@ export interface DozerEvents {
   'operators:memory-changed': { operatorId: OperatorId }
   /** Slice 215: the operators of the other Macs changed (a list, a state). The payload is the whole list of groups. */
   'remote:operators': import('./remote').RemoteOperatorGroup[]
+  /** Slice 258g (B10.7): the list of `remote.linkComputers()`, when it changes. */
+  'remote:link-computers': import('./remoteLinks').LinkComputer[]
   /** Slice 97 (B2): a session read or waits on another. Memory only. */
   'brain:spark': BrainSpark
   /** Slice 97 (B3.2): a grant, a pending request or a last output changed; at most one per second. Ask `brain.snapshot()` again. */

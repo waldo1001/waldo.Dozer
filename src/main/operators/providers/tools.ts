@@ -52,8 +52,8 @@ export const operatorToolTable: readonly ProviderToolRow[] = [
   {
     server: 'operator',
     name: 'start_in_space',
-    description: "Start a session in one of your spaces, on that space's profile, with a title and the task as a prompt. The user approves it unless the space is always allowed. Returns its link.",
-    inputSchema: schema({ space: string, title: string, prompt: string }, ['space', 'title', 'prompt'])
+    description: "Start a session in one of your spaces, on that space's profile, with a title and the task as a prompt. The user approves it unless the space is always allowed. Returns its link. With computer: the space on that computer.",
+    inputSchema: schema({ space: string, computer: string, title: string, prompt: string }, ['space', 'title', 'prompt'])
   },
   {
     server: 'operator',
@@ -71,13 +71,13 @@ export const operatorToolTable: readonly ProviderToolRow[] = [
   },
   { server: 'operator', name: 'rename_operator', description: 'Change your own name.', inputSchema: schema({ name: string }, ['name']) },
   { server: 'operator', name: 'set_instructions', description: 'Replace your instructions. The user approves it first. New conversations use them.', inputSchema: schema({ text: string }, ['text']) },
-  { server: 'operator', name: 'add_space', description: 'Ask the user to add one of their spaces to yours.', inputSchema: schema({ space: string }, ['space']) },
-  { server: 'operator', name: 'remove_space', description: 'Take a space off your list.', inputSchema: schema({ space: string }, ['space']) },
+  { server: 'operator', name: 'add_space', description: 'Ask the user to add one of their spaces to yours. With computer: a space of that computer.', inputSchema: schema({ space: string, computer: string }, ['space']) },
+  { server: 'operator', name: 'remove_space', description: 'Take a space off your list. With computer: the one on that computer.', inputSchema: schema({ space: string, computer: string }, ['space']) },
   {
     server: 'operator',
     name: 'set_always_allow',
-    description: "Switch whether sessions you start in a space need the user's approval each time. Switching it on asks the user.",
-    inputSchema: schema({ space: string, on: boolean }, ['space', 'on'])
+    description: "Switch whether sessions you start in a space need the user's approval each time. Switching it on asks the user. With computer: the space on that computer.",
+    inputSchema: schema({ space: string, computer: string, on: boolean }, ['space', 'on'])
   }
 ]
 

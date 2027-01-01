@@ -10,6 +10,7 @@ import { scheduleRuntime } from '../../schedules/instance'
 import { sessionManager } from '../../sessions/singleton'
 import { spacesService } from '../../spaces/instance'
 import { operatorOfPath } from '../../../shared/operators'
+import { remoteLinks } from '../../remote/peersInstance'
 import { operatorStore } from '../instance'
 import { operatorService } from '../runtime'
 import { createReachActions, type ReachActions } from './actions'
@@ -60,7 +61,10 @@ export function reachActions(): ReachActions {
     onSchedulesChanged: announceSchedules,
     settings: () => appSettings(),
     openStarted: (operatorId) => sessionManager().openStartedByOperator(operatorId).length,
-    startFromOperator: (starterId, operatorId, input, signal) => sessionManager().startFromOperator(starterId, operatorId, input as never, signal)
+    startFromOperator: (starterId, operatorId, input, signal) => sessionManager().startFromOperator(starterId, operatorId, input as never, signal),
+    // Slice 258g (B10.2, B10.3): spaces of another computer.
+    findComputer: (name) => remoteLinks().find(name),
+    targetOn: (computer, space, signal) => sessionManager().targetOn(computer, { space }, signal)
   })
   return actions
 }
@@ -70,9 +74,9 @@ export function operatorReachPort(): OperatorReachPort {
   return createOperatorReachPort({
     operators: () => operatorStore().list(),
     actions: () => reachActions(),
-    setAlwaysAllow: (operatorId, path, on) => {
+    setAlwaysAllow: (operatorId, path, on, computer) => {
       operatorService()
-        .setAlwaysAllow(operatorId, path, on)
+        .setAlwaysAllow(operatorId, path, on, computer)
         .catch((error: unknown) => log('warn', 'operators', 'saving Always allow for a space failed', { operatorId, error: String(error) }))
     },
     settings: () => appSettings()

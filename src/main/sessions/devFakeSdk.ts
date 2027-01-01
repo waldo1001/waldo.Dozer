@@ -452,13 +452,18 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
     }
     // Slice 212 (B11): `operator me|spaces|add <path>|drop <path>|always <path>|start <path>|<title>|<prompt>|schedule <name>|<cron>|<prompt>|rename <name>` call the tools of the operator's own server; the reply is the tool's answer. First match wins.
     const word = (value: string | undefined): string => (value ?? '').trim()
+    // Slice 258g: `<path> on <computer>` names a space of another computer.
+    const spaceOn = (value: string | undefined): { space: string; computer?: string } => {
+      const there = /^(.+?) on (.+)$/.exec(word(value))
+      return there ? { space: there[1]!, computer: there[2]! } : { space: word(value) }
+    }
     const operatorCalls: Array<{ pattern: RegExp; tool: ReachToolName; input: (m: RegExpExecArray) => Record<string, unknown> }> = [
       { pattern: /(?:^|\n)[ \t]*operator me\b/i, tool: 'get_operator', input: () => ({}) },
       { pattern: /(?:^|\n)[ \t]*operator spaces\b/i, tool: 'list_my_spaces', input: () => ({}) },
-      { pattern: /(?:^|\n)[ \t]*operator add ([^\n]+)/i, tool: 'add_space', input: (m) => ({ space: word(m[1]) }) },
-      { pattern: /(?:^|\n)[ \t]*operator drop ([^\n]+)/i, tool: 'remove_space', input: (m) => ({ space: word(m[1]) }) },
-      { pattern: /(?:^|\n)[ \t]*operator always ([^\n]+)/i, tool: 'set_always_allow', input: (m) => ({ space: word(m[1]), on: true }) },
-      { pattern: /(?:^|\n)[ \t]*operator start ([^|\n]+)\|([^|\n]+)\|([^\n]+)/i, tool: 'start_in_space', input: (m) => ({ space: word(m[1]), title: word(m[2]), prompt: word(m[3]) }) },
+      { pattern: /(?:^|\n)[ \t]*operator add ([^\n]+)/i, tool: 'add_space', input: (m) => spaceOn(m[1]) },
+      { pattern: /(?:^|\n)[ \t]*operator drop ([^\n]+)/i, tool: 'remove_space', input: (m) => spaceOn(m[1]) },
+      { pattern: /(?:^|\n)[ \t]*operator always ([^\n]+)/i, tool: 'set_always_allow', input: (m) => ({ ...spaceOn(m[1]), on: true }) },
+      { pattern: /(?:^|\n)[ \t]*operator start ([^|\n]+)\|([^|\n]+)\|([^\n]+)/i, tool: 'start_in_space', input: (m) => ({ ...spaceOn(m[1]), title: word(m[2]), prompt: word(m[3]) }) },
       { pattern: /(?:^|\n)[ \t]*operator schedule ([^|\n]+)\|([^|\n]+)\|([^\n]+)/i, tool: 'schedule_prompt', input: (m) => ({ name: word(m[1]), cron: word(m[2]), prompt: word(m[3]) }) },
       { pattern: /(?:^|\n)[ \t]*operator rename ([^\n]+)/i, tool: 'rename_operator', input: (m) => ({ name: word(m[1]) }) }
     ]
@@ -483,14 +488,14 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
     }
     // Slice 152d (D10): the Assistant's tools, one per turn, first match in this order. Before every other word, so `assistant schedule <path>|...|<prompt>` is not read as the link tools' `schedule` or `report`.
     const assistantCalls: Array<{ pattern: RegExp; tool: number; run: (h: NonNullable<ReturnType<typeof assistantHandlersOf>>, m: RegExpExecArray, signal: AbortSignal) => Promise<{ text: string; isError: boolean }>; input: (m: RegExpExecArray) => Record<string, unknown> }> = [
-      { pattern: /\bassistant spaces\b/i, tool: 0, input: () => ({}), run: (h) => h.listSpaces() },
+      { pattern: /\bassistant spaces(?: on ([^\n]+))?/i, tool: 0, input: (m) => (m[1] ? { computer: m[1].trim() } : {}), run: (h, m, signal) => h.listSpaces(m[1]?.trim(), signal) },
       { pattern: /\bassistant profiles\b/i, tool: 1, input: () => ({}), run: (h) => h.listProfiles() },
       { pattern: /\bassistant schedules\b/i, tool: 4, input: () => ({}), run: (h) => h.listSchedules() },
       {
         pattern: /\bassistant start ([^|\n]+)\|([^|\n]+)\|([^\n]+)/i,
         tool: 2,
-        input: (m) => ({ space: (m[1] as string).trim(), title: (m[2] as string).trim(), prompt: (m[3] as string).trim() }),
-        run: (h, m, signal) => h.start({ space: (m[1] as string).trim(), title: (m[2] as string).trim(), prompt: (m[3] as string).trim() }, signal)
+        input: (m) => ({ ...spaceOn(m[1]), title: (m[2] as string).trim(), prompt: (m[3] as string).trim() }),
+        run: (h, m, signal) => h.start({ ...spaceOn(m[1]), title: (m[2] as string).trim(), prompt: (m[3] as string).trim() }, signal)
       },
       {
         pattern: /\bassistant schedule ([^|\n]+)\|([^|\n]+)\|([^|\n]+)\|([^\n]+)/i,

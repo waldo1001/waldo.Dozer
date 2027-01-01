@@ -1,6 +1,6 @@
 import { appSettings } from '../appSettings/instance'
 import { log } from '../platform/log'
-import type { LinkMethod, LinkReply } from '../../shared/remoteLinks'
+import { whenChanged, type LinkComputer, type LinkMethod, type LinkReply } from '../../shared/remoteLinks'
 import { createLinkServer, createRemoteLinks, type RemoteLinks } from './linkCalls'
 import type { PeerSource } from './peers'
 
@@ -71,10 +71,18 @@ export const serveLink = createLinkServer({
   serve: (from, method, payload) => serve(from, method, payload)
 })
 
-/** A connection came or went. */
+let tell: () => void = () => undefined
+
+/** Slice 258g (B10.7): `listener` gets `computers()` each time the list changes. */
+export function onComputersChanged(listener: (list: LinkComputer[]) => void): void {
+  tell = whenChanged(() => links.computers(), listener)
+}
+
+/** A connection came or went, or the Remote hosts entries changed. */
 export function peersChanged(): void {
   try {
     links.refresh()
+    tell()
   } catch (error) {
     log('warn', 'remote', 'the computers could not be listed', { error: error instanceof Error ? error.message : String(error) })
   }

@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import type { Account, DozerApi, MemoryResult, NewOperator, NewSessionRequest, Operator, OperatorChanges, OperatorId, OperatorResult, Profile, SessionSummary, Space } from '../../shared/contracts'
 import { NOTES_CAP, NOTES_CAP_SMALL } from '../../shared/operatorMemory'
-import { pathKey, spacesOf } from '../../shared/operatorReach'
+import { sameSpace, spacesOf } from '../../shared/operatorReach'
 import { keepsMemory, operatorOfPath } from '../../shared/operators'
 import { isCodexAccount, isCopilotAccount } from '../../shared/provider'
 import { paths } from '../platform/paths'
 import { createMemoryStore, type MemoryStore } from './memory/store'
-import { checkAddSpace } from './reach/spaces'
+import { checkAddSpace, checkRemoteSpace } from './reach/spaces'
 import type { OperatorStore } from './store'
 import { checkExistingFolder, validateColor, validateIcon, validateInstructions, validateName, validateProfile, type Checked } from './validate'
 
@@ -42,6 +42,13 @@ const MEMORY_STAYS_ON = "This operator's memory cannot be switched off."
 
 function parseId(value: unknown): string {
   if (typeof value !== 'string' || value === '' || value.length > 200) throw new Error('Invalid operator id')
+  return value
+}
+
+/** Slice 258g (B10.1): the optional last argument of the space calls; `null` and `''` are this computer, as is a missing one. */
+function parseComputer(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined
+  if (typeof value !== 'string') throw new Error('Invalid computer')
   return value
 }
 
@@ -217,36 +224,41 @@ export function createOperatorService(deps: OperatorServiceDeps): DozerApi['oper
       return deps.sessions.start({ profileId: operator.profileId, projectPath: operator.homePath, firstMessage })
     },
 
-    // Slice 212 (B1.2): the spaces of an operator. Each is an `OperatorResult` and announces the whole list on success.
-    async addSpace(id: OperatorId, path: string): Promise<OperatorResult> {
+    // Slice 212 (B1.2): the spaces of an operator. Each is an `OperatorResult` and announces the whole list on success. Slice 258g (B10.1): a
+    // space is its path and its computer.
+    async addSpace(id: OperatorId, path: string, computer?: string): Promise<OperatorResult> {
       const operator = existing(id)
+      const there = parseComputer(computer)
       if (operator.removedAt !== null) return err(REMOVED)
-      const checked = checkAddSpace(operator, path, deps.spaces?.() ?? [])
+      const checked = there === undefined ? checkAddSpace(operator, path, deps.spaces?.() ?? []) : checkRemoteSpace(operator, path, there)
       if (!checked.ok) return err(checked.error)
-      const updated = deps.store.patch(operator.id, { spaces: [...spacesOf(operator), { path: checked.path, alwaysAllow: false, addedAt: now().toISOString() }] })
+      const entry = { path: checked.path, ...(there !== undefined ? { computer: there } : {}), alwaysAllow: false, addedAt: now().toISOString() }
+      const updated = deps.store.patch(operator.id, { spaces: [...spacesOf(operator), entry] })
       changed()
       return { ok: true, operator: updated }
     },
 
-    async removeSpace(id: OperatorId, path: string): Promise<OperatorResult> {
+    async removeSpace(id: OperatorId, path: string, computer?: string): Promise<OperatorResult> {
       const operator = existing(id)
+      const there = parseComputer(computer)
       if (operator.removedAt !== null) return err(REMOVED)
-      const key = typeof path === 'string' ? pathKey(path) : ''
       const list = spacesOf(operator)
-      if (!list.some((s) => pathKey(s.path) === key)) return err(`${operator.name} does not have this space.`)
-      const updated = deps.store.patch(operator.id, { spaces: list.filter((s) => pathKey(s.path) !== key) })
+      const wanted = (s: (typeof list)[number]): boolean => typeof path === 'string' && sameSpace(s, path, there)
+      if (!list.some(wanted)) return err(`${operator.name} does not have this space.`)
+      const updated = deps.store.patch(operator.id, { spaces: list.filter((s) => !wanted(s)) })
       changed()
       return { ok: true, operator: updated }
     },
 
-    async setAlwaysAllow(id: OperatorId, path: string, on: boolean): Promise<OperatorResult> {
+    async setAlwaysAllow(id: OperatorId, path: string, on: boolean, computer?: string): Promise<OperatorResult> {
       const operator = existing(id)
+      const there = parseComputer(computer)
       if (typeof on !== 'boolean') throw new Error('on must be true or false')
       if (operator.removedAt !== null) return err(REMOVED)
-      const key = typeof path === 'string' ? pathKey(path) : ''
       const list = spacesOf(operator)
-      if (!list.some((s) => pathKey(s.path) === key)) return err(`${operator.name} does not have this space.`)
-      const updated = deps.store.patch(operator.id, { spaces: list.map((s) => (pathKey(s.path) === key ? { ...s, alwaysAllow: on } : s)) })
+      const wanted = (s: (typeof list)[number]): boolean => typeof path === 'string' && sameSpace(s, path, there)
+      if (!list.some(wanted)) return err(`${operator.name} does not have this space.`)
+      const updated = deps.store.patch(operator.id, { spaces: list.map((s) => (wanted(s) ? { ...s, alwaysAllow: on } : s)) })
       changed()
       return { ok: true, operator: updated }
     },
