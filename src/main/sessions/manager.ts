@@ -100,7 +100,7 @@ import { registeredBrowserTools, type BrowserPort } from '../browser/server'
 import type { HelpPort } from '../help/server'
 import { HELP_SERVER, HELP_TOOLS } from '../../shared/help'
 import { ASSISTANT_ACTION_TOOLS, ASSISTANT_MAX_OPEN, ASSISTANT_SERVER, ASSISTANT_TITLE } from '../../shared/assistant'
-import { listProfilesText, listSpacesText, resolveTarget, type TargetDeps } from '../assistant/targets'
+import { listProfilesText, listSpacesText, resolveProfile, resolveTarget, type TargetDeps } from '../assistant/targets'
 import { ASSISTANT_TOOLS, assistantSystemPrompt } from './assistant'
 import { chainOf } from '../sessionLinks/instance'
 import { DONE_TOOL, LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL, SPACE_TOOLS } from '../sessionLinks/server'
@@ -2122,7 +2122,7 @@ export class SessionManager {
    * B6-B10: the `start_session` tool of `parentId`. Every refusal is a result Claude can read, never a throw. The card (B7) is raised here,
    * in every permission mode (P5); `signal` is the tool call's, so Stop on the parent and the 660 s timeout cancel it.
    */
-  async startNested(parentId: SessionId, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
+  async startNested(parentId: SessionId, input: { title: string; prompt: string; profile?: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
     const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
     const parent = this.sessions.get(parentId) ?? this.rehydrate(parentId)
     if (!parent) return refuse(`Could not start the nested session: Unknown session ${parentId}`)
@@ -2139,6 +2139,19 @@ export class SessionManager {
     if (title === '' || title.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
     const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
     if (prompt === '') return refuse('Give the task as a non-empty prompt.')
+    // Slice 262b (B5.3): a named profile. `other` stays null for no name and for the parent's own profile (a plain nested start, P15.1).
+    const named = input.profile?.trim() ?? ''
+    const targets = named === '' ? undefined : this.deps.assistant?.targets()
+    let other: { profile: Profile; account: Account } | null = null
+    if (named !== '') {
+      if (this.isCodexLive(parent) || this.isCopilotLive(parent)) return refuse('Give a space with the profile, or leave both out for a nested session.')
+      if (!targets) return refuse('Nested sessions on another profile are not available.')
+      const found = resolveProfile(targets, named)
+      if (!found.ok) return refuse(found.error)
+      if (found.profile.id !== parent.summary.profileId) other = found
+    }
+    const crossAccount = other !== null && other.account.id !== (parent.summary.accountId ?? '')
+    const otherWords = other ? `on the profile ${other.profile.name} (${other.account.label})` : ''
     if (capReached()) return refuse(capText)
     // Slice 258e (B8.5, decisions 1982, 2804): what this session started on other computers is in the same cap. Asked only when one is connected.
     const cap = this.linkedCap(parentId, capText)
@@ -2154,18 +2167,25 @@ export class SessionManager {
     // Slice 83a (B3.1, P9): a Copilot parent gets a Copilot card that names its Copilot mode; its child is a Copilot session (decision 581).
     const copilotParent = this.isCopilotLive(parent)
     const toolName = codexParent ? 'CodexStartSession' : copilotParent ? 'CopilotStartSession' : NEST_TOOL
-    const nestInput = { title: input.title, prompt: input.prompt }
-    const decisionReason = codexParent
+    const nestInput = { title: input.title, prompt: input.prompt, ...(other ? { profile: other.profile.name } : {}) }
+    const decisionReason = other
+      ? `Starts a nested session ${otherWords}, in this folder, in ${parent.summary.permissionMode} mode. It runs on ${crossAccount ? 'that' : 'this'} subscription.`
+      : codexParent
       ? `Starts a nested Codex session on this profile, in this folder, in ${codexModeWords(parent.summary.codexMode)} mode. It runs on this subscription.`
       : copilotParent
         ? `Starts a nested Copilot session on this profile, in this folder, in ${copilotModeWords(parent.summary.copilotMode)} mode. It runs on this subscription.`
         : `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
     // Slice 100 (B3, decisions 1162-1171): the session grant wins over the account switch; either one skips the card but leaves a resolved line.
-    const by: 'session' | 'account' | null = this.nestGrants.has(parentId)
-      ? 'session'
-      : this.deps.getAccount(parent.summary.accountId ?? '')?.nestWithoutAsking === true
-        ? 'account'
+    // Slice 262b (B5.4): on another account only that account's list skips the card (P7).
+    const by: 'session' | 'account' | 'otherAccount' | null = crossAccount
+      ? this.allowedFrom(parent.summary.accountId, other!.account.id)
+        ? 'otherAccount'
         : null
+      : this.nestGrants.has(parentId)
+        ? 'session'
+        : this.deps.getAccount(parent.summary.accountId ?? '')?.nestWithoutAsking === true
+          ? 'account'
+          : null
     if (by !== null) {
       const request: PermissionRequest = {
         id: randomUUID(),
@@ -2182,7 +2202,7 @@ export class SessionManager {
       this.append(parent, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'allow_once' } })
       this.publish(parent)
     } else {
-      const asking = this.broker.ask(parentId, toolName, nestInput, { signal: signal ?? new AbortController().signal, decisionReason, offersSession: true })
+      const asking = this.broker.ask(parentId, toolName, nestInput, { signal: signal ?? new AbortController().signal, decisionReason, offersSession: !crossAccount })
       // `ask` registers the card before it returns: it is the newest of this session. `answer()` keeps its raw answer (decision 1167: Allow once and Allow for this session look alike to the broker); it is dropped once the call settles.
       const requestId = this.broker.pending(parentId).at(-1)?.id
       let answer: Awaited<typeof asking>
@@ -2192,7 +2212,7 @@ export class SessionManager {
         if (requestId) {
           const raw = this.codexAnswers.get(requestId)
           this.codexAnswers.delete(requestId)
-          if (raw?.kind === 'allow_session') this.nestGrants.add(parentId)
+          if (raw?.kind === 'allow_session' && !crossAccount) this.nestGrants.add(parentId)
         }
       }
       if (answer.behavior !== 'allow') return refuse('The user did not allow this nested session.')
@@ -2204,6 +2224,14 @@ export class SessionManager {
     }
     const withdrawn = this.accountSwitchGone(parent, by)
     if (withdrawn) return withdrawn
+    if (other) {
+      const gone = this.allowGone(parent, by, other.account.id)
+      if (gone) return gone
+      // B5.5 (P15.6): the card may have waited: the profile may be gone or on another account since.
+      const again = resolveProfile(targets!, other.profile.name)
+      if (!again.ok) return refuse(again.error)
+      if (again.profile.id !== other.profile.id || again.account.id !== other.account.id) return refuse('The profile changed while the card was open. Call list_profiles and try again.')
+    }
 
     const from: NestedFrom = { direction: 'parent', sessionId: parentId, title: parent.summary.title }
     try {
@@ -2211,26 +2239,28 @@ export class SessionManager {
       // Slice 78a (B3.2, decision 824): a Codex child takes the parent's Codex mode, model and effort (decision 586 for Codex); `permissionMode` is never read for Codex.
       const child = await this.startSession(
         {
-          profileId: p.profileId,
+          // Slice 262b (B5.6): a named profile brings its own account and model; the folder and the mode stay the parent's.
+          profileId: other ? other.profile.id : p.profileId,
           projectPath: p.projectPath,
-          accountId: p.accountId ?? undefined,
+          ...(other ? {} : { accountId: p.accountId ?? undefined }),
           permissionMode: p.permissionMode,
           ...(codexParent ? { codexMode: p.codexMode ?? 'workspace', effort: p.effort ?? null } : {}),
           // Slice 83a (B3.2, P10): a Copilot child takes the parent's Copilot mode, model and effort, on the same profile, account and folder.
           ...(copilotParent ? { copilotMode: p.copilotMode ?? 'ask', effort: p.effort ?? null } : {}),
           firstMessage: `${nestedHeader(from)}\n${prompt}`
         },
-        { title, parentSessionId: parentId, model: p.model, from }
+        { title, parentSessionId: parentId, model: other ? (other.profile.defaultModel ?? null) : p.model, from }
       )
       try {
         this.deps.sessionLinks?.grantChild(parentId, child.id) // P9: the parent reads what it started
       } catch (error) {
         log('warn', 'sessions', 'granting the parent access to its nested session failed', { sessionId: parentId, error: String(error) })
       }
+      const started = `Started nested session "${title}"${other ? ` ${otherWords}` : ''}: dozer://session/${child.id}.`
       return {
         text: isRun
-          ? `Started nested session "${title}": dozer://session/${child.id}. Wait for it with wait_for_session before report_run.`
-          : `Started nested session "${title}": dozer://session/${child.id}. You get a message when this task ends. Watch it with read_session or wait_for_session.`,
+          ? `${started} Wait for it with wait_for_session before report_run.`
+          : `${started} You get a message when this task ends. Watch it with read_session or wait_for_session.`,
         isError: false
       }
     } catch (error) {

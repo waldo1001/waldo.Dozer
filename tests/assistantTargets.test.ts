@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { listProfilesText, listSpacesText, resolveTarget, type TargetDeps } from '../src/main/assistant/targets'
+import { listProfilesText, listSpacesText, resolveProfile, resolveTarget, type TargetDeps } from '../src/main/assistant/targets'
 import type { Account, Profile, Space } from '../src/shared/contracts'
 import { makeAccount, makeProfile } from './fakes/sessionsHarness'
 
@@ -138,5 +138,18 @@ describe('resolveTarget', () => {
     f.accounts = [makeAccount({ id: 'a1' }), makeAccount({ id: 'cx', provider: 'codex' })]
     f.profiles = [makeProfile({ id: 'p9', name: 'Test-Cx', accountId: 'cx' })]
     expect(resolveTarget(deps(f), { space: '/w/proj', profile: 'Test-Cx' })).toEqual({ ok: false, error: 'No Claude profile is named "Test-Cx". Call list_profiles.' })
+  })
+})
+
+describe('resolveProfile (slice 262b)', () => {
+  const fixture: Fixture = { profiles: [makeProfile({ id: 'p1', name: 'Test-One', accountId: 'a1' }), makeProfile({ id: 'p2', name: 'Same', accountId: 'a1' }), makeProfile({ id: 'p3', name: 'same', accountId: 'a1' })] }
+
+  it('returns the profile and account for a name, case-insensitive and trimmed', () => {
+    expect(resolveProfile(deps(fixture), '  test-one ')).toMatchObject({ ok: true, profile: { id: 'p1' }, account: { id: 'a1' } })
+  })
+
+  it('gives the unknown-name and the two-profiles errors', () => {
+    expect(resolveProfile(deps(fixture), 'Nobody')).toEqual({ ok: false, error: 'No Claude profile is named "Nobody". Call list_profiles.' })
+    expect(resolveProfile(deps(fixture), 'SAME')).toEqual({ ok: false, error: 'Two profiles are named "SAME". Ask the user to rename one.' })
   })
 })

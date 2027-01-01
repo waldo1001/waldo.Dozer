@@ -5,6 +5,7 @@
  *   contains "auth"        -> assistant text and an error result with the observed authentication failure
  *   contains "read link <link>", "read id <uuid>", "wait link <link>" -> calls the link tool of this run and shows its result; "say link <link>" -> a reply with the link (slice 48)
  *   contains "nest <title>|<prompt>" -> calls the start_session tool of this run (the card, then the child) and shows its result (slice 62)
+ *   a line starting with "nestp <profile>|<title>|<prompt>" -> calls start_session with that profile and no space (a nested session on it, slice 262)
  *   a line starting with "done <link>" -> calls mark_session_done with that link (slice 232)
  *   a line starting with "link <space>|<title>|<prompt>" -> calls start_session with that space (a linked session, slice 175); "list spaces" -> calls list_spaces
  *   contains "usage limit" -> a rejected `rate_limit_event` (5-hour, resets in 2 h), a text and an error result (slice 22)
@@ -619,9 +620,13 @@ function startRun({ prompt, options }: SdkStartParams, stepMs: number, nextId: (
       return
     }
     // Slice 62: `nest <title>|<prompt>` calls the start tool of this run, which raises the card and starts the child.
-    const nestCall = /\bnest ([^|\n]{1,80})\|([^\n]+)/i.exec(text)
-    if (nestCall) {
-      const input = { title: (nestCall[1] as string).trim(), prompt: (nestCall[2] as string).trim() }
+    // Slice 262b (B5.9): `nestp <profile>|<title>|<prompt>` does the same on a named profile.
+    const profileCall = /(?:^|\n)[ \t]*nestp ([^|\n]+)\|([^|\n]{1,80})\|([^\n]+)/i.exec(text)
+    const nestCall = profileCall ? null : /\bnest ([^|\n]{1,80})\|([^\n]+)/i.exec(text)
+    if (profileCall || nestCall) {
+      const input = profileCall
+        ? { title: (profileCall[2] as string).trim(), prompt: (profileCall[3] as string).trim(), profile: (profileCall[1] as string).trim() }
+        : { title: (nestCall![1] as string).trim(), prompt: (nestCall![2] as string).trim() }
       const handlers = linkHandlersOf(options.mcpServers?.[LINK_SERVER])
       if (!handlers?.start) {
         yield* streamed('This run cannot start nested sessions (fake).', signal)
