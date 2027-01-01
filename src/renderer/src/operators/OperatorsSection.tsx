@@ -13,6 +13,7 @@ import { archiveRouteOf, autoExpand, historyMarker, toggleExpanded, type AutoExp
 import { doneStatusMap, sessionDoneNote } from '../spaces/sessionDone'
 import { createDoneRunner } from '../schedules/doneChecks'
 import { NestedRows } from '../nested/NestedRows'
+import { otherProfileOf } from '../nested/otherProfile'
 import { ActionIcon } from '../sidebarActions/ActionIcon'
 import { NewOperatorDialog } from './NewOperatorDialog'
 import { DOZER_BLOCK_ID, OPERATOR_DONE_LIMIT, dozerChats, operatorEntries, type OperatorEntry } from './model'
@@ -60,6 +61,8 @@ export interface OperatorsSectionViewProps {
   onRowMenu?(event: React.MouseEvent, session: SessionSummary): void
   /** A failed `New conversation`, shown under the header. */
   notice?: string | null
+  /** Slice 262c (B8.2): the profile tag of a child row that runs on another account. */
+  profileTag?(session: SessionSummary): { name: string; title: string } | null
 }
 
 /** The `New operator` glyph: a person with a plus, inline SVG like `ActionIcon`. */
@@ -90,7 +93,7 @@ function Badge({ entry }: { entry: Pick<OperatorEntry, 'waiting' | 'unread'> }):
 }
 
 /** Slice 210b (B5.3): the Operators section as a view of its props (the container below holds the state and the calls). */
-export function OperatorsSectionView({ entries, dozer, showsHost, activeId, activeOperatorId, expanded, onToggleExpanded, onMarkDone, doneBusy, doneNotes, onOpenDozer, onArchiveDozer, onNew, onNewConversation, onSettings, onSelect, onSelectDone, onArchive, onRowMenu, notice, remote }: OperatorsSectionViewProps): React.JSX.Element | null {
+export function OperatorsSectionView({ entries, dozer, showsHost, activeId, activeOperatorId, expanded, onToggleExpanded, onMarkDone, doneBusy, doneNotes, onOpenDozer, onArchiveDozer, onNew, onNewConversation, onSettings, onSelect, onSelectDone, onArchive, onRowMenu, notice, remote, profileTag }: OperatorsSectionViewProps): React.JSX.Element | null {
   const { collapsedSections } = useShell()
   const remoteEntries = showsHost ? [] : (remote?.entries ?? [])
   const dozerBadge = { waiting: dozer.live.filter((s) => s.status === 'waiting').length, unread: dozer.live.some((s) => s.unread) }
@@ -118,6 +121,7 @@ export function OperatorsSectionView({ entries, dozer, showsHost, activeId, acti
           onContextMenu={(e, s) => onRowMenu?.(e, s)}
           onMarkDone={(sessionId) => onMarkDone(id, sessionId)}
           busyIds={doneBusy}
+          profileTag={profileTag}
         />
         {note !== undefined && (
           <p className="sidebar-note sp-done-error" role="alert">
@@ -347,6 +351,7 @@ export function OperatorsSection(): React.JSX.Element | null {
         onArchive={(entry) => select(archiveRouteOf({ path: entry.operator.homePath, worktreePaths: [] }))}
         onRowMenu={rowMenu.open}
         notice={notice}
+        profileTag={(s) => otherProfileOf(s, summaries, profiles, accounts)}
       />
       {rowMenu.element}
       {creating && <NewOperatorDialog onClose={() => setCreating(false)} onCreated={(summary) => selectSession(summary.id)} />}

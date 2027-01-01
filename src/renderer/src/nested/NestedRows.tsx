@@ -21,6 +21,8 @@ export interface NestedRowsProps {
   onMarkDone?(sessionId: string): void
   /** Slice 164 (P5): sessions whose Done call runs; their check is disabled with `Marking done…`. */
   busyIds?: ReadonlySet<string>
+  /** Slice 262c (B8.2): when given, a child row with a tag shows it after its title. */
+  profileTag?(session: SessionSummary): { name: string; title: string } | null
 }
 
 const NOT_DONE_REASON = 'Only a session that is not working can be marked done'
@@ -48,7 +50,7 @@ function RemoteRowButton({ row, depth, selected, onSelect }: { row: RemoteRow; d
  * Slice 62b (B25): the open sessions of one space, children indented under their parent. A Done parent that is still in `active`
  * (it has an open child, B21) is dimmed and opens read-only in history like any Done row. Hook-free, so a test can reach `onClick`.
  */
-export function NestedRows({ active, activeId, onSelectSession, onSelectHistory, onContextMenu, remote = [], selectedRemote = null, onSelectRemote, onMarkDone, busyIds }: NestedRowsProps): React.JSX.Element {
+export function NestedRows({ active, activeId, onSelectSession, onSelectHistory, onContextMenu, remote = [], selectedRemote = null, onSelectRemote, onMarkDone, busyIds, profileTag }: NestedRowsProps): React.JSX.Element {
   return (
     <>
       {mixRows(nestRows(active), remote).map((m) => {
@@ -59,6 +61,7 @@ export function NestedRows({ active, activeId, onSelectSession, onSelectHistory,
         }
         const { session: s, depth } = m
         const doneParent = s.status === 'done'
+        const tag = depth === 1 ? (profileTag?.(s) ?? null) : null
         const className = `sp-session${depth === 1 ? ' child' : ''}${doneParent ? ' done-parent' : ''}${s.id === activeId ? ' selected' : ''}`
         const row = (
           <button
@@ -75,6 +78,11 @@ export function NestedRows({ active, activeId, onSelectSession, onSelectHistory,
             )}
             <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
             <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
+            {tag && (
+              <span className="sp-profile" title={tag.title}>
+                {tag.name}
+              </span>
+            )}
           </button>
         )
         if (doneParent || onMarkDone === undefined) return row

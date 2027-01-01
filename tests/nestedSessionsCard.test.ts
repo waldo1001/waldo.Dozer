@@ -30,7 +30,7 @@ describe('accountCards (B8)', () => {
 })
 
 describe('NestedSessionsCardView (B8)', () => {
-  const props = (over: Partial<Parameters<typeof NestedSessionsCardView>[0]> = {}): Parameters<typeof NestedSessionsCardView>[0] => ({ account: claude, busy: false, error: null, onToggle: () => undefined, ...over })
+  const props = (over: Partial<Parameters<typeof NestedSessionsCardView>[0]> = {}): Parameters<typeof NestedSessionsCardView>[0] => ({ account: claude, others: [], busy: false, error: null, onToggle: () => undefined, onAllowFrom: () => undefined, ...over })
 
   it('renders the heading, the label, the hint with 5, unchecked without the field', () => {
     const html = renderToStaticMarkup(createElement(NestedSessionsCardView, props()))
@@ -40,7 +40,7 @@ describe('NestedSessionsCardView (B8)', () => {
     expect(html).toContain('Start and message sessions without asking')
     expect(html).not.toContain('Start nested sessions without asking')
     // Slice 121c (B13.5, T34): the hint names the messages too.
-    expect(html).toContain('Sessions on this account can start up to 5 nested sessions each, and send messages to other sessions on this account, without a card. Off, a card asks first, which stops a prompt injection from starting or steering sessions on this subscription. A message to another account on this computer always asks. With this on, messages and starts on a connected computer go without a card, on any account there.')
+    expect(html).toContain('Sessions on this account can start up to 5 nested sessions each, and send messages to other sessions on this account, without a card. Off, a card asks first, which stops a prompt injection from starting or steering sessions on this subscription. A start on or a message to another account on this computer asks, unless that account ticked this one under From other accounts. With this on, messages and starts on a connected computer go without a card, on any account there.')
     expect(html).toMatch(/<input type="checkbox"/)
     expect(html).not.toContain('checked')
   })

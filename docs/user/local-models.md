@@ -44,6 +44,10 @@ Ollama refuses requests that use a host name it does not know with `HTTP 403`. T
 
 Every MCP server and every Dozer tool adds descriptions to each turn. Start from the lean profile and add one thing at a time; if answers get slow or go wrong, take the last one away.
 
+### Hand the coding to Claude
+
+A session on a local model can hand the coding to Claude: ask it to start a nested session on one of your Claude profiles. Tick the local account under **From other accounts** on that Claude account and it starts without a card.
+
 ### Add several models at once
 
 Press **Get models** once, tick every model you want to compare and add them in one go. Start the same prompt in a session on each account, side by side with **Split**.

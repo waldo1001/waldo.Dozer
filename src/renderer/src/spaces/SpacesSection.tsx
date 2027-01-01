@@ -3,6 +3,7 @@ import type { Profile, SessionStatus, SessionSummary, Space, SpaceDeleteState } 
 import { api } from '../lib/api'
 import { shortcutLabel } from '../lib/platformKeys'
 import { NestedRows } from '../nested/NestedRows'
+import { otherProfileOf } from '../nested/otherProfile'
 import { useOverview } from '../overview/OverviewProvider'
 import { startableProfiles } from '../overview/profileFilters'
 import { useRemoteOperators } from '../operators/remote/useRemoteOperators'
@@ -63,7 +64,7 @@ interface SpaceBlockProps {
 }
 
 function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, remote, onToggleExpanded, onOpenMenu, onStartOn, doneNote, doneBusy, onMarkDone }: SpaceBlockProps): React.JSX.Element {
-  const { selectSession, openNewSession, hideSpace, setSpaceDefaultProfile, setSpaceFavorite, accounts, authByAccount } = useOverview()
+  const { selectSession, openNewSession, hideSpace, setSpaceDefaultProfile, setSpaceFavorite, accounts, authByAccount, profiles, summaries } = useOverview()
   const [submenuOpen, setSubmenuOpen] = useState(false)
   // The submenu starts closed each time the menu opens.
   useEffect(() => {
@@ -184,6 +185,7 @@ function SpaceBlock({ space, activeId, expanded, hint, menuOpen, startable, remo
         onSelectRemote={(row) => openRemoteRow({ hostId: row.hostId, sessionId: row.session.id }, remoteStatus, select)}
         onMarkDone={onMarkDone}
         busyIds={doneBusy}
+        profileTag={(s) => otherProfileOf(s, summaries, profiles, accounts)}
       />
       {doneNote !== undefined && (
         <p className="sidebar-note sp-done-error" role="alert">

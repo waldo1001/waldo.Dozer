@@ -44,7 +44,7 @@ The card names the mode as `workspace` (**Edit in folder**), `readOnly` (**Ask b
 - Schedules run only while Dozer runs. After a closed laptop or a quit, missed slots give one catch-up run, two minutes after launch or wake.
 - A slot is skipped, and recorded as `Skipped`, while the previous run is still busy.
 - A run that cannot start (profile deleted, account needs login, folder gone) is recorded as `Failed`, shows a `!` on its row and one `<name> could not run` entry in **Needs me** until you open its screen.
-- A scheduled run can start nested sessions, at most 5 working at once, start linked sessions in other spaces, and message other sessions. Turn on **Start and message sessions without asking** on the account, or each start and message waits for your card.
+- A scheduled run can start nested sessions, at most 5 working at once, start linked sessions in other spaces, and message other sessions. Turn on **Start and message sessions without asking** on the account, or each start and message waits for your card. A start on another account asks unless that account ticked the run's account under **From other accounts**.
 - In dontAsk mode Claude Code refuses read-only shell commands that contain $, brackets, comments or several lines; write the prompt so the run uses simple commands, or use default mode.
 
 ## Tips

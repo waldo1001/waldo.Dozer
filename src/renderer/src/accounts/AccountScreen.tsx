@@ -14,7 +14,7 @@ import { LocalEndpointCard } from './LocalEndpointCard'
 import { RenameAccountSheet } from './AccountSheets'
 import { ExtensionsCard } from './ExtensionsCard'
 import { AlwaysAllowedCard } from './AlwaysAllowedCard'
-import { NestedSessionsCard } from './NestedSessionsCard'
+import { NestedSessionsCard, otherAccounts } from './NestedSessionsCard'
 import { UsageCard } from '../usage/UsageCard'
 import { accountDeleteBlockers } from './labels'
 import { accountCards, accountSubtitle, folderCard } from './provider'
@@ -260,7 +260,7 @@ export function AccountScreen({ accountId }: { accountId: string }): React.JSX.E
           case 'usage':
             return <UsageCard key={kind} account={account} />
           case 'nesting':
-            return <NestedSessionsCard key={kind} account={account} set={(id, on) => api.accounts.setNestWithoutAsking(id, on)} refresh={refresh} />
+            return <NestedSessionsCard key={kind} account={account} set={(id, on) => api.accounts.setNestWithoutAsking(id, on)} others={otherAccounts(state.accounts, account.id)} setAllowedFrom={(id, fromId, on) => api.accounts.setAllowedFrom(id, fromId, on)} refresh={refresh} />
           case 'always':
             return <AlwaysAllowedCard key={kind} account={account} remove={(id, tool) => api.accounts.removeAlwaysAllowedTool(id, tool)} refresh={refresh} />
           case 'folder':

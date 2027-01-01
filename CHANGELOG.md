@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A session can now start a nested session on another profile, for example a local model that hands coding to Claude.
+- An account can let the sessions of other accounts start and message sessions on it without a card.
+
 ## 1.5.0 (2027-01-01)
 
 - Nested sessions of another Mac now show under their parent in the sidebar, as they do on that Mac.

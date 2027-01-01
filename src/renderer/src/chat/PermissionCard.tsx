@@ -14,9 +14,10 @@ interface Props {
   onAnswer: (requestId: string, answer: PermissionAnswer) => void
 }
 
-function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest, 'autoAllowed' | 'alwaysOn'>): string {
+export function answeredLabel(answer: PermissionAnswer, request: Pick<PermissionRequest, 'autoAllowed' | 'alwaysOn'>): string {
   // Slice 100 (B7): a start that skipped the card says why before the answer decides anything.
   if (request.autoAllowed === 'account') return 'Allowed by the account setting'
+  if (request.autoAllowed === 'otherAccount') return "Allowed by the other account's setting" // slice 262c (B7)
   if (request.autoAllowed === 'session') return 'Allowed for this session'
   if (request.autoAllowed === 'space') return 'Allowed for this space' // slice 212b: a start in a space that is always allowed
   switch (answer.kind) {
