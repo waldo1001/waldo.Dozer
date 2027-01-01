@@ -309,11 +309,10 @@ describe('start_session through the link server (B2, T6, T7)', () => {
     expect(linkedOf(h, child.id)[0]).toMatchObject({ projectPath: spaceB, linkedFromSessionId: child.id })
   })
 
-  it('T7: a profile without a space is refused; an unknown space gives the Assistant text', async () => {
+  it('T7: an unknown space gives the Assistant text', async () => {
     const h = setup()
     const s = await starter(h)
     const handlers = handlersOf(h, s.id)
-    expect(await handlers.start!({ title: 'T', prompt: 'P', profile: 'Test-On-Alpha' })).toEqual({ text: 'Give a space with the profile, or leave both out for a nested session.', isError: true })
     const unknown = await handlers.start!({ title: 'T', prompt: 'P', space: join(dir, 'nowhere') })
     expect(unknown).toEqual({ text: "That folder is not one of the user's spaces. Call list_spaces and use a path from it.", isError: true })
     expect(await h.manager.startLinked(s.id, { title: 'T', prompt: 'P', space: join(dir, 'nowhere') })).toEqual(unknown)

@@ -57,10 +57,10 @@ describe('the tools (B2.1, B5.2 to B5.5, T10, T11)', () => {
     const { service } = fakeService()
     const tools = registered(service, { nest: true, message: true })
     expect(tools.start_session!.description).toBe(
-      'Start a Dozer session for a task. Without space: a nested session on this profile, in this folder, shown under this one; you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in Auto mode when this session is in Auto, else in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once. With computer (a name from list_spaces) and space: a linked session on that computer.'
+      'Start a Dozer session for a task. Without space: a nested session in this folder, shown under this one, on this profile or on the profile you name (from list_profiles); you get a message when its task ends. With space (a path from list_spaces) and optionally profile (from list_profiles): a linked session, its own session in that space, in Auto mode when this session is in Auto, else in default mode; no message when it ends, wait for it only if you need its result. When more than one space could fit, ask the user with AskUserQuestion first. The user may have to approve it first. Returns its link at once. With computer (a name from list_spaces) and space: a linked session on that computer.'
     )
     expect(tools.list_spaces!.description).toBe('List the user\'s spaces (folders with sessions): name, path and the profile a session there would use. Take the space for start_session from here. With computer: those of that computer.')
-    expect(tools.list_profiles!.description).toBe('List the Claude profiles a linked session can use, with their account. With computer: those of that computer.')
+    expect(tools.list_profiles!.description).toBe('List the Claude profiles a nested or linked session can use, with their account. With computer: those of that computer.')
   })
 
   it('list_spaces and list_profiles exist only with nest, and so does the handler', () => {
@@ -123,10 +123,10 @@ describe('the service routes start_session (B2.2 to B2.5)', () => {
     expect(calls).toEqual(['nested {"title":"T","prompt":"P"}', 'nested {"title":"T","prompt":"P"}'])
   })
 
-  it('a profile without a space is refused with the B2.4 text', async () => {
+  it('a profile without a space is the nested path with the profile (slice 262b)', async () => {
     const { svc, calls } = service()
-    expect(await svc.start('r', { title: 'T', prompt: 'P', profile: 'Test-X' })).toEqual({ text: 'Give a space with the profile, or leave both out for a nested session.', isError: true })
-    expect(calls).toEqual([])
+    expect((await svc.start('r', { title: 'T', prompt: 'P', profile: 'Test-X' })).text).toBe('nested')
+    expect(calls).toEqual(['nested {"title":"T","prompt":"P","profile":"Test-X"}'])
   })
 
   it('a space is the linked path, with the profile when given', async () => {

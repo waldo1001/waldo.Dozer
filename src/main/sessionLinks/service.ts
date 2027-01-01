@@ -22,7 +22,7 @@ export interface LinkServiceDeps {
   now(): number
   sleep(ms: number): Promise<void>
   /** Slice 62: `manager.startNested`. Absent where nesting is not wired. */
-  startNested?(parentId: string, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<LinkResult>
+  startNested?(parentId: string, input: { title: string; prompt: string; profile?: string }, signal?: AbortSignal): Promise<LinkResult>
   /** Slice 175 (B2.5): `manager.startLinked`, `manager.listSpaces` and `manager.listProfiles`. Absent where linked sessions are not wired. */
   startLinked?(starterId: string, input: { title: string; prompt: string; space: string; profile?: string }, signal?: AbortSignal): Promise<LinkResult>
   listSpaces?(computer?: string): Promise<LinkResult>
@@ -266,9 +266,9 @@ export class LinkService {
       if (!this.deps.startLinked) return refuse(LINKED_OFF)
       return this.deps.startLinked(readerId, { title: input.title, prompt: input.prompt, space: input.space as string, ...(profile !== '' ? { profile: input.profile as string } : {}) }, signal)
     }
-    if (profile !== '') return refuse('Give a space with the profile, or leave both out for a nested session.')
     if (!this.deps.startNested) return refuse('Nested sessions are not available.')
-    return this.deps.startNested(readerId, { title: input.title, prompt: input.prompt }, signal)
+    // Slice 262b (B5.1): a profile without a space is a nested session on that profile.
+    return this.deps.startNested(readerId, { title: input.title, prompt: input.prompt, ...(profile !== '' ? { profile: input.profile as string } : {}) }, signal)
   }
 
   /** Slice 175 (B5.3, B5.4): the spaces and profiles a linked session can use; the reader needs no check, the lists are the user's own setup. */

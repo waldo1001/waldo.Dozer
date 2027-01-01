@@ -78,6 +78,16 @@ export function listProfilesText(deps: TargetDeps): string {
   return rows.length === 0 ? 'There is no Claude profile yet.' : rows.join('\n')
 }
 
+/** Slice 262b (B5.2): the profile a name stands for: case-insensitive and trimmed, among the usable ones. */
+export function resolveProfile(deps: TargetDeps, name: string): { ok: true; profile: Profile; account: Account } | { ok: false; error: string } {
+  const wanted = name.trim().toLowerCase()
+  const named = usableProfiles(deps).filter(({ profile }) => profile.name.trim().toLowerCase() === wanted)
+  if (named.length === 0) return { ok: false, error: `No Claude profile is named "${name}". Call list_profiles.` }
+  if (named.length > 1) return { ok: false, error: `Two profiles are named "${name}". Ask the user to rename one.` }
+  const [only] = named
+  return { ok: true, profile: only!.profile, account: only!.account }
+}
+
 /** The first failing check gives the error text. */
 export function resolveTarget(
   deps: TargetDeps,
@@ -89,12 +99,8 @@ export function resolveTarget(
   if (!space) return fail(NOT_A_SPACE)
   if (!deps.isDirectory(space.path)) return fail('That folder no longer exists.')
   if (input.profile !== undefined) {
-    const name = input.profile.trim().toLowerCase()
-    const named = usableProfiles(deps).filter(({ profile }) => profile.name.trim().toLowerCase() === name)
-    if (named.length === 0) return fail(`No Claude profile is named "${input.profile}". Call list_profiles.`)
-    if (named.length > 1) return fail(`Two profiles are named "${input.profile}". Ask the user to rename one.`)
-    const [only] = named
-    return { ok: true, space, profile: only!.profile, account: only!.account }
+    const named = resolveProfile(deps, input.profile)
+    return named.ok ? { ok: true, space, profile: named.profile, account: named.account } : named
   }
   const own = profileOfSpace(deps, space)
   if (!own) return fail('That space has no profile yet. Call list_profiles and ask the user which profile to use.')
