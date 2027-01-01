@@ -1,3 +1,4 @@
+import { nestRowsByFirst } from '../../nested/tree'
 import { statusBadge, statusTitle } from '../../overview/sessionTree'
 import { ProfileIcon } from '../../shell/Sidebar'
 import { remoteBadgeOf, remoteKey, remoteRowTitle, type RemoteOperatorEntry } from './model'
@@ -70,10 +71,15 @@ export function RemoteOperatorRows({ entries, activeRemote, folded, pending, err
               </p>
             )}
             {!isFolded &&
-              entry.live.map((s) => {
+              nestRowsByFirst(entry.live).map(({ session: s, depth }) => {
                 const selected = activeRemote !== null && activeRemote.hostId === hostId && activeRemote.sessionId === s.id
                 return (
-                  <button key={s.id} className={`sp-session${selected ? ' selected' : ''}`} onClick={() => onOpenSession(hostId, s.id)} title={statusTitle(s)}>
+                  <button key={s.id} className={`sp-session${depth === 1 ? ' child' : ''}${selected ? ' selected' : ''}`} onClick={() => onOpenSession(hostId, s.id)} title={statusTitle(s)}>
+                    {depth === 1 && (
+                      <span className="sp-child-mark" aria-hidden>
+                        ↳
+                      </span>
+                    )}
                     <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
                     <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
                   </button>

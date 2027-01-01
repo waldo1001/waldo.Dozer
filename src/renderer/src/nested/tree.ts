@@ -39,3 +39,15 @@ export function nestRows(active: readonly SessionSummary[]): NestRow[] {
   }
   return rows
 }
+
+/** Slice 259 (P3): `nestRows` for a list that is sorted by urgency: a parent with its children stands where the first of them stood. */
+export function nestRowsByFirst(list: readonly SessionSummary[]): NestRow[] {
+  const index = new Map(list.map((s, i) => [s.id, i]))
+  const units: NestRow[][] = []
+  for (const row of nestRows(list)) {
+    if (row.depth === 1 && units.length > 0) units[units.length - 1]!.push(row)
+    else units.push([row])
+  }
+  const first = (unit: readonly NestRow[]): number => Math.min(...unit.map((r) => index.get(r.session.id)!))
+  return units.sort((a, b) => first(a) - first(b)).flat()
+}

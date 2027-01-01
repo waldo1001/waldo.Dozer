@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Nested sessions of another Mac now show under their parent in the sidebar, as they do on that Mac.
+
 ## 1.4.0 (2026-12-31)
 
 - The built-in browser has tabs: keep several web apps open in one session, and open a new one with +. Links and sign-in windows that ask for a new tab now get one.

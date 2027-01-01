@@ -1,5 +1,6 @@
 import type { SessionSummary, Space, SpaceLink } from '../../../shared/contracts'
 import { folderName } from '../../../shared/folderName'
+import { nestRows } from '../nested/tree'
 import type { RemoteOpenGroup } from '../../../shared/remote'
 import { folderKey } from './remoteFolders'
 
@@ -71,7 +72,7 @@ export function mergeRemote(spaces: readonly Space[], groups: readonly RemoteOpe
   return { bySpace, leftovers }
 }
 
-export type MixedRow = { kind: 'local'; session: SessionSummary; depth: number } | { kind: 'remote'; row: RemoteRow }
+export type MixedRow = { kind: 'local'; session: SessionSummary; depth: number } | { kind: 'remote'; row: RemoteRow; depth: number }
 
 /** The newest of a session's start and end. ISO strings compare as text. */
 export function activityOf(s: Pick<SessionSummary, 'startedAt' | 'endedAt'>): string {
@@ -79,8 +80,32 @@ export function activityOf(s: Pick<SessionSummary, 'startedAt' | 'endedAt'>): st
 }
 
 /**
- * P1: the local rows (parents with their children) and the remote rows as units, newest activity first. The local order is kept; a remote
- * row goes before the first local unit that is older than it, so a tie puts the local row first.
+ * Slice 259 (B2): the remote rows as units, a parent with its children (`nestRows`, per host), newest parent activity first.
+ * A tie keeps the order of the hosts and, inside a host, of its list.
+ */
+function remoteUnits(remote: readonly RemoteRow[]): (MixedRow & { kind: 'remote' })[][] {
+  const hosts = new Map<string, RemoteRow[]>()
+  for (const row of remote) {
+    const list = hosts.get(row.hostId) ?? []
+    list.push(row)
+    hosts.set(row.hostId, list)
+  }
+  const units: (MixedRow & { kind: 'remote' })[][] = []
+  for (const rows of hosts.values()) {
+    const byId = new Map(rows.map((r) => [r.session.id, r]))
+    for (const { session, depth } of nestRows(rows.map((r) => r.session))) {
+      const mixed = { kind: 'remote' as const, row: byId.get(session.id)!, depth }
+      if (depth === 1 && units.length > 0) units[units.length - 1]!.push(mixed)
+      else units.push([mixed])
+    }
+  }
+  const at = (unit: readonly (MixedRow & { kind: 'remote' })[]): string => activityOf(unit[0]!.row.session)
+  return units.sort((a, b) => (at(a) < at(b) ? 1 : at(a) > at(b) ? -1 : 0))
+}
+
+/**
+ * P1: the local rows and the remote rows (each parent with its children) as units, newest activity first. The local order is kept; a remote
+ * unit goes, whole, before the first local unit that is older than it, so a tie puts the local row first.
  */
 export function mixRows(local: readonly { session: SessionSummary; depth: number }[], remote: readonly RemoteRow[]): MixedRow[] {
   const units: MixedRow[][] = []
@@ -89,14 +114,14 @@ export function mixRows(local: readonly { session: SessionSummary; depth: number
     if (row.depth === 1 && units.length > 0) units[units.length - 1]!.push(mixed)
     else units.push([mixed])
   }
-  const pending = [...remote].sort((a, b) => (activityOf(a.session) < activityOf(b.session) ? 1 : activityOf(a.session) > activityOf(b.session) ? -1 : 0))
+  const pending = remoteUnits(remote)
   const out: MixedRow[] = []
   for (const unit of units) {
     const head = unit[0] as { kind: 'local'; session: SessionSummary }
-    while (pending.length > 0 && activityOf(pending[0]!.session) > activityOf(head.session)) out.push({ kind: 'remote', row: pending.shift()! })
+    while (pending.length > 0 && activityOf(pending[0]![0]!.row.session) > activityOf(head.session)) out.push(...pending.shift()!)
     out.push(...unit)
   }
-  for (const row of pending) out.push({ kind: 'remote', row })
+  for (const rest of pending) out.push(...rest)
   return out
 }
 

@@ -26,10 +26,15 @@ export interface NestedRowsProps {
 const NOT_DONE_REASON = 'Only a session that is not working can be marked done'
 
 /** Slice 134b (P9, P10): a chat of another Mac, labelled with its Mac. No context menu: its session is not on this Mac. */
-function RemoteRowButton({ row, selected, onSelect }: { row: RemoteRow; selected: boolean; onSelect(row: RemoteRow): void }): React.JSX.Element {
+function RemoteRowButton({ row, depth, selected, onSelect }: { row: RemoteRow; depth: number; selected: boolean; onSelect(row: RemoteRow): void }): React.JSX.Element {
   const s = row.session
   return (
-    <button className={`sp-session remote${selected ? ' selected' : ''}`} onClick={() => onSelect(row)} title={`${statusTitle(s)} · ${row.hostName}`}>
+    <button className={`sp-session remote${depth === 1 ? ' child' : ''}${selected ? ' selected' : ''}`} onClick={() => onSelect(row)} title={`${statusTitle(s)} · ${row.hostName}`}>
+      {depth === 1 && (
+        <span className="sp-child-mark" aria-hidden>
+          ↳
+        </span>
+      )}
       <span className="tr-badge">{statusBadge(s.status, s.unread, s.runningTasks)}</span>
       <span className={`sp-session-title${s.unread ? ' unread' : ''}`}>{s.title || 'Untitled'}</span>
       <span className="sp-host" title={row.hostName}>
@@ -50,7 +55,7 @@ export function NestedRows({ active, activeId, onSelectSession, onSelectHistory,
         if (m.kind === 'remote') {
           const r = m.row
           const selected = selectedRemote !== null && selectedRemote.hostId === r.hostId && selectedRemote.sessionId === r.session.id
-          return <RemoteRowButton key={`${r.hostId}:${r.session.id}`} row={r} selected={selected} onSelect={(row) => onSelectRemote?.(row)} />
+          return <RemoteRowButton key={`${r.hostId}:${r.session.id}`} row={r} depth={m.depth} selected={selected} onSelect={(row) => onSelectRemote?.(row)} />
         }
         const { session: s, depth } = m
         const doneParent = s.status === 'done'
