@@ -361,6 +361,41 @@ const REMOTE_STARTED_TEXT_MAX = 2000
 const NOT_READABLE = 'The answer could not be read.'
 const START_STOPPED = 'The session was not started: it was stopped.'
 const MAYBE_STARTED = 'It may still have started there: call list_sessions before you try again.'
+/** Slice 258e: how long a start on this computer waits for another one to say what it counts; a sleeping computer must not hold it up. */
+export const LOCAL_COUNT_WAIT_MS = 2_000
+/** `work`, or `otherwise` as soon as `signal` aborts or `ms` has passed; a late result of `work` is dropped. */
+const orGiveUp = <T, U>(work: Promise<T>, otherwise: U, signal?: AbortSignal, ms?: number): Promise<T | U> =>
+  new Promise((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const done = (): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', giveUp)
+    }
+    const giveUp = (): void => {
+      done()
+      resolve(otherwise)
+    }
+    work.then(
+      (value) => {
+        done()
+        resolve(value)
+      },
+      (error: unknown) => {
+        done()
+        reject(error)
+      }
+    )
+    if (signal?.aborted) return giveUp()
+    signal?.addEventListener('abort', giveUp, { once: true })
+    if (ms !== undefined) timer = setTimeout(giveUp, ms)
+  })
+/** What the other computers count for one starter; `late` when one of them was given up on. */
+interface Elsewhere {
+  count: number
+  late: boolean
+}
+/** Slice 258e: the failures of `links:start` after which nobody here knows whether the session was started. */
+const OUTCOME_UNKNOWN = /(did not answer\.|^The connection to .* was lost\.|^Not connected to .*\.|^The answer is too large\.)$/
 const LINKED_CAP_TEXT = `This session already has ${NESTED_MAX_OPEN} open nested or linked sessions. Ask the user to mark one Done first.`
 const NOT_STARTED_BY_YOU = 'This session did not start that session. It can mark done only the nested and linked sessions it started.'
 
@@ -2065,9 +2100,11 @@ export class SessionManager {
     if (capReached()) return refuse(capText)
     // Slice 258e (B8.5, decisions 1982, 2804): what this session started on other computers is in the same cap. Asked only when one is connected.
     const localOpen = (): number => this.openChildren(parentId).length + this.openLinked(parentId).length
+    let elsewhere: Elsewhere | null = null
     if (!isRun && this.othersConnected()) {
-      const no = await this.capElsewhere(parentId, localOpen, capText, signal)
+      const { no, seen } = await this.capElsewhere(parentId, localOpen, capText, signal, null) // slice 258e (B8.5)
       if (no) return no
+      elsewhere = seen
     }
 
     // Slice 78a (B3.1, decision 823): a Codex parent gets a Codex card that names its Codex mode; the Claude card is unchanged.
@@ -2120,7 +2157,7 @@ export class SessionManager {
     }
     if (capReached()) return refuse(capText)
     if (!isRun && this.othersConnected()) {
-      const no = await this.capElsewhere(parentId, localOpen, capText, signal)
+      const { no } = await this.capElsewhere(parentId, localOpen, capText, signal, elsewhere)
       if (no) return no
     }
 
@@ -2177,9 +2214,11 @@ export class SessionManager {
     const localOpen = (): number => this.openChildren(starterId).length + this.openLinked(starterId).length
     const capReached = (): boolean => !isRun && localOpen() >= NESTED_MAX_OPEN
     if (capReached()) return refuse(capText)
+    let elsewhere: Elsewhere | null = null
     if (!isRun && this.othersConnected()) {
-      const no = await this.capElsewhere(starterId, localOpen, capText, signal) // slice 258e (B8.5)
+      const { no, seen } = await this.capElsewhere(starterId, localOpen, capText, signal, null) // slice 258e (B8.5)
       if (no) return no
+      elsewhere = seen
     }
 
     const crossAccount = target.account.id !== (starter.summary.accountId ?? '')
@@ -2226,7 +2265,7 @@ export class SessionManager {
     }
     if (capReached()) return refuse(capText) // the card may have waited
     if (!isRun && this.othersConnected()) {
-      const no = await this.capElsewhere(starterId, localOpen, capText, signal)
+      const { no } = await this.capElsewhere(starterId, localOpen, capText, signal, elsewhere)
       if (no) return no
     }
     // The card may have waited: the space may be hidden or gone, or its profile may have moved to another account, since. Resolve again; start nothing if it no longer does.
@@ -2281,38 +2320,50 @@ export class SessionManager {
   }
 
   /**
-   * Slice 258e (B8.5): the sessions `starterId` has open on every connected computer, and the starts on their way there. A computer that does
-   * not answer, or answers with anything but a number, counts none.
+   * Slice 258e (B8.5): the sessions `starterId` has open on every connected computer. A computer that does not answer, or answers with anything
+   * but a number, counts none; one that has not answered after `limitMs` or when `signal` aborts is given up on.
    */
-  private async openElsewhere(starterId: SessionId): Promise<number> {
+  private async countElsewhere(starterId: SessionId, signal?: AbortSignal, limitMs?: number): Promise<Elsewhere> {
     const port = this.deps.remoteLinks
-    if (!port) return 0
+    if (!port) return { count: 0, late: false }
     const counts = await Promise.all(
       port
         .computers()
         .filter((c) => c.connected)
-        .map(async ({ name }) => {
-          try {
-            const count = ((await port.call(name, 'countStarted', { starterIds: [starterId] })) as { count?: unknown } | null)?.count
-            return typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : 0
-          } catch {
-            return 0
-          }
+        .map(({ name }) => {
+          const asked = port.call(name, 'countStarted', { starterIds: [starterId] }).then(
+            (answer) => {
+              const count = (answer as { count?: unknown } | null)?.count
+              return typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : 0
+            },
+            () => 0
+          )
+          return orGiveUp(asked, null, signal, limitMs)
         })
     )
-    return counts.reduce((sum, count) => sum + count, this.remoteStarting.get(starterId) ?? 0)
+    return { count: counts.reduce<number>((sum, count) => sum + (count ?? 0), 0), late: counts.includes(null) }
   }
 
-  /** The refusal when the cap is reached with the other computers counted, or when the call was stopped while they were asked; else null. */
-  private async capElsewhere(starterId: SessionId, localOpen: () => number, capText: string, signal?: AbortSignal): Promise<LinkReply | null> {
-    const elsewhere = await this.openElsewhere(starterId)
+  /** The refusal of a start: stopped, or the cap reached with the other computers and the remote starts on their way (`onTheWay`) counted. */
+  private capRefusal(localOpen: () => number, elsewhere: number, onTheWay: number, capText: string, signal?: AbortSignal): LinkReply | null {
     if (signal?.aborted) return { text: START_STOPPED, isError: true }
-    return localOpen() + elsewhere >= NESTED_MAX_OPEN ? { text: capText, isError: true } : null
+    return localOpen() + elsewhere + onTheWay >= NESTED_MAX_OPEN ? { text: capText, isError: true } : null
+  }
+
+  /**
+   * The cap check of a start on this computer against the other computers. `earlier` is what the first check of the same start saw: when a
+   * computer was given up on then, nobody is asked again, so one start waits once. Two local starts at once can still pass the cap together,
+   * as before this slice.
+   */
+  private async capElsewhere(starterId: SessionId, localOpen: () => number, capText: string, signal: AbortSignal | undefined, earlier: Elsewhere | null): Promise<{ no: LinkReply | null; seen: Elsewhere }> {
+    const seen = earlier?.late ? earlier : await this.countElsewhere(starterId, signal, LOCAL_COUNT_WAIT_MS)
+    return { no: this.capRefusal(localOpen, seen.count, this.remoteStarting.get(starterId) ?? 0, capText, signal), seen }
   }
 
   /**
    * Slice 258e (B8.3, B8.4): `start_session` with a space on another computer. The card shows here and names what that computer answered to
-   * `links:target`; the accounts are not compared (P9). After every wait a stopped call starts, grants, logs and shows nothing.
+   * `links:target`; the accounts are not compared (P9). A call stopped before `links:start` is sent starts, grants, logs and shows nothing.
+   * A Stop while it runs cannot take the start back: the session is started there, and it is granted and told as any other.
    */
   async startLinkedRemote(starterId: SessionId, input: { title: string; prompt: string; space: string; profile?: string; computer: string }, signal?: AbortSignal): Promise<LinkReply> {
     const refuse = (text: string): LinkReply => ({ text, isError: true })
@@ -2329,7 +2380,7 @@ export class SessionManager {
 
     let target: ReturnType<typeof targetOf>
     try {
-      target = targetOf(await port.call(name, 'target', { space: input.space, ...(input.profile !== undefined ? { profile: input.profile } : {}) }))
+      target = targetOf(await orGiveUp(port.call(name, 'target', { space: input.space, ...(input.profile !== undefined ? { profile: input.profile } : {}) }), null, signal))
     } catch (error) {
       return refuse(error instanceof Error ? error.message : String(error))
     }
@@ -2338,12 +2389,13 @@ export class SessionManager {
 
     const isRun = Boolean(starter.summary.scheduleId)
     const localOpen = (): number => this.openChildren(starterId).length + this.openLinked(starterId).length
-    const capped = async (): Promise<LinkReply | null> => {
+    const capped = async (onTheWay: () => number): Promise<LinkReply | null> => {
       if (isRun) return null
       if (localOpen() >= NESTED_MAX_OPEN) return refuse(LINKED_CAP_TEXT)
-      return this.capElsewhere(starterId, localOpen, LINKED_CAP_TEXT, signal)
+      const { count } = await this.countElsewhere(starterId, signal)
+      return this.capRefusal(localOpen, count, onTheWay(), LINKED_CAP_TEXT, signal)
     }
-    const first = await capped()
+    const first = await capped(() => this.remoteStarting.get(starterId) ?? 0)
     if (first) return first
     if (stopped()) return refuse(START_STOPPED)
 
@@ -2373,32 +2425,37 @@ export class SessionManager {
       if (stopped()) return refuse(START_STOPPED)
       if (answer.behavior !== 'allow') return refuse('The user did not allow this linked session.')
     }
-    const again = await capped() // the card may have waited
-    if (again) return again
-    if (stopped()) return refuse(START_STOPPED)
-
-    // A start on its way counts in the cap, so several at once cannot pass it together.
-    this.remoteStarting.set(starterId, (this.remoteStarting.get(starterId) ?? 0) + 1)
+    // The slot is taken before the computers are asked again, so several starts at once cannot pass the cap together. Each counts the ones
+    // that took theirs before it.
+    const ahead = this.remoteStarting.get(starterId) ?? 0
+    this.remoteStarting.set(starterId, ahead + 1)
     let value: unknown
     try {
-      value = await port.call(name, 'start', {
-        starterId,
-        starterTitle: headerTitle(starter.summary.title),
-        title,
-        prompt,
-        space: target.path,
-        profile: target.profile,
-        accountLabel: target.accountLabel,
-        mode: shown === 'auto' ? startedMode(starter.summary) : 'default'
-      })
-    } catch (error) {
-      // No answer is not a refusal: the session may run there, and a second try would start a second one.
-      return refuse(`${error instanceof Error ? error.message : String(error)} ${MAYBE_STARTED}`)
+      const again = await capped(() => ahead) // the card may have waited
+      if (again) return again
+      if (stopped()) return refuse(START_STOPPED)
+      try {
+        value = await port.call(name, 'start', {
+          starterId,
+          starterTitle: headerTitle(starter.summary.title),
+          title,
+          prompt,
+          space: target.path,
+          profile: target.profile,
+          accountLabel: target.accountLabel,
+          mode: shown === 'auto' ? startedMode(starter.summary) : 'default'
+        })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        // No answer is not a refusal: the session may run there, and a second try would start a second one.
+        return refuse(OUTCOME_UNKNOWN.test(message) ? `${message} ${MAYBE_STARTED}` : message)
+      }
     } finally {
       const left = (this.remoteStarting.get(starterId) ?? 1) - 1
       if (left > 0) this.remoteStarting.set(starterId, left)
       else this.remoteStarting.delete(starterId)
     }
+    if (typeof (value as { text?: unknown } | null)?.text !== 'string') return refuse(`${NOT_READABLE} ${MAYBE_STARTED}`)
     const reply = replyOf(value)
     if (reply.isError) return reply
     const result: LinkReply = { text: `${cut(reply.text, REMOTE_STARTED_TEXT_MAX)} It runs on ${name}.`, isError: false }
