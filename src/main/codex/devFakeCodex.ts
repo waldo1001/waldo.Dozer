@@ -355,12 +355,14 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
               : callSend
                 ? { link: callSend[1], message: callSend[2] }
                 : callSpaces
-                  ? spacesOn ? { computer: (spacesOn[1] as string).trim() } : {}
+                  ? spacesOn
+                    ? { computer: (spacesOn[1] as string).trim() }
+                    : {}
                   : callList
-                  ? {}
-                  : callLinked
-                    ? { title: 'Fake linked', prompt: 'Fake linked task', space: callLinked[1], ...(callLinked[2] ? { computer: callLinked[2].trim() } : {}) }
-                    : { title: 'Fake nested', prompt: 'Fake nested task' }
+                    ? {}
+                    : callLinked
+                      ? { title: 'Fake linked', prompt: 'Fake linked task', space: callLinked[1], ...(callLinked[2] ? { computer: callLinked[2].trim() } : {}) }
+                      : { title: 'Fake nested', prompt: 'Fake nested task' }
         const item = { type: 'dynamicToolCall', id: `${turn.id}-dyn`, namespace: null, tool, arguments: args, status: 'inProgress', contentItems: null, success: null, durationMs: null }
         emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item } })
         const result = (await askClient(turn, 'item/tool/call', { callId: `${turn.id}-call`, namespace: null, tool, arguments: args })) as { contentItems?: Array<{ text?: string }>; success?: boolean } | null

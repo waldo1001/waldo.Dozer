@@ -78,7 +78,7 @@ export function translateCopilotEvent(event: CopilotEvent, ctx: { model: string 
               ? { tool: toolName, ...computer }
               : toolName === 'list_sessions'
                 ? { tool: toolName }
-              : { tool: toolName, link: str(args['link']).slice(0, 300) }
+                : { tool: toolName, link: str(args['link']).slice(0, 300) }
       } else if (ctx.extraNames?.includes(toolName)) {
         // Slice 214a (B4.3): a call of an operator's tool; a start shows its title and space, never the prompt (the start card shows that).
         name = LINK_TOOL_USE

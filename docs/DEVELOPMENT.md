@@ -449,6 +449,8 @@ is spawned and nothing is read from or written to any config dir. The sidebar sh
 "auth" ends with the authentication failure above, "fail" with an error result, "permission" asks to run `Bash`, "question" asks
 `AskUserQuestion`, "script" answers with shell blocks (slice 24b); anything else streams a short markdown reply. Stop works. `DOZER_FAKE_STEP_MS` (default 250) slows the streaming.
 Try it: `DOZER_HOME=$(mktemp -d) DOZER_FAKE_SDK=1 npm run dev`, then Cmd+N. The module is a separate chunk that is only loaded with the variable set.
+`DOZER_FAKE_SDK=1` does not fake Codex or Copilot: a smoke that touches such an account also needs `DOZER_FAKE_CODEX=1` and `DOZER_FAKE_COPILOT=1`,
+or a real login starts in the browser.
 
 ## Themes (slices 37a, 37b, 37c and 55, decisions 205-237, 250-252 and 473-484)
 
@@ -997,3 +999,5 @@ Sessions across computers, reading and waiting (slice 258d, decisions 2794-2824)
 Sessions across computers, starting (slice 258e, decisions 2794-2824): `start_session`, `list_spaces` and `list_profiles` take `computer`. A linked session on another computer shows its card here and starts there; it counts in the cap of 5, and `mark_session_done` reaches it. A start waits at most 2 seconds for what a silent computer counts. The fake SDK has no command that passes `computer`, so in test copies try `list spaces` (it names the other computers) and `done <link>`; `tests/sessionsRemoteStart.test.ts` and `tests/remoteServeStart.test.ts` show the start.
 
 Nested sessions of another computer (slice 259, decisions 2825-2829): a nested session that runs on another computer stands indented with a `↳` under its parent in a space, in the Remote section and under that computer's operator; with a Done parent, or one cut off by the host's 20 rows, it is a normal row. Renderer only (`nestRowsByFirst`, `mixRows`). Try it with the two test copies above: send `nest Child one|hello` on the host and allow the card.
+
+Sessions across computers, Codex and Copilot senders (slice 258f, decisions 2794-2824): `start_session`, `list_spaces` and `list_profiles` of a Codex or Copilot session take `computer`, and send, read, wait and `mark_session_done` take a link ending in `@<computer>`, with the same cards, cap and grants as a Claude sender. A Stop ends the calls to the other computer. To try it on two test copies with all fakes: in a Codex session of the client copy send `call-list-spaces on Test-Mini`, then `call-start-linked <path> on Test-Mini`.

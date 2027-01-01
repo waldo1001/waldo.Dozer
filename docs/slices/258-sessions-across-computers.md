@@ -19,7 +19,7 @@ edits.258f: src/main/sessions/codex/linkTools.ts, src/main/sessions/copilot/tran
 owns.258g: tests/operatorReachRemote.test.ts, tests/operatorsRemoteSpaces.test.ts, tests/assistantRemoteStart.test.ts
 edits.258g: src/shared/contracts.ts, src/shared/operatorReach.ts, src/main/operators/service.ts, src/main/operators/reach/actions.ts, src/main/operators/reach/server.ts, src/main/operators/reach/spaces.ts, src/main/operators/providers/tools.ts, src/main/assistant/server.ts, src/main/assistant/actions.ts, src/main/sessions/manager.ts, src/main/ipc/remote.ts, src/shared/remoteClasses.ts, src/shared/remoteLinks.ts, tests/remoteServeStart.test.ts, docs/slices/STATUS.md
 owns.258h: src/renderer/src/remote/LinksSwitch.tsx, tests/remoteLinksCards.test.ts, tests/remoteLinksView.test.ts, tests/operatorsRemoteSpacesView.test.ts
-edits.258h: src/renderer/src/chat/dozerToolCard.ts, src/renderer/src/nested/NestedMessage.tsx, src/renderer/src/sessionLinks/openSessionLink.tsx, src/renderer/src/sessionLinks/SessionLinkProvider.tsx, src/renderer/src/sessionLinks/remarkSessionLinks.ts, src/renderer/src/chat/Markdown.tsx, src/renderer/src/remote/RemoteHostsCard.tsx, src/renderer/src/operators/reach/SpacesList.tsx, src/renderer/src/operators/reach/model.ts, docs/user/linking-sessions.md, docs/user/remote.md, docs/user/operators.md, CHANGELOG.md, docs/slices/STATUS.md
+edits.258h: src/renderer/src/chat/dozerToolCard.ts, src/renderer/src/nested/NestedMessage.tsx, src/renderer/src/sessionLinks/openSessionLink.tsx, src/renderer/src/sessionLinks/SessionLinkProvider.tsx, src/renderer/src/sessionLinks/remarkSessionLinks.ts, src/renderer/src/chat/Markdown.tsx, src/renderer/src/remote/RemoteHostsCard.tsx, src/renderer/src/operators/reach/SpacesList.tsx, src/renderer/src/operators/reach/model.ts, src/renderer/src/chat/codex/codexCardView.ts, src/renderer/src/chat/copilot/copilotCardView.ts, src/main/sessions/codex/translate.ts, tests/codexNestCard.test.ts, tests/copilotNestCard.test.ts, tests/sessionMessagesCards.test.ts, tests/codexTranslate.test.ts, docs/user/linking-sessions.md, docs/user/remote.md, docs/user/operators.md, CHANGELOG.md, docs/slices/STATUS.md
 ---
 
 # Slice 258: Sessions talk across computers
@@ -364,6 +364,11 @@ optional argument and `call` passes it on; the descriptions take the sentences o
 `CodexSendToSession`, `CopilotStartSession`, `CopilotSendToSession`) do not change. The dev fakes of both providers pass a `computer` on the
 trigger words they already have. Proven on the fakes only, like slices 78, 83 and 121b.
 
+As built: a `computer` that is not a string is refused with `computer is text.`; an empty one is no computer and an unknown one is refused as
+for Claude. A Stop ends `list_sessions` (with a computer connected) and `list_spaces` / `list_profiles` with a computer with
+`List cancelled.`. A Stop while `links:peek` of a send runs ends the send at once with the text of B6.2, for Claude senders too. The dev fakes
+take ` on <computer>` after `call-start-linked <space>` and `call-list-spaces`. The Codex chat line does not name the computer yet (258h).
+
 ### B10. Operators and the Assistant (258g)
 
 1. `OperatorSpace.computer?: string` (absent: this computer). Two entries are the same space when `pathKey` and the lower-cased computer are
@@ -391,6 +396,11 @@ trigger words they already have. Proven on the fakes only, like slices 78, 83 an
 
 1. Cards (`dozerToolCard.ts`): with `input.computer` the send card reads `send a message to "<title>" on <computer>` and the start cards
    `start the linked session "<title>" on <computer>`; the answered lines the same with a capital.
+   The start and send cards of Codex and Copilot (`codexCardView.ts` `startTitle`, `copilotCardView.ts` `startView`, and the send views of both)
+   name the computer in their title in the same words after `Codex wants to` or `Copilot wants to`; today a start on another computer reads
+   `Codex wants to start a nested session`, which is wrong, as it is a linked session there. The titles without a computer stay as they are.
+   The Codex chat line (`src/main/sessions/codex/translate.ts`, the `dynamicToolCall` case) names the computer and the space of a start and the
+   computer of a list call, in the form the Copilot line has.
 2. The block of a message (`NestedMessage.tsx`): with `from.computer`, ` on <computer>` follows the title.
 3. A click on a link with a computer (`openSessionLink.tsx`, `SessionLinkProvider.tsx`, `Markdown.tsx`): the context function becomes
    `(id: string, computer?: string | null) => void`. With a computer: the Remote hosts entry whose label equals it ignoring case
@@ -585,6 +595,11 @@ forget, the cap of 5), 2400 to 2429 (the operator's list and its cards), the Ass
 258h
 - `tests/remoteLinksCards.test.ts`: the send card with `computer: 'Mini'` reads `send a message to "T" on Mini`.
 - `tests/remoteLinksView.test.ts`: `NestedMessageView` with `from.computer` shows `on Mini`; a click on a link with a computer calls the context function with `(id, 'Mini')`.
+- `tests/codexNestCard.test.ts`: the `CodexStartSession` card with `computer: 'Mini'` and title `T` has the title `Codex wants to start the linked session "T" on Mini`; without a computer it reads as before.
+- `tests/copilotNestCard.test.ts`: the `CopilotStartSession` card with `computer: 'Mini'` has the title `Copilot wants to start the linked session "T" on Mini`; without a computer it reads as before.
+- `tests/sessionMessagesCards.test.ts`: the `CodexSendToSession` card with `computer: 'Mini'` has the title `Codex wants to send a message to "T" on Mini`.
+- `tests/sessionMessagesCards.test.ts`: the `CopilotSendToSession` card with `computer: 'Mini'` has the title `Copilot wants to send a message to "T" on Mini`.
+- `tests/codexTranslate.test.ts`: a `dynamicToolCall` `start_session` with `space` and `computer` gives a `DozerLink` input with both; `list_spaces` with `computer` gives `{ tool, computer }`.
 - `tests/operatorsRemoteSpacesView.test.ts`: the picker shows `web · Mini`; a row of a computer that is not connected shows `not available`.
 
 Mutations, one per part, each must fail the named test: 258a, `toWire` leaves a plain link plain (`linkRefs`, the `toWire` line); 258b,
