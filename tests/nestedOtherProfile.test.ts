@@ -13,6 +13,7 @@ import type { SessionManager } from '../src/main/sessions/manager'
 import type { Account, PermissionRequest, SessionSummary } from '../src/shared/contracts'
 import { createFakeCodex } from './fakes/fakeCodex'
 import { scriptThreads } from './fakes/fakeCodexThreads'
+import { createFakeCopilotSessions } from './fakes/fakeCopilotSessions'
 import { assistantText, resultSuccess } from './fakes/fakeSdk'
 import { createHarness, flush, makeAccount, makeProfile } from './fakes/sessionsHarness'
 
@@ -276,6 +277,17 @@ describe('a named profile inside one account, and the refusals (B5.3, P15)', () 
     })
     holder.manager = h.manager
     const parent = await h.manager.start({ profileId: 'px', projectPath: '/tmp/project', firstMessage: 'main task' })
+    expect(await h.manager.startNested(parent.id, { title: 'T', prompt: 'P', profile: 'Test-PB' })).toEqual({ text: 'Give a space with the profile, or leave both out for a nested session.', isError: true })
+  })
+
+  it('T15: a Copilot parent that names a profile is refused', async () => {
+    const copilot = makeAccount({ id: 'k1', label: 'Test-Copilot', configDir: '/tmp/dozer-test/accounts/k1/copilot', provider: 'copilot', lastAuthState: 'logged_in' })
+    const holder: { manager?: SessionManager } = {}
+    const links = createSessionLinks({ grants: makeLinkGrants(cdb), getSummary: (id) => holder.manager!.list().find((s) => s.id === id), manager: () => holder.manager!, now: () => Date.now() })
+    const fake = createFakeCopilotSessions({ hold: true })
+    const h = createHarness([makeProfile({ id: 'pk', name: 'Test-On-Copilot', accountId: 'k1' })], [copilot], { sessionLinks: links, archiveRoot: () => join(dir, 'archive'), chatFolder: () => '/tmp/dozer-test/chat-cwd', openCopilot: fake.open })
+    holder.manager = h.manager
+    const parent = await h.manager.start({ profileId: 'pk', projectPath: '/tmp/project', firstMessage: 'main task' })
     expect(await h.manager.startNested(parent.id, { title: 'T', prompt: 'P', profile: 'Test-PB' })).toEqual({ text: 'Give a space with the profile, or leave both out for a nested session.', isError: true })
   })
 })

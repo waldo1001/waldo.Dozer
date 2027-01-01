@@ -2171,10 +2171,10 @@ export class SessionManager {
     const decisionReason = other
       ? `Starts a nested session ${otherWords}, in this folder, in ${parent.summary.permissionMode} mode. It runs on ${crossAccount ? 'that' : 'this'} subscription.`
       : codexParent
-      ? `Starts a nested Codex session on this profile, in this folder, in ${codexModeWords(parent.summary.codexMode)} mode. It runs on this subscription.`
-      : copilotParent
-        ? `Starts a nested Copilot session on this profile, in this folder, in ${copilotModeWords(parent.summary.copilotMode)} mode. It runs on this subscription.`
-        : `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
+        ? `Starts a nested Codex session on this profile, in this folder, in ${codexModeWords(parent.summary.codexMode)} mode. It runs on this subscription.`
+        : copilotParent
+          ? `Starts a nested Copilot session on this profile, in this folder, in ${copilotModeWords(parent.summary.copilotMode)} mode. It runs on this subscription.`
+          : `Starts a nested session on this profile, in this folder, in ${parent.summary.permissionMode} mode. It runs on this subscription.`
     // Slice 100 (B3, decisions 1162-1171): the session grant wins over the account switch; either one skips the card but leaves a resolved line.
     // Slice 262b (B5.4): on another account only that account's list skips the card (P7).
     const by: 'session' | 'account' | 'otherAccount' | null = crossAccount
