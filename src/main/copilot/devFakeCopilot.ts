@@ -120,7 +120,7 @@ const STEP_MS = 700
  * The scripted session of the dev fake (slice 74a, B13.2): replies `Fake Copilot reply to: <first 60 characters>`, and a message with a
  * keyword asks the handlers of the session config: `approve-command` a shell request for `echo fake`, `write-file` a write for
  * `<folder>/fake.txt`, `ask-question` a question with two choices, `plan-please` an exit-plan request, `count-live` streams three lines of
- * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b), `list-tools` names the tools of the config, `call-read <link>` and `call-start` call `read_session` and `start_session` through them (slice 83a), `call-start-linked <space>` and `call-list-spaces` call `start_session` with a space and `list_spaces` (slice 175b), `call-send <link> <text>` and `call-list` call `send_to_session` and `list_sessions` (slice 121b), `call-done <link>` calls `mark_session_done` (slice 232b), `call-schedule <name>|<cron>|<prompt>` and `call-report <true|false>|<summary>` call `schedule_prompt` and `report_run` (slice 213a), `call-tool <name> <json>` calls any tool of the config (slice 214a), `make-picture` an image generation call with the PNG inline and `echo-attachment` the asset of an attached picture (slice 85a). Nothing runs and no file is written but its own memory. Its events are kept in `<DOZER_HOME>/fake-copilot/<account id>.json` for resume.
+ * shell output, `mcp-login` asks the MCP login handler of the config (slice 82b), `list-tools` names the tools of the config, `call-read <link>` and `call-start` call `read_session` and `start_session` through them (slice 83a), `call-start-linked <space>` and `call-list-spaces` call `start_session` with a space and `list_spaces` (slice 175b; ` on <computer>` after either passes `computer`, slice 258f), `call-send <link> <text>` and `call-list` call `send_to_session` and `list_sessions` (slice 121b), `call-done <link>` calls `mark_session_done` (slice 232b), `call-schedule <name>|<cron>|<prompt>` and `call-report <true|false>|<summary>` call `schedule_prompt` and `report_run` (slice 213a), `call-tool <name> <json>` calls any tool of the config (slice 214a), `make-picture` an image generation call with the PNG inline and `echo-attachment` the asset of an attached picture (slice 85a). Nothing runs and no file is written but its own memory. Its events are kept in `<DOZER_HOME>/fake-copilot/<account id>.json` for resume.
  */
 function createFakeSession(account: Account, config: Record<string, unknown>, env: NodeJS.ProcessEnv | undefined, resumeId?: string): unknown {
   const memoryFile = join(dozerHome(env), 'fake-copilot', `${account.id}.json`)
@@ -243,10 +243,12 @@ function createFakeSession(account: Account, config: Record<string, unknown>, en
     const readAt = prompt.indexOf('call-read ')
     if (readAt >= 0 && !aborted) tool = await callLinkTool('read_session', { link: prompt.slice(readAt + 'call-read '.length).trim().split(/\s+/)[0] ?? '' }, id)
     // Slice 175b (B8): `call-start-linked <space>` calls `start_session` with that space (a linked session), `call-list-spaces` calls `list_spaces`.
-    const linkedAt = /call-start-linked (\S+)/.exec(prompt)
-    if (linkedAt && !aborted) tool = await callLinkTool('start_session', { title: 'Fake linked', prompt: 'Fake linked task', space: linkedAt[1] ?? '' }, id)
+    // Slice 258f (B9): ` on <computer>` after `call-start-linked <space>` or `call-list-spaces` passes it as `computer`.
+    const linkedAt = /call-start-linked (\S+)(?: on ([^\n]+))?/.exec(prompt)
+    if (linkedAt && !aborted) tool = await callLinkTool('start_session', { title: 'Fake linked', prompt: 'Fake linked task', space: linkedAt[1] ?? '', ...(linkedAt[2] ? { computer: linkedAt[2].trim() } : {}) }, id)
     else if (prompt.includes('call-start') && !aborted) tool = await callLinkTool('start_session', { title: 'Fake nested', prompt: 'Say hello' }, id)
-    if (prompt.includes('call-list-spaces') && !aborted) tool = await callLinkTool('list_spaces', {}, id)
+    const spacesOn = /call-list-spaces on ([^\n]+)/.exec(prompt)
+    if (prompt.includes('call-list-spaces') && !aborted) tool = await callLinkTool('list_spaces', spacesOn ? { computer: (spacesOn[1] ?? '').trim() } : {}, id)
     // Slice 232b (B6.4): `call-done <link>` calls `mark_session_done`.
     const doneAt = /call-done (\S+)/.exec(prompt)
     if (doneAt && !aborted) tool = await callLinkTool('mark_session_done', { link: doneAt[1] ?? '' }, id)

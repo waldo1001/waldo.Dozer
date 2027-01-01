@@ -361,6 +361,8 @@ const REMOTE_STARTED_TEXT_MAX = 2000
 const NOT_READABLE = 'The answer could not be read.'
 const START_STOPPED = 'The session was not started: it was stopped.'
 const MAYBE_STARTED = 'It may still have started there: call list_sessions before you try again.'
+const SEND_STOPPED = 'The message was not sent: the session was stopped.'
+const STOPPED_PEEK = Symbol('stopped')
 /** Slice 258e: how long a start on this computer waits for another one to say what it counts; a sleeping computer must not hold it up. */
 export const LOCAL_COUNT_WAIT_MS = 2_000
 /** `work`, or `otherwise` as soon as `signal` aborts or `ms` has passed; a late result of `work` is dropped. */
@@ -389,6 +391,8 @@ const orGiveUp = <T, U>(work: Promise<T>, otherwise: U, signal?: AbortSignal, ms
     signal?.addEventListener('abort', giveUp, { once: true })
     if (ms !== undefined) timer = setTimeout(giveUp, ms)
   })
+/** Slice 258f: a list that asks other computers ends on a Stop, without waiting for their answer. */
+const stoppable = (work: Promise<LinkReply>, signal?: AbortSignal): Promise<LinkReply> => orGiveUp<LinkReply, LinkReply>(work, { text: 'List cancelled.', isError: true }, signal)
 /** What the other computers count for one starter; `late` when one of them was given up on. */
 interface Elsewhere {
   count: number
@@ -2822,10 +2826,13 @@ export class SessionManager {
     if (!port || name === null) return refuse(`No computer called "${ref.computer}" is connected. Call list_sessions to see the connected computers.`)
     const masked = redact(message) // P12: tokens must not cross subscriptions, and not into a card either
     try {
-      const peek = peekOf(await port.call(name, 'peek', { id: ref.id }))
+      // Slice 258f: a Stop does not wait for a computer that does not answer.
+      const peeked = await orGiveUp(port.call(name, 'peek', { id: ref.id }), STOPPED_PEEK, signal)
+      if (peeked === STOPPED_PEEK) return refuse(SEND_STOPPED)
+      const peek = peekOf(peeked)
       if ('text' in peek) return peek
       // The peek can take 30 s and a card-less send does not look at `signal` again: a Stop meanwhile sends, logs and counts nothing.
-      if (signal?.aborted) return refuse('The message was not sent: the session was stopped.')
+      if (signal?.aborted) return refuse(SEND_STOPPED)
       const toolName = this.isCodexLive(sender) ? 'CodexSendToSession' : this.isCopilotLive(sender) ? 'CopilotSendToSession' : SEND_TOOL
       const link = sessionRefOf({ id: peek.id, computer: name })
       const assistantSender = sender.summary.assistant === true
@@ -4452,17 +4459,20 @@ export class SessionManager {
             return service.wait(readerId, { link: String(a['link']) }, signal)
           case 'start_session':
             // Slice 175b (B8): a `space` (and `profile`) makes it a linked session; the service routes it (slice 175a).
-            return service.start(readerId, { title: String(a['title']), prompt: String(a['prompt']), ...(typeof a['space'] === 'string' ? { space: a['space'] } : {}), ...(typeof a['profile'] === 'string' ? { profile: a['profile'] } : {}) }, signal)
+            // Slice 258f (B9): with `computer`, on that computer.
+            return service.start(readerId, { title: String(a['title']), prompt: String(a['prompt']), ...(typeof a['space'] === 'string' ? { space: a['space'] } : {}), ...(typeof a['profile'] === 'string' ? { profile: a['profile'] } : {}), ...(typeof a['computer'] === 'string' ? { computer: a['computer'] } : {}) }, signal)
           case 'list_spaces':
-            return service.listSpaces(readerId)
-          case 'list_profiles':
-            return service.listProfiles(readerId)
+          case 'list_profiles': {
+            const computer = typeof a['computer'] === 'string' ? a['computer'] : undefined
+            const listed = tool === 'list_spaces' ? service.listSpaces(readerId, computer) : service.listProfiles(readerId, computer)
+            return computer?.trim() ? stoppable(listed, signal) : listed
+          }
           case 'mark_session_done':
-            return service.markDone(readerId, { link: String(a['link']) })
+            return service.markDone(readerId, { link: String(a['link']) }, signal)
           case 'send_to_session':
             return service.send(readerId, { link: String(a['link']), message: String(a['message']) }, signal)
           case 'list_sessions':
-            return service.list(readerId)
+            return this.othersConnected() ? stoppable(service.list(readerId), signal) : service.list(readerId)
           default:
             return Promise.resolve({ text: `Dozer has no tool ${tool}.`, isError: true })
         }

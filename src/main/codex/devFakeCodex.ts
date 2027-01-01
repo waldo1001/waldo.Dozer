@@ -29,7 +29,7 @@ import type { CodexConnection } from './connection'
  *
  * Slice 214a: `call-tool <name> <json>` asks any tool the thread was given, with the JSON as its arguments.
  * Slice 78a: a message with `call-read <link>` asks the client for the dynamic tool `read_session` of that link (`item/tool/call`, [not verified live]) and
- * says what came back (`Fake Codex got: <first 1,500 characters>`); `call-start` asks `start_session` (title `Fake nested`), `call-start-linked <space>` asks it with that space (title `Fake linked`, slice 175b) and `call-list-spaces` asks `list_spaces` and says the answer the same way; `call-done <link>` asks `mark_session_done` (slice 232b). Slice 121b: `call-send <link> <text to the end of the line>` asks `send_to_session` and `call-list` asks `list_sessions`, answered the same way. Slice 213a: `call-schedule <name>|<cron>|<prompt>` asks `schedule_prompt` and `call-report <true|false>|<summary>` asks `report_run`. The
+ * says what came back (`Fake Codex got: <first 1,500 characters>`); `call-start` asks `start_session` (title `Fake nested`), `call-start-linked <space>` asks it with that space (title `Fake linked`, slice 175b) and `call-list-spaces` asks `list_spaces` and says the answer the same way (slice 258f: ` on <computer>` after either passes `computer`); `call-done <link>` asks `mark_session_done` (slice 232b). Slice 121b: `call-send <link> <text to the end of the line>` asks `send_to_session` and `call-list` asks `list_sessions`, answered the same way. Slice 213a: `call-schedule <name>|<cron>|<prompt>` asks `schedule_prompt` and `call-report <true|false>|<summary>` asks `report_run`. The
  * names of the `dynamicTools` a thread started with are recorded in `setup-<account id>.json` for the smoke.
  *
  * Slice 77b: `thread/read { threadId, includeTurns: true }` answers the same turns (every item); an unknown thread is an error, so the archive shows its copy of the rollout.
@@ -327,8 +327,10 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
       const callSend = /call-send (\S+) ?([^\n]*)/.exec(text)
       const callList = /call-list(?!-)/.test(text)
       // Slice 175b (B8): `call-start-linked <space>` asks `start_session` with that space, `call-list-spaces` asks `list_spaces`.
-      const callLinked = /call-start-linked (\S+)/.exec(text)
+      const callLinked = /call-start-linked (\S+)(?: on ([^\n]+))?/.exec(text)
+      // Slice 258f (B9): ` on <computer>` after either of the two passes it as `computer`.
       const callSpaces = text.includes('call-list-spaces')
+      const spacesOn = /call-list-spaces on ([^\n]+)/.exec(text)
       // Slice 232b (B6.4): `call-done <link>` asks `mark_session_done`.
       const callDone = /call-done (\S+)/.exec(text)
       // Slice 213a (B3.7): `call-schedule <name>|<cron>|<prompt>` asks `schedule_prompt`, `call-report <true|false>|<summary>` asks `report_run`.
@@ -352,10 +354,12 @@ export function createDevFakeCodex(options: { loginMs?: number; slowMs?: number;
               ? { news: callReport[1] === 'true', ...((callReport[2] ?? '').trim() !== '' ? { summary: (callReport[2] ?? '').trim() } : {}) }
               : callSend
                 ? { link: callSend[1], message: callSend[2] }
-                : callList || callSpaces
+                : callSpaces
+                  ? spacesOn ? { computer: (spacesOn[1] as string).trim() } : {}
+                  : callList
                   ? {}
                   : callLinked
-                    ? { title: 'Fake linked', prompt: 'Fake linked task', space: callLinked[1] }
+                    ? { title: 'Fake linked', prompt: 'Fake linked task', space: callLinked[1], ...(callLinked[2] ? { computer: callLinked[2].trim() } : {}) }
                     : { title: 'Fake nested', prompt: 'Fake nested task' }
         const item = { type: 'dynamicToolCall', id: `${turn.id}-dyn`, namespace: null, tool, arguments: args, status: 'inProgress', contentItems: null, success: null, durationMs: null }
         emit({ method: 'item/started', params: { ...at, startedAtMs: 1, item } })
