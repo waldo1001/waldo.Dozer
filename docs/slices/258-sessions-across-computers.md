@@ -441,6 +441,18 @@ As built:
    blocks saving or removing a host nor sets the whole file aside: `stored()` (`store.ts`) and `forgetComputer` (`service.ts`) use
    `spacesOf(op)`, and `loaded()` drops non-object entries. The doc comment of `createOperatorService` moves back above that function.
 
+**As built (258h, review round 1):**
+- `loaded()` also drops an entry without a string `path`, in `spaces` and in `remoteSpaces`.
+- A link to a session the other computer does not list (Done, or an open one past the 20 rows of its group) and a link to a computer that
+  cannot be reached do not open it: the route reads that it is not among the open sessions shown there, or `Not connected to <computer>.`
+  Really opening such a session is a follow-up.
+- The hint of the account setting `Start and message sessions without asking` (`NestedSessionsCard.tsx`) says that on a connected computer
+  messages and starts go without a card on any account there.
+- A choice in `Add a space` whose option is gone is no choice, so it is never added as a path of this computer.
+- The wirings are `spaceHandlers` (`SpacesList.tsx`) and `sessionLinkOpener` (`SessionLinkProvider.tsx`), each with a test.
+- A link with a computer in normal text has no right-click `Copy link`. The page about spaces of another computer is Linking sessions; the
+  Operators page has a short line, for its size limit.
+
 ## Interfaces
 
 ```ts

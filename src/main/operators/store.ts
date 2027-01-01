@@ -18,8 +18,8 @@ interface OperatorsDocument {
  */
 type StoredOperator = Operator & { remoteSpaces?: OperatorSpace[] }
 
-/** Slice 258h (B11.6): an entry of a damaged file that is no object is dropped. */
-const isEntry = (space: unknown): space is OperatorSpace => typeof space === 'object' && space !== null && !Array.isArray(space)
+/** Slice 258h (B11.6): an entry of a damaged file that is no object, or has no path, is dropped. */
+const isEntry = (space: unknown): space is OperatorSpace => typeof space === 'object' && space !== null && typeof (space as { path?: unknown }).path === 'string'
 
 const isRemote = (space: unknown): space is OperatorSpace => typeof (space as { computer?: unknown } | null)?.computer === 'string'
 
@@ -34,7 +34,7 @@ function loaded(record: StoredOperator): { operator: Operator; moved: boolean } 
   const { remoteSpaces, ...operator } = record
   if (Array.isArray(operator.spaces)) operator.spaces = operator.spaces.filter(isEntry)
   const here = spacesOf(operator)
-  const there = Array.isArray(remoteSpaces) ? remoteSpaces.filter(isRemote) : []
+  const there = Array.isArray(remoteSpaces) ? remoteSpaces.filter(isEntry).filter(isRemote) : []
   const moved = here.some(isRemote)
   if (there.length === 0 && !moved) return { operator, moved }
   return { operator: { ...operator, spaces: [...here, ...there].sort((a, b) => String(a.addedAt).localeCompare(String(b.addedAt))) }, moved }

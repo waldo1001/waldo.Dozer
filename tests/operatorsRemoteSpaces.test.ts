@@ -272,6 +272,12 @@ describe('a damaged spaces value in operators.json (B11.6)', () => {
     expect(existsSync(`${file}.broken`)).toBe(false)
   })
 
+  it('drops an entry without a path, in spaces and in remoteSpaces', () => {
+    const file = join(w.root, 'nopath.json')
+    writeFileSync(file, JSON.stringify({ version: 1, operators: [record('a', [{}, { path: 3 }, here], [{ computer: 'Mini' }, there])] }))
+    expect(new OperatorStore(file).get('a')?.spaces).toEqual([there, here])
+  })
+
   it('forgetComputer reads a damaged list as empty', () => {
     const patched: unknown[] = []
     const store = { list: () => [record('a', 'x'), record('b', [null, there])] as never, patch: (_id: string, changes: unknown) => (patched.push(changes), {} as never) }

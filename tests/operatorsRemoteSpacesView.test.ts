@@ -1,12 +1,12 @@
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { Operator, Space } from '../src/shared/contracts'
+import type { Operator, Space, OperatorResult } from '../src/shared/contracts'
 import type { LinkComputer } from '../src/shared/remoteLinks'
 
 vi.mock('../src/renderer/src/lib/api', () => ({ api: { operators: {}, remote: {}, on: () => () => undefined } }))
 
-import { SpacesListView, availableSpaces, loadRemoteSpaces, type SpacesListViewProps } from '../src/renderer/src/operators/reach/SpacesList'
+import { SpacesListView, availableSpaces, loadRemoteSpaces, spaceHandlers, type SpacesListViewProps } from '../src/renderer/src/operators/reach/SpacesList'
 
 // Slice 258h (B11.5): the operator's screen with spaces of other computers.
 const at = '2027-01-01T08:00:00.000Z'
@@ -99,5 +99,36 @@ describe('a row of another computer (B11.5)', () => {
     expect(onRemove.mock.calls).toEqual([['/p'], ['/p', 'Mini']])
     expect(onAlwaysAllow.mock.calls).toEqual([['/p', true], ['/p', true, 'Mini']])
     expect(find(tree, (e) => e.type === 'input').map((e) => e.props['aria-label'])).toEqual(['Always allow sessions in p', 'Always allow sessions in p on Mini'])
+  })
+})
+
+describe('spaceHandlers (B11.5, the wiring of the container)', () => {
+  it('passes the computer of a row to every call, and none for a row of this computer', async () => {
+    const ok = { ok: true, operator: op() } as OperatorResult
+    const operators = { addSpace: vi.fn(async () => ok), removeSpace: vi.fn(async () => ok), setAlwaysAllow: vi.fn(async () => ok) }
+    const added = vi.fn()
+    const handlers = spaceHandlers(operators, 'o1', (call, after) => void call().then(() => after?.()), added)
+    handlers.onAlwaysAllow('/p', true, 'Mini')
+    handlers.onAlwaysAllow('/p', false)
+    handlers.onRemove('/p', 'Mini')
+    handlers.onRemove('/p')
+    handlers.onAdd('/p', 'Mini')
+    expect(operators.setAlwaysAllow.mock.calls).toEqual([['o1', '/p', true, 'Mini'], ['o1', '/p', false, undefined]])
+    expect(operators.removeSpace.mock.calls).toEqual([['o1', '/p', 'Mini'], ['o1', '/p', undefined]])
+    expect(operators.addSpace.mock.calls).toEqual([['o1', '/p', 'Mini']])
+    await vi.waitFor(() => expect(added).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('a choice whose option is gone', () => {
+  it('is cleared: nothing is added and the computer option is not read as a path of this computer', () => {
+    const onAdd = vi.fn()
+    const gone = 'computer:["Mini","/p"]'
+    const tree = SpacesListView(props({ choice: gone, remoteSpaces: [], onAdd }))
+    expect(find(tree, (e) => e.type === 'select')[0]!.props.value).toBe('')
+    const add = find(tree, (e) => e.type === 'button' && e.props.children === 'Add')[0]!
+    expect((add.props as { disabled?: boolean }).disabled).toBe(true)
+    add.props.onClick!()
+    expect(onAdd).not.toHaveBeenCalled()
   })
 })
