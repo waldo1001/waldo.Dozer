@@ -21,6 +21,7 @@ import {
   type NewSessionRequest,
   type Operator,
   type OperatorId,
+  type OperatorSpace,
   type PermissionAnswer,
   type PickedFile,
   type PermissionMode,
@@ -40,7 +41,7 @@ import { MEMORY_SERVER, MEMORY_TOOLS } from '../../shared/operatorMemory'
 import type { OperatorMemoryPort } from '../operators/memory/port'
 import type { OperatorProvidersPort } from '../operators/providers/port'
 import type { OperatorReachPort } from '../operators/reach/port'
-import { OPERATOR_SERVER, OPERATOR_TOOLS, pathKey, spaceNameOf, spacesOf } from '../../shared/operatorReach'
+import { OPERATOR_SERVER, OPERATOR_TOOLS, pathKey, sameSpace, spaceNameOf, spacesOf } from '../../shared/operatorReach'
 import { isCodexAccount, isCopilotAccount, isLocalAccount, providerOf, withProvider } from '../../shared/provider'
 import { LIST_MAX, MESSAGE_CARDLESS_MAX, MESSAGE_MAX, NESTED_MAX_OPEN, NESTED_TITLE_MAX, nestedHeader, parseNestedHeader, type NestedDirection, type NestedFrom } from '../../shared/nestedSessions'
 import { parseSessionRef, sessionRefOf, sessionLinkOf } from '../../shared/sessionLinks'
@@ -105,7 +106,7 @@ import { chainOf } from '../sessionLinks/instance'
 import { DONE_TOOL, LINK_SERVER, LINK_TOOLS, MESSAGE_TOOLS, NEST_TOOL, SEND_TOOL, SPACE_TOOLS } from '../sessionLinks/server'
 import { CardlessBrake, activityOf, renderMessageNotSent, renderMessageNotice, renderNotDelivered, renderSessionList, splitMessageNotice, type ListRow } from '../sessionLinks/messages'
 import { redact } from '../archive/index/redact'
-import { REMOTE_TITLE_MAX, type LinkComputer, type LinkReply, type RemoteLinksPort } from '../../shared/remoteLinks'
+import { REMOTE_STARTERS_MAX, REMOTE_TITLE_MAX, REMOTE_WORKING_MAX, type LinkComputer, type LinkReply, type RemoteLinksPort } from '../../shared/remoteLinks'
 import type { RemoteNoticeStore } from '../sessionLinks/remoteNotices'
 import { formatSlot } from '../schedules/format'
 import { runHeader } from '../schedules/runHeader'
@@ -393,6 +394,38 @@ const orGiveUp = <T, U>(work: Promise<T>, otherwise: U, signal?: AbortSignal, ms
   })
 /** Slice 258f: a list that asks other computers ends on a Stop, without waiting for their answer. */
 const stoppable = (work: Promise<LinkReply>, signal?: AbortSignal): Promise<LinkReply> => orGiveUp<LinkReply, LinkReply>(work, { text: 'List cancelled.', isError: true }, signal)
+const noComputer = (name: string): string => `No computer called "${name}" is connected. Call list_sessions to see the connected computers.`
+const REMOTE_FULL = `This computer already runs ${REMOTE_WORKING_MAX} sessions started from other computers. Try again when one of them has finished.`
+/** What a space of another computer would start with, as that computer answered `links:target`. */
+export type RemoteTarget = { path: string; profile: string; accountLabel: string }
+/** Slice 258g: a cap a start is counted against. `key` holds the starts on their way, `starterIds` are what the other computers count. */
+interface Cap {
+  key: string
+  max: number
+  text: string
+  localOpen(): number
+  starterIds(): SessionId[]
+}
+/** One start on another computer (`startThere`): of a linked session, of an operator or of the Assistant. */
+interface ThereStart {
+  name: string
+  space: string
+  profile?: string
+  /** The folder the caller was allowed; another one in the answer starts nothing. */
+  expectPath?: string
+  starterId: SessionId
+  starterTitle: string
+  title: string
+  prompt: string
+  /** Absent: no cap (a scheduled run). */
+  cap?: Cap
+  mode(): 'auto' | 'default'
+  /** Shows the card, or the line in its place: a refusal, or null to go on. */
+  card(target: RemoteTarget, mode: 'auto' | 'default'): Promise<LinkReply | null>
+  /** Run after the card and its waits, just before `links:start`. */
+  recheck?(): LinkReply | null
+  signal?: AbortSignal
+}
 /** What the other computers count for one starter; `late` when one of them was given up on. */
 interface Elsewhere {
   count: number
@@ -1146,8 +1179,8 @@ export class SessionManager {
   }
 
   /** The starter ids another computer names, without anything that is a session here. */
-  private remoteStarters(ids: unknown): SessionId[] {
-    return Array.isArray(ids) ? ids.filter(isSessionId).filter((id) => !this.knowsSession(id)).slice(0, 21) : []
+  private remoteStarters(ids: unknown, max = 21): SessionId[] {
+    return Array.isArray(ids) ? ids.filter(isSessionId).slice(0, max).filter((id) => !this.knowsSession(id)) : []
   }
 
   private async finishStarted(
@@ -2047,9 +2080,13 @@ export class SessionManager {
 
   /** Slice 175 (B4.1): the linked sessions `starterId` started that are not Done, in memory first and then in the repository. */
   private openLinked(starterId: SessionId): SessionSummary[] {
+    return this.openLinkedOf(new Set([starterId]))
+  }
+
+  private openLinkedOf(starterIds: ReadonlySet<SessionId>): SessionSummary[] {
     const byId = new Map<SessionId, SessionSummary>()
-    for (const s of this.deps.repository.list()) if (s.linkedFromSessionId === starterId) byId.set(s.id, s)
-    for (const live of this.sessions.values()) if (live.summary.linkedFromSessionId === starterId) byId.set(live.summary.id, live.summary)
+    for (const s of this.deps.repository.list()) if (s.linkedFromSessionId && starterIds.has(s.linkedFromSessionId)) byId.set(s.id, s)
+    for (const live of this.sessions.values()) if (live.summary.linkedFromSessionId && starterIds.has(live.summary.linkedFromSessionId)) byId.set(live.summary.id, live.summary)
     return [...byId.values()].filter((s) => s.origin === 'dozer' && s.status !== 'done')
   }
 
@@ -2103,10 +2140,10 @@ export class SessionManager {
     if (prompt === '') return refuse('Give the task as a non-empty prompt.')
     if (capReached()) return refuse(capText)
     // Slice 258e (B8.5, decisions 1982, 2804): what this session started on other computers is in the same cap. Asked only when one is connected.
-    const localOpen = (): number => this.openChildren(parentId).length + this.openLinked(parentId).length
+    const cap = this.linkedCap(parentId, capText)
     let elsewhere: Elsewhere | null = null
     if (!isRun && this.othersConnected()) {
-      const { no, seen } = await this.capElsewhere(parentId, localOpen, capText, signal, null) // slice 258e (B8.5)
+      const { no, seen } = await this.capElsewhere(cap, signal, null) // slice 258e (B8.5)
       if (no) return no
       elsewhere = seen
     }
@@ -2161,7 +2198,7 @@ export class SessionManager {
     }
     if (capReached()) return refuse(capText)
     if (!isRun && this.othersConnected()) {
-      const { no } = await this.capElsewhere(parentId, localOpen, capText, signal, elsewhere)
+      const { no } = await this.capElsewhere(cap, signal, elsewhere)
       if (no) return no
     }
 
@@ -2215,12 +2252,12 @@ export class SessionManager {
     // B4: an interactive starter shares one cap with its nested sessions; a run's linked sessions count nowhere (P14).
     const isRun = Boolean(starter.summary.scheduleId)
     const capText = LINKED_CAP_TEXT
-    const localOpen = (): number => this.openChildren(starterId).length + this.openLinked(starterId).length
-    const capReached = (): boolean => !isRun && localOpen() >= NESTED_MAX_OPEN
+    const cap = this.linkedCap(starterId, capText)
+    const capReached = (): boolean => !isRun && cap.localOpen() >= NESTED_MAX_OPEN
     if (capReached()) return refuse(capText)
     let elsewhere: Elsewhere | null = null
     if (!isRun && this.othersConnected()) {
-      const { no, seen } = await this.capElsewhere(starterId, localOpen, capText, signal, null) // slice 258e (B8.5)
+      const { no, seen } = await this.capElsewhere(cap, signal, null) // slice 258e (B8.5)
       if (no) return no
       elsewhere = seen
     }
@@ -2269,7 +2306,7 @@ export class SessionManager {
     }
     if (capReached()) return refuse(capText) // the card may have waited
     if (!isRun && this.othersConnected()) {
-      const { no } = await this.capElsewhere(starterId, localOpen, capText, signal, elsewhere)
+      const { no } = await this.capElsewhere(cap, signal, elsewhere)
       if (no) return no
     }
     // The card may have waited: the space may be hidden or gone, or its profile may have moved to another account, since. Resolve again; start nothing if it no longer does.
@@ -2323,11 +2360,16 @@ export class SessionManager {
     return this.deps.remoteLinks?.computers().some((c) => c.connected) === true
   }
 
+  /** The one cap of 5 a session's nested and linked sessions share, here and elsewhere. */
+  private linkedCap(starterId: SessionId, text: string): Cap {
+    return { key: starterId, max: NESTED_MAX_OPEN, text, localOpen: () => this.openChildren(starterId).length + this.openLinked(starterId).length, starterIds: () => [starterId] }
+  }
+
   /**
-   * Slice 258e (B8.5): the sessions `starterId` has open on every connected computer. A computer that does not answer, or answers with anything
-   * but a number, counts none; one that has not answered after `limitMs` or when `signal` aborts is given up on.
+   * Slice 258e (B8.5): the sessions `starterIds` have open on every connected computer. A computer that does not answer, or answers with
+   * anything but a number, counts none; one that has not answered after `limitMs` or when `signal` aborts is given up on.
    */
-  private async countElsewhere(starterId: SessionId, signal?: AbortSignal, limitMs?: number): Promise<Elsewhere> {
+  private async countElsewhere(starterIds: SessionId[], signal?: AbortSignal, limitMs?: number): Promise<Elsewhere> {
     const port = this.deps.remoteLinks
     if (!port) return { count: 0, late: false }
     const counts = await Promise.all(
@@ -2335,7 +2377,7 @@ export class SessionManager {
         .computers()
         .filter((c) => c.connected)
         .map(({ name }) => {
-          const asked = port.call(name, 'countStarted', { starterIds: [starterId] }).then(
+          const asked = port.call(name, 'countStarted', { starterIds }).then(
             (answer) => {
               const count = (answer as { count?: unknown } | null)?.count
               return typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : 0
@@ -2349,9 +2391,9 @@ export class SessionManager {
   }
 
   /** The refusal of a start: stopped, or the cap reached with the other computers and the remote starts on their way (`onTheWay`) counted. */
-  private capRefusal(localOpen: () => number, elsewhere: number, onTheWay: number, capText: string, signal?: AbortSignal): LinkReply | null {
+  private capRefusal(cap: Cap, elsewhere: number, onTheWay: number, signal?: AbortSignal): LinkReply | null {
     if (signal?.aborted) return { text: START_STOPPED, isError: true }
-    return localOpen() + elsewhere + onTheWay >= NESTED_MAX_OPEN ? { text: capText, isError: true } : null
+    return cap.localOpen() + elsewhere + onTheWay >= cap.max ? { text: cap.text, isError: true } : null
   }
 
   /**
@@ -2359,95 +2401,139 @@ export class SessionManager {
    * computer was given up on then, nobody is asked again, so one start waits once. Two local starts at once can still pass the cap together,
    * as before this slice.
    */
-  private async capElsewhere(starterId: SessionId, localOpen: () => number, capText: string, signal: AbortSignal | undefined, earlier: Elsewhere | null): Promise<{ no: LinkReply | null; seen: Elsewhere }> {
-    const seen = earlier?.late ? earlier : await this.countElsewhere(starterId, signal, LOCAL_COUNT_WAIT_MS)
-    return { no: this.capRefusal(localOpen, seen.count, this.remoteStarting.get(starterId) ?? 0, capText, signal), seen }
+  private async capElsewhere(cap: Cap, signal: AbortSignal | undefined, earlier: Elsewhere | null): Promise<{ no: LinkReply | null; seen: Elsewhere }> {
+    const seen = earlier?.late ? earlier : await this.countElsewhere(cap.starterIds(), signal, LOCAL_COUNT_WAIT_MS)
+    return { no: this.capRefusal(cap, seen.count, this.remoteStarting.get(cap.key) ?? 0, signal), seen }
+  }
+
+  /**
+   * Slice 258g: what a space (and profile) of another computer would start with: its answer to `links:target`, its refusal, or null when
+   * `signal` aborts first.
+   */
+  async targetOn(computer: string, want: { space: string; profile?: string }, signal?: AbortSignal): Promise<RemoteTarget | LinkReply | null> {
+    const port = this.deps.remoteLinks
+    const name = port?.find(computer) ?? null
+    if (!port || name === null) return { text: noComputer(computer), isError: true }
+    try {
+      const value = await orGiveUp(port.call(name, 'target', { space: want.space, ...(want.profile !== undefined ? { profile: want.profile } : {}) }), null, signal)
+      return signal?.aborted ? null : targetOf(value)
+    } catch (error) {
+      return { text: error instanceof Error ? error.message : String(error), isError: true }
+    }
   }
 
   /**
    * Slice 258e (B8.3, B8.4): `start_session` with a space on another computer. The card shows here and names what that computer answered to
-   * `links:target`; the accounts are not compared (P9). A call stopped before `links:start` is sent starts, grants, logs and shows nothing.
-   * A Stop while it runs cannot take the start back: the session is started there, and it is granted and told as any other.
+   * `links:target`; the accounts are not compared (P9).
    */
   async startLinkedRemote(starterId: SessionId, input: { title: string; prompt: string; space: string; profile?: string; computer: string }, signal?: AbortSignal): Promise<LinkReply> {
     const refuse = (text: string): LinkReply => ({ text, isError: true })
     const asked = this.linkedStarter(starterId, input)
     if ('text' in asked) return asked
     const { starter } = asked
-    const port = this.deps.remoteLinks
-    const name = port?.find(input.computer) ?? null
-    if (!port || name === null) return refuse(`No computer called "${input.computer}" is connected. Call list_sessions to see the connected computers.`)
+    const name = this.deps.remoteLinks?.find(input.computer) ?? null
+    if (name === null) return refuse(noComputer(input.computer))
     // P12 and decision 1392: every text that crosses is masked, and the card shows what crosses.
     const title = headerTitle(asked.title)
     const prompt = redact(asked.prompt)
+    return this.startThere({
+      name,
+      space: input.space,
+      ...(input.profile !== undefined ? { profile: input.profile } : {}),
+      starterId,
+      starterTitle: headerTitle(starter.summary.title),
+      title,
+      prompt,
+      ...(starter.summary.scheduleId ? {} : { cap: this.linkedCap(starterId, LINKED_CAP_TEXT) }),
+      mode: () => startedMode(starter.summary),
+      signal,
+      card: async (target, shown) => {
+        const toolName = this.isCodexLive(starter) ? 'CodexStartSession' : this.isCopilotLive(starter) ? 'CopilotStartSession' : NEST_TOOL
+        const cardInput = { title, space: target.path, profile: target.profile, prompt, computer: name }
+        const decisionReason = `Starts the linked session "${title}" on ${name}, on the profile ${target.profile} (${target.accountLabel}), in ${target.path}, in ${shown} mode. It runs on that computer and that subscription, and this session may read it afterwards.`
+        const by: 'session' | 'account' | null = this.nestGrants.has(starterId) ? 'session' : this.deps.getAccount(starter.summary.accountId ?? '')?.nestWithoutAsking === true ? 'account' : null
+        if (by !== null) {
+          this.skippedCard(starter, toolName, cardInput, decisionReason, by)
+          return null
+        }
+        const asking = this.broker.ask(starterId, toolName, cardInput, { signal: signal ?? new AbortController().signal, decisionReason, offersSession: true })
+        const requestId = this.broker.pending(starterId).at(-1)?.id
+        let answer: Awaited<typeof asking>
+        try {
+          answer = await asking
+        } finally {
+          if (requestId) {
+            const raw = this.codexAnswers.get(requestId)
+            this.codexAnswers.delete(requestId)
+            if (raw?.kind === 'allow_session') this.nestGrants.add(starterId)
+          }
+        }
+        return answer.behavior !== 'allow' ? refuse('The user did not allow this linked session.') : null
+      }
+    })
+  }
+
+  /** The resolved line a start leaves when nobody is asked. */
+  private skippedCard(starter: LiveSession, toolName: string, input: Record<string, unknown>, decisionReason: string, by: NonNullable<PermissionRequest['autoAllowed']>): void {
+    const request: PermissionRequest = { id: randomUUID(), sessionId: starter.summary.id, toolName, input, hasSuggestions: false, blockedPath: null, decisionReason, createdAt: this.now().toISOString(), autoAllowed: by }
+    this.append(starter, { type: 'permission_request', request })
+    this.append(starter, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'allow_once' } })
+    this.publish(starter)
+  }
+
+  /**
+   * Slice 258e and 258g: every start on another computer: `links:target`, the cap, the card, the cap again with a slot taken, `links:start`.
+   * A call stopped before `links:start` is sent starts, grants, logs and shows nothing. A Stop while it runs cannot take the start back: the
+   * session is started there, and it is granted and told as any other.
+   */
+  private async startThere(start: ThereStart): Promise<LinkReply> {
+    const refuse = (text: string): LinkReply => ({ text, isError: true })
+    const { name, cap, starterId, signal } = start
+    const port = this.deps.remoteLinks
+    if (!port) return refuse(noComputer(name))
     const stopped = (): boolean => signal?.aborted === true
 
-    let target: ReturnType<typeof targetOf>
-    try {
-      target = targetOf(await orGiveUp(port.call(name, 'target', { space: input.space, ...(input.profile !== undefined ? { profile: input.profile } : {}) }), null, signal))
-    } catch (error) {
-      return refuse(error instanceof Error ? error.message : String(error))
-    }
-    if (stopped()) return refuse(START_STOPPED)
+    const target = await this.targetOn(name, { space: start.space, ...(start.profile !== undefined ? { profile: start.profile } : {}) }, signal)
+    if (target === null || stopped()) return refuse(START_STOPPED)
     if ('text' in target) return target
+    if (start.expectPath !== undefined && pathKey(target.path) !== pathKey(start.expectPath)) return refuse(NOT_READABLE)
 
-    const isRun = Boolean(starter.summary.scheduleId)
-    const localOpen = (): number => this.openChildren(starterId).length + this.openLinked(starterId).length
     const capped = async (onTheWay: () => number): Promise<LinkReply | null> => {
-      if (isRun) return null
-      if (localOpen() >= NESTED_MAX_OPEN) return refuse(LINKED_CAP_TEXT)
-      const { count } = await this.countElsewhere(starterId, signal)
-      return this.capRefusal(localOpen, count, onTheWay(), LINKED_CAP_TEXT, signal)
+      if (!cap) return null
+      if (cap.localOpen() >= cap.max) return refuse(cap.text)
+      const { count } = await this.countElsewhere(cap.starterIds(), signal)
+      return this.capRefusal(cap, count, onTheWay(), signal)
     }
-    const first = await capped(() => this.remoteStarting.get(starterId) ?? 0)
+    const key = cap?.key ?? starterId
+    const first = await capped(() => this.remoteStarting.get(key) ?? 0)
     if (first) return first
     if (stopped()) return refuse(START_STOPPED)
 
-    const toolName = this.isCodexLive(starter) ? 'CodexStartSession' : this.isCopilotLive(starter) ? 'CopilotStartSession' : NEST_TOOL
-    const cardInput = { title, space: target.path, profile: target.profile, prompt, computer: name }
-    const shown = startedMode(starter.summary)
-    const decisionReason = `Starts the linked session "${title}" on ${name}, on the profile ${target.profile} (${target.accountLabel}), in ${target.path}, in ${shown} mode. It runs on that computer and that subscription, and this session may read it afterwards.`
-    const by: 'session' | 'account' | null = this.nestGrants.has(starterId) ? 'session' : this.deps.getAccount(starter.summary.accountId ?? '')?.nestWithoutAsking === true ? 'account' : null
-    if (by !== null) {
-      const request: PermissionRequest = { id: randomUUID(), sessionId: starterId, toolName, input: cardInput, hasSuggestions: false, blockedPath: null, decisionReason, createdAt: this.now().toISOString(), autoAllowed: by }
-      this.append(starter, { type: 'permission_request', request })
-      this.append(starter, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'allow_once' } })
-      this.publish(starter)
-    } else {
-      const asking = this.broker.ask(starterId, toolName, cardInput, { signal: signal ?? new AbortController().signal, decisionReason, offersSession: true })
-      const requestId = this.broker.pending(starterId).at(-1)?.id
-      let answer: Awaited<typeof asking>
-      try {
-        answer = await asking
-      } finally {
-        if (requestId) {
-          const raw = this.codexAnswers.get(requestId)
-          this.codexAnswers.delete(requestId)
-          if (raw?.kind === 'allow_session') this.nestGrants.add(starterId)
-        }
-      }
-      if (stopped()) return refuse(START_STOPPED)
-      if (answer.behavior !== 'allow') return refuse('The user did not allow this linked session.')
-    }
+    const shown = start.mode()
+    const no = await start.card(target, shown)
+    if (stopped()) return refuse(START_STOPPED)
+    if (no) return no
     // The slot is taken before the computers are asked again, so several starts at once cannot pass the cap together. Each counts the ones
     // that took theirs before it.
-    const ahead = this.remoteStarting.get(starterId) ?? 0
-    this.remoteStarting.set(starterId, ahead + 1)
+    const ahead = this.remoteStarting.get(key) ?? 0
+    this.remoteStarting.set(key, ahead + 1)
     let value: unknown
     try {
       const again = await capped(() => ahead) // the card may have waited
       if (again) return again
       if (stopped()) return refuse(START_STOPPED)
+      const changed = start.recheck?.()
+      if (changed) return changed
       try {
         value = await port.call(name, 'start', {
           starterId,
-          starterTitle: headerTitle(starter.summary.title),
-          title,
-          prompt,
+          starterTitle: start.starterTitle,
+          title: start.title,
+          prompt: start.prompt,
           space: target.path,
           profile: target.profile,
           accountLabel: target.accountLabel,
-          mode: shown === 'auto' ? startedMode(starter.summary) : 'default'
+          mode: shown === 'auto' ? start.mode() : 'default'
         })
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
@@ -2455,9 +2541,9 @@ export class SessionManager {
         return refuse(OUTCOME_UNKNOWN.test(message) ? `${message} ${MAYBE_STARTED}` : message)
       }
     } finally {
-      const left = (this.remoteStarting.get(starterId) ?? 1) - 1
-      if (left > 0) this.remoteStarting.set(starterId, left)
-      else this.remoteStarting.delete(starterId)
+      const left = (this.remoteStarting.get(key) ?? 1) - 1
+      if (left > 0) this.remoteStarting.set(key, left)
+      else this.remoteStarting.delete(key)
     }
     if (typeof (value as { text?: unknown } | null)?.text !== 'string') return refuse(`${NOT_READABLE} ${MAYBE_STARTED}`)
     const reply = replyOf(value)
@@ -2500,6 +2586,9 @@ export class SessionManager {
     if (input.accountLabel !== undefined && shownLabel(target.account.label) !== input.accountLabel) return refuse('The profile changed while the card was open. Call list_profiles and try again.')
     const title = headerTitle(asked)
     const header: NestedFrom = { direction: 'peer', sessionId: input.starterId, title: cut(headerTitle(input.starterTitle), REMOTE_TITLE_MAX), computer: from }
+    // B8.9 (decision 2830): checked and taken with no wait in between, so several starts at once cannot pass it together.
+    if (this.workingForRemote() + this.remoteMaking >= REMOTE_WORKING_MAX) return refuse(REMOTE_FULL)
+    this.remoteMaking++
     try {
       const child = await this.startSession(
         { profileId: target.profile.id, projectPath: target.space.path, permissionMode: input.mode === 'auto' ? 'auto' : 'default', firstMessage: `${nestedHeader(header)}\n${redact(prompt)}` },
@@ -2514,12 +2603,19 @@ export class SessionManager {
       }
     } catch (error) {
       return refuse(`Could not start the linked session: ${error instanceof Error ? error.message : String(error)}`)
+    } finally {
+      this.remoteMaking-- // the session is in its first turn by now, and counted as working
     }
+  }
+
+  /** Slice 258g (B8.9): the sessions started from other computers that are working: their starter is no session here. */
+  private workingForRemote(): number {
+    return [...this.sessions.values()].filter(({ summary: s }) => s.origin === 'dozer' && s.status === 'working' && s.linkedFromSessionId && !this.knowsSession(s.linkedFromSessionId)).length
   }
 
   /** Slice 258e (B8.5): how many sessions the starters of another computer have open here. */
   countStartedForRemote(starterIds: unknown): { count: number } {
-    return { count: [...new Set(this.remoteStarters(starterIds))].reduce((sum, id) => sum + this.openLinked(id).length, 0) }
+    return { count: this.openLinkedOf(new Set(this.remoteStarters(starterIds, REMOTE_STARTERS_MAX))).length }
   }
 
   /** Slice 212 (B3.5): the sessions an operator started that are not Done: linked sessions of the sessions in its folder, in memory first and then in the repository. A run counts like a conversation. */
@@ -2547,7 +2643,7 @@ export class SessionManager {
    * operator's spaces, on that space's profile, written as `startLinked`. Every refusal is a result, never a throw. The card is raised here in every
    * permission mode unless the space is always allowed; `signal` is the tool call's.
    */
-  async startFromOperator(starterId: SessionId, operatorId: OperatorId, input: { space: string; title: string; prompt: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
+  async startFromOperator(starterId: SessionId, operatorId: OperatorId, input: { space: string; title: string; prompt: string; computer?: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
     const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
     const port = this.deps.operatorReach
     const operatorNow = (): Operator | undefined => {
@@ -2563,57 +2659,46 @@ export class SessionManager {
     if (prompt === '') return refuse('Give the task as a non-empty prompt.')
     if (prompt.length > MESSAGE_MAX) return refuse(`Give the task as a prompt of 1 to ${MESSAGE_MAX} characters.`)
     const wanted = typeof input.space === 'string' ? input.space : ''
-    const entryOf = (o: Operator) => spacesOf(o).find((s) => wanted !== '' && pathKey(s.path) === pathKey(wanted))
-    const notListed = `${wanted} is not one of your spaces. Call list_my_spaces; add_space asks the user for a new one.`
+    // Slice 258g (B10.5): an entry is its path and its computer, so one covers neither the same path elsewhere nor the other way round.
+    if (input.computer !== undefined && input.computer !== null && typeof input.computer !== 'string') return refuse('computer is text.')
+    const computer = input.computer || undefined
+    const entryOf = (o: Operator) => spacesOf(o).find((s) => wanted !== '' && sameSpace(s, wanted, computer))
+    const notListed = `${wanted}${computer ? ` on ${computer}` : ''} is not one of your spaces. Call list_my_spaces; add_space asks the user for a new one.`
     const entry = entryOf(op)
     if (!entry) return refuse(notListed)
+    const limitText = (): string => `${op.name} already has ${port.maxOpen()} open sessions it started. Ask the user to mark one Done first.`
+    const cap: Cap = {
+      key: `operator:${operatorId}`,
+      max: port.maxOpen(),
+      text: limitText(),
+      localOpen: () => this.openStartedByOperator(operatorId).length,
+      starterIds: () => this.sessionsInFolder(op)
+    }
+    if (computer) {
+      return this.startFromOperatorThere({ starter, operatorId, op, entry, computer, title, prompt, cap, operatorNow, entryOf, notListed, signal })
+    }
     const targets = this.deps.assistant?.targets()
     if (!targets) return refuse('Linked sessions are not available.')
     const target = resolveTarget(targets, { space: entry.path })
     if (!target.ok) return refuse(target.error)
-    const limitText = (): string => `${op.name} already has ${port.maxOpen()} open sessions it started. Ask the user to mark one Done first.`
     const limitReached = (): boolean => this.openStartedByOperator(operatorId).length >= port.maxOpen()
     if (limitReached()) return refuse(limitText())
+    // Slice 258g (B10.5): what the operator started on other computers counts in the same limit, as for a linked start (slice 258e, B8.5).
+    let elsewhere: Elsewhere | null = null
+    if (this.othersConnected()) {
+      const { no, seen } = await this.capElsewhere(cap, signal, null)
+      if (no) return no
+      elsewhere = seen
+    }
 
     const cardInput = { title, space: target.space.path, profile: target.profile.name, prompt }
     const shown = startedMode(starter.summary) // slice 243 (B1.3): the mode the card says; read again at the start
     const decisionReason = `Starts the session "${title}" for ${op.name} on the profile ${target.profile.name} (${target.account.label}), in ${target.space.path}, in ${shown} mode. It runs on that subscription, and ${op.name} may read it afterwards.`
     if (entry.alwaysAllow) {
-      const request: PermissionRequest = {
-        id: randomUUID(),
-        sessionId: starterId,
-        toolName: OPERATOR_START_TOOL,
-        input: cardInput,
-        hasSuggestions: false,
-        blockedPath: null,
-        decisionReason,
-        createdAt: this.now().toISOString(),
-        autoAllowed: 'space'
-      }
-      this.append(starter, { type: 'permission_request', request })
-      this.append(starter, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'allow_once' } })
-      this.publish(starter)
+      this.skippedCard(starter, OPERATOR_START_TOOL, cardInput, decisionReason, 'space')
     } else {
-      const asking = this.broker.ask(starterId, OPERATOR_START_TOOL, cardInput, { signal: signal ?? new AbortController().signal, decisionReason, alwaysSpace: spaceNameOf(entry.path) })
-      const asked = this.broker.pending(starterId).at(-1)
-      let answer: Awaited<typeof asking>
-      let always = false
-      try {
-        answer = await asking
-      } finally {
-        if (asked) {
-          const raw = this.codexAnswers.get(asked.id)
-          this.codexAnswers.delete(asked.id)
-          always = raw?.kind === 'allow_space' && Boolean(asked.alwaysSpace)
-        }
-      }
-      if (answer.behavior !== 'allow') return refuse('The user did not allow this session.')
-      // "Always allow for this space" counts as Allow; it holds across accounts (P5) and only while the space is still on the list.
-      if (always) {
-        const now = operatorNow()
-        const still = now ? entryOf(now) : undefined
-        if (still) port.setAlwaysAllow(operatorId, still.path, true)
-      }
+      const no = await this.askOperatorStart({ starterId, operatorId, cardInput, decisionReason, alwaysSpace: spaceNameOf(entry.path), operatorNow, entryOf, signal })
+      if (no) return no
     }
     // The card may have waited: the operator, the limit, the list and the target are read again; start nothing if one no longer holds.
     const fresh = operatorNow()
@@ -2621,6 +2706,10 @@ export class SessionManager {
     if (limitReached()) return refuse(limitText())
     const freshEntry = entryOf(fresh)
     if (!freshEntry) return refuse(notListed)
+    if (this.othersConnected()) {
+      const { no } = await this.capElsewhere(cap, signal, elsewhere)
+      if (no) return no
+    }
     const again = resolveTarget(targets, { space: freshEntry.path, profile: target.profile.name })
     if (!again.ok) return refuse(again.error)
     if (again.profile.id !== target.profile.id || again.account.id !== target.account.id) return refuse('The profile changed while the card was open. Call list_profiles and try again.')
@@ -2651,23 +2740,129 @@ export class SessionManager {
     }
   }
 
+  /** The card of `start_in_space`, with `Always allow for this space`; a refusal, or null to go on. */
+  private async askOperatorStart(ask: {
+    starterId: SessionId
+    operatorId: OperatorId
+    cardInput: Record<string, unknown>
+    decisionReason: string
+    alwaysSpace: string
+    operatorNow(): Operator | undefined
+    entryOf(op: Operator): OperatorSpace | undefined
+    signal?: AbortSignal
+  }): Promise<LinkReply | null> {
+    const asking = this.broker.ask(ask.starterId, OPERATOR_START_TOOL, ask.cardInput, { signal: ask.signal ?? new AbortController().signal, decisionReason: ask.decisionReason, alwaysSpace: ask.alwaysSpace })
+    const asked = this.broker.pending(ask.starterId).at(-1)
+    let answer: Awaited<typeof asking>
+    let always = false
+    try {
+      answer = await asking
+    } finally {
+      if (asked) {
+        const raw = this.codexAnswers.get(asked.id)
+        this.codexAnswers.delete(asked.id)
+        always = raw?.kind === 'allow_space' && Boolean(asked.alwaysSpace)
+      }
+    }
+    if (answer.behavior !== 'allow') return { text: 'The user did not allow this session.', isError: true }
+    // "Always allow for this space" counts as Allow; it holds across accounts (P5) and only while the space is still on the list.
+    if (always) {
+      const now = ask.operatorNow()
+      const still = now ? ask.entryOf(now) : undefined
+      if (still) this.deps.operatorReach?.setAlwaysAllow(ask.operatorId, still.path, true, still.computer)
+    }
+    return null
+  }
+
+  /** Slice 258g (B10.5): the ids of the sessions in the operator's folder, the newest first: who another computer is asked to count for. */
+  private sessionsInFolder(op: Operator): SessionId[] {
+    const byId = new Map<SessionId, SessionSummary>()
+    for (const s of this.deps.repository.list()) byId.set(s.id, s)
+    for (const live of this.sessions.values()) byId.set(live.summary.id, live.summary)
+    return [...byId.values()]
+      .filter((s) => operatorOfPath([op], s.projectPath) !== undefined)
+      .sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0))
+      .slice(0, REMOTE_STARTERS_MAX)
+      .map((s) => s.id)
+  }
+
+  /** Slice 258g (B10.5): `start_in_space` for a space of another computer. The entry, not the account, decides whether a card shows. */
+  private async startFromOperatorThere(o: {
+    starter: LiveSession
+    operatorId: OperatorId
+    op: Operator
+    entry: OperatorSpace
+    computer: string
+    title: string
+    prompt: string
+    cap: Cap
+    operatorNow(): Operator | undefined
+    entryOf(op: Operator): OperatorSpace | undefined
+    notListed: string
+    signal?: AbortSignal
+  }): Promise<LinkReply> {
+    const refuse = (text: string): LinkReply => ({ text, isError: true })
+    const { starter, operatorId, op, entry, cap, signal } = o
+    const starterId = starter.summary.id
+    const name = this.deps.remoteLinks?.find(o.computer) ?? null
+    if (name === null) return refuse(noComputer(o.computer))
+    const title = headerTitle(o.title)
+    const prompt = redact(o.prompt)
+    const listedNow = (): { entry: OperatorSpace } | LinkReply => {
+      const fresh = o.operatorNow()
+      if (!fresh) return refuse('This operator was removed.')
+      const still = o.entryOf(fresh)
+      return still ? { entry: still } : refuse(o.notListed)
+    }
+    return this.startThere({
+      name,
+      space: entry.path,
+      expectPath: entry.path,
+      starterId,
+      starterTitle: headerTitle(starter.summary.title),
+      title,
+      prompt,
+      cap,
+      mode: () => startedMode(starter.summary),
+      signal,
+      card: async (target, shown) => {
+        const now = listedNow() // the waits before the card may have changed the list
+        if (!('entry' in now)) return now
+        const cardInput = { title, space: target.path, profile: target.profile, prompt, computer: name }
+        const decisionReason = `Starts the session "${title}" for ${op.name} on ${name}, on the profile ${target.profile} (${target.accountLabel}), in ${target.path}, in ${shown} mode. It runs on that computer and that subscription, and ${op.name} may read it afterwards.`
+        if (now.entry.alwaysAllow) {
+          this.skippedCard(starter, OPERATOR_START_TOOL, cardInput, decisionReason, 'space')
+          return null
+        }
+        return this.askOperatorStart({ starterId, operatorId, cardInput, decisionReason, alwaysSpace: `${spaceNameOf(target.path)} on ${name}`, operatorNow: o.operatorNow, entryOf: o.entryOf, signal })
+      },
+      recheck: () => {
+        const now = listedNow()
+        return 'entry' in now ? null : now
+      }
+    })
+  }
+
   /** Slice 175 (B5.3, B5.4): the `list_spaces` and `list_profiles` tools: the Assistant's lists, for any session that may start a linked one. */
   listSpaces(): { text: string; isError: boolean } {
     const targets = this.deps.assistant?.targets()
     if (!targets) return { text: 'Linked sessions are not available.', isError: true }
-    // Slice 258e (B8.2): where else spaces can be asked for.
+    return { text: `${listSpacesText(targets)}${this.otherSpacesLine()}`, isError: false }
+  }
+
+  /** Slice 258e (B8.2): where else spaces can be asked for; `''` when no other computer is connected. */
+  otherSpacesLine(): string {
     const others = (this.deps.remoteLinks?.computers() ?? []).filter((c) => c.connected).map((c) => c.name)
-    const more = others.length === 0 ? '' : `\nOther computers: ${others.join(', ')}. Call list_spaces with computer to see theirs.`
-    return { text: `${listSpacesText(targets)}${more}`, isError: false }
+    return others.length === 0 ? '' : `\nOther computers: ${others.join(', ')}. Call list_spaces with computer to see theirs.`
   }
 
   /** Slice 258e (B8.2): the spaces or profiles of another computer, as it lists them. */
-  async listOn(method: 'spaces' | 'profiles', computer: string): Promise<LinkReply> {
+  async listOn(method: 'spaces' | 'profiles', computer: string, signal?: AbortSignal): Promise<LinkReply> {
     const port = this.deps.remoteLinks
     const name = port?.find(computer) ?? null
-    if (!port || name === null) return { text: `No computer called "${computer}" is connected. Call list_sessions to see the connected computers.`, isError: true }
+    if (!port || name === null) return { text: noComputer(computer), isError: true }
     try {
-      return replyOf(await port.call(name, method, {}))
+      return await stoppable(port.call(name, method, {}).then(replyOf), signal)
     } catch (error) {
       return { text: error instanceof Error ? error.message : String(error), isError: true }
     }
@@ -4215,7 +4410,7 @@ export class SessionManager {
    * D3: the `start_session` tool of the Assistant chat `assistantId`. Every refusal is a result the model can read, never a throw. The card is
    * raised here in every permission mode and offers no session grant; `signal` is the tool call's.
    */
-  async startFromAssistant(assistantId: SessionId, input: { space: string; profile?: string; title: string; prompt: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
+  async startFromAssistant(assistantId: SessionId, input: { space: string; profile?: string; title: string; prompt: string; computer?: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
     const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
     const assistant = this.sessions.get(assistantId) ?? this.rehydrate(assistantId)
     if (!assistant || assistant.summary.assistant !== true) return refuse('Only the Dozer Assistant can use this tool.')
@@ -4223,12 +4418,51 @@ export class SessionManager {
     if (title === '' || title.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
     const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
     if (prompt === '' || prompt.length > MESSAGE_MAX) return refuse(`Give the task as a prompt of 1 to ${MESSAGE_MAX} characters.`)
+    const capText = `This Assistant chat already has ${ASSISTANT_MAX_OPEN} open sessions it started. Ask the user to mark one Done first.`
+    const cap: Cap = { key: assistantId, max: ASSISTANT_MAX_OPEN, text: capText, localOpen: () => this.openStartedBy(assistantId).length, starterIds: () => [assistantId] }
+    // Slice 258g (B10.6): on another computer. The card stays, and no grant of any kind skips it.
+    const computer = typeof input.computer === 'string' ? input.computer : ''
+    if (computer !== '') {
+      const name = this.deps.remoteLinks?.find(computer) ?? null
+      if (name === null) return refuse(noComputer(computer))
+      const shownTitle = headerTitle(title)
+      const shownPrompt = redact(prompt)
+      return this.startThere({
+        name,
+        space: typeof input.space === 'string' ? input.space : '',
+        ...(typeof input.profile === 'string' && input.profile !== '' ? { profile: input.profile } : {}),
+        starterId: assistantId,
+        starterTitle: ASSISTANT_TITLE,
+        title: shownTitle,
+        prompt: shownPrompt,
+        cap,
+        mode: () => 'default',
+        signal,
+        card: async (target) => {
+          const answer = await this.askCard(
+            assistantId,
+            START_SESSION_TOOL,
+            { title: shownTitle, space: target.path, profile: target.profile, prompt: shownPrompt, computer: name },
+            {
+              signal,
+              decisionReason: `Starts the session "${shownTitle}" on ${name}, on the profile ${target.profile} (${target.accountLabel}), in ${target.path}, in default mode. It runs on that computer and that subscription, and this session may read it afterwards.`
+            }
+          )
+          return answer.behavior !== 'allow' ? refuse('The user did not allow this session.') : null
+        }
+      })
+    }
     const targets = this.deps.assistant?.targets()
     if (!targets) return refuse('The Assistant cannot start sessions here.')
     const target = resolveTarget(targets, { space: typeof input.space === 'string' ? input.space : '', ...(typeof input.profile === 'string' && input.profile !== '' ? { profile: input.profile } : {}) })
     if (!target.ok) return refuse(target.error)
-    const capText = `This Assistant chat already has ${ASSISTANT_MAX_OPEN} open sessions it started. Ask the user to mark one Done first.`
     if (this.openStartedBy(assistantId).length >= ASSISTANT_MAX_OPEN) return refuse(capText)
+    let elsewhere: Elsewhere | null = null
+    if (this.othersConnected()) {
+      const { no, seen } = await this.capElsewhere(cap, signal, null)
+      if (no) return no
+      elsewhere = seen
+    }
 
     const answer = await this.askCard(
       assistantId,
@@ -4241,6 +4475,10 @@ export class SessionManager {
     )
     if (answer.behavior !== 'allow') return refuse('The user did not allow this session.')
     if (this.openStartedBy(assistantId).length >= ASSISTANT_MAX_OPEN) return refuse(capText) // the card may have waited
+    if (this.othersConnected()) {
+      const { no } = await this.capElsewhere(cap, signal, elsewhere)
+      if (no) return no
+    }
     // The card may have waited: the space may be hidden or gone, or its profile may have moved to another account, since. Resolve again; start nothing if it no longer does.
     const again = resolveTarget(targets, { space: target.space.path, profile: target.profile.name })
     if (!again.ok) return refuse(again.error)
@@ -4284,8 +4522,10 @@ export class SessionManager {
 
   /** Slice 121 (B5.7, decision 1386): `${senderId}>${receiverId}` pairs whose send card was answered "Allow for this session". Memory only, until Dozer quits. */
   private readonly sendGrants = new Set<string>()
-  /** Slice 258e (B8.5): per starter, the starts on another computer that have no answer yet. */
-  private readonly remoteStarting = new Map<SessionId, number>()
+  /** Slice 258e (B8.5): per cap (a starter, or an operator), the starts on another computer that have no answer yet. */
+  private readonly remoteStarting = new Map<string, number>()
+  /** Slice 258g (B8.9): the sessions for other computers being made now; each holds its place until it works. */
+  private remoteMaking = 0
   /** Slice 258c (B6.7): per computer (lower-cased), the ids of the notices taken. */
   private readonly takenNotices = new Map<string, Set<string>>()
 

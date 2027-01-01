@@ -20,16 +20,16 @@ const DESCRIPTIONS: Record<ReachToolName, string> = {
   get_operator: 'Your own settings: name, profile, instructions, spaces, schedules and limits.',
   list_my_spaces: 'The spaces you may work in.',
   start_in_space:
-    "Start a session in one of your spaces, on that space's profile, with a title and the task as a prompt. The user approves it unless the space is always allowed. Returns its link.",
+    "Start a session in one of your spaces, on that space's profile, with a title and the task as a prompt. The user approves it unless the space is always allowed. Returns its link. With computer: the space on that computer.",
   schedule_prompt:
     'Create a schedule of yours: each slot of the cron timing (5 fields, local time, at most every 30 minutes) starts a new session with the prompt, in one of your spaces or, without space, in your own folder. Mode (default, acceptEdits, auto, dontAsk) defaults to default. The user approves it first.',
   list_schedules: 'Your schedules: name, id, timing, next run or paused, and where each runs.',
   update_schedule: 'Change a schedule of yours. Pausing happens at once; any other change the user approves first.',
   rename_operator: 'Change your own name.',
   set_instructions: 'Replace your instructions. The user approves it first. New conversations use them.',
-  add_space: 'Ask the user to add one of their spaces to yours.',
-  remove_space: 'Take a space off your list.',
-  set_always_allow: "Switch whether sessions you start in a space need the user's approval each time. Switching it on asks the user."
+  add_space: 'Ask the user to add one of their spaces to yours. With computer: a space of that computer.',
+  remove_space: 'Take a space off your list. With computer: the one on that computer.',
+  set_always_allow: "Switch whether sessions you start in a space need the user's approval each time. Switching it on asks the user. With computer: the space on that computer."
 }
 
 const handlersByConfig = new WeakMap<object, ReachHandlers>()
@@ -40,7 +40,7 @@ const signalOf = (extra: unknown): AbortSignal | undefined => (extra as { signal
 export function reachServer(actions: ReachActions, sessionId: string): McpSdkServerConfigWithInstance {
   const handlers: ReachHandlers = {
     get_operator: () => actions.getOperator(sessionId),
-    list_my_spaces: () => actions.listMySpaces(sessionId),
+    list_my_spaces: (_input, signal) => actions.listMySpaces(sessionId, signal),
     start_in_space: (input, signal) => actions.startInSpace(sessionId, input, signal),
     schedule_prompt: (input, signal) => actions.schedulePrompt(sessionId, input, signal),
     list_schedules: () => actions.listSchedules(sessionId),
@@ -58,8 +58,8 @@ export function reachServer(actions: ReachActions, sessionId: string): McpSdkSer
     instructions: INSTRUCTIONS,
     tools: [
       tool('get_operator', DESCRIPTIONS.get_operator, {}, async () => asContent(await handlers.get_operator()), { ...readOnly, searchHint: 'dozer operator own settings' }),
-      tool('list_my_spaces', DESCRIPTIONS.list_my_spaces, {}, async () => asContent(await handlers.list_my_spaces()), { ...readOnly, searchHint: 'dozer operator list my spaces' }),
-      tool('start_in_space', DESCRIPTIONS.start_in_space, { space: z.string(), title: z.string(), prompt: z.string() }, async (args, extra) => asContent(await handlers.start_in_space(args, signalOf(extra))), {
+      tool('list_my_spaces', DESCRIPTIONS.list_my_spaces, {}, async (_args, extra) => asContent(await handlers.list_my_spaces(undefined, signalOf(extra))), { ...readOnly, searchHint: 'dozer operator list my spaces' }),
+      tool('start_in_space', DESCRIPTIONS.start_in_space, { space: z.string(), computer: z.string().optional(), title: z.string(), prompt: z.string() }, async (args, extra) => asContent(await handlers.start_in_space(args, signalOf(extra))), {
         searchHint: 'dozer operator start session in a space'
       }),
       tool(
@@ -81,9 +81,9 @@ export function reachServer(actions: ReachActions, sessionId: string): McpSdkSer
       tool('set_instructions', DESCRIPTIONS.set_instructions, { text: z.string() }, async (args, extra) => asContent(await handlers.set_instructions(args, signalOf(extra))), {
         searchHint: 'dozer operator change instructions'
       }),
-      tool('add_space', DESCRIPTIONS.add_space, { space: z.string() }, async (args, extra) => asContent(await handlers.add_space(args, signalOf(extra))), { searchHint: 'dozer operator add space' }),
-      tool('remove_space', DESCRIPTIONS.remove_space, { space: z.string() }, async (args) => asContent(await handlers.remove_space(args)), { searchHint: 'dozer operator remove space' }),
-      tool('set_always_allow', DESCRIPTIONS.set_always_allow, { space: z.string(), on: z.boolean() }, async (args, extra) => asContent(await handlers.set_always_allow(args, signalOf(extra))), {
+      tool('add_space', DESCRIPTIONS.add_space, { space: z.string(), computer: z.string().optional() }, async (args, extra) => asContent(await handlers.add_space(args, signalOf(extra))), { searchHint: 'dozer operator add space' }),
+      tool('remove_space', DESCRIPTIONS.remove_space, { space: z.string(), computer: z.string().optional() }, async (args) => asContent(await handlers.remove_space(args)), { searchHint: 'dozer operator remove space' }),
+      tool('set_always_allow', DESCRIPTIONS.set_always_allow, { space: z.string(), computer: z.string().optional(), on: z.boolean() }, async (args, extra) => asContent(await handlers.set_always_allow(args, signalOf(extra))), {
         searchHint: 'dozer operator always allow sessions in a space'
       })
     ]

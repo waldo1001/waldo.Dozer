@@ -2,7 +2,7 @@ import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TargetDeps } from '../src/main/assistant/targets'
 import { openDatabase, type DozerDb } from '../src/main/db/database'
 import { createLinkServer, createRemoteLinks } from '../src/main/remote/linkCalls'
@@ -160,6 +160,77 @@ describe('start (B8.6)', () => {
       expect(await answer('client:1', method, startInput())).toEqual({ off: true })
     }
     expect(h.manager.list()).toHaveLength(0)
+  })
+})
+
+describe('the limit of working sessions from other computers (B8.9, decision 2830)', () => {
+  const FULL = 'This computer already runs 10 sessions started from other computers. Try again when one of them has finished.'
+  const many = async (h: H, n: number): Promise<string[]> => {
+    const ids: string[] = []
+    for (let i = 0; i < n; i++) ids.push(await started(h, { starterId: i % 2 === 0 ? STARTER : OTHER }))
+    return ids
+  }
+
+  it('with 10 working, start answers the refusal and creates nothing; a finished one frees a place', async () => {
+    const h = setup()
+    const ids = await many(h, 10)
+    const before = h.manager.list().length
+    const runs = h.runs.length
+    expect(await h.call('start', startInput())).toEqual({ text: FULL, isError: true })
+    expect(h.manager.list()).toHaveLength(before)
+    expect(h.runs).toHaveLength(runs)
+    await finishTurn(h, ids[0]!)
+    expect((await h.call('start', startInput())).isError).toBe(false)
+  })
+
+  it('two starts at 9 let one through', async () => {
+    const h = setup()
+    await many(h, 9)
+    const both = await Promise.all([h.call('start', startInput()), h.call('start', startInput())])
+    expect(both.map((o) => o.isError).sort()).toEqual([false, true])
+    expect(both.find((o) => o.isError)!.text).toBe(FULL)
+  })
+
+  it('a session waiting for the user and a session linked from one here do not count', async () => {
+    const h = setup()
+    const ids = await many(h, 10)
+    void runOf(h, ids[0]!).options.canUseTool!('Bash', { command: 'ls' }, { signal: new AbortController().signal, suggestions: [] } as never)
+    await settle()
+    expect(get(h, ids[0]!).status).toBe('waiting')
+    const parent = await h.manager.start({ profileId: 'p1', projectPath: spaceB, firstMessage: 'parent' })
+    const linked = h.manager.startLinked(parent.id, { title: 'Linked', prompt: 'p', space: spaceB })
+    await settle()
+    await h.manager.answer(parent.id, h.requests(parent.id).at(-1)!.id, { kind: 'allow_once' })
+    expect((await linked).isError).toBe(false)
+    await settle()
+    expect((await h.call('start', startInput())).isError).toBe(false)
+    expect((await h.call('start', startInput())).isError).toBe(true)
+  })
+
+  it('a start of a scheduled run counts as any other', async () => {
+    const h = setup()
+    await many(h, 9)
+    // The asking computer leaves its own cap out for a scheduled run; this one cannot tell and counts it.
+    await started(h, { starterTitle: 'Nightly run' })
+    expect(await h.call('start', startInput())).toEqual({ text: FULL, isError: true })
+  })
+
+  it('a start that fails gives its place back', async () => {
+    const h = setup()
+    await many(h, 9)
+    const launch = vi.spyOn(h.client, 'start').mockImplementationOnce(() => {
+      throw new Error('boom')
+    })
+    expect((await h.call('start', startInput())).text).toContain('boom')
+    launch.mockRestore()
+    expect((await h.call('start', startInput())).isError).toBe(false)
+  })
+
+  it('countStarted takes up to 500 starters', async () => {
+    const h = setup()
+    await started(h)
+    const ids = Array.from({ length: 400 }, (_, i) => `0b7c0000-2222-4333-8444-${String(i).padStart(12, '0')}`)
+    expect(await h.call('countStarted', { starterIds: [...ids, STARTER] })).toEqual({ count: 1 })
   })
 })
 

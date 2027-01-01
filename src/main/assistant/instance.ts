@@ -61,7 +61,10 @@ function assistantActions(): AssistantActions {
       ask: (sessionId, toolName, input, opts) => sessionManager().askCard(sessionId, toolName, input, opts),
       // The Scheduled section follows a schedule the Assistant made or changed, as it does for the link tools.
       onChanged: () => void runtime.api.list().then((views) => emitEvent(() => BrowserWindow.getAllWindows(), 'schedules:changed', views)),
-      startFromAssistant: (assistantId, input, signal) => sessionManager().startFromAssistant(assistantId, input as never, signal)
+      startFromAssistant: (assistantId, input, signal) => sessionManager().startFromAssistant(assistantId, input as never, signal),
+      // Slice 258g (B10.6): the lists of another computer.
+      otherSpacesLine: () => sessionManager().otherSpacesLine(),
+      listOn: (method, computer, signal) => sessionManager().listOn(method, computer, signal)
     })
   })()
   return actions

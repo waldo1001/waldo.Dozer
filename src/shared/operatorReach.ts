@@ -30,6 +30,22 @@ export function pathKey(path: string): string {
   return cut === '' ? path : cut
 }
 
+/** Slice 258g (B10.1): the computer of an entry or a request, lower-cased; `''` is this computer. */
+const computerKey = (computer: unknown): string => (typeof computer === 'string' ? computer.toLowerCase() : '')
+
+/** Slice 258g (B10.1): an entry is this space when both the path and the computer are equal; no computer is this computer. */
+export function sameSpace(entry: Pick<OperatorSpace, 'path' | 'computer'>, path: string, computer?: string | null): boolean {
+  return pathKey(entry.path) === pathKey(path) && computerKey(entry.computer) === computerKey(computer)
+}
+
+const UNSHOWABLE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]|\p{Cs}/u
+
+/** Slice 258g: a name or path of another computer that can be shown as it is: no control, bidi or line character, at most `max` code points. */
+export const showableRemote = (value: unknown, max: number): value is string => typeof value === 'string' && value !== '' && !UNSHOWABLE.test(value) && Array.from(value).length <= max
+
+export const REMOTE_PATH_MAX = 1000
+export const COMPUTER_NAME_MAX = 40
+
 /** B2.4: the last segment of a path. */
 export function spaceNameOf(path: string): string {
   const key = pathKey(path)
@@ -60,7 +76,7 @@ export function reachAppend(spaces: readonly OperatorSpace[]): string {
   if (spaces.length === 0) lines.push('You have no spaces yet. add_space asks the user for one.')
   else {
     lines.push('Your spaces at the start of this conversation:')
-    for (const s of spaces) lines.push(`- ${spaceNameOf(s.path)} (${s.path})${s.alwaysAllow ? ', always allowed' : ''}`)
+    for (const s of spaces) lines.push(`- ${spaceNameOf(s.path)} (${s.path})${s.computer ? ` on ${s.computer}` : ''}${s.alwaysAllow ? ', always allowed' : ''}`)
   }
   return lines.join('\n')
 }

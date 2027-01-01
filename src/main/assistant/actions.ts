@@ -22,13 +22,16 @@ export interface AssistantActionDeps {
   onChanged(): void
   /** `manager.startFromAssistant`: the checks, the card and the start of a session. */
   startFromAssistant(assistantId: string, input: unknown, signal?: AbortSignal): Promise<LinkResult>
+  /** Slice 258g (B10.6): `manager.otherSpacesLine` and `manager.listOn`. Absent: no other computer. */
+  otherSpacesLine?(): string
+  listOn?(method: 'spaces' | 'profiles', computer: string, signal?: AbortSignal): Promise<LinkResult>
   newId?(): string
 }
 
 /** The caller is the first argument of each action that changes something; the server fixes it when it is built. */
 export interface AssistantActions {
-  listSpaces(): Promise<LinkResult>
-  listProfiles(): Promise<LinkResult>
+  listSpaces(computer?: string, signal?: AbortSignal): Promise<LinkResult>
+  listProfiles(computer?: string, signal?: AbortSignal): Promise<LinkResult>
   start(assistantId: string, input: unknown, signal?: AbortSignal): Promise<LinkResult>
   schedule(assistantId: string, input: unknown, signal?: AbortSignal): Promise<LinkResult>
   listSchedules(): Promise<LinkResult>
@@ -39,6 +42,7 @@ const refuse = (text: string): LinkResult => ({ text, isError: true })
 const ok = (text: string): LinkResult => ({ text, isError: false })
 const ONLY_ASSISTANT = 'Only the Dozer Assistant can use this tool.'
 const NO_SUCH_SCHEDULE = 'No schedule has that id. Call list_schedules.'
+const noComputer = (name: string): string => `No computer called "${name}" is connected. Call list_sessions to see the connected computers.`
 
 const byName = (a: string, b: string): number => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0)
 const folderName = (path: string): string => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? path
@@ -49,8 +53,17 @@ export function createAssistantActions(deps: AssistantActionDeps): AssistantActi
   const isAssistant = (id: string): boolean => deps.summaryOf(id)?.assistant === true
 
   return {
-    listSpaces: async () => ok(listSpacesText(deps.targets)),
-    listProfiles: async () => ok(listProfilesText(deps.targets)),
+    // Slice 258g (B10.6): the lists of slice 258e (B8.2).
+    listSpaces: async (computer, signal) => {
+      const there = computer?.trim()
+      if (there) return deps.listOn ? deps.listOn('spaces', there, signal) : refuse(noComputer(there))
+      return ok(`${listSpacesText(deps.targets)}${deps.otherSpacesLine?.() ?? ''}`)
+    },
+    listProfiles: async (computer, signal) => {
+      const there = computer?.trim()
+      if (there) return deps.listOn ? deps.listOn('profiles', there, signal) : refuse(noComputer(there))
+      return ok(listProfilesText(deps.targets))
+    },
 
     async start(assistantId, input, signal) {
       return deps.startFromAssistant(assistantId, input, signal)

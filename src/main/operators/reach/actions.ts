@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Account, AppSettings, DozerApi, Operator, Profile, ScheduleRunMode, SessionSummary } from '../../../shared/contracts'
-import { pathKey, spaceNameOf, spacesOf } from '../../../shared/operatorReach'
+import { pathKey, sameSpace, spaceNameOf, spacesOf } from '../../../shared/operatorReach'
 import { isCodexAccount, isCopilotAccount } from '../../../shared/provider'
 import { resolveTarget, type TargetDeps } from '../../assistant/targets'
 import { describeCron } from '../../schedules/cron'
@@ -10,7 +10,7 @@ import { nextRun, noteOf, updateSchedule, when, type ScheduleToolDeps } from '..
 import { validateSchedule } from '../../schedules/validate'
 import type { LinkResult } from '../../sessionLinks/service'
 import { validateInstructions } from '../validate'
-import { checkAddSpace } from './spaces'
+import { checkAddSpace, checkRemoteSpace } from './spaces'
 
 /** Slice 212 (B2 to B5): what the eleven tools of `dozer-operator` do. Everything outside is injected; the caller (a session) is the first argument. */
 
@@ -34,12 +34,16 @@ export interface ReachActionDeps {
   /** The sessions the operator started that are not Done (`manager.openStartedByOperator`). */
   openStarted(operatorId: string): number
   startFromOperator(starterId: string, operatorId: string, input: unknown, signal?: AbortSignal): Promise<LinkResult>
+  /** Slice 258g: the name of a connected computer, or null. Absent: no other computer. */
+  findComputer?(name: string): string | null
+  /** Slice 258g: `manager.targetOn`: what a space of another computer would start with, its refusal, or null after a Stop. */
+  targetOn?(computer: string, space: string, signal?: AbortSignal): Promise<{ path: string; profile: string; accountLabel: string } | LinkResult | null>
   newId?(): string
 }
 
 export interface ReachActions {
   getOperator(callerId: string): Promise<LinkResult>
-  listMySpaces(callerId: string): Promise<LinkResult>
+  listMySpaces(callerId: string, signal?: AbortSignal): Promise<LinkResult>
   startInSpace(callerId: string, input: unknown, signal?: AbortSignal): Promise<LinkResult>
   schedulePrompt(callerId: string, input: unknown, signal?: AbortSignal): Promise<LinkResult>
   listSchedules(callerId: string): Promise<LinkResult>
@@ -55,10 +59,21 @@ const refuse = (text: string): LinkResult => ({ text, isError: true })
 const ok = (text: string): LinkResult => ({ text, isError: false })
 const REMOVED = 'This operator was removed.'
 const NOT_YOURS = 'No schedule of yours has that id. Call list_schedules.'
+const ONLY_HERE = 'Schedules run only on this computer.'
+const ADD_STOPPED = 'The space was not added: it was stopped.'
+const NOT_READABLE = 'The answer could not be read.'
+const notConnected = (computer: string): string => `No computer called "${computer}" is connected. Call list_sessions to see the connected computers.`
 
 const byName = (a: string, b: string): number => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0)
 const objectOf = (raw: unknown): Record<string, unknown> => (typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {})
 const textOf = (input: Record<string, unknown>, key: string): string => (typeof input[key] === 'string' ? (input[key] as string) : '')
+/** Slice 258g (B10.2): the optional `computer` of a tool call; `''` is this computer. */
+const computerOf = (input: Record<string, unknown>): { computer: string | undefined } | LinkResult => {
+  const value = input['computer']
+  if (value === undefined || value === null || value === '') return { computer: undefined }
+  return typeof value === 'string' ? { computer: value } : refuse('computer is text.')
+}
+const on = (computer: string | undefined): string => (computer ? ` on ${computer}` : '')
 
 export function createReachActions(deps: ReachActionDeps): ReachActions {
   const { store } = deps
@@ -70,10 +85,41 @@ export function createReachActions(deps: ReachActionDeps): ReachActions {
     const account = profile?.accountId ? deps.targets.getAccount(profile.accountId) : undefined
     return profile && account && !account.deletedAt ? { profile, account } : undefined
   }
-  const listed = (op: Operator, path: unknown) => (typeof path === 'string' ? spacesOf(op).find((s) => pathKey(s.path) === pathKey(path)) : undefined)
+  const listed = (op: Operator, path: unknown, computer?: string) => (typeof path === 'string' ? spacesOf(op).find((s) => sameSpace(s, path, computer)) : undefined)
   const notListed = (path: string): string => `${path} is not one of your spaces. Call list_my_spaces; add_space asks the user for a new one.`
   const limitText = (op: Operator): string => `${op.name} already has ${deps.settings().operatorMaxSchedules} schedules. Delete one first.`
   const limitReached = (op: Operator): boolean => store.activeCountOf(op.id) >= deps.settings().operatorMaxSchedules
+
+  /** Slice 258g (B10.2): `add_space` for a space of another computer: checked there before the card and again after it. */
+  const addRemoteSpace = async (callerId: string, op: Operator, space: string, wanted: string, signal?: AbortSignal): Promise<LinkResult> => {
+    const computer = deps.findComputer?.(wanted) ?? null
+    if (computer === null || !deps.targetOn) return refuse(notConnected(wanted))
+    const first = checkRemoteSpace(op, space, computer)
+    if (!first.ok) return refuse(first.error)
+    /** The path the computer names for the space, which must be the one asked for: the card names exactly what is added. */
+    const there = async (asked: string): Promise<string | LinkResult> => {
+      const found = await deps.targetOn!(computer, asked, signal)
+      if (found === null || signal?.aborted) return refuse(ADD_STOPPED)
+      if ('text' in found) return found
+      return pathKey(found.path) === pathKey(asked) ? found.path : refuse(NOT_READABLE)
+    }
+    const path = await there(first.path)
+    if (typeof path !== 'string') return path
+    const name = spaceNameOf(path)
+    const answer = await deps.ask(
+      callerId,
+      ADD_SPACE_TOOL,
+      { space: path, computer },
+      { signal, decisionReason: `Adds the space ${name} (${path}) on ${computer} to ${op.name}. ${op.name} can then ask to start sessions there.` }
+    )
+    if (answer.behavior !== 'allow') return refuse(`The user did not allow this space.${noteOf(answer.message)}`)
+    const still = await there(path)
+    if (typeof still !== 'string') return still
+    const fresh = deps.operators.ofSession(callerId)
+    if (!fresh) return refuse(REMOVED)
+    const result = await deps.operators.service.addSpace(fresh.id, still, computer)
+    return result.ok ? ok(`Added ${name} on ${computer}. Starting a session there still asks the user each time.`) : refuse(result.error)
+  }
 
   /** Runs `body` with the operator of the caller, or answers B2.3. */
   const withOperator = async (callerId: string, body: (op: Operator) => Promise<LinkResult> | LinkResult): Promise<LinkResult> => {
@@ -97,16 +143,25 @@ export function createReachActions(deps: ReachActionDeps): ReachActions {
         )
       }),
 
-    listMySpaces: (callerId) =>
-      withOperator(callerId, (op) => {
+    listMySpaces: (callerId, signal) =>
+      withOperator(callerId, async (op) => {
         const spaces = spacesOf(op)
         if (spaces.length === 0) return ok('You have no spaces. You work only in your own folder. add_space asks the user for one.')
+        // Slice 258g (B10.3): the profile of a space elsewhere is what that computer says now; all are asked at once.
+        const profileOfSpace = async (s: (typeof spaces)[number]): Promise<string> => {
+          if (!s.computer) {
+            const target = resolveTarget(deps.targets, { space: s.path })
+            return target.ok ? `${target.profile.name} (${target.account.label})` : 'none'
+          }
+          if ((deps.findComputer?.(s.computer) ?? null) === null || !deps.targetOn) return 'not connected'
+          const found = await deps.targetOn(s.computer, s.path, signal)
+          return found === null || 'text' in found ? 'none' : `${found.profile} (${found.accountLabel})`
+        }
+        const profiles = await Promise.all(spaces.map(profileOfSpace))
+        if (signal?.aborted) return refuse('List cancelled.')
         return ok(
           spaces
-            .map((s, i) => {
-              const target = resolveTarget(deps.targets, { space: s.path })
-              return `${i + 1}. ${spaceNameOf(s.path)} | ${s.path} | profile: ${target.ok ? `${target.profile.name} (${target.account.label})` : 'none'} | ${s.alwaysAllow ? 'always allowed' : 'asks each time'}`
-            })
+            .map((s, i) => `${i + 1}. ${spaceNameOf(s.path)} | ${s.path} | profile: ${profiles[i]} | ${s.alwaysAllow ? 'always allowed' : 'asks each time'}${s.computer ? ` | on ${s.computer}` : ''}`)
             .join('\n')
         )
       }),
@@ -126,7 +181,8 @@ export function createReachActions(deps: ReachActionDeps): ReachActions {
         const wanted = text('space')
         if (wanted !== '') {
           const entry = listed(op, wanted)
-          if (!entry) return refuse(notListed(wanted))
+          // Slice 258g (B10.4): a space that is only on the list with a computer.
+          if (!entry) return refuse(spacesOf(op).some((s) => s.computer && pathKey(s.path) === pathKey(wanted)) ? ONLY_HERE : notListed(wanted))
           const target = resolveTarget(deps.targets, { space: entry.path })
           if (!target.ok) return refuse(target.error)
           ;({ profile, account } = target)
@@ -253,6 +309,9 @@ export function createReachActions(deps: ReachActionDeps): ReachActions {
     addSpace: (callerId, rawInput, signal) =>
       withOperator(callerId, async (op) => {
         const space = textOf(objectOf(rawInput), 'space')
+        const asked = computerOf(objectOf(rawInput))
+        if ('text' in asked) return asked
+        if (asked.computer !== undefined) return addRemoteSpace(callerId, op, space, asked.computer, signal)
         const spaces = (): ReturnType<TargetDeps['spaces']> => deps.targets.spaces()
         const first = checkAddSpace(op, space, spaces())
         if (!first.ok) return refuse(first.error)
@@ -275,8 +334,12 @@ export function createReachActions(deps: ReachActionDeps): ReachActions {
     removeSpace: (callerId, rawInput) =>
       withOperator(callerId, async (op) => {
         const space = textOf(objectOf(rawInput), 'space')
-        const result = await deps.operators.service.removeSpace(op.id, space)
-        return result.ok ? ok(`Removed ${spaceNameOf(space)} from your spaces.`) : refuse(result.error)
+        const asked = computerOf(objectOf(rawInput))
+        if ('text' in asked) return asked
+        // Removing gives no reach, so the computer need not be connected.
+        const there = listed(op, space, asked.computer)?.computer
+        const result = await deps.operators.service.removeSpace(op.id, space, asked.computer)
+        return result.ok ? ok(`Removed ${spaceNameOf(space)}${on(there)} from your spaces.`) : refuse(result.error)
       }),
 
     setAlwaysAllow: (callerId, rawInput, signal) =>
@@ -284,24 +347,26 @@ export function createReachActions(deps: ReachActionDeps): ReachActions {
         const input = objectOf(rawInput)
         const space = textOf(input, 'space')
         if (typeof input['on'] !== 'boolean') return refuse('Give on as true or false.')
-        const entry = listed(op, space)
+        const asked = computerOf(input)
+        if ('text' in asked) return asked
+        const entry = listed(op, space, asked.computer)
         if (!entry) return refuse(`${op.name} does not have this space.`)
         const name = spaceNameOf(entry.path)
         if (input['on'] === false) {
-          const result = await deps.operators.service.setAlwaysAllow(op.id, entry.path, false)
-          return result.ok ? ok(`Sessions in ${name} ask the user again.`) : refuse(result.error)
+          const result = await deps.operators.service.setAlwaysAllow(op.id, entry.path, false, entry.computer)
+          return result.ok ? ok(`Sessions in ${name}${on(entry.computer)} ask the user again.`) : refuse(result.error)
         }
         const answer = await deps.ask(
           callerId,
           ALWAYS_TOOL,
-          { space: entry.path },
-          { signal, decisionReason: `Lets ${op.name} start sessions in ${name} (${entry.path}) without asking, until you switch it off on the operator's screen.` }
+          { space: entry.path, ...(entry.computer ? { computer: entry.computer } : {}) },
+          { signal, decisionReason: `Lets ${op.name} start sessions in ${name} (${entry.path})${on(entry.computer)} without asking, until you switch it off on the operator's screen.` }
         )
         if (answer.behavior !== 'allow') return refuse(`The user did not allow this.${noteOf(answer.message)}`)
         const fresh = deps.operators.ofSession(callerId)
         if (!fresh) return refuse(REMOVED)
-        const result = await deps.operators.service.setAlwaysAllow(fresh.id, entry.path, true)
-        return result.ok ? ok(`Sessions in ${name} start without asking.`) : refuse(result.error)
+        const result = await deps.operators.service.setAlwaysAllow(fresh.id, entry.path, true, entry.computer)
+        return result.ok ? ok(`Sessions in ${name}${on(entry.computer)} start without asking.`) : refuse(result.error)
       })
   }
 }
