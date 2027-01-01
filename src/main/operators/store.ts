@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { Operator } from '../../shared/contracts'
+import type { Operator, OperatorSpace } from '../../shared/contracts'
 import { log } from '../platform/log'
 import { paths } from '../platform/paths'
 import { renameWithRetry } from '../platform/renameRetry'
@@ -8,7 +8,30 @@ import { renameWithRetry } from '../platform/renameRetry'
 /** Slice 210 (B1.1): `<DOZER_HOME>/operators.json`, `{ version: 1, operators: [...] }`. */
 interface OperatorsDocument {
   version: 1
-  operators: Operator[]
+  operators: StoredOperator[]
+}
+
+/**
+ * Slice 258g (waldo: store them separately): on disk the spaces of other computers are under `remoteSpaces`, which an older Dozer does not
+ * read, so it never takes one for a space of this computer. In memory they are one list, `spaces`.
+ */
+type StoredOperator = Operator & { remoteSpaces?: OperatorSpace[] }
+
+const isRemote = (space: unknown): space is OperatorSpace => typeof (space as { computer?: unknown } | null)?.computer === 'string'
+
+function stored(op: Operator): StoredOperator {
+  const remote = op.spaces?.filter(isRemote) ?? []
+  return remote.length === 0 ? op : { ...op, spaces: op.spaces!.filter((s) => !isRemote(s)), remoteSpaces: remote }
+}
+
+/** One list again, in the order the entries were added. `moved`: an entry with a computer was under `spaces`, as only a build of this branch wrote it. */
+function loaded(record: StoredOperator): { operator: Operator; moved: boolean } {
+  const { remoteSpaces, ...operator } = record
+  const here = Array.isArray(operator.spaces) ? operator.spaces : []
+  const there = Array.isArray(remoteSpaces) ? remoteSpaces.filter(isRemote) : []
+  const moved = here.some(isRemote)
+  if (there.length === 0 && !moved) return { operator, moved }
+  return { operator: { ...operator, spaces: [...here, ...there].sort((a, b) => String(a.addedAt).localeCompare(String(b.addedAt))) }, moved }
 }
 
 export interface OperatorStoreOptions {
@@ -28,12 +51,19 @@ function isRecord(value: unknown): value is Operator {
  */
 export class OperatorStore {
   private operators: Operator[]
+  private moved = false
 
   constructor(
     private readonly file: string = paths.operatorsFile(),
     private readonly options: OperatorStoreOptions = {}
   ) {
     this.operators = this.load()
+    if (!this.moved) return
+    try {
+      this.save()
+    } catch (error) {
+      log('warn', 'operators', 'operators.json could not be rewritten', { error: error instanceof Error ? error.message : String(error) })
+    }
   }
 
   private load(): Operator[] {
@@ -42,7 +72,11 @@ export class OperatorStore {
       const parsed: unknown = JSON.parse(readFileSync(this.file, 'utf8'))
       const list = (parsed as { operators?: unknown } | null)?.operators
       if (!Array.isArray(list) || !list.every(isRecord)) throw new Error('not an operators document')
-      return list.map((o) => ({ ...o }))
+      return list.map((o) => {
+        const { operator, moved } = loaded(o)
+        this.moved ||= moved
+        return operator
+      })
     } catch (error) {
       const broken = `${this.file}.broken`
       try {
@@ -93,7 +127,7 @@ export class OperatorStore {
     mkdirSync(dirname(this.file), { recursive: true })
     const temp = `${this.file}.tmp`
     const write = this.options.writeTemp ?? ((path: string, data: string) => writeFileSync(path, data, { mode: 0o600 }))
-    const document: OperatorsDocument = { version: 1, operators: this.operators }
+    const document: OperatorsDocument = { version: 1, operators: this.operators.map(stored) }
     write(temp, JSON.stringify(document, null, 2) + '\n')
     // A stale temp file keeps its old mode (the `mode` of writeFileSync only applies to a new file): 0600 before it replaces the real one.
     if (process.platform !== 'win32' && existsSync(temp)) chmodSync(temp, 0o600)

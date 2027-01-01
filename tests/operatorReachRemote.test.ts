@@ -1,6 +1,7 @@
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createReachActions, type ReachActions } from '../src/main/operators/reach/actions'
+import { forgetComputer } from '../src/main/operators/service'
 import { createOperatorReachPort } from '../src/main/operators/reach/port'
 import { reachHandlersOf, reachServer } from '../src/main/operators/reach/server'
 import { switchOffText } from '../src/main/remote/linkCalls'
@@ -322,4 +323,168 @@ describe('add_space, remove_space, set_always_allow and list_my_spaces with a co
     abort.abort()
     expect(await promise).toEqual({ text: 'List cancelled.', isError: true })
   })
+})
+
+// Review of 258g (F1): a start reads again, after every wait, the permission it skips a card on.
+const NO_LONGER = (where: string): string => `The space ${where} no longer starts without asking. Try again.`
+const ACCOUNT_OFF = 'This account no longer starts sessions without asking. Try again.'
+const nameOf = (path: string): string => path.split('/').pop()!
+
+/** Every `countStarted` from the `from`th on waits until `release`. With two computers, one count is two calls. */
+function holdCounts(h: H, from: number) {
+  let n = 0
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  h.call.mockImplementation(async (_name, method) => {
+    if (method === 'countStarted' && ++n >= from) await gate
+    return h.answers[method]
+  })
+  return { release, reached: (): boolean => n >= from }
+}
+
+const sessions = (h: H): number => h.manager.list().length
+
+describe('a permission withdrawn while a start waits for a count (F1)', () => {
+  it('remote: Always allow off during the second count starts nothing', async () => {
+    const h = await setup({ entries: ['mini-always'] })
+    const hold = holdCounts(h, 3)
+    const { promise } = await start(h)
+    expect(hold.reached()).toBe(true)
+    await w.service.setAlwaysAllow('op1', PATH, false, 'Mini')
+    hold.release()
+    expect(await promise).toEqual({ text: NO_LONGER('web on Mini'), isError: true })
+    expect(methods(h)).not.toContain('start')
+  })
+
+  it('remote: the computer removed from Remote hosts during the second count starts nothing; added again, a start shows its card', async () => {
+    const h = await setup({ entries: ['mini-always'] })
+    const hold = holdCounts(h, 3)
+    const { promise } = await start(h)
+    forgetComputer(w.store, 'mini')
+    hold.release()
+    expect(await promise).toEqual({ text: NO_LONGER('web on Mini'), isError: true })
+    expect(methods(h)).not.toContain('start')
+    const again = await start(h)
+    expect(again.request!.autoAllowed).toBeUndefined()
+    await h.manager.answer(h.starter.id, again.request!.id, { kind: 'deny' })
+    await again.promise
+  })
+
+  it('remote: the operator removed during the second count starts nothing', async () => {
+    const h = await setup({ entries: ['mini-always'] })
+    const hold = holdCounts(h, 3)
+    const { promise } = await start(h)
+    w.store.patch('op1', { removedAt: NOW.toISOString() })
+    hold.release()
+    expect(await promise).toEqual({ text: 'This operator was removed.', isError: true })
+    expect(methods(h)).not.toContain('start')
+  })
+
+  it('Always allow for this space, clicked after the computer is gone, does not switch it on', async () => {
+    const h = await setup()
+    const { promise, request } = await start(h)
+    h.computers[0]!.connected = false
+    await h.manager.answer(h.starter.id, request!.id, { kind: 'allow_space' })
+    await promise
+    expect(w.current().spaces!.map((s) => s.alwaysAllow)).toEqual([false])
+  })
+
+  it('local: Always allow off during the first count shows the card', async () => {
+    const h = await setup({ entries: ['local'] })
+    await w.service.setAlwaysAllow('op1', w.alpha, true)
+    const hold = holdCounts(h, 1)
+    const { promise, request } = await start(h, { space: w.alpha, computer: undefined })
+    expect(request).toBeUndefined()
+    await w.service.setAlwaysAllow('op1', w.alpha, false)
+    hold.release()
+    await settle()
+    const card = h.requests(h.starter.id).at(-1)!
+    expect(card.autoAllowed).toBeUndefined()
+    await h.manager.answer(h.starter.id, card.id, { kind: 'deny' })
+    expect(await promise).toEqual({ text: 'The user did not allow this session.', isError: true })
+  })
+
+  it('local: the operator removed during the first count shows no card and starts nothing', async () => {
+    const h = await setup({ entries: ['local'] })
+    const hold = holdCounts(h, 1)
+    const { promise } = await start(h, { space: w.alpha, computer: undefined })
+    const before = h.requests(h.starter.id).length
+    w.store.patch('op1', { removedAt: NOW.toISOString() })
+    hold.release()
+    await settle()
+    expect(h.requests(h.starter.id)).toHaveLength(before)
+    expect(await promise).toEqual({ text: 'This operator was removed.', isError: true })
+  })
+
+  it('local: Always allow off during the second count starts nothing', async () => {
+    const h = await setup({ entries: ['local'] })
+    await w.service.setAlwaysAllow('op1', w.alpha, true)
+    const hold = holdCounts(h, 3)
+    const count = sessions(h)
+    const { promise } = await start(h, { space: w.alpha, computer: undefined })
+    await w.service.setAlwaysAllow('op1', w.alpha, false)
+    hold.release()
+    expect(await promise).toEqual({ text: NO_LONGER(nameOf(w.alpha)), isError: true })
+    expect(sessions(h)).toBe(count)
+  })
+
+  it('local: the operator or the entry removed during the second count, after the card, starts nothing', async () => {
+    for (const what of ['operator', 'entry'] as const) {
+      const h = await setup({ entries: ['local'] })
+      const hold = holdCounts(h, 3)
+      const count = sessions(h)
+      const { promise, request } = await start(h, { space: w.alpha, computer: undefined })
+      await h.manager.answer(h.starter.id, request!.id, { kind: 'allow_once' })
+      await settle()
+      expect(hold.reached()).toBe(true)
+      if (what === 'operator') w.store.patch('op1', { removedAt: NOW.toISOString() })
+      else await w.service.removeSpace('op1', w.alpha)
+      hold.release()
+      expect(await promise).toEqual({ text: what === 'operator' ? 'This operator was removed.' : NOT_LISTED(w.alpha), isError: true })
+      expect(sessions(h)).toBe(count)
+      if (what === 'operator') w.close()
+    }
+  })
+
+  it('a limit lowered while a start waits counts, here and on another computer', async () => {
+    for (const where of ['local', 'remote'] as const) {
+      const h = await setup({ entries: where === 'local' ? ['local'] : ['mini-always'] })
+      if (where === 'local') await w.service.setAlwaysAllow('op1', w.alpha, true)
+      h.answers.countStarted = { count: 1 }
+      const hold = holdCounts(h, 3)
+      const { promise } = await start(h, where === 'local' ? { space: w.alpha, computer: undefined } : {})
+      w.settings.operatorMaxOpen = 2
+      hold.release()
+      expect(await promise).toEqual({ text: 'Tank already has 2 open sessions it started. Ask the user to mark one Done first.', isError: true })
+      if (where === 'local') w.close()
+    }
+  })
+
+  for (const kind of ['nested', 'linked', 'linked remote'] as const) {
+    it(`a ${kind} start: the account switch turned off during the second count starts nothing`, async () => {
+      const h = await setup({ entries: [] })
+      const account = w.accounts[0]!
+      account.nestWithoutAsking = true
+      // Not the operator's own conversation: it starts sessions with start_in_space only.
+      const plain = await h.manager.start({ profileId: 'p1', projectPath: w.alpha, firstMessage: 'hi' })
+      await settle()
+      const hold = holdCounts(h, 3)
+      const count = sessions(h)
+      const input = { title: 'Check', prompt: 'Say hi' }
+      const promise =
+        kind === 'nested'
+          ? h.manager.startNested(plain.id, input)
+          : kind === 'linked'
+            ? h.manager.startLinked(plain.id, { ...input, space: w.beta })
+            : h.manager.startLinkedRemote(plain.id, { ...input, space: PATH, computer: 'Mini' })
+      await settle()
+      expect(hold.reached()).toBe(true)
+      expect(h.requests(plain.id).at(-1)).toMatchObject({ autoAllowed: 'account' })
+      account.nestWithoutAsking = false
+      hold.release()
+      expect(await promise).toEqual({ text: ACCOUNT_OFF, isError: true })
+      expect(sessions(h)).toBe(count)
+      expect(methods(h)).not.toContain('start')
+    })
+  }
 })

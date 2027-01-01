@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reachAppend, sameSpace } from '../src/shared/operatorReach'
-import { createOperatorService } from '../src/main/operators/service'
+import { createOperatorService, forgetComputer } from '../src/main/operators/service'
+import { registerRemote } from '../src/main/ipc/remote'
 import { OperatorStore } from '../src/main/operators/store'
 import { remoteSpaceRows, whenChanged } from '../src/shared/remoteLinks'
 import type { LinkComputer } from '../src/shared/remoteLinks'
@@ -10,6 +11,31 @@ import { eventClassOf } from '../src/shared/remoteClasses'
 import { makeWorld, type World } from './reachHelpers'
 
 // Slice 258g (B10.1, B10.7): an operator's spaces may be on another computer; what the window is told about the computers.
+
+// The window side of `remote.removeHost` is faked: no Electron, no hosts file, no connection.
+const ipc = vi.hoisted(() => ({
+  hosts: [] as Array<{ id: string; name: string; target: string }>,
+  store: null as unknown,
+  log: [] as string[],
+  group: {} as Record<string, (...args: never[]) => Promise<unknown>>
+}))
+vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }))
+vi.mock('../src/main/ipc/registry', () => ({
+  emitEvent: (_windows: unknown, event: string) => ipc.log.push(event),
+  registerGroup: (_name: string, group: typeof ipc.group) => (ipc.group = group)
+}))
+vi.mock('../src/main/operators/instance', () => ({ operatorStore: () => ipc.store }))
+vi.mock('../src/main/remote/clientInstance', () => ({
+  remoteHosts: () => ipc.hosts,
+  removeRemoteHost: async (id: string) => {
+    ipc.log.push('host removed')
+    return (ipc.hosts = ipc.hosts.filter((h) => h.id !== id))
+  }
+}))
+vi.mock('../src/main/remote/hostInstance', () => ({}))
+vi.mock('../src/main/remote/peersInstance', () => ({ onComputersChanged: () => undefined, peersChanged: () => undefined, remoteLinks: () => ({}) }))
+vi.mock('../src/main/remote/watchInstance', () => ({ syncRemoteWatch: () => undefined }))
+vi.mock('../src/main/remote/operators', () => ({}))
 
 let w: World
 beforeEach(async () => {
@@ -72,8 +98,6 @@ describe('spaces of another computer (B10.1)', () => {
     await w.service.addSpace('op1', w.beta, 'Mini')
     await w.service.setAlwaysAllow('op1', w.alpha, true)
     const file = join(w.home, 'operators.json')
-    const stored = JSON.parse(readFileSync(file, 'utf8')) as { operators: Array<{ spaces: object[] }> }
-    expect(stored.operators[0]!.spaces[0]).not.toHaveProperty('computer')
     const again = new OperatorStore(file).get('op1')!
     expect(again.spaces!.map((s) => s.computer)).toEqual([undefined, 'Mini'])
     expect(sameSpace(again.spaces![0]!, w.alpha)).toBe(true)
@@ -131,5 +155,100 @@ describe('remote.linkSpaces and remote:link-computers (B10.7)', () => {
 
   it('the event stays on this computer', () => {
     expect(eventClassOf('remote:link-computers')).toBe('local')
+  })
+})
+
+describe('how the spaces are stored (waldo: store them separately)', () => {
+  const file = () => join(w.home, 'operators.json')
+  type Stored = { spaces?: Array<{ path: string; computer?: string; alwaysAllow: boolean }>; remoteSpaces?: Array<{ computer?: string }> }
+  const stored = (): Stored => (JSON.parse(readFileSync(file(), 'utf8')) as { operators: Stored[] }).operators[0]!
+  const names = (list: Array<{ computer?: string; alwaysAllow: boolean }>) => list.map((s) => `${s.computer ?? '-'}:${s.alwaysAllow}`)
+
+  it('no entry with a computer is under the old key, so the old shape reads only the spaces of this computer', async () => {
+    await w.service.addSpace('op1', w.alpha, 'Mini')
+    await w.service.addSpace('op1', w.alpha)
+    await w.service.setAlwaysAllow('op1', w.alpha, true, 'Mini')
+    expect(names(stored().spaces!)).toEqual(['-:false'])
+    expect(stored().spaces!.some((s) => 'computer' in s)).toBe(false)
+    expect(names(stored().remoteSpaces as never)).toEqual(['Mini:true'])
+  })
+
+  it('save and load keep both kinds, with alwaysAllow, in the order they were added', async () => {
+    let t = 0
+    const add = async (path: string, computer?: string) => {
+      await w.service.addSpace('op1', path, computer)
+      const spaces = w.current().spaces!
+      w.store.patch('op1', { spaces: spaces.map((s, i) => (i === spaces.length - 1 ? { ...s, addedAt: `2026-01-01T00:00:0${t++}.000Z` } : s)) })
+    }
+    await add(w.alpha, 'Mini')
+    await add(w.beta)
+    await add('/r/web', 'Mini')
+    await w.service.setAlwaysAllow('op1', w.alpha, true, 'Mini')
+    await w.service.setAlwaysAllow('op1', w.beta, true)
+    const again = new OperatorStore(file()).get('op1')!
+    expect(again.spaces).toEqual(w.current().spaces)
+    expect(names(again.spaces!)).toEqual(['Mini:true', '-:true', 'Mini:false'])
+    expect(again).not.toHaveProperty('remoteSpaces')
+  })
+
+  it('a record saved before this part loads as it is, and the file is not written again', () => {
+    const old = JSON.stringify({ version: 1, operators: [{ ...w.current(), spaces: [{ path: w.alpha, alwaysAllow: true, addedAt: 'x' }] }] })
+    writeFileSync(file(), old)
+    expect(new OperatorStore(file()).get('op1')!.spaces).toEqual([{ path: w.alpha, alwaysAllow: true, addedAt: 'x' }])
+    expect(readFileSync(file(), 'utf8')).toBe(old)
+  })
+
+  it('an entry with a computer found under the old key (a test copy of this branch) is moved to the new one', () => {
+    const spaces = [
+      { path: w.alpha, alwaysAllow: false, addedAt: '1' },
+      { path: '/r/web', computer: 'Mini', alwaysAllow: true, addedAt: '2' }
+    ]
+    writeFileSync(file(), JSON.stringify({ version: 1, operators: [{ ...w.current(), spaces }] }))
+    expect(new OperatorStore(file()).get('op1')!.spaces).toEqual(spaces)
+    expect(stored().spaces).toEqual([spaces[0]])
+    expect(stored().remoteSpaces).toEqual([spaces[1]])
+  })
+})
+
+describe('removing a computer from Remote hosts (waldo: clear it on removal)', () => {
+  const seed = async () => {
+    for (const [path, computer] of [[w.alpha, undefined], [w.alpha, 'Mini'], ['/r/web', 'MINI'], [w.alpha, 'Laptop']] as const) {
+      await w.service.addSpace('op1', path, computer)
+      await w.service.setAlwaysAllow('op1', path, true, computer)
+    }
+    const { spaces } = w.current()
+    w.store.add({ ...w.current(), id: 'op2', spaces: [...spaces!] })
+    w.store.add({ ...w.current(), id: 'gone', removedAt: 'x', spaces: [...spaces!] })
+  }
+  const switches = (id: string) => w.store.get(id)!.spaces!.map((s) => s.alwaysAllow)
+
+  it('switches always allow off on every operator for that name, ignoring case, and leaves the rest', async () => {
+    await seed()
+    expect(forgetComputer(w.store, 'mini')).toBe(true)
+    for (const id of ['op1', 'op2', 'gone']) expect(switches(id)).toEqual([true, false, false, true])
+    expect(w.current().spaces).toHaveLength(4)
+    expect(forgetComputer(w.store, 'mini')).toBe(false)
+  })
+
+  it('remote.removeHost does it before the removal is answered, and tells the operators', async () => {
+    await seed()
+    ipc.store = w.store
+    ipc.hosts = [{ id: 'h1', name: 'Mini', target: 'test@mini' }]
+    ipc.log = []
+    registerRemote()
+    await ipc.group['removeHost']!('h1' as never)
+    expect(switches('op2')).toEqual([true, false, false, true])
+    expect(ipc.log).toEqual(['operators:changed', 'host removed'])
+  })
+
+  it('remote.removeHost of an unknown id changes no switch', async () => {
+    await seed()
+    ipc.store = w.store
+    ipc.hosts = []
+    ipc.log = []
+    registerRemote()
+    await ipc.group['removeHost']!('nope' as never)
+    expect(switches('op1')).toEqual([true, true, true, true])
+    expect(ipc.log).toEqual(['host removed'])
   })
 })
