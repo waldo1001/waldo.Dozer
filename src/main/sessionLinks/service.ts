@@ -164,7 +164,7 @@ export class LinkService {
     if (opts.readAsk !== true || !this.deps.askRead) return refuse(NO_ACCESS)
     let peek: unknown
     try {
-      peek = await unlessStopped(remote.call(name, 'peek', { id }), signal)
+      peek = await unlessStopped(remote.call(name, 'peek', { id, read: true }), signal)
     } catch (error) {
       return refuse(messageOf(error))
     }
@@ -173,7 +173,8 @@ export class LinkService {
     const value = (typeof peek === 'object' && peek !== null ? peek : {}) as Record<string, unknown>
     if (value['isError'] === true) return refuse(GONE)
     const { title, accountLabel, provider } = value
-    if (typeof title !== 'string' || typeof accountLabel !== 'string' || typeof provider !== 'string') return refuse(UNREADABLE)
+    // The card must name the session that is read and remembered: an answer about another one cannot be read.
+    if (value['id'] !== id || typeof title !== 'string' || typeof accountLabel !== 'string' || typeof provider !== 'string') return refuse(UNREADABLE)
     if (!(await this.deps.askRead(readerId, id, signal, { title, computer: name, accountLabel, provider }))) return refuse(READ_DENIED)
     return checked
   }
