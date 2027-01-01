@@ -500,6 +500,25 @@ export class ProfileStore {
     return this.setAlwaysAllowedTools(id, current.filter((t) => t !== toolName))
   }
 
+  /** Slice 262a (B1.2): the accounts whose sessions may start and message on account `id` without a card. An empty list is stored as the field removed. */
+  setAllowedFrom(id: AccountId, fromId: AccountId, on: boolean): Account {
+    const live = (accountId: AccountId): boolean => this.data.accounts.some((a) => a.id === accountId && a.deletedAt === null)
+    const index = this.data.accounts.findIndex((a) => a.id === id && a.deletedAt === null)
+    if (index < 0) throw new ProfileError('This account no longer exists.')
+    if (fromId === id) throw new ProfileError('An account cannot allow itself.')
+    if (on && !live(fromId)) throw new ProfileError('This account no longer exists.')
+    const previous = this.data.accounts[index]!
+    const kept = (previous.allowedFromAccounts ?? []).filter(live) // P15.4: ids of gone accounts are dropped at the next save
+    const list = on ? (kept.includes(fromId) ? kept : [...kept, fromId]) : kept.filter((a) => a !== fromId)
+    const next: Account = { ...previous }
+    if (list.length > 0) next.allowedFromAccounts = list
+    else delete next.allowedFromAccounts
+    this.validateAccount(next)
+    this.data.accounts[index] = next
+    this.persist(() => (this.data.accounts[index] = previous))
+    return this.getAccount(id)!
+  }
+
   private setAlwaysAllowedTools(id: AccountId, tools: string[]): Account {
     const index = this.data.accounts.findIndex((a) => a.id === id && a.deletedAt === null)
     const previous = this.data.accounts[index]!

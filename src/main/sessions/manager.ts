@@ -2269,9 +2269,12 @@ export class SessionManager {
     const cardInput = { title, space: target.space.path, profile: target.profile.name, prompt }
     const shown = startedMode(starter.summary) // slice 243 (B1.3): the mode the card says; read again at the start
     const decisionReason = `Starts the linked session "${title}" on the profile ${target.profile.name} (${target.account.label}), in ${target.space.path}, in ${shown} mode. It runs on that subscription, and this session may read it afterwards.`
-    // Slice 100 (B3): inside one account the session grant wins over the account switch and either skips the card, leaving a resolved line; another account always asks.
-    const by: 'session' | 'account' | null = crossAccount
-      ? null
+    // Slice 100 (B3): inside one account the session grant wins over the account switch and either skips the card, leaving a resolved line.
+    // Slice 262a (B3.1): another account asks unless the target account lists the starter's.
+    const by: 'session' | 'account' | 'otherAccount' | null = crossAccount
+      ? this.allowedFrom(starter.summary.accountId, target.account.id)
+        ? 'otherAccount'
+        : null
       : this.nestGrants.has(starterId)
         ? 'session'
         : this.deps.getAccount(starter.summary.accountId ?? '')?.nestWithoutAsking === true
@@ -2314,6 +2317,8 @@ export class SessionManager {
     }
     const withdrawn = this.accountSwitchGone(starter, by)
     if (withdrawn) return withdrawn
+    const gone = this.allowGone(starter, by, target.account.id)
+    if (gone) return gone
     // The card may have waited: the space may be hidden or gone, or its profile may have moved to another account, since. Resolve again; start nothing if it no longer does.
     const again = resolveTarget(targets, { space: target.space.path, profile: target.profile.name })
     if (!again.ok) return refuse(again.error)
@@ -2485,9 +2490,23 @@ export class SessionManager {
    * Slice 258g (review F1): a card skipped on the account's switch was skipped before the other computers counted. The switch is read again
    * after that wait. A session grant is never withdrawn, so it needs no second look.
    */
-  private accountSwitchGone(starter: LiveSession, by: 'session' | 'account' | null): LinkReply | null {
+  private accountSwitchGone(starter: LiveSession, by: 'session' | 'account' | 'otherAccount' | null): LinkReply | null {
     if (by !== 'account' || this.deps.getAccount(starter.summary.accountId ?? '')?.nestWithoutAsking === true) return null
     return { text: 'This account no longer starts sessions without asking. Try again.', isError: true }
+  }
+
+  /** Slice 262a (B2.1): does the target account list the source account? Both must exist, not be deleted, and differ. The list alone decides (P7). */
+  private allowedFrom(sourceAccountId: string | null | undefined, targetAccountId: string): boolean {
+    const source = this.deps.getAccount(sourceAccountId ?? '')
+    const target = this.deps.getAccount(targetAccountId)
+    if (!source || !target || source.deletedAt || target.deletedAt || source.id === target.id) return false
+    return target.allowedFromAccounts?.includes(source.id) === true
+  }
+
+  /** Slice 262a (B2.3): a card skipped by the list; the list is read again after the waits of a start. */
+  private allowGone(starter: LiveSession, by: 'session' | 'account' | 'otherAccount' | null, targetAccountId: string): LinkReply | null {
+    if (by !== 'otherAccount' || this.allowedFrom(starter.summary.accountId, targetAccountId)) return null
+    return { text: 'That account no longer lets this account start sessions without asking. Try again.', isError: true }
   }
 
   /** The resolved line a start leaves when nobody is asked. */
@@ -2964,8 +2983,8 @@ export class SessionManager {
     const pairKey = `${senderId}>${receiverId}`
     // Slice 152d (D9): an Assistant chat always gets the card, whatever the grant or the account switch; nothing is counted and no session grant is offered.
     const assistantSender = sender.summary.assistant === true
-    // B5.4: the card is skipped only inside one account, by the session grant (it wins) or the account switch, and only until the brake says five.
-    const by = !assistantSender && !crossAccount ? this.cardlessSend(sender, pairKey) : null
+    // B5.4: inside one account the card is skipped by the session grant (it wins) or the account switch; across accounts by the receiver's list (slice 262a). Both only until the brake says five.
+    const by = assistantSender ? null : crossAccount ? this.cardlessCross(sender, subject.summary.accountId ?? '', pairKey) : this.cardlessSend(sender, pairKey)
     const allowed = await this.sendCard(sender, { toolName, input: cardInput, decisionReason, pairKey, by, offersSession: !crossAccount && !assistantSender }, signal)
     if (!allowed) return refuse('The user did not allow this message.')
 
@@ -2999,10 +3018,16 @@ export class SessionManager {
     return this.deps.getAccount(sender.summary.accountId ?? '')?.nestWithoutAsking === true ? 'account' : null
   }
 
+  /** Slice 262a (B4.1): across accounts only the receiving account's list lets a send go without a card, until the brake says five. */
+  private cardlessCross(sender: LiveSession, targetAccountId: string, pairKey: string): 'otherAccount' | null {
+    if (this.brake.count(pairKey) >= MESSAGE_CARDLESS_MAX) return null
+    return this.allowedFrom(sender.summary.accountId, targetAccountId) ? 'otherAccount' : null
+  }
+
   /** The send card, shown or (with `by`) already answered in the log; false when the user did not allow. The brake counts here. */
   private async sendCard(
     sender: LiveSession,
-    card: { toolName: string; input: Record<string, unknown>; decisionReason: string; pairKey: string; by: 'session' | 'account' | null; offersSession: boolean },
+    card: { toolName: string; input: Record<string, unknown>; decisionReason: string; pairKey: string; by: 'session' | 'account' | 'otherAccount' | null; offersSession: boolean },
     signal?: AbortSignal
   ): Promise<boolean> {
     const senderId = sender.summary.id
