@@ -17,7 +17,7 @@ edits.258e: src/main/sessions/manager.ts, src/main/sessionLinks/server.ts, src/m
 owns.258f: tests/sessionsRemoteProviders.test.ts
 edits.258f: src/main/sessions/codex/linkTools.ts, src/main/sessions/copilot/translate.ts, src/main/sessions/manager.ts, src/main/codex/devFakeCodex.ts, src/main/copilot/devFakeCopilot.ts, docs/slices/STATUS.md
 owns.258g: tests/operatorReachRemote.test.ts, tests/operatorsRemoteSpaces.test.ts, tests/assistantRemoteStart.test.ts
-edits.258g: src/shared/contracts.ts, src/shared/operatorReach.ts, src/main/operators/service.ts, src/main/operators/reach/actions.ts, src/main/operators/reach/server.ts, src/main/operators/reach/spaces.ts, src/main/operators/providers/tools.ts, src/main/assistant/server.ts, src/main/assistant/actions.ts, src/main/sessions/manager.ts, src/main/ipc/remote.ts, src/shared/remoteClasses.ts, docs/slices/STATUS.md
+edits.258g: src/shared/contracts.ts, src/shared/operatorReach.ts, src/main/operators/service.ts, src/main/operators/reach/actions.ts, src/main/operators/reach/server.ts, src/main/operators/reach/spaces.ts, src/main/operators/providers/tools.ts, src/main/assistant/server.ts, src/main/assistant/actions.ts, src/main/sessions/manager.ts, src/main/ipc/remote.ts, src/shared/remoteClasses.ts, src/shared/remoteLinks.ts, tests/remoteServeStart.test.ts, docs/slices/STATUS.md
 owns.258h: src/renderer/src/remote/LinksSwitch.tsx, tests/remoteLinksCards.test.ts, tests/remoteLinksView.test.ts, tests/operatorsRemoteSpacesView.test.ts
 edits.258h: src/renderer/src/chat/dozerToolCard.ts, src/renderer/src/nested/NestedMessage.tsx, src/renderer/src/sessionLinks/openSessionLink.tsx, src/renderer/src/sessionLinks/SessionLinkProvider.tsx, src/renderer/src/sessionLinks/remarkSessionLinks.ts, src/renderer/src/chat/Markdown.tsx, src/renderer/src/remote/RemoteHostsCard.tsx, src/renderer/src/operators/reach/SpacesList.tsx, src/renderer/src/operators/reach/model.ts, docs/user/linking-sessions.md, docs/user/remote.md, docs/user/operators.md, CHANGELOG.md, docs/slices/STATUS.md
 ---
@@ -349,6 +349,13 @@ proves the code on `tests/remoteFakeChild.ts` and `scripts/fake-ssh.sh` only.
    session or mark it Done. All of them are the user's own computers.
 8. Texts: `START_DESCRIPTION` gets ` With computer (a name from list_spaces) and space: a linked session on that computer.`;
    `SPACES_DESCRIPTION` and `PROFILES_DESCRIPTION` get ` With computer: those of that computer.`
+9. Built in 258g (decision 2830): at most `REMOTE_WORKING_MAX` (10, in `src/shared/remoteLinks.ts`) sessions started from other computers are
+   working here at the same time, all computers together. Counted are the sessions of origin `dozer` whose `linkedFromSessionId` is no session
+   known here and whose status is `working` (a session that is `waiting` for the user is not working). A start asked for by a scheduled run
+   counts as any other. No database change. `startForRemote` checks it before anything is created, and a start that is being made takes its
+   place at once, so several at once cannot pass it together. The refusal is
+   `This computer already runs 10 sessions started from other computers. Try again when one of them has finished.` It is an answer of the other
+   computer: the asking side shows it as it is, without the "It may still have started there" sentence.
 
 ### B9. Codex and Copilot (`codex/linkTools.ts`, `copilot/translate.ts`, 258f)
 
@@ -573,6 +580,7 @@ forget, the cap of 5), 2400 to 2429 (the operator's list and its cards), the Ass
 - `tests/operatorsRemoteSpaces.test.ts`: `addSpace(id, '/p', 'Mini')` beside `addSpace(id, '/p')` gives two entries; the same pair twice is refused as a duplicate.
 - `tests/operatorReachRemote.test.ts`: `start_in_space` for an entry with a computer and `alwaysAllow` starts through the port without a card; `schedule_prompt` in that space answers `Schedules run only on this computer.`
 - `tests/assistantRemoteStart.test.ts`: the Assistant's `start_session` with `computer` always shows the card.
+- `tests/remoteServeStart.test.ts` (B8.9): with 10 sessions started from other computers working, `start` answers the refusal text and creates nothing; when one finishes a place is free; two starts at 9 let one through; one asked for by a scheduled run counts.
 
 258h
 - `tests/remoteLinksCards.test.ts`: the send card with `computer: 'Mini'` reads `send a message to "T" on Mini`.
@@ -618,7 +626,8 @@ launch command itself. No real ssh, no real host.
   account switch covers any account there; the notice arrives when the other computer is connected again. Limits: both computers run the same
   Dozer version and are connected; links make a message longer when it crosses, so one just under 20,000 characters that holds links can be refused; schedules stay on their own computer; 50 sessions per computer in the list; the switch in Settings. One tip,
   "Let the laptop ask the Mac mini", with a prompt. From 258e: also that a prompt sent to start a session on another computer is masked, so
-  something like `token=...` arrives there as `[redacted]`.
+  something like `token=...` arrives there as `[redacted]`. From 258g (decision 2830): a computer runs at most 10 sessions started from other
+  computers at the same time, and refuses a start above that.
 - `docs/user/remote.md`: one step and one paragraph pointing there; the limit that a notice kept for a computer is lost when Dozer quits.
 - `docs/user/operators.md`: under "Spaces and schedules", that a space can be on another computer and reads `not available` while it is away.
 - `CHANGELOG.md`, `## Unreleased`:
