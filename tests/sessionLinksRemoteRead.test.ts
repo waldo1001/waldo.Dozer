@@ -86,6 +86,7 @@ describe('read of a session on another computer (B7.1, B7.3)', () => {
     expect(await u.service.read('reader', { link: LINK }, { readAsk: true })).toEqual({ text: 'the other content', isError: false })
     expect(u.askRead).toHaveBeenCalledWith('reader', THERE, undefined, { title: 'Receiver', computer: 'Mini', accountLabel: 'Test-Gamma', provider: 'Codex' })
     expect(u.call.mock.calls.map((c) => c[1])).toEqual(['peek', 'read'])
+    expect(u.call.mock.calls[0]![2]).toEqual({ id: THERE, read: true })
   })
 
   it('a session read allowed before counts, without a peek or a card', async () => {
@@ -110,6 +111,16 @@ describe('read of a session on another computer (B7.1, B7.3)', () => {
     u.call.mockRejectedValueOnce(new Error('Mini did not answer.'))
     expect(await u.service.read('reader', { link: LINK }, { readAsk: true })).toEqual({ text: 'Mini did not answer.', isError: true })
     expect(u.askRead).not.toHaveBeenCalled()
+  })
+
+  it('a peek that answers another id than the one asked cannot be read and raises no card (decision A)', async () => {
+    const u = unit()
+    for (const id of [LOCAL, undefined, 5]) {
+      u.answers.peek = { ...PEEK, id }
+      expect(await u.service.read('reader', { link: LINK }, { readAsk: true })).toEqual({ text: 'The answer could not be read.', isError: true })
+    }
+    expect(u.askRead).not.toHaveBeenCalled()
+    expect(u.call.mock.calls.map((c) => c[1])).toEqual(['peek', 'peek', 'peek'])
   })
 
   it('a Stop while the peek runs raises no card; a Stop while the read runs returns nothing of it', async () => {
@@ -154,7 +165,7 @@ afterEach(() => {
 })
 
 function real() {
-  const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha' })]
+  const accounts = [makeAccount({ id: 'a1', label: 'Test-Alpha' }), makeAccount({ id: 'a2', label: 'Test-Beta' })]
   const profiles = [makeProfile({ id: 'p1', name: 'Test-On-Alpha', accountId: 'a1' })]
   const holder: { manager?: SessionManager } = {}
   const grants = makeLinkGrants(cdb)
@@ -271,5 +282,109 @@ describe('serving links:read', () => {
     const serve = serveOf(h)
     expect(await serve('Laptop', 'read', { id: s.id, entry: 99 })).toEqual({ text: 'There is no entry 99 in that session.', isError: true })
     expect(((await serve('Laptop', 'read', { id: s.id, entry: '99', before: {} })) as { isError: boolean }).isError).toBe(false)
+  })
+})
+
+// Decision of waldo, 2026-12-31 ("Fix both now"): the peek before a read card names exactly the session that will be read.
+describe('the peek for a read (B4.1, B7.1)', () => {
+  const serveOf = (h: H) => createRemoteServe({ manager: () => h.manager, targets: () => undefined })
+  const CHAIN = 'aaaaaaaa-1111-4222-8333-444455556666'
+
+  async function continued(h: H) {
+    const original = await idleSession(h, 'Original work')
+    h.repository.upsert({ ...original, id: CHAIN, title: 'The continuation', accountId: 'a2', continuedFromId: original.id })
+    return original
+  }
+  async function doneSession(h: H) {
+    const s = await idleSession(h, 'Finished work')
+    await h.manager.markDone(s.id)
+    return s
+  }
+  async function chat(h: H) {
+    const s = await h.manager.startChat({ accountId: 'a1', firstMessage: 'A plain question' })
+    runOf(h, s.id).emit(resultSuccess(s.id))
+    await settle()
+    return s
+  }
+  /** An Assistant on the other computer: its link service calls the serving side of this harness. */
+  function asker(h: H) {
+    const serve = serveOf(h)
+    const askRead = vi.fn(async (..._args: unknown[]) => true)
+    const service = new LinkService({
+      grants: { has: () => false } as never,
+      subject: () => undefined,
+      chain: (id) => [id],
+      loadEvents: async () => [],
+      readerBusy: () => true,
+      now: () => 0,
+      sleep: async () => undefined,
+      askRead,
+      remote: { find: () => 'Mini', call: (_name, method, payload) => serve('Laptop', method, payload), isLocal: () => false }
+    })
+    const read = (id: string) => service.read('assistant', { link: `${sessionLinkOf(id)}@Mini` }, { readAsk: true })
+    return { read, askRead }
+  }
+
+  it('a continued session gives the card and the content of the original', async () => {
+    const h = real()
+    const original = await continued(h)
+    const a = asker(h)
+    const out = await a.read(original.id)
+    expect(a.askRead.mock.calls[0]![3]).toEqual({ title: 'Original work', computer: 'Mini', accountLabel: 'Test-Alpha', provider: 'Claude' })
+    expect(out.text).toContain('Session: "Original work"')
+    expect(out.isError).toBe(false)
+  })
+
+  it('a Done session and a plain chat get a card and are read after Allow', async () => {
+    const h = real()
+    for (const s of [await doneSession(h), await chat(h)]) {
+      const a = asker(h)
+      const out = await a.read(s.id)
+      expect(a.askRead).toHaveBeenCalledTimes(1)
+      expect(out.isError).toBe(false)
+      expect(out.text).toContain(`Link: ${sessionLinkOf(s.id)}`)
+    }
+  })
+
+  it('a token in the title is masked; an unknown and a not-Dozer session are gone', async () => {
+    const h = real()
+    const serve = serveOf(h)
+    const s = await idleSession(h, 'x')
+    const token = `sk-ant-oat01-${'a'.repeat(40)}`
+    h.repository.upsert({ ...s, id: CHAIN, title: `key ${token}` })
+    const out = (await serve('Laptop', 'peek', { id: CHAIN, read: true })) as { id: string; title: string }
+    expect(out.id).toBe(CHAIN)
+    expect(out.title).not.toContain(token)
+    const gone = { text: GONE, isError: true }
+    expect(await serve('Laptop', 'peek', { id: THERE, read: true })).toEqual(gone)
+    h.repository.upsert({ ...s, id: LOCAL, origin: 'external' })
+    expect(await serve('Laptop', 'peek', { id: LOCAL, read: true })).toEqual(gone)
+  })
+
+  it('a peek for a send still follows the continuation and refuses a Done session and a chat, also with a read that is not true', async () => {
+    const h = real()
+    const original = await continued(h)
+    const done = await doneSession(h)
+    const plain = await chat(h)
+    const serve = serveOf(h)
+    for (const read of [undefined, false, 'true', 1]) {
+      const peek = (id: string) => serve('Laptop', 'peek', read === undefined ? { id } : { id, read })
+      expect(await peek(original.id)).toMatchObject({ id: CHAIN, title: 'The continuation', accountLabel: 'Test-Beta' })
+      expect(await peek(done.id)).toEqual({ text: 'That session is marked done. Ask the user to reopen it.', isError: true })
+      expect(await peek(plain.id)).toEqual({ text: 'That session is a plain chat. Messages go only to sessions in a folder.', isError: true })
+    }
+  })
+})
+
+// Decision of waldo, 2026-12-31 ("Keep it, no notice"): the prompt of a schedule is approved on its card.
+describe('a link with a computer in a scheduled prompt (B7.2)', () => {
+  it('gives each run read access, without a notice', async () => {
+    const h = real()
+    const schedule = { id: 'sch1', name: 'Nightly', cron: '0 3 * * *', profileId: 'p1', projectPath: '/tmp/project', permissionMode: 'default', model: null, prompt: `check ${LINK}` }
+    for (const slot of [new Date('2026-11-05T03:00:00Z'), new Date('2026-11-06T03:00:00Z')]) {
+      const run = await h.manager.startScheduledRun(schedule as never, null, slot)
+      expect(h.grants.has(run.id, THERE)).toBe(true)
+      expect(notices(h, run.id)).toEqual([])
+    }
   })
 })

@@ -1,4 +1,5 @@
 import type { TargetDeps } from '../assistant/targets'
+import { redact } from '../archive/index/redact'
 import type { SessionManager } from '../sessions/manager'
 import { GONE, reasonToStop } from './service'
 import { renderRead, renderWait, type LinkSubject } from './view'
@@ -21,8 +22,14 @@ export function createRemoteServe(deps: { manager(): SessionManager; targets(): 
     switch (method) {
       case 'list':
         return deps.manager().listSessionsForRemote()
-      case 'peek':
-        return deps.manager().peekForRemote(text('id'))
+      case 'peek': {
+        if (input.read !== true) return deps.manager().peekForRemote(text('id'))
+        // The peek before a read card: exactly the session `links:read` would read, so no continuation and none of the refusals of a send.
+        const subject = subjectOf(text('id'))
+        if (!subject) return gone
+        const provider = subject.provider === 'codex' ? 'Codex' : subject.provider === 'copilot' ? 'Copilot' : 'Claude'
+        return { id: subject.summary.id, title: redact(subject.summary.title), accountLabel: subject.accountLabel, provider }
+      }
       case 'send':
         return deps.manager().receiveFromRemote(from, { id: text('id'), senderId: text('senderId'), senderTitle: text('senderTitle'), message: text('message') })
       case 'notices':
