@@ -19,7 +19,7 @@ edits.258f: src/main/sessions/codex/linkTools.ts, src/main/sessions/copilot/tran
 owns.258g: tests/operatorReachRemote.test.ts, tests/operatorsRemoteSpaces.test.ts, tests/assistantRemoteStart.test.ts
 edits.258g: src/shared/contracts.ts, src/shared/operatorReach.ts, src/main/operators/service.ts, src/main/operators/reach/actions.ts, src/main/operators/reach/server.ts, src/main/operators/reach/spaces.ts, src/main/operators/providers/tools.ts, src/main/assistant/server.ts, src/main/assistant/actions.ts, src/main/sessions/manager.ts, src/main/ipc/remote.ts, src/shared/remoteClasses.ts, src/shared/remoteLinks.ts, src/main/operators/reach/instance.ts, src/main/operators/reach/port.ts, src/main/operators/store.ts, src/main/assistant/instance.ts, src/main/ipc/operators.ts, src/main/remote/peersInstance.ts, src/main/sessions/devFakeSdk.ts, tests/remoteServeStart.test.ts, docs/slices/STATUS.md
 owns.258h: src/renderer/src/remote/LinksSwitch.tsx, tests/remoteLinksCards.test.ts, tests/remoteLinksView.test.ts, tests/operatorsRemoteSpacesView.test.ts
-edits.258h: src/renderer/src/chat/dozerToolCard.ts, src/renderer/src/nested/NestedMessage.tsx, src/renderer/src/sessionLinks/openSessionLink.tsx, src/renderer/src/sessionLinks/SessionLinkProvider.tsx, src/renderer/src/sessionLinks/remarkSessionLinks.ts, src/renderer/src/chat/Markdown.tsx, src/renderer/src/remote/RemoteHostsCard.tsx, src/renderer/src/operators/reach/SpacesList.tsx, src/renderer/src/operators/reach/model.ts, src/renderer/src/chat/codex/codexCardView.ts, src/renderer/src/chat/copilot/copilotCardView.ts, src/main/sessions/codex/translate.ts, tests/codexNestCard.test.ts, tests/copilotNestCard.test.ts, tests/sessionMessagesCards.test.ts, tests/codexTranslate.test.ts, docs/user/linking-sessions.md, docs/user/remote.md, docs/user/operators.md, CHANGELOG.md, docs/slices/STATUS.md
+edits.258h: src/renderer/src/chat/dozerToolCard.ts, src/renderer/src/nested/NestedMessage.tsx, src/renderer/src/sessionLinks/openSessionLink.tsx, src/renderer/src/sessionLinks/SessionLinkProvider.tsx, src/renderer/src/sessionLinks/remarkSessionLinks.ts, src/renderer/src/chat/Markdown.tsx, src/renderer/src/remote/RemoteHostsCard.tsx, src/renderer/src/operators/reach/SpacesList.tsx, src/renderer/src/operators/reach/model.ts, src/renderer/src/chat/codex/codexCardView.ts, src/renderer/src/chat/copilot/copilotCardView.ts, src/main/sessions/codex/translate.ts, tests/codexNestCard.test.ts, tests/copilotNestCard.test.ts, tests/sessionMessagesCards.test.ts, tests/codexTranslate.test.ts, src/main/operators/store.ts, src/main/operators/service.ts, tests/operatorsRemoteSpaces.test.ts, docs/user/linking-sessions.md, docs/user/remote.md, docs/user/operators.md, CHANGELOG.md, docs/slices/STATUS.md
 ---
 
 # Slice 258: Sessions talk across computers
@@ -408,6 +408,8 @@ As built:
   `remoteSpaces`; in memory and over the API they are one list.
 - Removed host (decision 2832): `remote.removeHost` switches `alwaysAllow` off on every operator's entries with that name, before the host is
   removed. `Always allow for this space`, clicked when that computer is gone, does not switch it on. Remote hosts has no rename.
+- A `set_always_allow` card that the user allows after that computer was removed from Remote hosts switches `Always allow` on for that name;
+  the card names the computer.
 
 ### B11. What the user sees (renderer, 258h)
 
@@ -435,6 +437,9 @@ As built:
    Must have: `SpacesList.tsx` passes the row's computer to `Remove` and to `Always allow`, and its React key holds the computer; with the
    same path here and on another computer each row acts on its own entry only. `availableSpaces` does not hide a space of this computer whose
    path is listed for another computer.
+6. Must have, from the review of 258g: a damaged `spaces` value in `operators.json` (not a list, or with a null or non-object entry) neither
+   blocks saving or removing a host nor sets the whole file aside: `stored()` (`store.ts`) and `forgetComputer` (`service.ts`) use
+   `spacesOf(op)`, and `loaded()` drops non-object entries. The doc comment of `createOperatorService` moves back above that function.
 
 ## Interfaces
 
@@ -623,6 +628,7 @@ forget, the cap of 5), 2400 to 2429 (the operator's list and its cards), the Ass
 - `tests/operatorsRemoteSpacesView.test.ts`: the picker shows `web · Mini`; a row of a computer that is not connected shows `not available`.
 - `tests/operatorsRemoteSpacesView.test.ts`: with `/p` here and `/p` on Mini, `Remove` and `Always allow` on the Mini row call with `'Mini'` and on the local row without a computer, and each row has its own key.
 - `tests/operatorsRemoteSpacesView.test.ts`: `availableSpaces` with only `/p` on Mini listed still offers the local `/p`.
+- `tests/operatorsRemoteSpaces.test.ts`: with `spaces` not a list, or holding `null` or a string, in `operators.json`, the store loads every operator, a save and `forgetComputer` do not throw, and no `.broken` file appears.
 
 Mutations, one per part, each must fail the named test: 258a, `toWire` leaves a plain link plain (`linkRefs`, the `toWire` line); 258b,
 `receiveFromRemote` adds to `notifySenders` instead of `notifyRemote` (`sessionsRemoteReceive`, the notice line); 258c, the brake is not counted
