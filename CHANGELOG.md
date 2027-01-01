@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.5.0 (2027-01-01)
+
 - Nested sessions of another Mac now show under their parent in the sidebar, as they do on that Mac.
 - Sessions can talk across your computers: a session can list, message, read and start sessions on a computer under Remote hosts, and sessions there can reach back. Their links end in @<computer>.
 - Operators and Dozer can work on another computer too, and an operator's spaces can include spaces of another computer.
