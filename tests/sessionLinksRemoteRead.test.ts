@@ -113,7 +113,7 @@ describe('read of a session on another computer (B7.1, B7.3)', () => {
     expect(u.askRead).not.toHaveBeenCalled()
   })
 
-  it('a peek that answers another id than the one asked cannot be read and raises no card (decision A)', async () => {
+  it('a peek that answers another id than the one asked cannot be read and raises no card (decision 2823)', async () => {
     const u = unit()
     for (const id of [LOCAL, undefined, 5]) {
       u.answers.peek = { ...PEEK, id }
