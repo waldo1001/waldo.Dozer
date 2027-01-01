@@ -307,6 +307,8 @@ export interface AssistantStart {
 export interface LinkedStart {
   title: string
   linkedFromSessionId: SessionId
+  /** Slice 258e (B8.6): the header of the first message when the starter is on another computer; else it is built from the starter here. */
+  from?: NestedFrom
 }
 
 /** Slice 121 (B7): a message that waits for its receiver. `remote` (slice 258b): the computer its sender is on; absent for this one. */
@@ -345,6 +347,33 @@ const cardText = (text: string): string => text.replace(BIDI_CONTROLS, '')
 const cut = (text: string, max: number): string => Array.from(text).slice(0, max).join('')
 const PEEK_LABEL_MAX = 200
 const PEEK_PATH_MAX = 1000
+
+/** Slice 258e: an id as a session link holds it; anything else never becomes a header, a grant or a starter. */
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const isSessionId = (value: unknown): value is string => typeof value === 'string' && SESSION_ID.test(value)
+/** Slice 258e: a folder or profile name of another computer is sent back as it came, so the card can only show it when it is shown as it is. */
+const UNSHOWABLE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]|\p{Cs}/u
+const showable = (value: unknown, max: number): value is string => typeof value === 'string' && value !== '' && !UNSHOWABLE.test(value) && Array.from(value).length <= max
+/** An account label as the other computer shows it and as this one compares it. */
+const shownLabel = (label: string): string => cut(collapsed(cardText(label)), PEEK_LABEL_MAX)
+const REMOTE_ERROR_MAX = 500
+const REMOTE_STARTED_TEXT_MAX = 2000
+const NOT_READABLE = 'The answer could not be read.'
+const START_STOPPED = 'The session was not started: it was stopped.'
+const MAYBE_STARTED = 'It may still have started there: call list_sessions before you try again.'
+const LINKED_CAP_TEXT = `This session already has ${NESTED_MAX_OPEN} open nested or linked sessions. Ask the user to mark one Done first.`
+const NOT_STARTED_BY_YOU = 'This session did not start that session. It can mark done only the nested and linked sessions it started.'
+
+/** Slice 258e (B8.3): the answer to `links:target`, read field by field, or the refusal it is. */
+const targetOf = (value: unknown): { path: string; profile: string; accountLabel: string } | LinkReply => {
+  const answer = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  if (answer['ok'] === false && typeof answer['error'] === 'string') return { text: cut(collapsed(cardText(answer['error'])), REMOTE_ERROR_MAX), isError: true }
+  if (typeof answer['text'] === 'string' && answer['isError'] === true) return replyOf(answer)
+  const path = (answer['space'] as { path?: unknown } | null | undefined)?.path
+  const { profile, accountLabel } = answer
+  if (answer['ok'] !== true || !showable(path, PEEK_PATH_MAX) || !showable(profile, PEEK_LABEL_MAX) || typeof accountLabel !== 'string') return { text: NOT_READABLE, isError: true }
+  return { path, profile, accountLabel: shownLabel(accountLabel) }
+}
 
 /** Slice 258c: the answer to `links:peek`, or the refusal it is. */
 const peekOf = (value: unknown): RemotePeek | LinkReply => {
@@ -681,7 +710,7 @@ export class SessionManager {
       (assistantStart
         ? { direction: 'peer', sessionId: assistantStart.startedByAssistantId, title: ASSISTANT_TITLE }
         : linkedStart
-          ? { direction: 'peer', sessionId: linkedStart.linkedFromSessionId, title: linkedFrom?.title ?? '' }
+          ? (linkedStart.from ?? { direction: 'peer', sessionId: linkedStart.linkedFromSessionId, title: linkedFrom?.title ?? '' })
           : undefined)
     return this.openLive(live, request, false, from)
   }
@@ -1058,8 +1087,38 @@ export class SessionManager {
    * continuation. Never throws.
    */
   async markStartedDone(starterId: SessionId, targetId: SessionId): Promise<{ text: string; isError: boolean }> {
+    const summaryOf = (id: string): SessionSummary | undefined => this.summaryOf(id)
+    const title = (): string => summaryOf(starterId)?.title || 'Untitled session'
+    return this.finishStarted(targetId, chainOf(starterId, summaryOf), (s) => [s.parentSessionId, s.linkedFromSessionId], () => `Marked done by "${title()}" (${sessionLinkOf(starterId)}).`)
+  }
+
+  private summaryOf(id: string): SessionSummary | undefined {
+    return this.sessions.get(id)?.summary ?? this.deps.repository.get(id)
+  }
+
+  /**
+   * Slice 258e (B8.7): `mark_session_done` of a caller on the computer `from`. Its ids are sessions of that computer: one that is a session
+   * here is dropped, and only a linked session counts as started, so no local nested or linked session can be marked by naming its local starter.
+   */
+  markDoneForRemote(from: string, input: { id: string; starterIds: unknown; starterTitle: string }): Promise<{ text: string; isError: boolean }> {
+    const starters = this.remoteStarters(input.starterIds)
+    const title = cut(headerTitle(cardText(input.starterTitle)), REMOTE_TITLE_MAX) || 'Untitled session'
+    return this.finishStarted(input.id, starters, (s) => [s.linkedFromSessionId], () => `Marked done by "${title}" on ${from} (${sessionRefOf({ id: starters[0]!, computer: from })}).`)
+  }
+
+  /** The starter ids another computer names, without anything that is a session here. */
+  private remoteStarters(ids: unknown): SessionId[] {
+    return Array.isArray(ids) ? ids.filter(isSessionId).filter((id) => !this.knowsSession(id)).slice(0, 21) : []
+  }
+
+  private async finishStarted(
+    targetId: SessionId,
+    starters: SessionId[],
+    startedBy: (s: SessionSummary) => Array<string | null | undefined>,
+    line: () => string
+  ): Promise<{ text: string; isError: boolean }> {
     const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
-    const summaryOf = (id: string): SessionSummary | undefined => this.sessions.get(id)?.summary ?? this.deps.repository.get(id)
+    const summaryOf = (id: string): SessionSummary | undefined => this.summaryOf(id)
     let id = targetId
     for (let steps = 0; steps < 21; steps++) {
       const next = this.continuationOf(id)
@@ -1067,26 +1126,39 @@ export class SessionManager {
       id = next
     }
     if (summaryOf(id)?.origin !== 'dozer') return refuse('That session no longer exists in Dozer.')
-    const starters = chainOf(starterId, summaryOf)
     if (starters.includes(id)) return refuse('That link is this session itself.')
     const started = chainOf(id, summaryOf).some((t) => {
       const s = summaryOf(t)
-      return [s?.parentSessionId, s?.linkedFromSessionId].some((by) => typeof by === 'string' && starters.includes(by))
+      return s !== undefined && startedBy(s).some((by) => typeof by === 'string' && starters.includes(by))
     })
-    if (!started) return refuse('This session did not start that session. It can mark done only the nested and linked sessions it started.')
+    if (!started) return refuse(NOT_STARTED_BY_YOU)
     try {
       const live = this.require(id)
       const status = live.summary.status
       if (status === 'done') return { text: 'That session was already marked done.', isError: false }
       if (status === 'working') return refuse('That session is working. Wait for it with wait_for_session, then mark it done.')
       if (status === 'waiting') return refuse('That session waits for the user. Ask the user to answer it or to mark it done.')
-      const title = summaryOf(starterId)?.title || 'Untitled session'
-      this.notice(live, 'info', `Marked done by "${title}" (${sessionLinkOf(starterId)}).`)
+      this.notice(live, 'info', line())
       await this.markDone(id)
       return { text: `Marked done: "${live.summary.title}".`, isError: false }
     } catch (error) {
       log('warn', 'sessions', 'mark started session done failed', { sessionId: id, error: String(error) })
       return refuse(`Could not mark the session done: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /** Slice 258e (B8.7): `mark_session_done` with a link of another computer. */
+  async markStartedDoneRemote(starterId: SessionId, computer: string, targetId: SessionId, signal?: AbortSignal): Promise<LinkReply> {
+    const refuse = (text: string): LinkReply => ({ text, isError: true })
+    const port = this.deps.remoteLinks
+    const name = port?.find(computer) ?? null
+    if (!port || name === null) return refuse(`No computer called "${computer}" is connected. Call list_sessions to see the connected computers.`)
+    if (signal?.aborted) return refuse('The session was not marked done: it was stopped.')
+    const summaryOf = (id: string): SessionSummary | undefined => this.summaryOf(id)
+    try {
+      return replyOf(await port.call(name, 'markDone', { id: targetId, starterIds: chainOf(starterId, summaryOf), starterTitle: headerTitle(summaryOf(starterId)?.title || 'Untitled session') }))
+    } catch (error) {
+      return refuse(error instanceof Error ? error.message : String(error))
     }
   }
 
@@ -1991,6 +2063,12 @@ export class SessionManager {
     const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
     if (prompt === '') return refuse('Give the task as a non-empty prompt.')
     if (capReached()) return refuse(capText)
+    // Slice 258e (B8.5, decisions 1982, 2804): what this session started on other computers is in the same cap. Asked only when one is connected.
+    const localOpen = (): number => this.openChildren(parentId).length + this.openLinked(parentId).length
+    if (!isRun && this.othersConnected()) {
+      const no = await this.capElsewhere(parentId, localOpen, capText, signal)
+      if (no) return no
+    }
 
     // Slice 78a (B3.1, decision 823): a Codex parent gets a Codex card that names its Codex mode; the Claude card is unchanged.
     const codexParent = this.isCodexLive(parent)
@@ -2041,6 +2119,10 @@ export class SessionManager {
       if (answer.behavior !== 'allow') return refuse('The user did not allow this nested session.')
     }
     if (capReached()) return refuse(capText)
+    if (!isRun && this.othersConnected()) {
+      const no = await this.capElsewhere(parentId, localOpen, capText, signal)
+      if (no) return no
+    }
 
     const from: NestedFrom = { direction: 'parent', sessionId: parentId, title: parent.summary.title }
     try {
@@ -2082,24 +2164,23 @@ export class SessionManager {
    */
   async startLinked(starterId: SessionId, input: { title: string; prompt: string; space: string; profile?: string }, signal?: AbortSignal): Promise<{ text: string; isError: boolean }> {
     const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
-    const starter = this.sessions.get(starterId) ?? this.rehydrate(starterId)
-    if (!starter || this.isChat(starter.summary)) return refuse('Only a session in a folder can start a linked session.')
-    // Slice 212 (B2.6, P3): in an operator's folder there is one way in, `start_in_space`.
-    if (this.deps.operatorReach?.owns(starter.summary.projectPath)) return refuse('An operator starts sessions in a space with start_in_space.')
-    const title = typeof input.title === 'string' ? input.title.trim() : ''
-    if (title === '' || title.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
-    const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
-    if (prompt === '') return refuse('Give the task as a non-empty prompt.')
-    if (prompt.length > MESSAGE_MAX) return refuse(`Give the task as a prompt of 1 to ${MESSAGE_MAX} characters.`)
+    const asked = this.linkedStarter(starterId, input)
+    if ('text' in asked) return asked
+    const { starter, title, prompt } = asked
     const targets = this.deps.assistant?.targets()
     if (!targets) return refuse('Linked sessions are not available.')
     const target = resolveTarget(targets, { space: typeof input.space === 'string' ? input.space : '', ...(typeof input.profile === 'string' && input.profile !== '' ? { profile: input.profile } : {}) })
     if (!target.ok) return refuse(target.error)
     // B4: an interactive starter shares one cap with its nested sessions; a run's linked sessions count nowhere (P14).
     const isRun = Boolean(starter.summary.scheduleId)
-    const capText = `This session already has ${NESTED_MAX_OPEN} open nested or linked sessions. Ask the user to mark one Done first.`
-    const capReached = (): boolean => !isRun && this.openChildren(starterId).length + this.openLinked(starterId).length >= NESTED_MAX_OPEN
+    const capText = LINKED_CAP_TEXT
+    const localOpen = (): number => this.openChildren(starterId).length + this.openLinked(starterId).length
+    const capReached = (): boolean => !isRun && localOpen() >= NESTED_MAX_OPEN
     if (capReached()) return refuse(capText)
+    if (!isRun && this.othersConnected()) {
+      const no = await this.capElsewhere(starterId, localOpen, capText, signal) // slice 258e (B8.5)
+      if (no) return no
+    }
 
     const crossAccount = target.account.id !== (starter.summary.accountId ?? '')
     const cardInput = { title, space: target.space.path, profile: target.profile.name, prompt }
@@ -2144,6 +2225,10 @@ export class SessionManager {
       if (answer.behavior !== 'allow') return refuse('The user did not allow this linked session.')
     }
     if (capReached()) return refuse(capText) // the card may have waited
+    if (!isRun && this.othersConnected()) {
+      const no = await this.capElsewhere(starterId, localOpen, capText, signal)
+      if (no) return no
+    }
     // The card may have waited: the space may be hidden or gone, or its profile may have moved to another account, since. Resolve again; start nothing if it no longer does.
     const again = resolveTarget(targets, { space: target.space.path, profile: target.profile.name })
     if (!again.ok) return refuse(again.error)
@@ -2173,6 +2258,207 @@ export class SessionManager {
     } catch (error) {
       return refuse(`Could not start the linked session: ${error instanceof Error ? error.message : String(error)}`)
     }
+  }
+
+  /** Slice 175 (B3): the checks on the starter, title and prompt that a linked start makes, here and on another computer. */
+  private linkedStarter(starterId: SessionId, input: { title: string; prompt: string }): { starter: LiveSession; title: string; prompt: string } | LinkReply {
+    const refuse = (text: string): LinkReply => ({ text, isError: true })
+    const starter = this.sessions.get(starterId) ?? this.rehydrate(starterId)
+    if (!starter || this.isChat(starter.summary)) return refuse('Only a session in a folder can start a linked session.')
+    // Slice 212 (B2.6, P3): in an operator's folder there is one way in, `start_in_space`.
+    if (this.deps.operatorReach?.owns(starter.summary.projectPath)) return refuse('An operator starts sessions in a space with start_in_space.')
+    const title = typeof input.title === 'string' ? input.title.trim() : ''
+    if (title === '' || title.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
+    const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
+    if (prompt === '') return refuse('Give the task as a non-empty prompt.')
+    if (prompt.length > MESSAGE_MAX) return refuse(`Give the task as a prompt of 1 to ${MESSAGE_MAX} characters.`)
+    return { starter, title, prompt }
+  }
+
+  /** Slice 258e (B8.5): whether a connected computer can hold sessions of a starter here. */
+  private othersConnected(): boolean {
+    return this.deps.remoteLinks?.computers().some((c) => c.connected) === true
+  }
+
+  /**
+   * Slice 258e (B8.5): the sessions `starterId` has open on every connected computer, and the starts on their way there. A computer that does
+   * not answer, or answers with anything but a number, counts none.
+   */
+  private async openElsewhere(starterId: SessionId): Promise<number> {
+    const port = this.deps.remoteLinks
+    if (!port) return 0
+    const counts = await Promise.all(
+      port
+        .computers()
+        .filter((c) => c.connected)
+        .map(async ({ name }) => {
+          try {
+            const count = ((await port.call(name, 'countStarted', { starterIds: [starterId] })) as { count?: unknown } | null)?.count
+            return typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : 0
+          } catch {
+            return 0
+          }
+        })
+    )
+    return counts.reduce((sum, count) => sum + count, this.remoteStarting.get(starterId) ?? 0)
+  }
+
+  /** The refusal when the cap is reached with the other computers counted, or when the call was stopped while they were asked; else null. */
+  private async capElsewhere(starterId: SessionId, localOpen: () => number, capText: string, signal?: AbortSignal): Promise<LinkReply | null> {
+    const elsewhere = await this.openElsewhere(starterId)
+    if (signal?.aborted) return { text: START_STOPPED, isError: true }
+    return localOpen() + elsewhere >= NESTED_MAX_OPEN ? { text: capText, isError: true } : null
+  }
+
+  /**
+   * Slice 258e (B8.3, B8.4): `start_session` with a space on another computer. The card shows here and names what that computer answered to
+   * `links:target`; the accounts are not compared (P9). After every wait a stopped call starts, grants, logs and shows nothing.
+   */
+  async startLinkedRemote(starterId: SessionId, input: { title: string; prompt: string; space: string; profile?: string; computer: string }, signal?: AbortSignal): Promise<LinkReply> {
+    const refuse = (text: string): LinkReply => ({ text, isError: true })
+    const asked = this.linkedStarter(starterId, input)
+    if ('text' in asked) return asked
+    const { starter } = asked
+    const port = this.deps.remoteLinks
+    const name = port?.find(input.computer) ?? null
+    if (!port || name === null) return refuse(`No computer called "${input.computer}" is connected. Call list_sessions to see the connected computers.`)
+    // P12 and decision 1392: every text that crosses is masked, and the card shows what crosses.
+    const title = headerTitle(asked.title)
+    const prompt = redact(asked.prompt)
+    const stopped = (): boolean => signal?.aborted === true
+
+    let target: ReturnType<typeof targetOf>
+    try {
+      target = targetOf(await port.call(name, 'target', { space: input.space, ...(input.profile !== undefined ? { profile: input.profile } : {}) }))
+    } catch (error) {
+      return refuse(error instanceof Error ? error.message : String(error))
+    }
+    if (stopped()) return refuse(START_STOPPED)
+    if ('text' in target) return target
+
+    const isRun = Boolean(starter.summary.scheduleId)
+    const localOpen = (): number => this.openChildren(starterId).length + this.openLinked(starterId).length
+    const capped = async (): Promise<LinkReply | null> => {
+      if (isRun) return null
+      if (localOpen() >= NESTED_MAX_OPEN) return refuse(LINKED_CAP_TEXT)
+      return this.capElsewhere(starterId, localOpen, LINKED_CAP_TEXT, signal)
+    }
+    const first = await capped()
+    if (first) return first
+    if (stopped()) return refuse(START_STOPPED)
+
+    const toolName = this.isCodexLive(starter) ? 'CodexStartSession' : this.isCopilotLive(starter) ? 'CopilotStartSession' : NEST_TOOL
+    const cardInput = { title, space: target.path, profile: target.profile, prompt, computer: name }
+    const shown = startedMode(starter.summary)
+    const decisionReason = `Starts the linked session "${title}" on ${name}, on the profile ${target.profile} (${target.accountLabel}), in ${target.path}, in ${shown} mode. It runs on that computer and that subscription, and this session may read it afterwards.`
+    const by: 'session' | 'account' | null = this.nestGrants.has(starterId) ? 'session' : this.deps.getAccount(starter.summary.accountId ?? '')?.nestWithoutAsking === true ? 'account' : null
+    if (by !== null) {
+      const request: PermissionRequest = { id: randomUUID(), sessionId: starterId, toolName, input: cardInput, hasSuggestions: false, blockedPath: null, decisionReason, createdAt: this.now().toISOString(), autoAllowed: by }
+      this.append(starter, { type: 'permission_request', request })
+      this.append(starter, { type: 'permission_resolved', requestId: request.id, answer: { kind: 'allow_once' } })
+      this.publish(starter)
+    } else {
+      const asking = this.broker.ask(starterId, toolName, cardInput, { signal: signal ?? new AbortController().signal, decisionReason, offersSession: true })
+      const requestId = this.broker.pending(starterId).at(-1)?.id
+      let answer: Awaited<typeof asking>
+      try {
+        answer = await asking
+      } finally {
+        if (requestId) {
+          const raw = this.codexAnswers.get(requestId)
+          this.codexAnswers.delete(requestId)
+          if (raw?.kind === 'allow_session') this.nestGrants.add(starterId)
+        }
+      }
+      if (stopped()) return refuse(START_STOPPED)
+      if (answer.behavior !== 'allow') return refuse('The user did not allow this linked session.')
+    }
+    const again = await capped() // the card may have waited
+    if (again) return again
+    if (stopped()) return refuse(START_STOPPED)
+
+    // A start on its way counts in the cap, so several at once cannot pass it together.
+    this.remoteStarting.set(starterId, (this.remoteStarting.get(starterId) ?? 0) + 1)
+    let value: unknown
+    try {
+      value = await port.call(name, 'start', {
+        starterId,
+        starterTitle: headerTitle(starter.summary.title),
+        title,
+        prompt,
+        space: target.path,
+        profile: target.profile,
+        accountLabel: target.accountLabel,
+        mode: shown === 'auto' ? startedMode(starter.summary) : 'default'
+      })
+    } catch (error) {
+      // No answer is not a refusal: the session may run there, and a second try would start a second one.
+      return refuse(`${error instanceof Error ? error.message : String(error)} ${MAYBE_STARTED}`)
+    } finally {
+      const left = (this.remoteStarting.get(starterId) ?? 1) - 1
+      if (left > 0) this.remoteStarting.set(starterId, left)
+      else this.remoteStarting.delete(starterId)
+    }
+    const reply = replyOf(value)
+    if (reply.isError) return reply
+    const result: LinkReply = { text: `${cut(reply.text, REMOTE_STARTED_TEXT_MAX)} It runs on ${name}.`, isError: false }
+    const id = (value as { id?: unknown }).id
+    if (!isSessionId(id)) return result
+    // The other computer chose this id, and a grant names no computer (B6.6).
+    if (this.knowsSession(id)) {
+      log('warn', 'sessions', 'a session of another computer has the id of a session here: no read access is granted', { sessionId: starterId, receiverId: id })
+      return result
+    }
+    try {
+      this.deps.sessionLinks?.grantRead(starterId, id)
+    } catch (error) {
+      log('warn', 'sessions', 'granting the starter access to its linked session failed', { sessionId: starterId, error: String(error) })
+    }
+    return result
+  }
+
+  /**
+   * Slice 258e (B8.6): a linked session started by a session of the computer `from` (its name here, from the connection). The card was shown
+   * there. The payload is another computer's: the starter id must be no session here, and the first message is marked, so it grants nothing.
+   */
+  async startForRemote(
+    from: string,
+    input: { starterId: string; starterTitle: string; title: string; prompt: string; space: string; profile?: string; accountLabel?: string; mode: string }
+  ): Promise<{ text: string; isError: boolean; id?: SessionId }> {
+    const refuse = (text: string): { text: string; isError: boolean } => ({ text, isError: true })
+    if (!isSessionId(input.starterId) || this.knowsSession(input.starterId)) return refuse('That sender is not a session.')
+    const asked = input.title.trim()
+    if (asked === '' || asked.length > NESTED_TITLE_MAX) return refuse(`Give a title of 1 to ${NESTED_TITLE_MAX} characters.`)
+    const prompt = input.prompt.trim()
+    if (prompt === '' || prompt.length > MESSAGE_MAX) return refuse(`Give the task as a prompt of 1 to ${MESSAGE_MAX} characters.`)
+    const targets = this.deps.assistant?.targets()
+    if (!targets) return refuse('Linked sessions are not available.')
+    const target = resolveTarget(targets, { space: input.space, ...(input.profile !== undefined && input.profile !== '' ? { profile: input.profile } : {}) })
+    if (!target.ok) return refuse(target.error)
+    // The card there named an account; another one since is not what the user allowed.
+    if (input.accountLabel !== undefined && shownLabel(target.account.label) !== input.accountLabel) return refuse('The profile changed while the card was open. Call list_profiles and try again.')
+    const title = headerTitle(asked)
+    const header: NestedFrom = { direction: 'peer', sessionId: input.starterId, title: cut(headerTitle(input.starterTitle), REMOTE_TITLE_MAX), computer: from }
+    try {
+      const child = await this.startSession(
+        { profileId: target.profile.id, projectPath: target.space.path, permissionMode: input.mode === 'auto' ? 'auto' : 'default', firstMessage: `${nestedHeader(header)}\n${redact(prompt)}` },
+        undefined,
+        undefined,
+        { title, linkedFromSessionId: input.starterId, from: header }
+      )
+      return {
+        text: `Started linked session "${title}": ${sessionLinkOf(child.id)}, in ${target.space.name}. It runs on its own; read it with read_session, or wait for it with wait_for_session if you need its result.`,
+        isError: false,
+        id: child.id
+      }
+    } catch (error) {
+      return refuse(`Could not start the linked session: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  /** Slice 258e (B8.5): how many sessions the starters of another computer have open here. */
+  countStartedForRemote(starterIds: unknown): { count: number } {
+    return { count: [...new Set(this.remoteStarters(starterIds))].reduce((sum, id) => sum + this.openLinked(id).length, 0) }
   }
 
   /** Slice 212 (B3.5): the sessions an operator started that are not Done: linked sessions of the sessions in its folder, in memory first and then in the repository. A run counts like a conversation. */
@@ -2307,7 +2593,23 @@ export class SessionManager {
   /** Slice 175 (B5.3, B5.4): the `list_spaces` and `list_profiles` tools: the Assistant's lists, for any session that may start a linked one. */
   listSpaces(): { text: string; isError: boolean } {
     const targets = this.deps.assistant?.targets()
-    return targets ? { text: listSpacesText(targets), isError: false } : { text: 'Linked sessions are not available.', isError: true }
+    if (!targets) return { text: 'Linked sessions are not available.', isError: true }
+    // Slice 258e (B8.2): where else spaces can be asked for.
+    const others = (this.deps.remoteLinks?.computers() ?? []).filter((c) => c.connected).map((c) => c.name)
+    const more = others.length === 0 ? '' : `\nOther computers: ${others.join(', ')}. Call list_spaces with computer to see theirs.`
+    return { text: `${listSpacesText(targets)}${more}`, isError: false }
+  }
+
+  /** Slice 258e (B8.2): the spaces or profiles of another computer, as it lists them. */
+  async listOn(method: 'spaces' | 'profiles', computer: string): Promise<LinkReply> {
+    const port = this.deps.remoteLinks
+    const name = port?.find(computer) ?? null
+    if (!port || name === null) return { text: `No computer called "${computer}" is connected. Call list_sessions to see the connected computers.`, isError: true }
+    try {
+      return replyOf(await port.call(name, method, {}))
+    } catch (error) {
+      return { text: error instanceof Error ? error.message : String(error), isError: true }
+    }
   }
 
   listProfiles(): { text: string; isError: boolean } {
@@ -3918,6 +4220,8 @@ export class SessionManager {
 
   /** Slice 121 (B5.7, decision 1386): `${senderId}>${receiverId}` pairs whose send card was answered "Allow for this session". Memory only, until Dozer quits. */
   private readonly sendGrants = new Set<string>()
+  /** Slice 258e (B8.5): per starter, the starts on another computer that have no answer yet. */
+  private readonly remoteStarting = new Map<SessionId, number>()
   /** Slice 258c (B6.7): per computer (lower-cased), the ids of the notices taken. */
   private readonly takenNotices = new Map<string, Set<string>>()
 

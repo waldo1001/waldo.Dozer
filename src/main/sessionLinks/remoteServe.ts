@@ -1,4 +1,4 @@
-import type { TargetDeps } from '../assistant/targets'
+import { listProfilesText, listSpacesRows, listSpacesText, resolveTarget, type TargetDeps } from '../assistant/targets'
 import { redact } from '../archive/index/redact'
 import type { SessionManager } from '../sessions/manager'
 import { GONE, reasonToStop } from './service'
@@ -48,6 +48,34 @@ export function createRemoteServe(deps: { manager(): SessionManager; targets(): 
         if (reason === null) return { done: false }
         return { done: true, text: renderWait(subject, await deps.manager().linkEvents(subject.summary.id), reason) }
       }
+      // B8.2, B8.3: what a linked session here can use. The user's own setup, as `list_spaces` and `list_profiles` show it here.
+      case 'spaces':
+      case 'profiles': {
+        const targets = deps.targets()
+        if (!targets) return { text: 'Linked sessions are not available.', isError: true }
+        return method === 'spaces' ? { text: listSpacesText(targets), isError: false, rows: listSpacesRows(targets) } : { text: listProfilesText(targets), isError: false }
+      }
+      case 'target': {
+        const targets = deps.targets()
+        if (!targets) return { ok: false, error: 'Linked sessions are not available.' }
+        const found = resolveTarget(targets, { space: text('space'), ...(text('profile') !== '' ? { profile: text('profile') } : {}) })
+        return found.ok ? { ok: true, space: { name: found.space.name, path: found.space.path }, profile: found.profile.name, accountLabel: found.account.label } : { ok: false, error: found.error }
+      }
+      case 'start':
+        return deps.manager().startForRemote(from, {
+          starterId: text('starterId'),
+          starterTitle: text('starterTitle'),
+          title: text('title'),
+          prompt: text('prompt'),
+          space: text('space'),
+          ...(text('profile') !== '' ? { profile: text('profile') } : {}),
+          ...(typeof input.accountLabel === 'string' ? { accountLabel: input.accountLabel } : {}),
+          mode: text('mode')
+        })
+      case 'countStarted':
+        return deps.manager().countStartedForRemote(input.starterIds)
+      case 'markDone':
+        return deps.manager().markDoneForRemote(from, { id: text('id'), starterIds: input.starterIds, starterTitle: text('starterTitle') })
       default:
         return { text: 'Not available yet.', isError: true }
     }

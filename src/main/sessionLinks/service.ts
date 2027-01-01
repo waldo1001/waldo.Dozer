@@ -1,5 +1,5 @@
 import { REMOTE_WAIT_POLL_MS, type RemoteLinksPort } from '../../shared/remoteLinks'
-import { parseSessionLink, parseSessionRef } from '../../shared/sessionLinks'
+import { parseSessionRef } from '../../shared/sessionLinks'
 import type { ChatEvent } from '../../shared/contracts'
 import type { BrainActivity } from '../brain/activity'
 import type { LinkGrants } from './grants'
@@ -25,10 +25,12 @@ export interface LinkServiceDeps {
   startNested?(parentId: string, input: { title: string; prompt: string }, signal?: AbortSignal): Promise<LinkResult>
   /** Slice 175 (B2.5): `manager.startLinked`, `manager.listSpaces` and `manager.listProfiles`. Absent where linked sessions are not wired. */
   startLinked?(starterId: string, input: { title: string; prompt: string; space: string; profile?: string }, signal?: AbortSignal): Promise<LinkResult>
-  listSpaces?(): Promise<LinkResult>
-  listProfiles?(): Promise<LinkResult>
-  /** Slice 232 (B2): marks a session the starter started Done; absent where marking is not available. */
-  markStartedDone?(starterId: string, targetId: string): Promise<LinkResult>
+  listSpaces?(computer?: string): Promise<LinkResult>
+  listProfiles?(computer?: string): Promise<LinkResult>
+  /** Slice 258e (B8.3): `manager.startLinkedRemote`: a linked session on another computer. */
+  startLinkedRemote?(starterId: string, input: { title: string; prompt: string; space: string; profile?: string; computer: string }, signal?: AbortSignal): Promise<LinkResult>
+  /** Slice 232 (B2): marks a session the starter started Done; absent where marking is not available. Slice 258e: `computer` for one elsewhere. */
+  markStartedDone?(starterId: string, targetId: string, computer?: string, signal?: AbortSignal): Promise<LinkResult>
   /** Slice 121 (B3.6): `manager.sendToSession` and `manager.listSessions`. Absent where messages are not wired. */
   sendMessage?(senderId: string, input: { link: string; message: string }, signal?: AbortSignal): Promise<LinkResult>
   listSessions?(readerId: string): Promise<LinkResult>
@@ -249,10 +251,17 @@ export class LinkService {
   }
 
   /** Slice 62 (B6): the parent is the reader of the server this tool was built on; the manager does the checks, the card and the start. */
-  async start(readerId: string, input: { title: string; prompt: string; space?: string; profile?: string }, signal?: AbortSignal): Promise<LinkResult> {
+  async start(readerId: string, input: { title: string; prompt: string; space?: string; profile?: string; computer?: string }, signal?: AbortSignal): Promise<LinkResult> {
     // Slice 175 (B2): a space makes it a linked session; a profile alone is refused; neither is the nested path as ever.
     const space = typeof input.space === 'string' ? input.space.trim() : ''
     const profile = typeof input.profile === 'string' ? input.profile.trim() : ''
+    // Slice 258e (B8.1): on another computer there is only the linked start, in a space.
+    const computer = typeof input.computer === 'string' ? input.computer.trim() : ''
+    if (computer !== '') {
+      if (space === '') return refuse('Give a space with the computer. Call list_spaces with that computer.')
+      if (!this.deps.startLinkedRemote) return refuse(LINKED_OFF)
+      return this.deps.startLinkedRemote(readerId, { title: input.title, prompt: input.prompt, space: input.space as string, ...(profile !== '' ? { profile: input.profile as string } : {}), computer }, signal)
+    }
     if (space !== '') {
       if (!this.deps.startLinked) return refuse(LINKED_OFF)
       return this.deps.startLinked(readerId, { title: input.title, prompt: input.prompt, space: input.space as string, ...(profile !== '' ? { profile: input.profile as string } : {}) }, signal)
@@ -263,23 +272,23 @@ export class LinkService {
   }
 
   /** Slice 175 (B5.3, B5.4): the spaces and profiles a linked session can use; the reader needs no check, the lists are the user's own setup. */
-  async listSpaces(_readerId: string): Promise<LinkResult> {
+  async listSpaces(_readerId: string, computer?: string): Promise<LinkResult> {
     if (!this.deps.listSpaces) return refuse(LINKED_OFF)
-    return this.deps.listSpaces()
+    return this.deps.listSpaces(computer?.trim() || undefined)
   }
 
   /** Slice 232 (B2.1): no read grant is needed, a starter has one anyway. */
-  async markDone(readerId: string, input: { link: string }): Promise<LinkResult> {
-    const id = parseSessionLink(input.link)
-    if (id === null) return refuse(NOT_A_LINK)
-    if (id === readerId) return refuse(OWN_LINK)
+  async markDone(readerId: string, input: { link: string }, signal?: AbortSignal): Promise<LinkResult> {
+    const ref = parseSessionRef(input.link)
+    if (ref === null) return refuse(NOT_A_LINK)
+    if (ref.id === readerId) return refuse(OWN_LINK)
     if (!this.deps.markStartedDone) return refuse('Marking sessions done is not available.')
-    return this.deps.markStartedDone(readerId, id)
+    return ref.computer === null ? this.deps.markStartedDone(readerId, ref.id) : this.deps.markStartedDone(readerId, ref.id, ref.computer, signal)
   }
 
-  async listProfiles(_readerId: string): Promise<LinkResult> {
+  async listProfiles(_readerId: string, computer?: string): Promise<LinkResult> {
     if (!this.deps.listProfiles) return refuse(LINKED_OFF)
-    return this.deps.listProfiles()
+    return this.deps.listProfiles(computer?.trim() || undefined)
   }
 
   /** Slice 121 (B3.6): the sender is the reader of the server this tool was built on; the manager does the checks, the card and the delivery. */
