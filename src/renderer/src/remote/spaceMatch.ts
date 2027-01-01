@@ -1,7 +1,7 @@
 import type { SessionSummary, Space, SpaceLink } from '../../../shared/contracts'
 import { folderName } from '../../../shared/folderName'
-import { nestRows } from '../nested/tree'
 import type { RemoteOpenGroup } from '../../../shared/remote'
+import { nestRows } from '../nested/tree'
 import { folderKey } from './remoteFolders'
 
 /**
