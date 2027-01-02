@@ -3503,3 +3503,24 @@ waldo: "take your recommendations for the P items too" (PR #192). P<n> of each s
 | 2871 | After a pick (slice 263, P1; revises 1801) | A pick from the Spaces dropdown (Enter on a row or a click) clears the field and the tree filter. | The list stayed filtered by a text that was no longer shown; 1807 now always holds. | waldo, 2027-01-02 |
 | 2872 | Typing after an applied filter (slice 263, P2) | Left as it is: the tree filters only on Enter (1795). | The field is never empty in that state. | waldo, 2027-01-02 |
 | 2873 | Texts of slice 263 (P3) | One changelog line; no guide change. | The guide does not describe the old behaviour. | waldo, 2027-01-02 |
+| 2874 | One lobe per subscription (slice 264, P1) | Same provider, email and organization on several computers: one lobe, one Quota card, one Map block, under this computer's label. A host sends a hash of the login, never the email. | The usage is shared, so two cards would count it twice. | waldo, 2027-01-02 |
+| 2875 | Which computers (slice 264, P2) | Those under Remote hosts, as the Remote section. Not a computer that is only connected to this one. | One rule for both places. | waldo, 2027-01-02 |
+| 2876 | Marking a remote agent (slice 264, P3) | The computer's name on card, tags, tooltips, queue and panel, and a computer picker for all tabs. No seventh tab. | Works on every tab without a new view. | waldo, 2027-01-02 |
+| 2877 | Click on a remote agent (slice 264, P4) | Opens the live chat in the side panel, over the one full connection. | Same as a local agent. | waldo, 2027-01-02 |
+| 2878 | Allow and Deny (slice 264, P5) | Work directly in the Needs me queue for a remote session, over a short full connection. | The queue is there to answer fast. | waldo, 2027-01-02 |
+| 2879 | No Hand over for a remote session (slice 264, P6) | `Open session` only. | A handover runs on the computer of the session. | waldo, 2027-01-02 |
+| 2880 | Grouping (slice 264, P7) | Spaces, Timeline and Map: a remote session joins the matching space by the sidebar's rule, else `Other spaces`; remote chats join `Chats`. | Same place as in the sidebar. | waldo, 2027-01-02 |
+| 2881 | Lines between computers (revises 2813) (slice 264, P8) | The Agents screen draws the lines and sparks between sessions of different computers. | Sessions on different computers talk to each other since slice 258. | waldo, 2027-01-02 |
+| 2882 | A computer that is not reachable (slice 264, P9) | Its agents leave; one line with `Retry` says so. | No stale state on screen. | waldo, 2027-01-02 |
+| 2883 | No limit of 20 here (slice 264, P10) | The Agents screen shows every open session; the sidebar keeps 20 per computer (1498). | The screen is the full picture. | waldo, 2027-01-02 |
+| 2884 | Amber number (slice 264, P11) | The number on the sidebar's Agents row counts all computers. | It must match the screen. | waldo, 2027-01-02 |
+| 2885 | While the window is switched (slice 264, P12) | The screen still shows every computer, `This Mac` included. | The picture does not depend on which computer the window shows. | waldo, 2027-01-02 |
+| 2886 | The picker (slice 264, P13) | Always starts on `All computers`. | Nobody misses an agent because of an old choice. | waldo, 2027-01-02 |
+| 2887 | Name of an account from elsewhere (slice 264, P14) | An account that is not on this computer, or cannot be matched, is named `<label> · <computer>`. | Two accounts can have the same label. | waldo, 2027-01-02 |
+| 2888 | When data is fetched (slice 264, P15) | Only while the Agents screen is open. | No load on the other computers otherwise. | waldo, 2027-01-02 |
+| 2889 | Done remote sessions (slice 264, P16) | Fade for 10 minutes and stay on the Timeline, as local ones. | Same rule for every agent. | waldo, 2027-01-02 |
+| 2890 | Parts (slice 264, P17) | Four, in order: 264a the host's picture, 264b collecting, 264c the tabs, 264d chat, answers, lines and guide. | Each builds on the one before. | waldo, 2027-01-02 |
+| 2891 | Order with slice 260 (slice 264, P18) | Never at the same time; before or after is fine. | Both edit the same files. | waldo, 2027-01-02 |
+| 2892 | Small rules (slice 264, P19) | The computer count in the top line; picker and count only with a remote host; the connecting line; the panel closes and keeps the draft when the connection drops; the own session wins on a double id; the newest usage figure wins. | Agreed as a list. | waldo, 2027-01-02 |
+| 2893 | Texts (slice 264, P20) | The changelog line, the guide section `Agents on other computers` and the sentence on the Remote hosts page, as in the spec. | Chosen by waldo. | waldo, 2027-01-02 |
+| 2894 | Details (slice 264, P21) | The lease of 45 s, an update at most every 2 s, the full picture every 60 s, the limit of 20 s with `<name> did not answer.`, `Nothing open on <name>.`, and `Open the session to chat with it.` until 264d. | Agreed as a list. | waldo, 2027-01-02 |
