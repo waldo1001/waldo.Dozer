@@ -56,12 +56,12 @@ describe('nextPickState (P1, P5, P6, P14, P16)', () => {
     expect(nextPickState(s, 'ArrowDown', [])).toEqual({ kind: 'state', state: s })
   })
 
-  it('Enter on the highlighted row picks it, clears the field and keeps the applied filter', () => {
+  it('Enter on the highlighted row picks it and clears the field and the applied filter', () => {
     const r = nextPickState(state({ text: 'x', applied: 'keep', open: true, active: 1 }), 'Enter', rows3)
     expect(r.kind).toBe('pick')
     if (r.kind !== 'pick') return
     expect(r.space).toBe(rows3[1])
-    expect(r.state).toEqual({ text: '', applied: 'keep', open: false, active: null })
+    expect(r.state).toEqual({ text: '', applied: '', open: false, active: null })
   })
 
   it('Enter with no highlighted row filters the tree by the text', () => {

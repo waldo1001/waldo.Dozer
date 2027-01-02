@@ -32,7 +32,7 @@ import { HiddenSpaceRow } from './HiddenSpaceRow'
 import { SpacesHeadToggle } from './SpacesHeadToggle'
 import { doneStatusMap, sessionDoneNote } from './sessionDone'
 import { SpacesQuickPick } from './SpacesQuickPick'
-import { nextPickState, onPickText, quickPickRows, SPACES_FILTER_FOCUS_EVENT, type PickKey, type PickResult, type PickState } from './quickPick'
+import { AFTER_PICK, nextPickState, onPickText, quickPickRows, SPACES_FILTER_FOCUS_EVENT, type PickKey, type PickResult, type PickState } from './quickPick'
 import { archiveRouteOf, autoExpand, canExpand, defaultProfileItems, duplicateNames, historyMarker, pathHint, preselectProfileOf, shouldOfferArchiveLink, splitSpaces, selectedSpacePath, toggleExpanded, visibleSpaces, type AutoExpandState } from './model'
 import './spaces.css'
 
@@ -382,7 +382,7 @@ export function SpacesSection(): React.JSX.Element {
   const openPicked = useCallback(
     (space: Space) => {
       openNewSession(preselectProfileOf(space) ?? undefined, space.path)
-      setPick((p) => ({ text: '', applied: p.applied, open: false, active: null }))
+      setPick(AFTER_PICK)
     },
     [openNewSession]
   )
