@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Picking a space from the filter list no longer leaves the Spaces list filtered by a text you cannot see.
+
 ## 1.6.0 (2027-01-01)
 
 - A session can now start a nested session on another profile, for example a local model that hands coding to Claude.

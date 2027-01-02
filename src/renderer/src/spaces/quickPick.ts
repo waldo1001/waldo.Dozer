@@ -12,6 +12,9 @@ export interface PickState {
   active: number | null
 }
 
+/** Slice 263 (decision 1801 revised): the state after a pick: an empty field and an unfiltered tree. */
+export const AFTER_PICK: PickState = { text: '', applied: '', open: false, active: null }
+
 export type PickKey = 'ArrowDown' | 'ArrowUp' | 'Enter' | 'Escape'
 
 export type PickResult =
@@ -46,7 +49,7 @@ export function nextPickState(state: PickState, key: PickKey, rows: readonly Spa
       return { kind: 'state', state: { ...state, active: Math.max(state.active - 1, 0) } }
     case 'Enter': {
       const row = state.open && state.active !== null ? rows[state.active] : undefined
-      if (row) return { kind: 'pick', space: row, state: { text: '', applied: state.applied, open: false, active: null } }
+      if (row) return { kind: 'pick', space: row, state: AFTER_PICK }
       return { kind: 'state', state: { ...state, applied: state.text, open: false, active: null } }
     }
     case 'Escape':
