@@ -1033,3 +1033,9 @@ with a profile each, send `nestp <other profile>|<title>|<prompt>` from a sessio
 account's screen, and send it again (no card).
 P1: the changelog sentence is two bullets with the same words, for the 200 character line limit. P2: the Tips section `A session that messages
 another one` of `docs/user/linking-sessions.md` is removed, to keep the page within 12,000 characters.
+
+## Picking a space clears the Spaces filter (slice 263, decisions 2871 to 2873)
+
+A pick from the dropdown under the Spaces filter field (Enter on a row, or a click) now clears the field and the tree filter (`AFTER_PICK` in
+`src/renderer/src/spaces/quickPick.ts`), so the list is never filtered by a text that is not shown. To try it: filter on a text that matches no
+space and press Enter, then type the start of a space name, press Down and Enter, and close the New session dialog: every space shows again.
